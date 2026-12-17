@@ -28,8 +28,11 @@ public final class SayrMidiEngine {
         }
     }
     public var virtualOutEnabled: Bool = false
+    public var midiClockOutEnabled: Bool = false
     public var pitchBendRangeCents: Double = 4800.0
     public var getA4Hz: () -> Double = { 440.0 }
+    private var clockTimer: DispatchSourceTimer?
+    private let clockQueue = DispatchQueue(label: "labs.sayraudio.midiclock", qos: .userInteractive)
 
     public var onDevicesChanged: (([String]) -> Void)?
     public var onNoteOn: ((MidiNoteEvent) -> Void)?
@@ -41,6 +44,7 @@ public final class SayrMidiEngine {
     }
 
     deinit {
+        stopMidiClock()
         if virtualSource != 0 { MIDIEndpointDispose(virtualSource) }
         if inputPort != 0 { MIDIPortDispose(inputPort) }
         if client != 0 { MIDIClientDispose(client) }
@@ -110,6 +114,89 @@ public final class SayrMidiEngine {
         let word: UInt32 = (0x2 << 28) | (UInt32(status) << 16) | (UInt32(data1) << 8) | UInt32(data2)
         _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, [word])
         MIDIReceivedEventList(virtualSource, &list)
+    }
+
+    private func sendRealtimeByte(_ byte: UInt8) {
+        guard virtualSource != 0 else { return }
+        var list = MIDIEventList()
+        let packet = MIDIEventListInit(&list, ._1_0)
+        let word: UInt32 = (0x1 << 28) | (UInt32(byte) << 16)
+        _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, [word])
+        MIDIReceivedEventList(virtualSource, &list)
+    }
+
+    /// Starts 24 PPQN MIDI Clock Master output (0xFA Start + 0xF8 Clock ticks) over CoreMIDI Virtual Out
+    public func startMidiClock(bpm: Int) {
+        stopMidiClock(sendStopByte: false)
+        guard midiClockOutEnabled, virtualSource != 0 else { return }
+        sendRealtimeByte(0xFA)
+        scheduleMidiClockTimer(bpm: bpm)
+    }
+
+    public func updateMidiClock(bpm: Int) {
+        guard midiClockOutEnabled, clockTimer != nil else { return }
+        scheduleMidiClockTimer(bpm: bpm)
+    }
+
+    public func stopMidiClock(sendStopByte: Bool = true) {
+        clockTimer?.cancel()
+        clockTimer = nil
+        if sendStopByte && midiClockOutEnabled && virtualSource != 0 {
+            sendRealtimeByte(0xFC)
+        }
+    }
+
+    private func scheduleMidiClockTimer(bpm: Int) {
+        clockTimer?.cancel()
+        let safeBpm = Double(max(40, min(240, bpm)))
+        let tickSec = 60.0 / (safeBpm * 24.0)
+        let timer = DispatchSource.makeTimerSource(queue: clockQueue)
+        timer.schedule(deadline: .now(), repeating: tickSec, leeway: .microseconds(400))
+        timer.setEventHandler { [weak self] in
+            self?.sendRealtimeByte(0xF8)
+        }
+        timer.resume()
+        clockTimer = timer
+    }
+
+    /// Generates a 408-byte MIDI Tuning Standard (MTS) Bulk Tuning Dump (.syx) with 0.0061-cent resolution
+    public static func buildMTSBulkTuningSysEx(
+        name: String,
+        steps24: [Int],
+        rootQ: Int,
+        temperament: TemperamentProfile,
+        a4Hz: Double
+    ) -> Data {
+        var payload: [UInt8] = [0x7E, 0x7F, 0x08, 0x01, 0x00]
+        let padded = name.padding(toLength: 16, withPad: " ", startingAt: 0)
+        for b in padded.utf8.prefix(16) {
+            payload.append(b & 0x7F)
+        }
+        let safeSteps = steps24.isEmpty ? [0, 4, 7, 10, 14, 18, 21] : steps24
+        let count = safeSteps.count
+        for midiKey in 0..<128 {
+            let degOffset = midiKey - 60
+            let oct = Int(floor(Double(degOffset) / Double(count)))
+            let degIdx = ((degOffset % count) + count) % count
+            let qAbs = 120 + rootQ + oct * 24 + safeSteps[degIdx]
+            let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(qAbs), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+            let midiFloat = max(0.0, min(127.9999, 69.0 + 12.0 * log2(max(8.1758, hz) / 440.0)))
+            let semi = UInt8(Int(floor(midiFloat)) & 0x7F)
+            let frac = midiFloat - floor(midiFloat)
+            let frac14 = max(0, min(16383, Int(round(frac * 16384.0))))
+            let msb = UInt8((frac14 >> 7) & 0x7F)
+            let lsb = UInt8(frac14 & 0x7F)
+            payload.append(semi)
+            payload.append(msb)
+            payload.append(lsb)
+        }
+        var xorSum: UInt8 = 0
+        for b in payload { xorSum ^= b }
+        var sysex: [UInt8] = [0xF0]
+        sysex.append(contentsOf: payload)
+        sysex.append(xorSum & 0x7F)
+        sysex.append(0xF7)
+        return Data(sysex)
     }
 
     public func reconnectAllSources() {

@@ -831,7 +831,7 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v15.0 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v16.0 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -1492,6 +1492,10 @@ struct SanctuaryShellView: View {
                             Button {
                                 state.maqamId = item.maqam.id
                                 state.entityMode = .maqam
+                                if state.smartDroneFollowModulation && state.droneEnabled {
+                                    state.rootQ = item.maqam.traditionalRootQ
+                                    state.syncDrone()
+                                }
                                 let pivotQ = 96 + state.rootQ + item.maqam.ghammazQ
                                 state.playNote(quarterTone: pivotQ, velocity: 0.85, recordToMotif: false)
                                 state.whisper("Intiqal → \(item.maqam.name) (\(item.shared) graus comuns)")
@@ -1517,9 +1521,17 @@ struct SanctuaryShellView: View {
                 }
                 .frame(height: 370)
 
-                Text("Clique em qualquer satélite para modular imediatamente (Intiqal) e ouvir a nota pivô (Ghammaz) no motor acústico.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(p.muted)
+                HStack {
+                    Text("Clique em qualquer satélite para modular (Intiqal) e ouvir a nota pivô (Ghammaz).")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                    Spacer()
+                    Toggle("Drone Segue Intiqal", isOn: $state.smartDroneFollowModulation)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(p.brass)
+                }
             }
             .padding(22)
             .frame(width: 640)

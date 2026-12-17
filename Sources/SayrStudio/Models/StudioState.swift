@@ -267,6 +267,13 @@ public struct ActiveEntitySnapshot {
     }
 }
 
+public struct DetectedMaqamMatch: Identifiable, Hashable {
+    public let id: String
+    public let maqam: MaqamDefinition
+    public let scorePct: Int
+    public let matchedDegrees: Int
+}
+
 @MainActor
 public final class StudioState: ObservableObject {
     @Published public var inSanctuary: Bool = true
@@ -382,6 +389,7 @@ public final class StudioState: ObservableObject {
     @Published public var iqaAutoFill: Bool = false
     @Published public var iqaStepMicroMs: [Double] = Array(repeating: 0.0, count: 16)
     @Published public var midiVirtualOutEnabled: Bool = false
+    @Published public var midiClockOutEnabled: Bool = false
 
     // MicroLab Depth (Onda B: .kbm Mapping + Live Custom EDO/Cents Editor)
     @Published public var kbmMapping: ScalaKeyboardMapping = ScalaKeyboardMapping()
@@ -1019,8 +1027,14 @@ public final class StudioState: ObservableObject {
         guard let m = allMaqamat.first(where: { $0.id == targetMaqamId }) else { return }
         maqamId = m.id
         clearChordHighlight()
+        if smartDroneFollowModulation && droneEnabled {
+            rootQ = m.traditionalRootQ
+            syncDrone()
+            whisper("Intiqal → \(m.name) · Drone 3:2 ajustado para \(currentRoot.label)")
+        } else {
+            whisper("Modulação → Maqam \(m.name)")
+        }
         persistPrefs()
-        whisper("Modulação → Maqam \(m.name)")
         playSayrPreview()
     }
 
@@ -1632,6 +1646,145 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    /// Exports a 408-byte MIDI Tuning Standard (MTS) Bulk Tuning Dump (.syx) for hardware/DAW synths
+    public func exportMtsSysexPanel() {
+        let data = SayrMidiEngine.buildMTSBulkTuningSysEx(
+            name: "Sayr \(currentMaqam.name)",
+            steps24: currentMaqam.steps24,
+            rootQ: rootQ,
+            temperament: temperament,
+            a4Hz: a4Hz
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).syx"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Tabela MIDI MTS (.syx) exportada: \(url.lastPathComponent)")
+        }
+    }
+
+    /// Applies historical musicological temperament curves to customCentsTable (v16.0)
+    public func applyHistoricalTemperamentPreset(_ presetId: String) {
+        switch presetId {
+        case "al_farabi":
+            customEdoDivisions = 24
+            customCentsTable = [0.0, 203.9, 354.5, 498.0, 702.0, 905.9, 1056.5, 1200.0]
+            useCustomCentsMode = true
+            whisper("Temperamento Histórico: Al-Farabi (terça neutra 27:22 · 354,5¢)")
+        case "safi_al_din":
+            customEdoDivisions = 17
+            customCentsTable = [0.0, 203.9, 384.4, 498.0, 702.0, 905.9, 1086.3, 1200.0]
+            useCustomCentsMode = true
+            whisper("Temperamento Histórico: Safi al-Din (17 limas pitagóricas)")
+        case "arel_ezgi_53":
+            customEdoDivisions = 53
+            customCentsTable = [0.0, 203.8, 339.6, 498.1, 701.9, 905.7, 1041.5, 1200.0]
+            useCustomCentsMode = true
+            whisper("Temperamento Histórico: Arel-Ezgi-Uzdilek (53-TET · komas 22,6¢)")
+        default:
+            customEdoDivisions = 24
+            customCentsTable = [0.0, 203.9, 386.3, 498.0, 702.0, 884.4, 1088.3, 1200.0]
+            useCustomCentsMode = true
+            whisper("Temperamento Histórico: Entonação Justa 5-Limit (Pura)")
+        }
+    }
+
+    /// Offline 24-TET Maqam & Intiqal statistical detector from live or offline YIN pitch samples
+    public func detectMaqamFromSamples(_ samples: [PitchSample]) -> [DetectedMaqamMatch] {
+        guard samples.count >= 5 else { return [] }
+        var hist = Array(repeating: 0, count: 24)
+        for s in samples {
+            let qInt = Int(round(s.quarterTone))
+            let rel = ((qInt - rootQ) % 24 + 24) % 24
+            hist[rel] += 1
+        }
+        let total = max(1, samples.count)
+        var seen = Set<String>()
+        var scored: [DetectedMaqamMatch] = []
+        for m in allMaqamat {
+            guard !seen.contains(m.id) else { continue }
+            seen.insert(m.id)
+            let stepSet = Set(m.steps24.map { (($0 % 24) + 24) % 24 })
+            var inScaleHits = 0
+            var emphasisHits = 0
+            var distinctMatched = 0
+            for q in stepSet {
+                if hist[q] > 0 {
+                    inScaleHits += hist[q]
+                    distinctMatched += 1
+                    if m.emphasisSteps.contains(q) { emphasisHits += hist[q] }
+                }
+            }
+            let coverage = Double(inScaleHits) / Double(total)
+            let emphasisBonus = (Double(emphasisHits) / Double(total)) * 0.12
+            let pct = max(0, min(100, Int(round((coverage + emphasisBonus) * 100.0))))
+            scored.append(DetectedMaqamMatch(id: m.id, maqam: m, scorePct: pct, matchedDegrees: distinctMatched))
+        }
+        return Array(
+            scored
+                .sorted { $0.scorePct == $1.scorePct ? $0.matchedDegrees > $1.matchedDegrees : $0.scorePct > $1.scorePct }
+                .prefix(3)
+        )
+    }
+
+    /// Transcribes Melograph YIN pitch curve into quantized quarter-tone MusicXML 4.0
+    public func transcribeMelographToMusicXmlPanel() {
+        let sourceSamples = offlineAnalysis?.samples ?? pitchHistory
+        guard sourceSamples.count >= 4 else {
+            whisper("Grave ou importe um áudio no Melograph antes de transcrever")
+            return
+        }
+        var transcribed: [MotifStep] = []
+        let baseQ = 120 + rootQ
+        let beatSec = 60.0 / Double(max(40, bpm))
+        var runQ = Int(round(sourceSamples[0].quarterTone))
+        var runStart = sourceSamples[0].timestamp
+        var runCount = 1
+
+        func flushRun(endTimestamp: Double) {
+            guard runCount >= 2 else { return }
+            let durSec = max(0.08, endTimestamp - runStart)
+            let rawBeats = max(0.25, min(4.0, durSec / beatSec))
+            let quantizedBeats = max(0.25, (round(rawBeats * 4.0) / 4.0))
+            transcribed.append(MotifStep(offsetQ: runQ - baseQ, beats: quantizedBeats, velocity: 0.85))
+        }
+
+        for i in 1..<sourceSamples.count {
+            let s = sourceSamples[i]
+            let qInt = Int(round(s.quarterTone))
+            if abs(qInt - runQ) <= 0 {
+                runCount += 1
+            } else {
+                flushRun(endTimestamp: s.timestamp)
+                runQ = qInt
+                runStart = s.timestamp
+                runCount = 1
+            }
+        }
+        if let lastT = sourceSamples.last?.timestamp {
+            flushRun(endTimestamp: lastT + 0.12)
+        }
+        guard !transcribed.isEmpty else {
+            whisper("Nenhuma nota sustentada detectada para transcrição")
+            return
+        }
+        let xml = MotifExporter.exportMusicXML(
+            steps: Array(transcribed.prefix(96)),
+            rootQ: rootQ,
+            bpm: bpm,
+            title: "Transcrição Taqsim (Melograph)",
+            maqamName: currentMaqam.name
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-taqsim-\(currentMaqam.id)-\(bpm)bpm.musicxml"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? xml.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Transcrição MusicXML 4.0 salva (\(min(96, transcribed.count)) notas)")
+        }
+    }
+
     public func exportIqaStemsPanel() {
         let panel = NSOpenPanel()
         panel.title = "Escolher Pasta para Stems WAV (Dum, Tak, Ka, Riqq, Drone)"
@@ -2043,6 +2196,8 @@ public final class StudioState: ObservableObject {
         stopTransport()
         transportRunning = true
         currentIqaStep = 0
+        midi.midiClockOutEnabled = midiClockOutEnabled
+        if midiClockOutEnabled { midi.startMidiClock(bpm: bpm) }
         scheduleTransportTimer()
         triggerCurrentBeat()
     }
@@ -2051,12 +2206,14 @@ public final class StudioState: ObservableObject {
         transportTimer?.invalidate()
         transportTimer = nil
         transportRunning = false
+        midi.stopMidiClock()
     }
 
     public func rescheduleTransportIfRunning() {
         persistPrefs()
         guard transportRunning else { return }
         transportTimer?.invalidate()
+        if midiClockOutEnabled { midi.updateMidiClock(bpm: bpm) }
         scheduleTransportTimer()
     }
 

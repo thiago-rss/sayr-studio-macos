@@ -683,6 +683,60 @@ struct MelographPortalView: View {
 
             Rectangle().fill(p.line.opacity(0.34)).frame(height: 0.8)
 
+            // v16.0 Offline Maqam & Intiqal Detector + MusicXML 4.0 Transcription
+            let detected = state.detectMaqamFromSamples(activeSamples)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("DETECTOR DE MAQAM (OFFLINE)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundStyle(p.micro)
+                    Spacer()
+                    if activeSamples.count >= 4 {
+                        Button("MusicXML") {
+                            state.transcribeMelographToMusicXmlPanel()
+                        }
+                        .font(.system(size: 9, weight: .bold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                        .foregroundStyle(p.accentBlue)
+                        .buttonStyle(.plain)
+                    }
+                }
+                if detected.isEmpty {
+                    Text("Toque ou importe ao menos 5 amostras para identificar o Maqam ativo.")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(p.muted)
+                } else {
+                    HStack(spacing: 5) {
+                        ForEach(detected) { match in
+                            Button {
+                                state.modulateTo(match.maqam.id)
+                            } label: {
+                                VStack(spacing: 1) {
+                                    Text(match.maqam.name)
+                                        .font(.system(size: 10, weight: .semibold, design: arch.headingDesign))
+                                        .foregroundStyle(p.ink)
+                                        .lineLimit(1)
+                                    Text("\(match.scorePct)%")
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(match.scorePct >= 80 ? p.statusOk : p.brass)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 4)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(match.maqam.id == state.maqamId ? p.brass.opacity(0.65) : p.ink.opacity(0.10), lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            Rectangle().fill(p.line.opacity(0.34)).frame(height: 0.8)
+
             Text("DESEMPENHO POR GRAU (CLIQUE PARA OUVIR)")
                 .font(.system(size: 9, weight: .bold))
                 .tracking(1.1)
@@ -1397,6 +1451,10 @@ struct MelographPortalView: View {
 
                 Spacer()
 
+                Button("Transcrever MusicXML") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.accentBlue)
+                    .controlSize(.small)
                 Button("PDF de Estudo") { capsule.close(); state.exportVectorPDFPanel() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

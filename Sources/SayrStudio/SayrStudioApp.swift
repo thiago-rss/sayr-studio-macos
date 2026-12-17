@@ -70,6 +70,14 @@ struct SayrStudioApp: App {
                     state.exportTunPanel()
                 }
 
+                Button("Exportar Tabela MIDI MTS (.syx)...") {
+                    state.exportMtsSysexPanel()
+                }
+
+                Button("Transcrever Melograph para MusicXML 4.0...") {
+                    state.transcribeMelographToMusicXmlPanel()
+                }
+
                 Divider()
 
                 Button("Exportar Stems WAV do Iqa'...") {
@@ -170,6 +178,22 @@ struct SayrStudioApp: App {
                     state.mixerSheetOpen.toggle()
                 }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
+
+                Button(state.midiClockOutEnabled ? "Desativar MIDI Clock Out (24 PPQN)" : "Ativar MIDI Clock Out (24 PPQN)") {
+                    state.midiClockOutEnabled.toggle()
+                    state.midi.midiClockOutEnabled = state.midiClockOutEnabled
+                    if state.transportRunning {
+                        if state.midiClockOutEnabled { state.midi.startMidiClock(bpm: state.bpm) } else { state.midi.stopMidiClock() }
+                    }
+                    state.whisper(state.midiClockOutEnabled ? "MIDI Clock Master 24 PPQN ativo" : "MIDI Clock Master pausado")
+                }
+
+                Menu("Temperamentos Históricos (MicroLab)") {
+                    Button("Al-Farabi (3ª Neutra 27:22 · 354,5¢)") { state.applyHistoricalTemperamentPreset("al_farabi") }
+                    Button("Safi al-Din (17 Limas Pitagóricas)") { state.applyHistoricalTemperamentPreset("safi_al_din") }
+                    Button("Arel-Ezgi-Uzdilek (53-TET · Komas)") { state.applyHistoricalTemperamentPreset("arel_ezgi_53") }
+                    Button("Entonação Justa 5-Limit (Pura)") { state.applyHistoricalTemperamentPreset("just_5") }
+                }
 
                 Button("Carregar Impulse Response (.wav)...") {
                     state.loadCustomIRPanel()
