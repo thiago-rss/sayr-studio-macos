@@ -1057,6 +1057,36 @@ struct SanctuaryShellView: View {
                         }
                     }
 
+                    // v15.2 Articulation: Double-Course Detuning, Exciter Profile & Rhythm Humanizer
+                    HStack(spacing: 10) {
+                        mixerSliderCard(title: "Cursos Duplos", value: $state.courseDetuneCents, range: 0...6.0, unit: "¢", scale: 1, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        mixerSliderCard(title: "Humanizar Iqa'", value: $state.rhythmHumanize, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("EXCITADOR / PALHETA")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(0.8)
+                                .foregroundStyle(p.muted)
+                            Picker("Excitador", selection: Binding(
+                                get: { state.exciterProfile },
+                                set: { state.exciterProfile = $0; state.syncAcousticModel() }
+                            )) {
+                                ForEach(ExciterProfile.allCases) { ex in
+                                    Text(ex.name).tag(ex)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.ink.opacity(0.10), lineWidth: 0.75))
+                    }
+
                     // 3-Band EQ + Acoustic Presets
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {
@@ -1253,7 +1283,7 @@ struct SanctuaryShellView: View {
                             }
                         }
                         if q.isEmpty || "dossies estudo teoria".contains(q) {
-                            cmdRow(title: "Abrir Dossiês de Estudo Interativos (14)", tag: "ESTUDO", palette: p) {
+                            cmdRow(title: "Abrir Dossiês de Estudo Interativos (\(StudyDossierLibrary.all.count))", tag: "ESTUDO", palette: p) {
                                 state.commandMirrorOpen = false
                                 state.studyDrawerOpen = true
                             }

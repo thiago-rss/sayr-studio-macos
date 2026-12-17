@@ -9,6 +9,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
     case qanun
     case ney
     case bowed
+    case baglama
+    case santur
+    case kamancheh
 
     public var id: String { rawValue }
 
@@ -19,6 +22,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .qanun: return "Qanun (Cítara)"
         case .ney: return "Ney (Flauta Modal)"
         case .bowed: return "Rabab / Arco"
+        case .baglama: return "Bağlama / Saz"
+        case .santur: return "Santur (Percutido)"
+        case .kamancheh: return "Kamancheh (Persa)"
         }
     }
 
@@ -29,6 +35,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .qanun: return "Qanun"
         case .ney: return "Ney"
         case .bowed: return "Arco"
+        case .baglama: return "Bağlama"
+        case .santur: return "Santur"
+        case .kamancheh: return "Kamancheh"
         }
     }
 
@@ -39,6 +48,27 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .qanun: return "music.note.list"
         case .ney: return "wind"
         case .bowed: return "waveform.path"
+        case .baglama: return "tuningfork"
+        case .santur: return "pianokeys"
+        case .kamancheh: return "music.mic"
+        }
+    }
+}
+
+public enum ExciterProfile: Int, CaseIterable, Identifiable, Codable {
+    case risha = 0
+    case nail = 1
+    case felt = 2
+    case bow = 3
+
+    public var id: Int { rawValue }
+
+    public var name: String {
+        switch self {
+        case .risha: return "Risha (Chifre)"
+        case .nail: return "Unha / Dedo"
+        case .felt: return "Feltro / Martelo"
+        case .bow: return "Arco c/ Breu"
         }
     }
 }
@@ -302,6 +332,18 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 135, q: 3.2, sampleRate: sampleRate)
             mode2.configure(freq: 310, q: 3.8, sampleRate: sampleRate)
             mode3.configure(freq: 1280, q: 2.8, sampleRate: sampleRate)
+        case .baglama:
+            mode1.configure(freq: 190, q: 3.5, sampleRate: sampleRate)
+            mode2.configure(freq: 640, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 2250, q: 3.2, sampleRate: sampleRate)
+        case .santur:
+            mode1.configure(freq: 260, q: 2.6, sampleRate: sampleRate)
+            mode2.configure(freq: 1220, q: 3.2, sampleRate: sampleRate)
+            mode3.configure(freq: 3400, q: 3.0, sampleRate: sampleRate)
+        case .kamancheh:
+            mode1.configure(freq: 295, q: 4.0, sampleRate: sampleRate)
+            mode2.configure(freq: 980, q: 4.2, sampleRate: sampleRate)
+            mode3.configure(freq: 2480, q: 3.4, sampleRate: sampleRate)
         }
     }
 

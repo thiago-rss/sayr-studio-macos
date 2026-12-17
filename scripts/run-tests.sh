@@ -28,11 +28,12 @@ int main() {
     SayrDSPKernel* k = sayr_dsp_create(48000.0);
     require(k != nullptr, "sayr_dsp_create returned null");
 
-    // 1. Test all 5 curated IR presets + 5 acoustic models + sympathetic resonance + pitch-bend + expression
-    for (int preset = 0; preset < 5; ++preset) {
-        int taps = sayr_dsp_load_ir_preset(k, preset);
+    // 1. Test all 8 physical models + 5 curated IR presets + sympathetic resonance + articulation + pitch-bend
+    for (int model = 0; model < 8; ++model) {
+        int taps = sayr_dsp_load_ir_preset(k, model % 5);
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
-        sayr_dsp_set_acoustic_model(k, preset, 0.45, 0.30, 0.60);
+        sayr_dsp_set_acoustic_model(k, model, 0.45, 0.30, 0.60);
+        sayr_dsp_set_articulation(k, 2.8, model % 4, 0.45);
         sayr_dsp_set_sympathetic(k, 0.40);
         sayr_dsp_set_pitch_bend(k, 50.0);
         sayr_dsp_set_expression(k, 0.65, 0.55);

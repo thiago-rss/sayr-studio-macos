@@ -33,7 +33,8 @@ enum class EventType : uint8_t {
     DroneTimbre = 9,
     Sympathetic = 10,
     PitchBend = 11,
-    Expression = 12
+    Expression = 12,
+    Articulation = 13
 };
 
 struct DSPEvent {
@@ -77,7 +78,7 @@ struct KSStringVoice {
         panR = static_cast<float>(std::sin(angle));
     }
 
-    void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng) {
+    void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0) {
         const double clamped = std::clamp(fHz, 45.0, 3600.0);
         freqHz = clamped;
         sampleRate = sr;
@@ -90,7 +91,6 @@ struct KSStringVoice {
         breathLP = 0.0;
         active = true;
 
-        // Pitch-mapped gentle stereo field (-0.28 lows to +0.28 highs) + course offset
         const double pitchNorm = std::clamp((std::log2(clamped / 220.0)) * 0.14, -0.28, 0.28);
         setPan(pitchNorm + panOffset);
 
@@ -99,8 +99,8 @@ struct KSStringVoice {
             maxSamples = static_cast<int>(sr * 2.5);
             return;
         }
-        if (timbreId == SAYR_TIMBRE_BOWED) {
-            gain = 0.40;
+        if (timbreId == SAYR_TIMBRE_BOWED || timbreId == SAYR_TIMBRE_KAMANCHEH) {
+            gain = (timbreId == SAYR_TIMBRE_KAMANCHEH) ? 0.42 : 0.40;
             maxSamples = static_cast<int>(sr * 2.8);
             return;
         }
@@ -113,7 +113,11 @@ struct KSStringVoice {
 
         const double pickFrac = 0.08 + (1.0 - rishaBrightness) * 0.40;
         const int combOffset = std::max(1, static_cast<int>(exactDelay * pickFrac));
-        const double excSmooth = (timbreId == SAYR_TIMBRE_QANUN) ? 0.18 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.35 : 0.48);
+        double excSmooth = (timbreId == SAYR_TIMBRE_QANUN || timbreId == SAYR_TIMBRE_SANTUR) ? 0.16
+            : (timbreId == SAYR_TIMBRE_BAGLAMA ? 0.22 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.35 : 0.46));
+        if (exciterMode == 1) excSmooth = std::max(0.08, excSmooth - 0.14);
+        else if (exciterMode == 2) excSmooth = std::min(0.82, excSmooth + 0.22);
+        else if (exciterMode == 3) excSmooth = std::min(0.88, excSmooth + 0.28);
 
         std::array<float, kMaxDelaySamples> raw{};
         double smooth = 0.0;
@@ -121,7 +125,14 @@ struct KSStringVoice {
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             smooth = smooth * excSmooth + white * (1.0 - excSmooth);
-            raw[i] = static_cast<float>(smooth);
+            double sample = smooth;
+            if (timbreId == SAYR_TIMBRE_BAGLAMA) {
+                sample += 0.22 * std::sin(kTwoPi * 3.0 * static_cast<double>(i) / std::max(8.0, exactDelay));
+            } else if (timbreId == SAYR_TIMBRE_SANTUR) {
+                const double hammer = std::exp(-static_cast<double>(i) / std::max(6.0, exactDelay * 0.25));
+                sample = sample * 0.72 + 0.45 * hammer * std::sin(kTwoPi * 2.0 * static_cast<double>(i) / std::max(8.0, exactDelay));
+            }
+            raw[i] = static_cast<float>(sample);
         }
 
         for (int i = 0; i < bufLen; ++i) {
@@ -129,10 +140,22 @@ struct KSStringVoice {
             buf[i] = static_cast<float>((raw[i] - delayed * 0.68f) * vel);
         }
 
-        damping = (timbreId == SAYR_TIMBRE_QANUN) ? 0.24 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.38 : 0.46);
-        decayFeedback = (timbreId == SAYR_TIMBRE_QANUN) ? 0.9968 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.9960 : 0.9946);
-        gain = (timbreId == SAYR_TIMBRE_QANUN) ? 0.38 : 0.44;
-        maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_QANUN ? 3.2 : 2.6));
+        if (timbreId == SAYR_TIMBRE_SANTUR) {
+            damping = 0.16;
+            decayFeedback = 0.9974;
+            gain = 0.36;
+            maxSamples = static_cast<int>(sr * 3.6);
+        } else if (timbreId == SAYR_TIMBRE_BAGLAMA) {
+            damping = 0.26;
+            decayFeedback = 0.9962;
+            gain = 0.40;
+            maxSamples = static_cast<int>(sr * 2.9);
+        } else {
+            damping = (timbreId == SAYR_TIMBRE_QANUN) ? 0.24 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.38 : 0.46);
+            decayFeedback = (timbreId == SAYR_TIMBRE_QANUN) ? 0.9968 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.9960 : 0.9946);
+            gain = (timbreId == SAYR_TIMBRE_QANUN) ? 0.38 : 0.44;
+            maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_QANUN ? 3.2 : 2.6));
+        }
     }
 
     inline float nextSample(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide) {
@@ -170,31 +193,32 @@ struct KSStringVoice {
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
-        if (timbreMode == SAYR_TIMBRE_BOWED) {
+        if (timbreMode == SAYR_TIMBRE_BOWED || timbreMode == SAYR_TIMBRE_KAMANCHEH) {
+            const bool isKam = (timbreMode == SAYR_TIMBRE_KAMANCHEH);
             const double t = static_cast<double>(ageSamples) * invSr;
-            const double attack = std::min(1.0, t / 0.13);
-            const double decay = std::exp(-std::max(0.0, t - 0.14) * (1.35 - exprPressure * 0.55));
+            const double attack = std::min(1.0, t / (isKam ? 0.075 : 0.13));
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * ((isKam ? 1.55 : 1.35) - exprPressure * 0.55));
             const double env = attack * decay;
 
-            const double vibDepth = (std::clamp((t - 0.18) * 1.5, 0.0, 1.0) * 0.0068) + exprPressure * 0.006;
-            vibPhase += kTwoPi * 5.0 * invSr;
+            const double vibRate = isKam ? 6.1 : 5.0;
+            const double vibDepth = (std::clamp((t - 0.14) * 1.6, 0.0, 1.0) * (isKam ? 0.0095 : 0.0068)) + exprPressure * 0.007;
+            vibPhase += kTwoPi * vibRate * invSr;
             const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
-            // Bowed string harmonic series (saw-like warm spectrum shaped by bow pressure/slide)
             const double bright = 0.35 + 0.65 * effBright;
-            const double s1 = std::sin(phase);
-            const double s2 = std::sin(phase * 2.0) * (0.48 * bright);
-            const double s3 = std::sin(phase * 3.0) * (0.28 * bright);
-            const double s4 = std::sin(phase * 4.0) * (0.16 * bright);
-            const double s5 = std::sin(phase * 5.0) * (0.09 * bright);
+            const double s1 = std::sin(phase) * (isKam ? 0.82 : 1.0);
+            const double s2 = std::sin(phase * 2.0) * ((isKam ? 0.56 : 0.48) * bright);
+            const double s3 = std::sin(phase * 3.0) * ((isKam ? 0.46 : 0.28) * bright);
+            const double s4 = std::sin(phase * 4.0) * ((isKam ? 0.30 : 0.16) * bright);
+            const double s5 = std::sin(phase * 5.0) * ((isKam ? 0.15 : 0.09) * bright);
 
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-            breathLP = breathLP * 0.80 + white * 0.20;
-            const double rosin = breathLP * (0.045 + 0.05 * bright) * attack;
+            breathLP = breathLP * (isKam ? 0.72 : 0.80) + white * (isKam ? 0.28 : 0.20);
+            const double rosin = breathLP * ((isKam ? 0.075 : 0.045) + 0.05 * bright) * attack;
 
-            const double tone = (s1 + s2 + s3 + s4 + s5) * 0.52 + rosin;
+            const double tone = (s1 + s2 + s3 + s4 + s5) * 0.50 + rosin;
 
             ++ageSamples;
             if (ageSamples > maxSamples || env < 0.0005) active = false;
@@ -443,8 +467,11 @@ struct SayrDSPKernel {
     std::array<DSPEvent, kEventQueueSize> queue{};
     std::atomic<uint32_t> writeHead{0};
     std::atomic<uint32_t> readHead{0};
+    double courseDetuneCents = 2.2;
+    int32_t exciterMode = 0;
+    double humanizeAmount = 0.25;
 
-    /* Lock-free 128-sample oscilloscope ring buffer */
+    /* Lock-free oscilloscope ring buffer */
     std::array<float, kScopeSize> scopeRing{};
     std::atomic<uint32_t> scopeWriteIdx{0};
     int scopeDecimCounter = 0;
@@ -617,6 +644,18 @@ struct SayrDSPKernel {
             bodyM1.configureBandpass(135.0, 3.2, sampleRate);
             bodyM2.configureBandpass(310.0, 3.8, sampleRate);
             bodyM3.configureBandpass(1280.0, 2.8, sampleRate);
+        } else if (t == SAYR_TIMBRE_BAGLAMA) {
+            bodyM1.configureBandpass(190.0, 3.5, sampleRate);
+            bodyM2.configureBandpass(640.0, 3.8, sampleRate);
+            bodyM3.configureBandpass(2250.0, 3.2, sampleRate);
+        } else if (t == SAYR_TIMBRE_SANTUR) {
+            bodyM1.configureBandpass(260.0, 2.6, sampleRate);
+            bodyM2.configureBandpass(1220.0, 3.2, sampleRate);
+            bodyM3.configureBandpass(3400.0, 3.0, sampleRate);
+        } else if (t == SAYR_TIMBRE_KAMANCHEH) {
+            bodyM1.configureBandpass(295.0, 4.0, sampleRate);
+            bodyM2.configureBandpass(980.0, 4.2, sampleRate);
+            bodyM3.configureBandpass(2480.0, 3.4, sampleRate);
         } else {
             bodyM1.configureBandpass(105.0, 3.4, sampleRate);
             bodyM2.configureBandpass(245.0, 4.2, sampleRate);
@@ -642,13 +681,14 @@ struct SayrDSPKernel {
             switch (ev.type) {
                 case EventType::Pluck: {
                     const double vel = std::clamp(ev.d2, 0.1, 1.0);
-                    const double spread = (timbreId == SAYR_TIMBRE_OUD || timbreId == SAYR_TIMBRE_QANUN) ? -0.07 : 0.0;
-                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng);
+                    const bool isDoubleCourse = (timbreId == SAYR_TIMBRE_OUD || timbreId == SAYR_TIMBRE_QANUN || timbreId == SAYR_TIMBRE_BAGLAMA || timbreId == SAYR_TIMBRE_SANTUR);
+                    const double spread = isDoubleCourse ? -0.09 : 0.0;
+                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng, exciterMode);
                     nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
 
-                    if (timbreId == SAYR_TIMBRE_OUD || timbreId == SAYR_TIMBRE_QANUN) {
-                        const double detune = (timbreId == SAYR_TIMBRE_QANUN) ? 1.0018 : 1.0011;
-                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, vel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.07, rng);
+                    if (isDoubleCourse && courseDetuneCents > 0.05) {
+                        const double detune = std::pow(2.0, courseDetuneCents / 1200.0);
+                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, vel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode);
                         nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
                     }
                     break;
@@ -664,15 +704,17 @@ struct SayrDSPKernel {
                         d.phase4 = 0.0;
                         rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
                         const double rnd = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-                        d.pitchJitter = 1.0 + rnd * 0.012;
-                        d.vel = std::clamp(ev.d1, 0.15, 1.0);
+                        const double hum = std::clamp(humanizeAmount, 0.0, 1.0);
+                        d.pitchJitter = 1.0 + rnd * (0.006 + hum * 0.030);
+                        const double velJitter = 1.0 + rnd * (hum * 0.14);
+                        d.vel = std::clamp(ev.d1 * velJitter, 0.15, 1.0);
                         d.active = true;
                         nextDrumSlot = (nextDrumSlot + 1) % kMaxDrums;
                     }
                     break;
                 }
                 case EventType::Model: {
-                    const int32_t clampedT = std::clamp(ev.iArg, 0, 4);
+                    const int32_t clampedT = std::clamp(ev.iArg, 0, 7);
                     if (clampedT != timbreId) {
                         timbreId = clampedT;
                         configureFormants(timbreId);
@@ -726,6 +768,12 @@ struct SayrDSPKernel {
                     exprSlide = std::clamp(ev.d2, 0.0, 1.0);
                     break;
                 }
+                case EventType::Articulation: {
+                    courseDetuneCents = std::clamp(ev.d1, 0.0, 8.0);
+                    exciterMode = std::clamp(ev.iArg, 0, 3);
+                    humanizeAmount = std::clamp(ev.d2, 0.0, 1.0);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -777,9 +825,10 @@ struct SayrDSPKernel {
         const int32_t irLen = customActive
             ? std::clamp(customIRLength.load(std::memory_order_acquire), 1, kMaxIRLength)
             : kBuiltInIRLength;
+        const int irSlotIdx = (timbreId == SAYR_TIMBRE_BAGLAMA || timbreId == SAYR_TIMBRE_SANTUR) ? 2 : (timbreId == SAYR_TIMBRE_KAMANCHEH ? 4 : std::clamp(timbreId, 0, 4));
         const float* irPtr = customActive
             ? customIRSlots[activeCustomIRSlot.load(std::memory_order_acquire)].data()
-            : bodyIRs[std::clamp(timbreId, 0, 4)].data();
+            : bodyIRs[irSlotIdx].data();
 
         // Hardware-accelerated SIMD Convolution via Accelerate vDSP_conv
         const int startIdx = histOffset - (irLen - 1);
@@ -1152,6 +1201,16 @@ void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slid
     ev.type = EventType::Expression;
     ev.d1 = pressure;
     ev.d2 = slide;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_articulation(SayrDSPKernel* kernel, double courseDetuneCents, int32_t exciterMode, double humanizeAmount) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Articulation;
+    ev.d1 = courseDetuneCents;
+    ev.iArg = exciterMode;
+    ev.d2 = humanizeAmount;
     kernel->pushEvent(ev);
 }
 

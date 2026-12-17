@@ -14,7 +14,10 @@ typedef enum {
     SAYR_TIMBRE_GUITAR = 1,
     SAYR_TIMBRE_QANUN = 2,
     SAYR_TIMBRE_NEY = 3,
-    SAYR_TIMBRE_BOWED = 4
+    SAYR_TIMBRE_BOWED = 4,
+    SAYR_TIMBRE_BAGLAMA = 5,
+    SAYR_TIMBRE_SANTUR = 6,
+    SAYR_TIMBRE_KAMANCHEH = 7
 } SayrTimbreID;
 
 typedef enum {
@@ -55,6 +58,7 @@ void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain
 void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, double highDb);
 void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents);
 void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slide);
+void sayr_dsp_set_articulation(SayrDSPKernel* kernel, double courseDetuneCents, int32_t exciterMode, double humanizeAmount);
 void sayr_dsp_panic(SayrDSPKernel* kernel);
 
 /* Phase 3 & v2: External .wav Impulse Response convolution loader (up to 8192 taps via Accelerate vDSP) + 5 Curated IR Presets */

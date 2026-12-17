@@ -113,6 +113,9 @@ public final class SayrAudioEngine {
         case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
         case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
         case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
+        case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
+        case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
+        case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
         }
         sayr_dsp_set_acoustic_model(k, tid, rishaPosition, roomAmbience, irMix)
     }
@@ -206,6 +209,11 @@ public final class SayrAudioEngine {
     public func setExpression(pressure: Double, slide: Double) {
         guard let k = dspKernel else { return }
         sayr_dsp_set_expression(k, max(0.0, min(1.0, pressure)), max(0.0, min(1.0, slide)))
+    }
+
+    public func updateArticulation(courseDetuneCents: Double, exciter: ExciterProfile, humanize: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_articulation(k, max(0.0, min(8.0, courseDetuneCents)), Int32(exciter.rawValue), max(0.0, min(1.0, humanize)))
     }
 
     public func triggerDrum(_ kind: IqaBeatKind, velocity: Double = 0.92) {

@@ -339,6 +339,10 @@ public final class StudioState: ObservableObject {
     @Published public var rishaPosition: Double = 0.42
     @Published public var roomAmbience: Double = 0.24
     @Published public var irMix: Double = 0.58
+    @Published public var courseDetuneCents: Double = 2.2
+    @Published public var exciterProfile: ExciterProfile = .risha
+    @Published public var rhythmHumanize: Double = 0.25
+    @Published public var smartDroneFollowModulation: Bool = false
     @Published public var customIRName: String? = nil
     @Published public var customIRTaps: Int = 192
     @Published public var instrumentGain: Double = 1.0
@@ -1507,6 +1511,7 @@ public final class StudioState: ObservableObject {
         audio.updateAcousticModel(timbre: acousticTimbre, rishaPosition: rishaPosition, roomAmbience: roomAmbience, irMix: irMix)
         audio.updateSympatheticResonance(sympatheticResonance)
         audio.updateDroneTimbre(droneTimbre)
+        audio.updateArticulation(courseDetuneCents: courseDetuneCents, exciter: exciterProfile, humanize: rhythmHumanize)
         persistPrefs()
     }
 
