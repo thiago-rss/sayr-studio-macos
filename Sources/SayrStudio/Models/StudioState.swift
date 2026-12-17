@@ -867,7 +867,15 @@ public final class StudioState: ObservableObject {
 
     public var filteredDossiers: [StudyDossier] {
         if studyChapterFilter == "Todos" { return StudyDossierLibrary.all }
-        return StudyDossierLibrary.all.filter { $0.chapter == studyChapterFilter }
+        if studyChapterFilter == "Revisão" {
+            return analytics.dueReviews(in: StudyDossierLibrary.all).map(\.lesson)
+        }
+        return StudyDossierLibrary.all.filter { $0.level.labelPt == studyChapterFilter || $0.chapter == studyChapterFilter }
+    }
+
+    public func openStudyLesson(_ lessonId: String) {
+        selectedDossierId = lessonId
+        studyDrawerOpen = true
     }
 
     public var formattedRecordingTime: String {
@@ -1005,19 +1013,43 @@ public final class StudioState: ObservableObject {
         }
     }
 
-    public func applyDossier(_ dossier: StudyDossier, playPreview: Bool = true) {
-        maqamId = dossier.maqamId
+    public func applyDossier(_ dossier: StudyDossier, playPreview: Bool = true, keepDrawerOpen: Bool = false) {
+        switch dossier.entityMode.lowercased() {
+        case "jins":
+            entityMode = .jins
+            selectedJinsId = dossier.entityId
+            maqamId = dossier.maqamId
+        case "scale":
+            entityMode = .scale
+            selectedScaleId = dossier.entityId
+            maqamId = dossier.maqamId
+        case "chord":
+            entityMode = .chord
+            selectedChordId = dossier.entityId
+            maqamId = dossier.maqamId
+        case "cadence":
+            entityMode = .cadence
+            selectedCadenceId = dossier.entityId
+            activeCadenceStepIndex = 0
+            maqamId = dossier.maqamId
+        default:
+            entityMode = .maqam
+            maqamId = dossier.maqamId
+        }
         rootQ = dossier.rootQ
         bpm = dossier.bpm
         oudTuningId = dossier.oudTuningId
         selectIqa(dossier.iqaId)
-        activePortal = dossier.portal
+        activePortal = PortalKind(rawValue: dossier.portal) ?? .oud
         inSanctuary = false
-        studyDrawerOpen = false
+        if !keepDrawerOpen {
+            studyDrawerOpen = false
+        }
         clearChordHighlight()
         syncDrone()
         rescheduleTransportIfRunning()
-        whisper("Dossiê aplicado: \(dossier.title)")
+        analytics.recordLessonPractice(dossier.id, avgCents: nil, addMinutes: 2)
+        whisper("Lição #\(dossier.number) aplicada: \(dossier.title)")
         if playPreview {
             playSayrPreview()
         }

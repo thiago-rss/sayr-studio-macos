@@ -178,7 +178,18 @@ for targetHz in [293.6648, 359.665, 440.0] {
     expect(centsErr < 0.5, "YIN error too high for \(targetHz) Hz: \(centsErr) cents")
 }
 
-print("PASS [Swift]: 24-TET math, temperaments, Scala .scl/.kbm/.tun codecs, and YIN (<0.5c) verified.")
+// 7. Deep Study Curriculum (26 Modules, 78 Lessons/Dossiers) & Spaced Review Engine
+expect(StudyDossierLibrary.modules.count == 26, "Expected 26 study modules, got \(StudyDossierLibrary.modules.count)")
+expect(StudyDossierLibrary.all.count == 78, "Expected 78 study lessons, got \(StudyDossierLibrary.all.count)")
+let firstLes = StudyDossierLibrary.all[0]
+expect(firstLes.number == 1 && !firstLes.structure.isEmpty && !firstLes.task.isEmpty, "First study lesson missing pedagogy fields")
+let past5Days = Date().addingTimeInterval(-5.0 * 86400.0)
+let revPracticing = SpacedReviewEngine.compute(lessonId: firstLes.id, record: LessonProgressRecord(stage: .practicing, completed: false, note: "", sessions: 2, lastPracticedAt: past5Days))
+expect(revPracticing.isDue && revPracticing.overdueDays >= 0.9, "Spaced review practicing (4d) must be due after 5 days")
+let revMastered = SpacedReviewEngine.compute(lessonId: firstLes.id, record: LessonProgressRecord(stage: .mastered, completed: true, note: "", sessions: 5, lastPracticedAt: past5Days))
+expect(!revMastered.isDue && revMastered.nextReviewInDays == 5, "Spaced review mastered (10d) should not be due after 5 days")
+
+print("PASS [Swift]: 24-TET math, temperaments, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 26-module/78-lesson curriculum & spaced review verified.")
 EOF
 
 swiftc -O \
@@ -186,8 +197,11 @@ swiftc -O \
   -sdk "$SDK" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/StudyCurriculumData.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/StudyDossiers.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 
 "$TEST_BUILD/theory_tests"
-echo "✓ Todos os testes automatizados (C++20 DSP + Swift Teoria/Codecs/YIN) passaram 100%!"
+echo "✓ Todos os testes automatizados (C++20 DSP + Swift Teoria/Codecs/YIN/Academia) passaram 100%!"

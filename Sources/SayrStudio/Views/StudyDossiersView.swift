@@ -1,461 +1,1221 @@
 import SwiftUI
 
-private final class DossierTrainingState: ObservableObject {
-    @Published var quizActive: Bool = false
-    @Published var targetStepQ: Int? = nil
-    @Published var lastGuessedStepQ: Int? = nil
-    @Published var lastGuessCorrect: Bool? = nil
-    @Published var streak: Int = 0
-    @Published var totalHits: Int = 0
+private enum StudyDetailTab: String, CaseIterable, Identifiable {
+    case dossier
+    case coach
+    case notebook
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .dossier: return "Dossiê & Teoria"
+        case .coach: return "Coach & Prática"
+        case .notebook: return "Caderno & Revisão"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .dossier: return "book.pages"
+        case .coach: return "metronome.fill"
+        case .notebook: return "pencil.and.list.clipboard"
+        }
+    }
+}
+
+@MainActor
+private final class StudyCoachUIState: ObservableObject {
+    @Published var detailTab: StudyDetailTab = .dossier
+    @Published var searchQuery: String = ""
+    @Published var noteDraft: String = ""
+    @Published var loadedNoteLessonId: String = ""
+
+    // Ear Challenge (24-TET degrees)
+    @Published var earActive: Bool = false
+    @Published var targetStepQ: Int = 0
+    @Published var targetDegreeLabel: String = ""
+    @Published var attempts: Int = 0
+    @Published var hits: Int = 0
+    @Published var feedback: String = ""
+    @Published var lastCorrect: Bool? = nil
+
+    // Call & Response Coach (3 speeds: 0.65x, 0.85x, 1.0x)
+    @Published var callRespActive: Bool = false
+    @Published var callRespSpeed: Double = 0.85
+    @Published var callRespPhase: String = "IDLE" // IDLE | CALL | RESPONSE
+    @Published var callRespActiveNoteIdx: Int = -1
+    @Published var callRespMotifLabels: [String] = []
+    @Published var callRespProgress: Double = 0.0
+    private var callRespTask: Task<Void, Never>?
+
+    // 10-Minute Daily Warmup Timer (3 phases: 3m + 4m + 3m)
+    @Published var warmupActive: Bool = false
+    @Published var warmupRemainingSec: Int = 600
+    private var warmupTimer: Timer?
+
+    var warmupPhaseTitle: String {
+        if warmupRemainingSec > 420 { return "Fase 1/3 · Afinação & Escala (3m)" }
+        if warmupRemainingSec > 180 { return "Fase 2/3 · Posição & Técnica (4m)" }
+        return "Fase 3/3 · Sayr & Improviso (3m)"
+    }
+
+    var formattedWarmupTime: String {
+        String(format: "%02d:%02d", warmupRemainingSec / 60, warmupRemainingSec % 60)
+    }
+
+    func stopAllTimers() {
+        callRespTask?.cancel()
+        callRespTask = nil
+        callRespActive = false
+        callRespPhase = "IDLE"
+        callRespActiveNoteIdx = -1
+        callRespProgress = 0
+        warmupTimer?.invalidate()
+        warmupTimer = nil
+        warmupActive = false
+    }
+
+    func toggleWarmup(state: StudioState, lesson: StudyDossier) {
+        if warmupActive {
+            warmupTimer?.invalidate()
+            warmupTimer = nil
+            warmupActive = false
+            return
+        }
+        warmupRemainingSec = 600
+        warmupActive = true
+        state.applyDossier(lesson, playPreview: false, keepDrawerOpen: true)
+        state.whisper("Aquecimento de 10 min iniciado · Fase 1: Afinação & Escala")
+        warmupTimer?.invalidate()
+        warmupTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.warmupActive else { return }
+                if self.warmupRemainingSec > 0 {
+                    self.warmupRemainingSec -= 1
+                } else {
+                    self.warmupTimer?.invalidate()
+                    self.warmupTimer = nil
+                    self.warmupActive = false
+                    state.analytics.recordLessonPractice(lesson.id, avgCents: nil, addMinutes: 10)
+                    state.whisper("Aquecimento de 10 min concluído e registrado no Diário!")
+                }
+            }
+        }
+    }
+
+    func startCallResponse(state: StudioState, lesson: StudyDossier) {
+        stopCallResponse()
+        let maqam = state.allMaqamat.first { $0.id == lesson.maqamId } ?? MicrotonalTheory.maqamat[0]
+        let steps = Array(maqam.steps24.prefix(5))
+        let baseQ = 120 + lesson.rootQ
+        callRespMotifLabels = steps.map { MicrotonalTheory.noteLabel(forQuarterTone: baseQ + $0) }
+        callRespActive = true
+        let speed = callRespSpeed
+
+        callRespTask = Task { [weak self] in
+            guard let self else { return }
+            let stepSec = 0.46 / max(0.5, speed)
+            let responseSec = max(2.2, stepSec * Double(steps.count) * 1.35)
+            while !Task.isCancelled && self.callRespActive {
+                self.callRespPhase = "CALL"
+                self.callRespProgress = 0.0
+                for (idx, stepQ) in steps.enumerated() {
+                    if Task.isCancelled || !self.callRespActive { return }
+                    self.callRespActiveNoteIdx = idx
+                    self.callRespProgress = Double(idx + 1) / Double(max(1, steps.count))
+                    state.playNote(quarterTone: baseQ + stepQ, velocity: idx == 0 ? 0.90 : 0.78, recordToMotif: false)
+                    try? await Task.sleep(nanoseconds: UInt64(stepSec * 1_000_000_000))
+                }
+                if Task.isCancelled || !self.callRespActive { return }
+                self.callRespPhase = "RESPONSE"
+                self.callRespActiveNoteIdx = -1
+                let ticks = 20
+                for t in 0...ticks {
+                    if Task.isCancelled || !self.callRespActive { return }
+                    self.callRespProgress = Double(t) / Double(ticks)
+                    try? await Task.sleep(nanoseconds: UInt64((responseSec / Double(ticks)) * 1_000_000_000))
+                }
+            }
+        }
+    }
+
+    func stopCallResponse() {
+        callRespTask?.cancel()
+        callRespTask = nil
+        callRespActive = false
+        callRespPhase = "IDLE"
+        callRespActiveNoteIdx = -1
+        callRespProgress = 0
+    }
 }
 
 struct StudyDossiersView: View {
     @ObservedObject var state: StudioState
-    @StateObject private var train = DossierTrainingState()
+    @ObservedObject var analytics: StudyAnalyticsStore
+    @StateObject private var coach = StudyCoachUIState()
+
+    init(state: StudioState) {
+        self.state = state
+        self.analytics = state.analytics
+    }
+
+    private let levelFilters: [String] = [
+        "Todos",
+        StudyLevel.foundation.labelPt,
+        StudyLevel.intermediate.labelPt,
+        StudyLevel.advanced.labelPt,
+        StudyLevel.mastery.labelPt,
+        StudyLevel.world.labelPt,
+        "Revisão"
+    ]
+
+    private var filteredModules: [StudyModule] {
+        let q = coach.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let dueIds = Set(analytics.dueReviews(in: StudyDossierLibrary.all).map(\.lesson.id))
+
+        return StudyDossierLibrary.modules.compactMap { mod in
+            let lessons = mod.lessons.filter { les in
+                if state.studyChapterFilter == "Revisão" {
+                    if !dueIds.contains(les.id) { return false }
+                } else if state.studyChapterFilter != "Todos" {
+                    if les.level.labelPt != state.studyChapterFilter { return false }
+                }
+                guard !q.isEmpty else { return true }
+                return les.title.lowercased().contains(q)
+                    || les.moduleTitle.lowercased().contains(q)
+                    || les.subtitle.lowercased().contains(q)
+                    || les.maqamId.lowercased().contains(q)
+                    || les.tags.contains(where: { $0.lowercased().contains(q) })
+            }
+            guard !lessons.isEmpty else { return nil }
+            return StudyModule(id: mod.id, order: mod.order, level: mod.level, title: mod.title, lessons: lessons)
+        }
+    }
 
     var body: some View {
         let p = state.palette
-        let dossier = state.selectedDossier
-        let hairline = p.ink.opacity(p.isLight ? 0.10 : 0.13)
-        let dossierMaqam = state.allMaqamat.first { $0.id == dossier.maqamId } ?? state.currentMaqam
-        let rootName = MicrotonalTheory.roots.first { $0.id == dossier.rootQ }?.label ?? "C"
+        let arch = state.architecture
+        let active = state.selectedDossier
+        let totalCount = max(1, StudyDossierLibrary.all.count)
+        let doneCount = analytics.completedCount(in: StudyDossierLibrary.all)
+        let masteredCount = analytics.masteredCount(in: StudyDossierLibrary.all)
+        let dueReviews = analytics.dueReviews(in: StudyDossierLibrary.all)
+        let progressRatio = Double(doneCount) / Double(totalCount)
+        let visibleModules = filteredModules
 
         ZStack {
-            Color.black.opacity(p.isLight ? 0.28 : 0.60)
+            Color.black.opacity(p.isLight ? 0.30 : 0.62)
                 .ignoresSafeArea()
-                .onTapGesture { state.studyDrawerOpen = false }
+                .onTapGesture {
+                    coach.stopAllTimers()
+                    state.studyDrawerOpen = false
+                }
 
             VStack(spacing: 0) {
-                // Header Bar (Smoke & Mirrors Native Glass)
-                HStack(alignment: .center, spacing: 12) {
-                    SayrBrandMedallionView(palette: p, size: 32)
+                // MARK: - Top Academy Header with Progress Ring & Journal KPIs
+                HStack(spacing: 14) {
+                    progressRing(ratio: progressRatio, done: doneCount, total: totalCount, palette: p)
+
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("DOSSIÊS DE ESTUDO & TREINO AUDITIVO · 24-TET")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .tracking(1.7)
+                        Text("ACADEMIA SAYR · CURRÍCULO APROFUNDADO 24-TET")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.6)
                             .foregroundStyle(p.brass)
-                        Text("Biblioteca Curatorial de Maqam, Tetracordes, Ritmos & Fusão")
-                            .font(.system(size: 19, weight: .medium, design: .serif))
+                        Text("Guia de Estudos, Dossiês & Coach Ativo")
+                            .font(.system(size: 19, weight: .semibold, design: .serif))
                             .foregroundStyle(p.ink)
+                        Text("\(StudyDossierLibrary.modules.count) Módulos · \(StudyDossierLibrary.all.count) Lições · \(masteredCount) Dominadas · \(analytics.journal.studyDays.count) dias (\(analytics.journal.totalMinutes) min)")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(p.muted)
                     }
 
                     Spacer()
 
-                    Button {
-                        state.playSayrPreview()
-                    } label: {
-                        Label("Ouvir Escala Atual", systemImage: "play.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 12)
+                    if !dueReviews.isEmpty {
+                        Button {
+                            state.studyChapterFilter = "Revisão"
+                            if let first = dueReviews.first?.lesson {
+                                selectLesson(first)
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "clock.badge.exclamationmark.fill")
+                                    .font(.system(size: 10.5))
+                                Text("\(dueReviews.count) para revisar")
+                                    .font(.system(size: 10.5, weight: .bold))
+                            }
+                            .padding(.horizontal, 11)
                             .padding(.vertical, 6)
-                            .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.18 : 0.22)))
-                            .overlay(Capsule().stroke(p.brass.opacity(0.48), lineWidth: 0.85))
-                            .foregroundStyle(p.brass)
+                            .background(Capsule().fill(p.micro.opacity(0.20)))
+                            .overlay(Capsule().stroke(p.micro.opacity(0.60), lineWidth: 0.9))
+                            .foregroundStyle(p.micro)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     Button {
+                        analytics.logPracticeMinutes(10, lessonId: active.id)
+                        state.whisper("+10 min registrados no Diário de Prática")
+                    } label: {
+                        Label("+10 min", systemImage: "timer")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                            .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Registrar 10 minutos de estudo prático no Diário")
+
+                    Button {
+                        coach.stopAllTimers()
                         state.studyDrawerOpen = false
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(p.muted)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
-                            .overlay(Circle().stroke(hairline, lineWidth: 0.8))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(p.ink.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
-                    .help("Fechar dossiês (⌘J)")
                 }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 15)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
                 .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
-                        .frame(height: 1)
+                    Rectangle().fill(p.ink.opacity(0.08)).frame(height: 0.8)
                 }
 
-                // Chapter Filter Pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(StudyDossierLibrary.chapters, id: \.self) { chap in
-                            let active = state.studyChapterFilter == chap
-                            Button {
-                                state.studyChapterFilter = chap
-                                if let first = state.filteredDossiers.first,
-                                   !state.filteredDossiers.contains(where: { $0.id == state.selectedDossierId }) {
-                                    state.selectedDossierId = first.id
-                                    resetQuiz()
-                                }
-                            } label: {
-                                Text(chap)
-                                    .font(.system(size: 11, weight: active ? .semibold : .medium))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 5.5)
-                                    .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.20 : 0.24) : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
-                                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.55) : hairline, lineWidth: 0.85))
-                                    .foregroundStyle(active ? p.brass : p.ink)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 10)
-                }
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(hairline).frame(height: 0.8)
-                }
-
-                // Split Master-Detail Body
-                HStack(spacing: 0) {
-                    // Left Dossier Index
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 7) {
-                            ForEach(state.filteredDossiers) { item in
-                                let selected = item.id == dossier.id
+                // MARK: - Level Filters + Instant Search
+                HStack(spacing: 10) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(levelFilters, id: \.self) { lvl in
+                                let sel = state.studyChapterFilter == lvl
+                                let badgeCount: Int = {
+                                    if lvl == "Todos" { return StudyDossierLibrary.all.count }
+                                    if lvl == "Revisão" { return dueReviews.count }
+                                    return StudyDossierLibrary.all.filter { $0.level.labelPt == lvl }.count
+                                }()
                                 Button {
-                                    state.selectedDossierId = item.id
-                                    resetQuiz()
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(item.chapter.uppercased())
-                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(selected ? p.brass : p.muted)
-                                        Text(item.title)
-                                            .font(.system(size: 13, weight: .semibold, design: .serif))
-                                            .foregroundStyle(p.ink)
-                                            .lineLimit(2)
-                                        Text(item.subtitle)
-                                            .font(.system(size: 10.5))
-                                            .foregroundStyle(p.muted)
-                                            .lineLimit(2)
+                                    state.studyChapterFilter = lvl
+                                    if let first = filteredModules.first?.lessons.first {
+                                        selectLesson(first)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(11)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .fill(selected ? p.brass.opacity(p.isLight ? 0.14 : 0.18) : Color.clear)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .stroke(selected ? p.brass.opacity(0.45) : Color.clear, lineWidth: 0.9)
-                                    )
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(lvl)
+                                            .font(.system(size: 10.5, weight: sel ? .bold : .medium))
+                                        Text("\(badgeCount)")
+                                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                            .opacity(0.75)
+                                    }
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(sel ? p.brass.opacity(0.24) : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                                    .overlay(Capsule().stroke(sel ? p.brass.opacity(0.60) : p.ink.opacity(0.10), lineWidth: 0.85))
+                                    .foregroundStyle(sel ? p.brass : p.muted)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(12)
-                    }
-                    .frame(width: 286)
-                    .background(p.ground.opacity(p.isLight ? 0.25 : 0.26))
-                    .overlay(alignment: .trailing) {
-                        Rectangle().fill(hairline).frame(width: 0.8)
                     }
 
-                    // Right Editorial Reading & Interactive Training Pane
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 15) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(dossier.chapter.uppercased())
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .tracking(1.5)
-                                    .foregroundStyle(p.brass)
-
-                                Text(dossier.title)
-                                    .font(.system(size: 25, weight: .medium, design: .serif))
-                                    .foregroundStyle(p.ink)
-
-                                Text(dossier.subtitle)
-                                    .font(.system(size: 13.5, design: .serif))
-                                    .italic()
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(p.muted)
+                        TextField("Buscar lição, maqam, tag...", text: $coach.searchQuery)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(p.ink)
+                        if !coach.searchQuery.isEmpty {
+                            Button {
+                                coach.searchQuery = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(p.muted)
                             }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .frame(width: 218)
+                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                    .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(p.ink.opacity(0.08)).frame(height: 0.8)
+                }
 
-                            // Tags
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(dossier.tags, id: \.self) { tag in
-                                        Text(tag)
-                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(p.brass)
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 4)
-                                            .background(Capsule().fill(p.brass.opacity(0.13)))
-                                            .overlay(Capsule().stroke(p.brass.opacity(0.32), lineWidth: 0.8))
-                                    }
-                                }
-                            }
-
-                            // Interactive Training Lab ("Laboratório de Treino do Dossiê")
-                            dossierTrainingLab(dossier: dossier, maqam: dossierMaqam, rootName: rootName, palette: p, hairline: hairline)
-
-                            // Editorial Dossier Blocks
-                            dossierCard(label: "ESTRUTURA & PERCURSO MELÓDICO", accent: p.brass, bodyText: dossier.structure, palette: p, hairline: hairline)
-                            dossierCard(label: "TEMPERAMENTO & ENTONAÇÃO VIVA", accent: p.micro, bodyText: dossier.temperament, palette: p, hairline: hairline)
-                            dossierCard(label: "ARMADILHA CLÁSSICA A EVITAR", accent: p.statusWarn, bodyText: dossier.pitfall, palette: p, hairline: hairline)
-
-                            // Repertoire References
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("REPERTÓRIO DE REFERÊNCIA")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .tracking(1.4)
-                                    .foregroundStyle(p.accentBlue)
-
-                                ForEach(dossier.repertoire) { ref in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack {
-                                            Text(ref.piece)
-                                                .font(.system(size: 13.5, weight: .semibold, design: .serif))
-                                                .foregroundStyle(p.ink)
-                                            Text("— \(ref.artist)")
-                                                .font(.system(size: 12, design: .serif))
-                                                .italic()
-                                                .foregroundStyle(p.muted)
-                                        }
-                                        Text(ref.listenFor)
-                                            .font(.system(size: 12))
-                                            .lineSpacing(2.5)
-                                            .foregroundStyle(p.ink.opacity(0.88))
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .padding(13)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.05)))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(hairline, lineWidth: 0.8))
+                // MARK: - Split Master-Detail Curriculum Workspace
+                HStack(spacing: 0) {
+                    // Left: 26-Module Grouped Curriculum Index
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            if visibleModules.isEmpty {
+                                Text("Nenhuma lição encontrada para este filtro.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(p.muted)
+                                    .padding(16)
+                            } else {
+                                ForEach(visibleModules) { mod in
+                                    moduleSection(mod, activeId: active.id, palette: p)
                                 }
                             }
                         }
-                        .padding(22)
+                        .padding(12)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: 320)
+                    .overlay(alignment: .trailing) {
+                        Rectangle().fill(p.ink.opacity(0.08)).frame(width: 0.8)
+                    }
+
+                    // Right: Lesson Header + 3 Pedagogical Sub-Tabs
+                    VStack(spacing: 0) {
+                        lessonHeaderBar(active, palette: p)
+
+                        // Sub-Tab Switcher
+                        HStack(spacing: 6) {
+                            ForEach(StudyDetailTab.allCases) { tab in
+                                let sel = coach.detailTab == tab
+                                Button {
+                                    coach.detailTab = tab
+                                    if tab == .notebook {
+                                        syncNoteDraft(for: active.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: tab.icon)
+                                            .font(.system(size: 11, weight: .semibold))
+                                        Text(tab.label)
+                                            .font(.system(size: 11, weight: sel ? .bold : .medium))
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(sel ? p.brass.opacity(0.20) : Color.clear))
+                                    .overlay(Capsule().stroke(sel ? p.brass.opacity(0.55) : p.ink.opacity(0.10), lineWidth: 0.85))
+                                    .foregroundStyle(sel ? p.brass : p.muted)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                            if let next = StudyDossierLibrary.nextLesson(after: active.id) {
+                                Button {
+                                    selectLesson(next)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text("Lição #\(next.number)")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                        Image(systemName: "arrow.right")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                    }
+                                    .foregroundStyle(p.accentBlue)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 9)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(p.ink.opacity(0.08)).frame(height: 0.8)
+                        }
+
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                switch coach.detailTab {
+                                case .dossier:
+                                    dossierTheoryPane(active, palette: p, arch: arch)
+                                case .coach:
+                                    coachPracticePane(active, palette: p, arch: arch)
+                                case .notebook:
+                                    notebookReviewPane(active, palette: p, arch: arch)
+                                }
+                            }
+                            .padding(20)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .frame(maxWidth: 990, maxHeight: 690)
-            .sayrSmokeGlass(palette: p, cornerRadius: 26, material: .hudWindow, tintOpacity: p.isLight ? 0.78 : 0.72, borderAccent: p.brass.opacity(0.30), shadowRadius: 36)
-            .padding(24)
+            .frame(width: 1080, height: 730)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.78 : 0.72,
+                borderAccent: p.brass.opacity(0.32),
+                shadowRadius: 34
+            )
+        }
+        .onAppear {
+            syncNoteDraft(for: active.id)
+        }
+        .onDisappear {
+            coach.stopAllTimers()
         }
     }
 
-    // MARK: - Interactive Ear & Studio Practice Lab inside each Dossier
+    // MARK: - Progress Ring (Metal .drawingGroup())
 
-    private func dossierTrainingLab(
-        dossier: StudyDossier,
-        maqam: MaqamDefinition,
-        rootName: String,
-        palette p: SayrPalette,
-        hairline: Color
-    ) -> some View {
-        let baseQ = 120 + dossier.rootQ
+    private func progressRing(ratio: Double, done: Int, total: Int, palette p: SayrPalette) -> some View {
+        let clamped = max(0.0, min(1.0, ratio))
+        return ZStack {
+            Circle()
+                .stroke(p.ink.opacity(0.12), lineWidth: 4.5)
+            Circle()
+                .trim(from: 0, to: CGFloat(clamped))
+                .stroke(
+                    LinearGradient(colors: [p.brass, p.micro], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text("\(Int(round(clamped * 100)))%")
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.ink)
+                Text("\(done)/\(total)")
+                    .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(p.muted)
+            }
+        }
+        .frame(width: 50, height: 50)
+        .drawingGroup()
+    }
 
-        return VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: "ear.and.waveform")
-                    .font(.system(size: 12, weight: .semibold))
+    // MARK: - Left Module Section
+
+    private func moduleSection(_ mod: StudyModule, activeId: String, palette p: SayrPalette) -> some View {
+        let modDone = analytics.completedCount(in: mod.lessons)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: mod.level.sfSymbol)
+                    .font(.system(size: 9.5))
                     .foregroundStyle(p.brass)
-                Text("LABORATÓRIO DE TREINO · \(maqam.name.uppercased()) (\(rootName)) · \(dossier.bpm) BPM")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.3)
-                    .foregroundStyle(p.brass)
+                Text(mod.title)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(p.ink.opacity(0.88))
+                    .lineLimit(1)
                 Spacer()
-                if train.streak > 0 {
-                    Text("Sequência: \(train.streak) · Acertos: \(train.totalHits)")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.statusOk)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(p.statusOk.opacity(0.14)))
+                Text("\(modDone)/\(mod.lessons.count)")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(modDone == mod.lessons.count ? p.statusOk : p.muted)
+            }
+            .padding(.horizontal, 6)
+            .padding(.top, 4)
+
+            ForEach(mod.lessons) { les in
+                let sel = les.id == activeId
+                let rec = analytics.progress(for: les.id)
+                let rev = analytics.reviewInfo(for: les.id)
+
+                Button {
+                    selectLesson(les)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(String(format: "#%02d", les.number))
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(sel ? p.brass : p.muted)
+                            .frame(width: 26, alignment: .leading)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(les.title)
+                                .font(.system(size: 12, weight: sel ? .semibold : .medium, design: .serif))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+
+                            HStack(spacing: 6) {
+                                Text(les.duration)
+                                    .font(.system(size: 8.5, design: .monospaced))
+                                    .foregroundStyle(p.muted)
+                                Text("·")
+                                    .font(.system(size: 8.5))
+                                    .foregroundStyle(p.muted.opacity(0.6))
+                                Text(les.entityModeLabel)
+                                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(p.accentBlue)
+                                if rev.isDue {
+                                    Text("REVISAR")
+                                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(p.micro)
+                                }
+                            }
+                        }
+
+                        Spacer(minLength: 2)
+
+                        Image(systemName: rec.completed ? "checkmark.circle.fill" : rec.stage.sfSymbol)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(rec.completed ? p.statusOk : (rec.stage == .practicing ? p.brass : p.muted.opacity(0.45)))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 11).fill(sel ? p.brass.opacity(p.isLight ? 0.16 : 0.20) : p.ink.opacity(p.isLight ? 0.03 : 0.04)))
+                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(sel ? p.brass.opacity(0.55) : p.ink.opacity(0.07), lineWidth: 0.85))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Lesson Header Bar (Mastery + Completion + Preset Metadata)
+
+    private func lessonHeaderBar(_ active: StudyDossier, palette p: SayrPalette) -> some View {
+        let rec = analytics.progress(for: active.id)
+        let rootLbl = MicrotonalTheory.roots.first { $0.id == active.rootQ }?.label ?? "C"
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("LIÇÃO #\(active.number)")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                        Text("·")
+                            .foregroundStyle(p.muted)
+                        Text(active.level.labelPt.uppercased())
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.micro)
+                        Text("·")
+                            .foregroundStyle(p.muted)
+                        Text("\(active.duration) · \(active.entityModeLabel) em \(rootLbl) · \(active.bpm) BPM")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                    }
+
+                    Text(active.title)
+                        .font(.system(size: 21, weight: .semibold, design: .serif))
+                        .foregroundStyle(p.ink)
+
+                    Text(active.subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(p.muted)
+                        .lineSpacing(2)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 6) {
+                    Button {
+                        analytics.toggleLessonCompleted(active.id)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: rec.completed ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(rec.completed ? "Concluída" : "Marcar Concluída")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(rec.completed ? p.statusOk.opacity(0.20) : p.ink.opacity(0.06)))
+                        .overlay(Capsule().stroke(rec.completed ? p.statusOk.opacity(0.60) : p.ink.opacity(0.14), lineWidth: 0.85))
+                        .foregroundStyle(rec.completed ? p.statusOk : p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    // 3 Mastery Stages (Web studyCoachView.js parity)
+                    HStack(spacing: 4) {
+                        ForEach(StudyMasteryStage.allCases) { stg in
+                            let isStage = rec.stage == stg
+                            Button {
+                                analytics.setLessonStage(active.id, stage: stg)
+                                state.whisper("Estágio: \(stg.labelPt)")
+                            } label: {
+                                Text(stg.labelPt)
+                                    .font(.system(size: 9.5, weight: isStage ? .bold : .medium))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(Capsule().fill(isStage ? p.brass.opacity(0.22) : Color.clear))
+                                    .overlay(Capsule().stroke(isStage ? p.brass.opacity(0.55) : p.ink.opacity(0.10), lineWidth: 0.75))
+                                    .foregroundStyle(isStage ? p.brass : p.muted)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
             }
 
-            // Primary Practice CTAs
+            if !active.tags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(active.tags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                .foregroundStyle(p.muted)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(p.ink.opacity(0.08)).frame(height: 0.8)
+        }
+    }
+
+    // MARK: - Tab 1: Dossiê & Teoria
+
+    private func dossierTheoryPane(_ active: StudyDossier, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 1-Click Studio Launch Strip
             HStack(spacing: 8) {
                 Button {
-                    state.applyDossier(dossier, playPreview: true)
+                    state.applyDossier(active, playPreview: true)
                 } label: {
-                    Label("Aplicar & Ouvir", systemImage: "play.circle.fill")
+                    Label("Aplicar no Estúdio & Ouvir", systemImage: "play.fill")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.22 : 0.26)))
-                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(p.brass.opacity(0.24)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.62), lineWidth: 0.95))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
 
                 Button {
-                    state.applyDossier(dossier, playPreview: false)
+                    state.applyDossier(active, playPreview: false)
                     if !state.droneEnabled { state.toggleDrone() }
                     if !state.transportRunning { state.toggleTransport() }
-                    state.whisper("Treino ativo: Drone 3:2 + \(state.currentIqa.name) (\(dossier.bpm) BPM)")
+                    state.whisper("Sessão guiada com Drone + \(state.currentIqa.name)")
                 } label: {
-                    Label("Praticar com Drone + Ritmo", systemImage: "metronome")
-                        .font(.system(size: 11, weight: .medium))
+                    Label("Drone + Iqa' (\(active.bpm) BPM)", systemImage: "metronome.fill")
+                        .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
-                        .overlay(Capsule().stroke(hairline, lineWidth: 0.85))
-                        .foregroundStyle(p.ink)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    state.applyDossier(dossier, playPreview: false)
-                    state.activePortal = .oud
-                    state.mirrorPortal = .melograph
-                    state.mirrorOpen = true
-                    state.inSanctuary = false
-                    state.studyDrawerOpen = false
-                } label: {
-                    Label("Treinar no Melograph", systemImage: "waveform.path.ecg")
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(p.accentBlue.opacity(0.14)))
-                        .overlay(Capsule().stroke(p.accentBlue.opacity(0.42), lineWidth: 0.85))
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(p.accentBlue.opacity(0.16)))
+                        .overlay(Capsule().stroke(p.accentBlue.opacity(0.50), lineWidth: 0.9))
                         .foregroundStyle(p.accentBlue)
                 }
                 .buttonStyle(.plain)
 
-                Spacer()
-
                 Button {
-                    startEarChallenge(maqam: maqam, baseQ: baseQ)
+                    state.applyDossier(active, playPreview: false)
+                    state.activePortal = .oud
+                    state.mirrorPortal = .melograph
+                    state.mirrorOpen = true
+                    if !state.droneEnabled { state.toggleDrone() }
+                    state.whisper("Oud + Melograph abertos para Lição #\(active.number)")
                 } label: {
-                    Label(train.quizActive ? "Repetir Nota" : "Testar Ouvido", systemImage: "ear.fill")
+                    Label("Treinar no Melograph", systemImage: "waveform.path.ecg")
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(p.micro.opacity(0.18)))
-                        .overlay(Capsule().stroke(p.micro.opacity(0.50), lineWidth: 0.85))
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(p.micro.opacity(0.16)))
+                        .overlay(Capsule().stroke(p.micro.opacity(0.50), lineWidth: 0.9))
                         .foregroundStyle(p.micro)
                 }
                 .buttonStyle(.plain)
             }
 
-            // Interactive Degree Pills (Click to listen OR answer Ear Training challenge)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(maqam.steps24.enumerated()), id: \.offset) { idx, step in
-                        let noteQ = baseQ + step
-                        let noteLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: noteQ)
-                        let isMicro = step % 2 != 0
-                        let isGuessed = train.lastGuessedStepQ == step
-                        let badgeColor: Color = {
-                            if isGuessed, let ok = train.lastGuessCorrect {
-                                return ok ? p.statusOk : p.statusDanger
+            // Guided Task & Ear Tip (WEB Study Guide Core)
+            if !active.task.isEmpty || !active.earTip.isEmpty {
+                HStack(alignment: .top, spacing: 10) {
+                    if !active.task.isEmpty {
+                        dossierCard(title: "TAREFA PRÁTICA", icon: "target", body: active.task, accent: p.statusOk, palette: p)
+                    }
+                    if !active.earTip.isEmpty {
+                        dossierCard(title: "DICA AUDITIVA (OUVIDO 24-TET)", icon: "ear.fill", body: active.earTip, accent: p.brass, palette: p)
+                    }
+                }
+            }
+
+            // Deep Theoretical Dossier Cards
+            dossierCard(title: "ESTRUTURA & CONDUÇÃO (SAYR)", icon: "square.stack.3d.up.fill", body: active.structure, accent: p.brass, palette: p)
+            if !active.temperament.isEmpty {
+                dossierCard(title: "TEMPERAMENTO & AFINAÇÃO MICROTONAL", icon: "tuningfork", body: active.temperament, accent: p.micro, palette: p)
+            }
+            if !active.pitfall.isEmpty {
+                dossierCard(title: "ARMADILHA COMUM & SOLUÇÃO", icon: "exclamationmark.triangle.fill", body: active.pitfall, accent: p.statusDanger, palette: p)
+            }
+
+            // Repertoire References
+            if !active.repertoire.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("REPERTÓRIO DE REFERÊNCIA")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.5)
+                        .foregroundStyle(p.accentBlue)
+
+                    ForEach(active.repertoire) { ref in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(ref.piece)
+                                    .font(.system(size: 13, weight: .semibold, design: .serif))
+                                    .foregroundStyle(p.ink)
+                                Spacer()
+                                Text(ref.artist)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(p.brass)
                             }
-                            if step == 0 { return p.luthier.rootGem }
-                            if isMicro { return p.luthier.microGem }
-                            return p.ink.opacity(p.isLight ? 0.06 : 0.08)
-                        }()
+                            Text(ref.listenFor)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(p.muted)
+                                .lineSpacing(2)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.08), lineWidth: 0.8))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Tab 2: Coach & Prática (Call & Response + 10m Warmup + A/B Contrast + Ear Quiz)
+
+    private func coachPracticePane(_ active: StudyDossier, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let maqam = state.allMaqamat.first { $0.id == active.maqamId } ?? MicrotonalTheory.maqamat[0]
+        let baseQ = 120 + active.rootQ
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // 1. Call & Response Coach (3 Speeds)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("COACH · CALL & RESPONSE EM 3 VELOCIDADES")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.4)
+                            .foregroundStyle(p.brass)
+                        Text("O estúdio toca o motivo 24-TET da lição e abre uma janela de resposta para você repetir no instrumento.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(p.muted)
+                    }
+                    Spacer()
+
+                    HStack(spacing: 4) {
+                        ForEach([0.65, 0.85, 1.0], id: \.self) { sp in
+                            let sel = abs(coach.callRespSpeed - sp) < 0.01
+                            Button(String(format: "%.2g×", sp)) {
+                                coach.callRespSpeed = sp
+                                if coach.callRespActive {
+                                    coach.startCallResponse(state: state, lesson: active)
+                                }
+                            }
+                            .font(.system(size: 10, weight: sel ? .bold : .medium, design: .monospaced))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(sel ? p.brass.opacity(0.22) : p.ink.opacity(0.06)))
+                            .overlay(Capsule().stroke(sel ? p.brass.opacity(0.55) : p.ink.opacity(0.10), lineWidth: 0.8))
+                            .foregroundStyle(sel ? p.brass : p.muted)
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Button {
+                        if coach.callRespActive {
+                            coach.stopCallResponse()
+                        } else {
+                            coach.startCallResponse(state: state, lesson: active)
+                        }
+                    } label: {
+                        Label(coach.callRespActive ? "Parar" : "Iniciar Call & Response", systemImage: coach.callRespActive ? "stop.fill" : "repeat")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(coach.callRespActive ? p.statusDanger.opacity(0.22) : p.brass.opacity(0.24)))
+                            .overlay(Capsule().stroke(coach.callRespActive ? p.statusDanger.opacity(0.60) : p.brass.opacity(0.60), lineWidth: 0.9))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if coach.callRespActive {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(coach.callRespPhase == "CALL" ? "OUÇA O MOTIVO" : "SUA VEZ NO INSTRUMENTO")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill((coach.callRespPhase == "CALL" ? p.accentBlue : p.statusOk).opacity(0.20)))
+                                .foregroundStyle(coach.callRespPhase == "CALL" ? p.accentBlue : p.statusOk)
+
+                            ForEach(Array(coach.callRespMotifLabels.enumerated()), id: \.offset) { idx, lbl in
+                                let playing = coach.callRespPhase == "CALL" && coach.callRespActiveNoteIdx == idx
+                                Text(lbl)
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(playing ? p.brass.opacity(0.32) : p.ink.opacity(0.06)))
+                                    .overlay(Capsule().stroke(playing ? p.brass : p.ink.opacity(0.10), lineWidth: 0.85))
+                                    .foregroundStyle(playing ? p.ink : p.muted)
+                            }
+                            Spacer()
+                        }
+
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(p.ink.opacity(0.10))
+                                Capsule()
+                                    .fill(coach.callRespPhase == "CALL" ? p.accentBlue : p.statusOk)
+                                    .frame(width: max(4, g.size.width * CGFloat(coach.callRespProgress)))
+                            }
+                        }
+                        .frame(height: 5)
+                    }
+                    .padding(11)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.ground.opacity(p.isLight ? 0.55 : 0.45)))
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.26), lineWidth: 0.9))
+
+            // 2. 10-Min Daily Warmup + A/B Microtonal Contrast
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("AQUECIMENTO DIÁRIO (10 MIN)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.statusOk)
+                    Text(coach.warmupActive ? coach.warmupPhaseTitle : "3m Afinação/Escala · 4m Posição/Técnica · 3m Sayr/Improviso")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                    HStack {
+                        Button {
+                            coach.toggleWarmup(state: state, lesson: active)
+                        } label: {
+                            Label(coach.warmupActive ? "Pausar (\(coach.formattedWarmupTime))" : "Iniciar Rotina 10:00", systemImage: coach.warmupActive ? "pause.fill" : "timer")
+                                .font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(p.statusOk.opacity(0.20)))
+                                .overlay(Capsule().stroke(p.statusOk.opacity(0.55), lineWidth: 0.9))
+                                .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("CONTRASTE AUDITIVO A/B (A4 = \(Int(state.a4Hz)) Hz)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.micro)
+                    Text("Compare instantaneamente a 3ª menor temperada (300¢) com a 3ª neutra Rast (350¢).")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                    HStack(spacing: 8) {
+                        Button {
+                            playContrast(baseQ: baseQ, deltaQ: 6, label: "A · 3ª Menor (b3 · 300¢)")
+                        } label: {
+                            Label("A · b3 (300¢)", systemImage: "speaker.wave.2.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6.5)
+                                .background(Capsule().fill(p.ink.opacity(0.07)))
+                                .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                                .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
 
                         Button {
-                            handleDegreeTap(stepQ: step, noteQ: noteQ, maqam: maqam, baseQ: baseQ)
+                            playContrast(baseQ: baseQ, deltaQ: 7, label: "B · 3ª Neutra (3- · 350¢)")
                         } label: {
-                            VStack(spacing: 2) {
-                                Text(noteLbl)
-                                    .font(.system(size: 11.5, weight: .bold))
-                                Text("\(idx + 1)º · \(step * 50)¢")
-                                    .font(.system(size: 8.5, design: .monospaced))
-                                    .opacity(0.84)
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(badgeColor))
-                            .overlay(Capsule().stroke((step == 0 || isMicro || isGuessed) ? Color.white.opacity(0.25) : hairline, lineWidth: 0.85))
-                            .foregroundStyle((step == 0 || isMicro || isGuessed) ? Color(hex: 0xFFFDF8) : p.ink)
+                            Label("B · 3- (350¢)", systemImage: "speaker.wave.2.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6.5)
+                                .background(Capsule().fill(p.micro.opacity(0.18)))
+                                .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.85))
+                                .foregroundStyle(p.micro)
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
             }
 
-            if train.quizActive {
-                HStack(spacing: 8) {
-                    if let ok = train.lastGuessCorrect {
-                        Text(ok ? "Acertou! Clique em “Repetir Nota” ou aguarde o próximo grau." : "Tente novamente — ouça a tônica e compare com a nota sorteada.")
+            // 3. Interactive 24-TET Ear Challenge
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("DESAFIO AUDITIVO 24-TET · GRAUS DE \(maqam.name.uppercased())")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.accentBlue)
+                    Spacer()
+                    if coach.attempts > 0 {
+                        Text("Acertos: \(coach.hits)/\(coach.attempts)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.statusOk)
+                    }
+                    Button {
+                        startEarChallenge(maqam: maqam, rootQ: active.rootQ)
+                    } label: {
+                        Label(coach.earActive ? "Nova Nota" : "Iniciar Desafio", systemImage: "ear.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.accentBlue.opacity(0.55), lineWidth: 0.85))
+                            .foregroundStyle(p.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if coach.earActive {
+                    HStack(spacing: 8) {
+                        Button("Ouvir Tônica + Alvo") {
+                            playEarPrompt(rootQ: active.rootQ, targetQ: coach.targetStepQ)
+                        }
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.brass.opacity(0.20)))
+                        .foregroundStyle(p.brass)
+                        .buttonStyle(.plain)
+
+                        Text(coach.feedback.isEmpty ? "Qual grau do \(maqam.name) soou após a tônica?" : coach.feedback)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(ok ? p.statusOk : p.statusWarn)
-                    } else {
-                        Text("Desafio ativo: clique no grau acima correspondente à nota tocada após a tônica.")
-                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(coach.lastCorrect == true ? p.statusOk : (coach.lastCorrect == false ? p.statusDanger : p.ink))
+                    }
+
+                    HStack(spacing: 6) {
+                        ForEach(Array(maqam.steps24.enumerated()), id: \.offset) { idx, stepQ in
+                            let degLbl = idx < maqam.degreesAsc.count ? maqam.degreesAsc[idx] : "\(idx + 1)"
+                            let noteLbl = MicrotonalTheory.noteLabel(forQuarterTone: baseQ + stepQ)
+                            Button {
+                                submitEarAnswer(stepQ: stepQ, label: "\(degLbl) (\(noteLbl))", maqam: maqam, rootQ: active.rootQ)
+                            } label: {
+                                VStack(spacing: 1) {
+                                    Text(degLbl)
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    Text(noteLbl)
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(p.muted)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(stepQ % 2 == 1 ? p.micro.opacity(0.45) : p.ink.opacity(0.10), lineWidth: 0.8))
+                                .foregroundStyle(p.ink)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
+        }
+    }
+
+    // MARK: - Tab 3: Caderno & Revisão Espaçada
+
+    private func notebookReviewPane(_ active: StudyDossier, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let rec = analytics.progress(for: active.id)
+        let rev = analytics.reviewInfo(for: active.id)
+        let ageStr = SpacedReviewEngine.relativeAgePt(daysSince: rev.daysSince)
+        let nextStr: String = {
+            if rev.isDue { return "Revisão vencida (recomendada hoje)" }
+            if let days = rev.nextReviewInDays { return "Próxima revisão em \(days) dia(s)" }
+            return "Pratique esta lição para ativar o ciclo de revisão espaçada"
+        }()
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // Spaced Review Card
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("MOTOR DE REVISÃO ESPAÇADA (2d · 4d · 10d)", systemImage: "calendar.badge.clock")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(rev.isDue ? p.micro : p.brass)
+                    Spacer()
+                    Text("Estágio: \(rec.stage.labelPt) (\(Int(rev.intervalDays))d)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                }
+
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ÚLTIMA PRÁTICA")
+                            .font(.system(size: 8.5, weight: .bold))
                             .foregroundStyle(p.muted)
+                        Text(ageStr)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SESSÕES")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                        Text("\(rec.sessions)")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.ink)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("STATUS DE REVISÃO")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                        Text(nextStr)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(rev.isDue ? p.micro : p.statusOk)
                     }
                     Spacer()
-                    Button("Encerrar Treino") {
-                        resetQuiz()
+                    Button("Registrar Revisão Hoje") {
+                        analytics.recordLessonPractice(active.id, avgCents: nil, addMinutes: 5)
+                        state.whisper("Revisão registrada para Lição #\(active.number)")
                     }
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(p.muted)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(p.brass.opacity(0.22)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                    .foregroundStyle(p.ink)
                     .buttonStyle(.plain)
                 }
             }
+            .padding(15)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke((rev.isDue ? p.micro : p.brass).opacity(0.32), lineWidth: 0.9))
+
+            // Personal Lesson Notebook
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("CADERNO DE ANOTAÇÕES PESSOAIS (LIÇÃO #\(active.number))", systemImage: "pencil.line")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.accentBlue)
+                    Spacer()
+                    Button("Salvar Anotação") {
+                        analytics.setLessonNote(active.id, note: coach.noteDraft)
+                        state.whisper("Anotação salva para Lição #\(active.number)")
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.accentBlue.opacity(0.20)))
+                    .overlay(Capsule().stroke(p.accentBlue.opacity(0.55), lineWidth: 0.85))
+                    .foregroundStyle(p.accentBlue)
+                    .buttonStyle(.plain)
+                }
+
+                Text("Registre dedilhados, desvios de entonação em cents, passagens de repertório ou lembretes de postura para esta lição.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(p.muted)
+
+                TextEditor(text: $coach.noteDraft)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(p.ink)
+                    .scrollContentBackground(.hidden)
+                    .padding(10)
+                    .frame(minHeight: 160)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.ground.opacity(p.isLight ? 0.65 : 0.55)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.14), lineWidth: 0.85))
+                    .onChange(of: coach.noteDraft) { _, newValue in
+                        if coach.loadedNoteLessonId == active.id {
+                            analytics.setLessonNote(active.id, note: newValue)
+                        }
+                    }
+            }
+            .padding(15)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p.brass.opacity(p.isLight ? 0.07 : 0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.brass.opacity(0.28), lineWidth: 0.9))
     }
 
-    private func startEarChallenge(maqam: MaqamDefinition, baseQ: Int) {
-        if !train.quizActive || train.targetStepQ == nil {
-            let candidates = maqam.steps24.filter { $0 > 0 }
-            train.targetStepQ = candidates.randomElement() ?? maqam.steps24.last ?? 14
-            train.quizActive = true
-            train.lastGuessedStepQ = nil
-            train.lastGuessCorrect = nil
+    // MARK: - Helpers
+
+    private func selectLesson(_ les: StudyDossier) {
+        coach.stopCallResponse()
+        state.selectedDossierId = les.id
+        coach.earActive = false
+        coach.feedback = ""
+        coach.lastCorrect = nil
+        syncNoteDraft(for: les.id)
+    }
+
+    private func syncNoteDraft(for lessonId: String) {
+        coach.loadedNoteLessonId = lessonId
+        coach.noteDraft = analytics.progress(for: lessonId).note
+    }
+
+    private func playContrast(baseQ: Int, deltaQ: Int, label: String) {
+        state.playNote(quarterTone: baseQ, velocity: 0.84, recordToMotif: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+            state.playNote(quarterTone: baseQ + deltaQ, velocity: 0.90, recordToMotif: false)
         }
-        guard let target = train.targetStepQ else { return }
-        // Play reference tonic, then target degree
-        state.playNote(quarterTone: baseQ, velocity: 0.72, recordToMotif: false)
+        state.whisper(label)
+    }
+
+    private func startEarChallenge(maqam: MaqamDefinition, rootQ: Int) {
+        let nonZero = maqam.steps24.enumerated().filter { $0.element != 0 }
+        guard let pick = nonZero.randomElement() else { return }
+        coach.earActive = true
+        coach.targetStepQ = pick.element
+        let degLbl = pick.offset < maqam.degreesAsc.count ? maqam.degreesAsc[pick.offset] : "\(pick.offset + 1)"
+        let noteLbl = MicrotonalTheory.noteLabel(forQuarterTone: 120 + rootQ + pick.element)
+        coach.targetDegreeLabel = "\(degLbl) (\(noteLbl))"
+        coach.feedback = ""
+        coach.lastCorrect = nil
+        playEarPrompt(rootQ: rootQ, targetQ: pick.element)
+    }
+
+    private func playEarPrompt(rootQ: Int, targetQ: Int) {
+        let baseQ = 120 + rootQ
+        state.playNote(quarterTone: baseQ, velocity: 0.82, recordToMotif: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
-            state.playNote(quarterTone: baseQ + target, velocity: 0.90, recordToMotif: false)
+            state.playNote(quarterTone: baseQ + targetQ, velocity: 0.92, recordToMotif: false)
         }
     }
 
-    private func handleDegreeTap(stepQ: Int, noteQ: Int, maqam: MaqamDefinition, baseQ: Int) {
-        state.playNote(quarterTone: noteQ, velocity: 0.85, recordToMotif: false)
-        guard train.quizActive, let target = train.targetStepQ else { return }
-        train.lastGuessedStepQ = stepQ
-        if stepQ == target {
-            train.lastGuessCorrect = true
-            train.streak += 1
-            train.totalHits += 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
-                guard train.quizActive else { return }
-                let candidates = maqam.steps24.filter { $0 > 0 && $0 != target }
-                train.targetStepQ = candidates.randomElement() ?? target
-                train.lastGuessedStepQ = nil
-                train.lastGuessCorrect = nil
-                startEarChallenge(maqam: maqam, baseQ: baseQ)
+    private func submitEarAnswer(stepQ: Int, label: String, maqam: MaqamDefinition, rootQ: Int) {
+        coach.attempts += 1
+        if stepQ == coach.targetStepQ {
+            coach.hits += 1
+            coach.lastCorrect = true
+            coach.feedback = "Exato! Grau \(label) reconhecido."
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                startEarChallenge(maqam: maqam, rootQ: rootQ)
             }
         } else {
-            train.lastGuessCorrect = false
-            train.streak = 0
+            coach.lastCorrect = false
+            coach.feedback = "Quase! Você escolheu \(label); o alvo era \(coach.targetDegreeLabel)."
+            playEarPrompt(rootQ: rootQ, targetQ: coach.targetStepQ)
         }
     }
 
-    private func resetQuiz() {
-        train.quizActive = false
-        train.targetStepQ = nil
-        train.lastGuessedStepQ = nil
-        train.lastGuessCorrect = nil
-    }
-
-    private func dossierCard(label: String, accent: Color, bodyText: String, palette p: SayrPalette, hairline: Color) -> some View {
+    private func dossierCard(title: String, icon: String, body: String, accent: Color, palette p: SayrPalette) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.system(size: 9.5, weight: .bold))
-                .tracking(1.4)
-                .foregroundStyle(accent)
-            Text(bodyText)
-                .font(.system(size: 13))
-                .lineSpacing(3.5)
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(accent)
+                Text(title)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.4)
+                    .foregroundStyle(accent)
+            }
+            Text(body)
+                .font(.system(size: 12))
                 .foregroundStyle(p.ink.opacity(0.92))
+                .lineSpacing(3.2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(hairline, lineWidth: 0.8))
+        .background(RoundedRectangle(cornerRadius: 15).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(accent.opacity(0.24), lineWidth: 0.85))
     }
 }

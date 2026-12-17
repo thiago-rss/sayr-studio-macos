@@ -343,7 +343,7 @@ struct SanctuaryShellView: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(p.accentBlue)
                     if expanded {
-                        Text("Dossiês (\(StudyDossierLibrary.all.count))")
+                        Text("Academia (\(StudyDossierLibrary.all.count))")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
@@ -831,7 +831,7 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v16.0 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v17.0 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }

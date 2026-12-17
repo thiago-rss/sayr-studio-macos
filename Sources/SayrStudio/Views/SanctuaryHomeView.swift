@@ -23,7 +23,13 @@ private final class HomeUIState: ObservableObject {
 
 struct SanctuaryHomeView: View {
     @ObservedObject var state: StudioState
+    @ObservedObject var analytics: StudyAnalyticsStore
     @StateObject private var ui = HomeUIState()
+
+    init(state: StudioState) {
+        self.state = state
+        self.analytics = state.analytics
+    }
 
     private let trainingTracks: [GuidedTrainingTrack] = [
         GuidedTrainingTrack(
@@ -142,6 +148,9 @@ struct SanctuaryHomeView: View {
                         }
                     }
 
+                    // Academia Sayr Continuity Banner (26 Modules · 78 Lessons · Spaced Review Ring)
+                    academyContinuityBanner(palette: p, arch: arch)
+
                     // Interactive Guided Training Section ("Treinamento Guiado")
                     VStack(alignment: .leading, spacing: 11) {
                         HStack {
@@ -154,7 +163,7 @@ struct SanctuaryHomeView: View {
                                 state.studyDrawerOpen = true
                             } label: {
                                 HStack(spacing: 5) {
-                                    Text("Abrir 14 Dossiês & Treino Auditivo")
+                                    Text("Abrir Academia (\(StudyDossierLibrary.all.count) Lições & Coach)")
                                         .font(.system(size: 11, weight: .semibold))
                                     Image(systemName: "arrow.right")
                                         .font(.system(size: 9.5, weight: .bold))
@@ -200,7 +209,7 @@ struct SanctuaryHomeView: View {
                         }
 
                         HStack(spacing: 10) {
-                            quickActionPill(title: "14 Dossiês & Treino (⌘J)", icon: "book.closed.fill", accent: p.accentBlue, palette: p) {
+                            quickActionPill(title: "Academia · \(StudyDossierLibrary.all.count) Lições (⌘J)", icon: "book.closed.fill", accent: p.accentBlue, palette: p) {
                                 state.studyDrawerOpen = true
                             }
                             quickActionPill(title: "16 Paletas & 4 Arquiteturas (⌘⇧T)", icon: "paintpalette.fill", accent: p.brass, palette: p) {
@@ -222,6 +231,107 @@ struct SanctuaryHomeView: View {
                 .frame(minHeight: geo.size.height)
             }
         }
+    }
+
+    private func academyContinuityBanner(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let all = StudyDossierLibrary.all
+        let done = analytics.completedCount(in: all)
+        let mastered = analytics.masteredCount(in: all)
+        let due = analytics.dueReviews(in: all)
+        let nextLesson = analytics.recommendedNextLesson(in: all) ?? all.first
+        let ratio = all.isEmpty ? 0.0 : Double(done) / Double(all.count)
+        let r: CGFloat = arch == .monolith ? 10 : 22
+
+        return HStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .stroke(p.ink.opacity(0.12), lineWidth: 4.5)
+                Circle()
+                    .trim(from: 0, to: CGFloat(max(0.0, min(1.0, ratio))))
+                    .stroke(
+                        LinearGradient(colors: [p.brass, p.micro], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text("\(Int(round(ratio * 100)))%")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                    Text("\(done)/\(all.count)")
+                        .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+            }
+            .frame(width: 54, height: 54)
+            .drawingGroup()
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(due.isEmpty ? "ACADEMIA SAYR · CONTINUIDADE DE ESTUDO" : "REVISÃO ESPAÇADA · \(due.count) LIÇÃO(ÕES) PENDENTE(S)")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.5)
+                        .foregroundStyle(due.isEmpty ? p.brass : p.micro)
+
+                    Text("\(StudyDossierLibrary.modules.count) Módulos · \(mastered) Dominadas · \(analytics.journal.totalMinutes) min")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+
+                if let les = nextLesson {
+                    Text("#\(les.number) · \(les.title)")
+                        .font(.system(size: 16.5, weight: .semibold, design: .serif))
+                        .foregroundStyle(p.ink)
+                        .lineLimit(1)
+                    Text("\(les.moduleTitle) · \(les.duration) — \(les.subtitle)")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.muted)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            if let les = nextLesson {
+                HStack(spacing: 8) {
+                    Button {
+                        state.openStudyLesson(les.id)
+                    } label: {
+                        Label("Abrir Lição", systemImage: "book.pages.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(p.brass.opacity(0.22)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.58), lineWidth: 0.9))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.applyDossier(les, playPreview: true)
+                    } label: {
+                        Label("Praticar Agora", systemImage: "play.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                            .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.85))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: r,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.56 : 0.52,
+            borderAccent: (due.isEmpty ? p.brass : p.micro).opacity(0.32),
+            shadowRadius: 14
+        )
     }
 
     private func launchTraining(_ track: GuidedTrainingTrack) {
