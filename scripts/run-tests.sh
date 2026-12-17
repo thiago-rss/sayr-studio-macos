@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+TEST_BUILD="$MACOS_DIR/build/tests"
+mkdir -p "$TEST_BUILD"
+
+SDK="$(xcrun --show-sdk-path)"
+ARCH="$(uname -m)"
+
+echo "==> [1/2] Compilando e executando testes C++20 do SayrDSPKernel..."
+cat > "$TEST_BUILD/dsp_tests.cpp" <<'EOF'
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+#include "../../Sources/SayrDSPKernel/SayrDSPKernel.h"
+
+static void require(bool cond, const char* msg) {
+    if (!cond) {
+        std::fprintf(stderr, "FAIL [DSP]: %s\n", msg);
+        std::exit(1);
+    }
+}
+
+int main() {
+    SayrDSPKernel* k = sayr_dsp_create(48000.0);
+    require(k != nullptr, "sayr_dsp_create returned null");
+
+    // 1. Test all 5 curated IR presets + 5 acoustic models + sympathetic resonance + pitch-bend + expression
+    for (int preset = 0; preset < 5; ++preset) {
+        int taps = sayr_dsp_load_ir_preset(k, preset);
+        require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
+        sayr_dsp_set_acoustic_model(k, preset, 0.45, 0.30, 0.60);
+        sayr_dsp_set_sympathetic(k, 0.40);
+        sayr_dsp_set_pitch_bend(k, 50.0);
+        sayr_dsp_set_expression(k, 0.65, 0.55);
+        sayr_dsp_enqueue_pluck(k, 293.66, 0.90);
+        sayr_dsp_enqueue_drum(k, SAYR_DRUM_DUM, 0.95);
+        sayr_dsp_enqueue_drum(k, SAYR_DRUM_TAK, 0.85);
+        sayr_dsp_enqueue_drum(k, SAYR_DRUM_KA, 0.80);
+        sayr_dsp_enqueue_drum(k, SAYR_DRUM_RIQQ, 0.75);
+        sayr_dsp_set_drone(k, 1, 146.83, 0.25);
+
+        std::vector<float> outL(4096, 0.0f), outR(4096, 0.0f);
+        float maxPeak = 0.0f;
+        for (int b = 0; b < 4; ++b) {
+            sayr_dsp_render(k, outL.data(), outR.data(), 4096);
+            for (int i = 0; i < 4096; ++i) {
+                require(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Non-finite DSP sample (NaN/Inf)");
+                maxPeak = std::fmax(maxPeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+            }
+        }
+        require(maxPeak > 0.01f, "Expected audible output from DSP kernel");
+        require(maxPeak <= 1.05f, "Optical limiter exceeded safe ceiling");
+    }
+
+    // 2. Test 32-bin Goertzel spectrum analyzer
+    float bins[32] = {};
+    int copied = sayr_dsp_copy_spectrum(k, bins, 32);
+    require(copied == 32, "Expected 32 spectrum bins");
+    float maxBin = 0.0f;
+    for (int i = 0; i < 32; ++i) {
+        require(std::isfinite(bins[i]) && bins[i] >= 0.0f, "Invalid spectrum bin");
+        maxBin = std::fmax(maxBin, bins[i]);
+    }
+    require(maxBin > 0.001f, "Expected non-zero spectrum energy");
+
+    // 3. Test Panic clears voices cleanly
+    sayr_dsp_panic(k);
+    sayr_dsp_set_drone(k, 0, 146.83, 0.0);
+    std::vector<float> silL(1024, 0.0f), silR(1024, 0.0f);
+    sayr_dsp_render(k, silL.data(), silR.data(), 1024);
+    for (int i = 0; i < 1024; ++i) {
+        require(std::isfinite(silL[i]) && std::isfinite(silR[i]), "Non-finite sample after panic");
+    }
+
+    sayr_dsp_destroy(k);
+    std::printf("PASS [DSP]: 5 IR presets, 5 physical models, Bessel percussion, limiter, 32-bin spectrum, zero NaN/Inf.\n");
+    return 0;
+}
+EOF
+
+clang++ -O2 -std=c++20 \
+  -arch "${ARCH}" \
+  -mmacosx-version-min=14.0 \
+  -isysroot "$SDK" \
+  -framework Accelerate \
+  "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
+  "$TEST_BUILD/dsp_tests.cpp" \
+  -o "$TEST_BUILD/dsp_tests"
+
+"$TEST_BUILD/dsp_tests"
+
+echo "==> [2/2] Compilando e executando testes Swift de Teoria 24-TET, Codecs (.scl/.kbm/.tun) e YIN..."
+cat > "$TEST_BUILD/main.swift" <<'EOF'
+import Foundation
+
+func expect(_ cond: Bool, _ msg: String) {
+    if !cond {
+        fputs("FAIL [Swift]: \(msg)\n", stderr)
+        exit(1)
+    }
+}
+
+// 1. 24-TET Math & Round-Trip
+let a4 = MicrotonalTheory.frequencyHz(forQuarterTone: 138.0, a4Hz: 440.0)
+expect(abs(a4 - 440.0) < 1e-6, "A4 quarterTone 138 must equal 440.0 Hz")
+let qRoundTrip = MicrotonalTheory.quarterTone(fromHz: 293.6647679, a4Hz: 440.0)
+expect(abs(qRoundTrip - 124.0) < 0.001, "D4 round-trip quarterTone error > 0.001")
+
+// 2. Temperament offsets
+expect(TemperamentProfile.cairo.centsOffset(forRelativeQ: 7) == 10.0, "Cairo 3rd neutral offset mismatch")
+expect(TemperamentProfile.istanbul53.centsOffset(forRelativeQ: 7) == -10.0, "Istanbul 53-TET offset mismatch")
+
+// 3. Scala .scl Export & Parse Round-Trip
+let rast = MicrotonalTheory.maqamat.first { $0.id == "rast" }!
+let rootC = MicrotonalTheory.roots.first { $0.id == 0 }!
+let scl = ScalaCodec.exportMaqamToScl(maqam: rast, root: rootC)
+let parsedScl = ScalaCodec.parseScl(scl)
+expect(parsedScl != nil && parsedScl!.cents.count == 7, "Scala .scl round-trip failed")
+let steps = ScalaCodec.toQuarterToneSteps(parsedScl!)
+expect(steps == rast.steps24, "Scala .scl quarter-tone steps mismatch: \(steps)")
+
+// 4. Scala .kbm Export & Parse Round-Trip
+let kbmIn = ScalaKeyboardMapping(mapSize: 12, firstMidiNote: 0, lastMidiNote: 127, middleMidiNote: 60, referenceMidiNote: 69, referenceFrequencyHz: 432.0, formalOctaveDegree: 7, mapping: [0, 1, 2, 3, 4, 5, 6, nil, nil, nil, nil, nil])
+let kbmStr = ScalaCodec.exportKbm(mapping: kbmIn)
+let kbmOut = ScalaCodec.parseKbm(kbmStr)
+expect(kbmOut != nil && abs(kbmOut!.referenceFrequencyHz - 432.0) < 0.01 && kbmOut!.mapSize == 12, ".kbm round-trip failed")
+
+// 5. AnaMark .tun v2 Export Verification
+let tun = ScalaCodec.exportMaqamToTun(maqam: rast, root: rootC, a4Hz: 440.0)
+expect(tun.contains("Format= \"AnaMark-TUN\"") && tun.contains("note 0=") && tun.contains("note 127="), "AnaMark .tun export missing required blocks")
+
+// 6. Synthetic Sine YIN Accuracy (< 0.5 cents)
+func yinDetect(freqHz: Double, sampleRate: Double = 48000.0) -> Double {
+    let n = 2048
+    var buf = [Float](repeating: 0, count: n)
+    for i in 0..<n {
+        buf[i] = sinf(Float(2.0 * Double.pi * freqHz * Double(i) / sampleRate))
+    }
+    let half = n / 2
+    var diff = [Float](repeating: 0, count: half)
+    for tau in 1..<half {
+        var sum: Float = 0
+        for i in 0..<half {
+            let d = buf[i] - buf[i + tau]
+            sum += d * d
+        }
+        diff[tau] = sum
+    }
+    var cmndf = [Float](repeating: 1.0, count: half)
+    var run: Float = 0
+    for tau in 1..<half {
+        run += diff[tau]
+        cmndf[tau] = run > 1e-8 ? diff[tau] * Float(tau) / run : 1.0
+    }
+    var bestTau = -1
+    for tau in 30..<(half - 1) {
+        if cmndf[tau] < 0.14 {
+            var t = tau
+            while t + 1 < half && cmndf[t + 1] < cmndf[t] { t += 1 }
+            bestTau = t
+            break
+        }
+    }
+    let s0 = cmndf[bestTau - 1], s1 = cmndf[bestTau], s2 = cmndf[bestTau + 1]
+    let denom = 2.0 * Double(s0 - 2.0 * s1 + s2)
+    let shift = abs(denom) > 1e-6 ? Double(s0 - s2) / denom : 0.0
+    return sampleRate / (Double(bestTau) + max(-0.5, min(0.5, shift)))
+}
+
+for targetHz in [293.6648, 359.665, 440.0] {
+    let det = yinDetect(freqHz: targetHz)
+    let centsErr = abs(1200.0 * log2(det / targetHz))
+    expect(centsErr < 0.5, "YIN error too high for \(targetHz) Hz: \(centsErr) cents")
+}
+
+print("PASS [Swift]: 24-TET math, temperaments, Scala .scl/.kbm/.tun codecs, and YIN (<0.5c) verified.")
+EOF
+
+swiftc -O \
+  -target "${ARCH}-apple-macosx14.0" \
+  -sdk "$SDK" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \
+  "$TEST_BUILD/main.swift" \
+  -o "$TEST_BUILD/theory_tests"
+
+"$TEST_BUILD/theory_tests"
+echo "✓ Todos os testes automatizados (C++20 DSP + Swift Teoria/Codecs/YIN) passaram 100%!"

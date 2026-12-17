@@ -1,6 +1,24 @@
 import AppKit
 import SwiftUI
 
+private struct SayrWindowMenuCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandMenu("Janelas") {
+            Button("Abrir Melograph em Nova Janela") {
+                openWindow(id: "melograph-window")
+            }
+            .keyboardShortcut("1", modifiers: [.command, .option])
+
+            Button("Abrir Iqa' Studio em Nova Janela") {
+                openWindow(id: "iqa-window")
+            }
+            .keyboardShortcut("2", modifiers: [.command, .option])
+        }
+    }
+}
+
 @main
 struct SayrStudioApp: App {
     private let state = StudioState()
@@ -17,6 +35,8 @@ struct SayrStudioApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
+            SayrWindowMenuCommands()
+
             CommandGroup(replacing: .newItem) {
                 Button("Abrir .sayrpack ou .scl...") {
                     state.openSayrPackPanel()
@@ -46,7 +66,15 @@ struct SayrStudioApp: App {
                     state.exportKbmPanel()
                 }
 
+                Button("Exportar Afinação AnaMark (.tun)...") {
+                    state.exportTunPanel()
+                }
+
                 Divider()
+
+                Button("Exportar Stems WAV do Iqa'...") {
+                    state.exportIqaStemsPanel()
+                }
 
                 Button("Exportar Folha de Estudo (PDF Vetorial)...") {
                     state.exportVectorPDFPanel()
@@ -153,5 +181,22 @@ struct SayrStudioApp: App {
                 .keyboardShortcut("t", modifiers: [.command, .option])
             }
         }
+
+        Window("Sayr Melograph", id: "melograph-window") {
+            MelographPortalView(state: state)
+                .frame(minWidth: 680, minHeight: 460)
+                .background(state.palette.ground)
+                .preferredColorScheme(state.palette.isLight ? .light : .dark)
+        }
+        .defaultSize(width: 1080, height: 680)
+
+        Window("Sayr Iqa' Studio", id: "iqa-window") {
+            IqaPortalView(state: state)
+                .padding(14)
+                .frame(minWidth: 680, minHeight: 500)
+                .background(state.palette.ground)
+                .preferredColorScheme(state.palette.isLight ? .light : .dark)
+        }
+        .defaultSize(width: 1080, height: 720)
     }
 }

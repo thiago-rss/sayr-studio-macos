@@ -7,7 +7,7 @@ ROOT_DIR="$(cd "$MACOS_DIR/.." && pwd)"
 
 APP_NAME="Sayr Studio"
 BUNDLE_ID="labs.sayraudio.studio.macos"
-VERSION="9.0.0"
+VERSION="14.0.0"
 BUILD_DIR="$MACOS_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 
