@@ -5,6 +5,9 @@ private final class MelographPortalUI: ObservableObject {
     @Published var lens: Int = 0 // 0 = Linear, 1 = Polar 360°, 2 = Microscópio ±105¢
     @Published var dockMode: Int = 0 // 0 = Ao Vivo, 1 = Ouvir e Cravar
     @Published var drawerOpen: Bool = false
+    @Published var showLoupe: Bool = true
+    @Published var showGhostSayr: Bool = false
+    @Published var showHistogram: Bool = true
     @Published var targetStepQ: Int = 0
     @Published var targetHits: Int = 0
     @Published var lastCountedTargetQ: Int? = nil
@@ -285,6 +288,21 @@ struct MelographPortalView: View {
             }
             .zIndex(30)
 
+            // LAYER 2.5: Floating Smoked-Mirror Optical Loupe (±55¢ Zoom Inset · 1:1 Web App-Sayr-Melograph)
+            if ui.showLoupe && ui.lens == 0 && !showIdleOverlay && !ui.drawerOpen, let cur = cursorSample {
+                VStack {
+                    HStack {
+                        Spacer()
+                        opticalLoupeBadge(sample: cur, palette: p, arch: arch)
+                            .padding(.top, 128)
+                            .padding(.trailing, 20)
+                    }
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .zIndex(28)
+            }
+
             // LAYER 3: Floating Right-Side Diagnostics & Intonation Drawer (.sayr-drawer)
             if ui.drawerOpen {
                 HStack {
@@ -481,6 +499,55 @@ struct MelographPortalView: View {
 
     // MARK: - Celestial V7 Smoked-Mirror Strobe Deviation HUD (Native Vibrancy + Metal)
 
+    private func opticalLoupeBadge(sample: PitchSample, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let c = sample.centsDeviation
+        let emeraldLock = abs(c) <= 4.0
+        let inCorridor = abs(c) <= 15.0
+        let accent = emeraldLock ? p.statusOk : (inCorridor ? p.brass : p.micro)
+
+        return VStack(spacing: 4) {
+            ZStack {
+                Canvas { ctx, sz in
+                    let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
+                    let r = min(sz.width, sz.height) * 0.45
+                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)), with: .color(p.line.opacity(0.45)), lineWidth: 1.0)
+                    let r15 = r * (15.0 / 55.0)
+                    ctx.fill(Path(ellipseIn: CGRect(x: center.x - r15, y: center.y - r15, width: r15 * 2, height: r15 * 2)), with: .color(p.statusOk.opacity(0.14)))
+                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - r15, y: center.y - r15, width: r15 * 2, height: r15 * 2)), with: .color(p.statusOk.opacity(0.45)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+                    let r4 = max(4.0, r * (4.0 / 55.0))
+                    ctx.fill(Path(ellipseIn: CGRect(x: center.x - r4, y: center.y - r4, width: r4 * 2, height: r4 * 2)), with: .color(p.statusOk.opacity(emeraldLock ? 0.48 : 0.22)))
+
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: center.x - r, y: center.y))
+                    cross.addLine(to: CGPoint(x: center.x + r, y: center.y))
+                    ctx.stroke(cross, with: .color(p.statusOk.opacity(0.65)), lineWidth: 1.0)
+
+                    let clamped = max(-55.0, min(55.0, c))
+                    let dy = -CGFloat(clamped / 55.0) * (r * 0.90)
+                    let beadPt = CGPoint(x: center.x, y: center.y + dy)
+                    ctx.fill(Path(ellipseIn: CGRect(x: beadPt.x - 10, y: beadPt.y - 10, width: 20, height: 20)), with: .radialGradient(Gradient(colors: [accent.opacity(0.45), Color.clear]), center: beadPt, startRadius: 1, endRadius: 10))
+                    ctx.fill(Path(ellipseIn: CGRect(x: beadPt.x - 4.5, y: beadPt.y - 4.5, width: 9, height: 9)), with: .color(accent))
+                    ctx.stroke(Path(ellipseIn: CGRect(x: beadPt.x - 4.5, y: beadPt.y - 4.5, width: 9, height: 9)), with: .color(Color(hex: 0xFFFDF8)), lineWidth: 1.2)
+                }
+                .drawingGroup()
+                .frame(width: 96, height: 96)
+            }
+
+            Text(String(format: "LUPA ±55¢ · %+.1f¢", c))
+                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(accent)
+        }
+        .padding(10)
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: 18,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.68 : 0.56,
+            borderAccent: emeraldLock ? p.statusOk.opacity(0.85) : accent.opacity(0.42),
+            shadowRadius: 14
+        )
+    }
+
     private func celestialStrobeHud(
         cursorSample: PitchSample?,
         cents: Double,
@@ -493,22 +560,31 @@ struct MelographPortalView: View {
         arch: SayrArchitecture
     ) -> some View {
         let active = cursorSample != nil
+        let emeraldLock = active && abs(cents) <= 4.0
         let inTune = active && abs(cents) <= 15.0
+        let lockBadge: String = {
+            guard active else { return "AGUARDANDO" }
+            if emeraldLock { return "◆ CRAVADO ±4¢" }
+            if inTune { return "NO CORREDOR ±15¢" }
+            return cents < 0 ? "▲ SUBIR AFINAÇÃO" : "▼ DESCER AFINAÇÃO"
+        }()
+        let badgeColor: Color = emeraldLock ? p.statusOk : (inTune ? p.brass : p.micro)
 
         return HStack(spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(cursorSample?.noteLabel ?? state.lastPlayedLabel)
-                    .font(.system(size: 22, weight: .bold, design: arch.headingDesign))
-                    .foregroundStyle(inTune ? p.statusOk : p.brass)
+                    .font(.system(size: 23, weight: .bold, design: arch.headingDesign))
+                    .foregroundStyle(emeraldLock ? p.statusOk : (inTune ? p.brass : p.ink))
+                    .shadow(color: emeraldLock ? p.statusOk.opacity(0.45) : .clear, radius: 6)
                     .frame(minWidth: 52, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(cursorSample != nil ? String(format: "%.2f Hz", cursorSample!.frequencyHz) : (state.lastPlayedHz > 0 ? String(format: "%.2f Hz", state.lastPlayedHz) : "— Hz"))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(p.ink)
-                    Text(active ? (inTune ? "CRAVADO ±15¢" : "AJUSTAR") : "AGUARDANDO")
+                    Text(lockBadge)
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(inTune ? p.statusOk : p.muted)
+                        .foregroundStyle(active ? badgeColor : p.muted)
                 }
             }
 
@@ -524,10 +600,10 @@ struct MelographPortalView: View {
 
                     ctx.drawLayer { layer in
                         layer.clip(to: clipPath)
-                        let speed = active ? (inTune ? 0.0 : cents * 1.45) : 0.0
+                        let speed = active ? (emeraldLock ? 0.0 : cents * 1.45) : 0.0
                         let spacing: CGFloat = 18.0
                         let phase = CGFloat((t * speed).truncatingRemainder(dividingBy: Double(spacing)))
-                        let bandColor = inTune ? p.statusOk.opacity(0.16) : (active ? p.brass.opacity(0.16) : p.muted.opacity(0.06))
+                        let bandColor = emeraldLock ? p.statusOk.opacity(0.24) : (inTune ? p.brass.opacity(0.18) : (active ? p.micro.opacity(0.16) : p.muted.opacity(0.06)))
                         var x = -spacing * 2 + phase
                         while x < w + spacing * 2 {
                             var stripe = Path()
@@ -541,21 +617,32 @@ struct MelographPortalView: View {
                         }
                     }
 
-                    let tolW = trackRect.width * (24.0 / 100.0)
+                    let tolW = trackRect.width * (30.0 / 100.0)
                     let tolRect = CGRect(x: midX - tolW / 2, y: trackRect.minY, width: tolW, height: trackRect.height)
-                    ctx.fill(Path(roundedRect: tolRect, cornerRadius: 4), with: .color(p.statusOk.opacity(inTune ? 0.30 : 0.14)))
+                    ctx.fill(Path(roundedRect: tolRect, cornerRadius: 4), with: .color(p.statusOk.opacity(inTune ? 0.20 : 0.10)))
+                    let lockW = trackRect.width * (8.0 / 100.0)
+                    let lockRect = CGRect(x: midX - lockW / 2, y: trackRect.minY, width: lockW, height: trackRect.height)
+                    ctx.fill(Path(roundedRect: lockRect, cornerRadius: 3), with: .color(p.statusOk.opacity(emeraldLock ? 0.42 : 0.16)))
+
+                    for tickC in [-25.0, -15.0, 15.0, 25.0] {
+                        let tx = midX + CGFloat(tickC / 50.0) * (trackRect.width / 2)
+                        var tk = Path()
+                        tk.move(to: CGPoint(x: tx, y: trackRect.maxY - 5))
+                        tk.addLine(to: CGPoint(x: tx, y: trackRect.maxY))
+                        ctx.stroke(tk, with: .color(p.muted.opacity(0.55)), lineWidth: 0.9)
+                    }
 
                     var midLine = Path()
                     midLine.move(to: CGPoint(x: midX, y: trackRect.minY))
                     midLine.addLine(to: CGPoint(x: midX, y: trackRect.maxY))
-                    ctx.stroke(midLine, with: .color(p.statusOk.opacity(0.88)), lineWidth: 1.4)
+                    ctx.stroke(midLine, with: .color(p.statusOk.opacity(0.92)), lineWidth: 1.5)
 
                     if active {
                         let clamped = max(-50.0, min(50.0, cents))
                         let nx = midX + CGFloat(clamped / 50.0) * (trackRect.width / 2)
-                        let needleColor = inTune ? p.statusOk : p.micro
+                        let needleColor = emeraldLock ? p.statusOk : (inTune ? p.brass : p.micro)
                         let glowRect = CGRect(x: nx - 5.5, y: 2.5, width: 11, height: h - 5)
-                        ctx.fill(Path(roundedRect: glowRect, cornerRadius: 5.5), with: .color(needleColor.opacity(0.35)))
+                        ctx.fill(Path(roundedRect: glowRect, cornerRadius: 5.5), with: .color(needleColor.opacity(0.38)))
                         let needleRect = CGRect(x: nx - 1.5, y: 2.5, width: 3, height: h - 5)
                         ctx.fill(Path(roundedRect: needleRect, cornerRadius: 1.5), with: .color(needleColor))
                     }
@@ -568,8 +655,8 @@ struct MelographPortalView: View {
             .frame(height: 36)
 
             HStack(spacing: 8) {
-                hudMetricPill(kicker: "CENTS", value: active ? String(format: "%+.1f¢", cents) : "—", color: inTune ? p.statusOk : p.micro, palette: p)
-                hudMetricPill(kicker: "KOMAS", value: active ? String(format: "%+.2fk", komas) : "—", color: p.accentBlue, palette: p)
+                hudMetricPill(kicker: "CENTS", value: active ? String(format: "%+.1f¢", cents) : "—", color: badgeColor, palette: p)
+                hudMetricPill(kicker: "KOMAS (H)", value: active ? String(format: "%+.2fk", komas) : "—", color: p.accentBlue, palette: p)
                 hudMetricPill(kicker: "PRECISÃO", value: samplesCount > 0 ? "\(accuracyPct)%" : "—", color: accuracyPct >= 75 ? p.statusOk : p.brass, palette: p)
                 let sigmaColor: Color = { guard let s = vibratoSigmaCents else { return p.muted }; return s <= 8.0 ? p.statusOk : (s <= 16.0 ? p.brass : p.micro) }()
                 hudMetricPill(kicker: "VIBRATO σ", value: vibratoSigmaCents != nil ? String(format: "±%.1f¢", vibratoSigmaCents!) : "—", color: sigmaColor, palette: p)
@@ -585,8 +672,8 @@ struct MelographPortalView: View {
             cornerRadius: 999,
             material: .hudWindow,
             tintOpacity: p.isLight ? 0.64 : 0.52,
-            borderAccent: inTune ? p.statusOk.opacity(0.72) : nil,
-            shadowRadius: 18
+            borderAccent: emeraldLock ? p.statusOk.opacity(0.88) : (inTune ? p.brass.opacity(0.60) : nil),
+            shadowRadius: emeraldLock ? 22 : 18
         )
     }
 
@@ -682,43 +769,99 @@ struct MelographPortalView: View {
 
             Rectangle().fill(p.line.opacity(0.34)).frame(height: 0.8)
 
-            // v16.0 Offline Maqam & Intiqal Detector + MusicXML 4.0 Transcription
+            // v31.0 Analisador de Maqam & Intiqal v2 Offline + Exportação CSV/JSON/MusicXML
             let detected = state.detectMaqamFromSamples(activeSamples)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text("DETECTOR DE MAQAM (OFFLINE)")
+                    Text("ANALISADOR MAQAM & INTIQAL v2")
                         .font(.system(size: 8.5, weight: .bold))
                         .tracking(1.0)
                         .foregroundStyle(p.micro)
                     Spacer()
-                    if activeSamples.count >= 4 {
-                        HStack(spacing: 4) {
-                            Button("CSV") { state.exportMelographCSVPanel() }
-                                .font(.system(size: 8.5, weight: .bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2.5)
-                                .background(Capsule().fill(p.brass.opacity(0.18)))
-                                .foregroundStyle(p.brass)
-                                .buttonStyle(.plain)
-                            Button("JSON") { state.exportMelographJSONPanel() }
-                                .font(.system(size: 8.5, weight: .bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2.5)
-                                .background(Capsule().fill(p.micro.opacity(0.18)))
-                                .foregroundStyle(p.micro)
-                                .buttonStyle(.plain)
-                            Button("MusicXML") { state.transcribeMelographToMusicXmlPanel() }
-                                .font(.system(size: 8.5, weight: .bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2.5)
-                                .background(Capsule().fill(p.accentBlue.opacity(0.18)))
-                                .foregroundStyle(p.accentBlue)
-                                .buttonStyle(.plain)
-                        }
+                    Button("Analisar Sayr") {
+                        state.runIntiqalTimelineAnalysis()
+                    }
+                    .font(.system(size: 8.5, weight: .bold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(p.micro.opacity(0.22)))
+                    .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.7))
+                    .foregroundStyle(p.micro)
+                    .buttonStyle(.plain)
+                }
+                if activeSamples.count >= 4 {
+                    HStack(spacing: 4) {
+                        Button("CSV") { state.exportMelographCSVPanel() }
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(p.brass.opacity(0.18)))
+                            .foregroundStyle(p.brass)
+                            .buttonStyle(.plain)
+                        Button("JSON") { state.exportMelographJSONPanel() }
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(p.micro.opacity(0.18)))
+                            .foregroundStyle(p.micro)
+                            .buttonStyle(.plain)
+                        Button("MusicXML") { state.transcribeMelographToMusicXmlPanel() }
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                            .foregroundStyle(p.accentBlue)
+                            .buttonStyle(.plain)
+                        Spacer()
                     }
                 }
-                if detected.isEmpty {
-                    Text("Toque ou importe ao menos 5 amostras para identificar o Maqam ativo.")
+                if let rep = state.intiqalReport, !rep.segments.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(String(format: "Segmentos: %d · Modulações: %d · %.1fs", rep.segments.count, rep.modulationCount, rep.totalDurationSec))
+                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                        ForEach(rep.segments.prefix(4)) { seg in
+                            Button {
+                                state.melographCursorSec = seg.startSec
+                                state.modulateTo(seg.maqamId)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Text(seg.isModulation ? "INTIQAL" : "SAYR")
+                                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1.5)
+                                        .background(Capsule().fill((seg.isModulation ? p.micro : p.brass).opacity(0.20)))
+                                        .foregroundStyle(seg.isModulation ? p.micro : p.brass)
+                                    Text(seg.maqamName)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(p.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(String(format: "%.1f–%.1fs · %d%%", seg.startSec, seg.endSec, seg.confidencePct))
+                                        .font(.system(size: 8.5, design: .monospaced))
+                                        .foregroundStyle(p.muted)
+                                }
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 7).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if !rep.jinsDwell.isEmpty {
+                            HStack(spacing: 4) {
+                                ForEach(rep.jinsDwell.prefix(3)) { d in
+                                    Text("\(d.jinsName) \(d.sharePct)%")
+                                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(p.accentBlue.opacity(0.14)))
+                                        .foregroundStyle(p.accentBlue)
+                                }
+                            }
+                        }
+                    }
+                } else if detected.isEmpty {
+                    Text("Toque ou importe ao menos 5 amostras para identificar o Maqam e traçar modulações (Intiqal).")
                         .font(.system(size: 9.5))
                         .foregroundStyle(p.muted)
                 } else {
@@ -865,6 +1008,30 @@ struct MelographPortalView: View {
                 }
             }
 
+            if ui.lens == 0 {
+                Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
+                HStack(spacing: 2) {
+                    lensPill("Lupa", icon: "magnifyingglass.circle", active: ui.showLoupe, palette: p) { ui.showLoupe.toggle() }
+                    lensPill("Ghost Sayr", icon: "sparkles", active: ui.showGhostSayr, palette: p) { ui.showGhostSayr.toggle() }
+                    lensPill("Hist.", icon: "chart.bar.xaxis", active: ui.showHistogram, palette: p) { ui.showHistogram.toggle() }
+                }
+            }
+
+            Button {
+                state.runIntiqalTimelineAnalysis()
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen = true }
+            } label: {
+                Label("Intiqal v2", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.micro.opacity(0.18)))
+                    .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.8))
+                    .foregroundStyle(p.micro)
+            }
+            .buttonStyle(.plain)
+            .help("Segmentar contorno de pitch em janelas Sayr e detectar modulações Intiqal")
+
             if ui.lens == 0 && (isOffline || state.melographFrozen) {
                 Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
                 HStack(spacing: 6) {
@@ -976,7 +1143,7 @@ struct MelographPortalView: View {
             Canvas { ctx, size in
                 let minQ = 96.0 + Double(state.rootQ)
                 let maxQ = minQ + 36.0
-                let showHistogram = activeSamples.count >= 4
+                let showHistogram = ui.showHistogram && activeSamples.count >= 4
                 let histW: CGFloat = showHistogram ? 82 : 0
                 let padL: CGFloat = 58
                 let padR: CGFloat = 20 + histW
@@ -1163,6 +1330,52 @@ struct MelographPortalView: View {
                         ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
                         if abs(centsDev) <= 12.0 {
                             ctx.stroke(seg, with: .color(Color(hex: 0xFFFDF8).opacity(0.55)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
+                        }
+                    }
+                }
+
+                // Ghost Sayr Reference Track (ascending/descending modal guide contour)
+                if ui.showGhostSayr && !entity.steps24.isEmpty {
+                    let seq = entity.steps24 + entity.steps24.reversed().dropFirst()
+                    var ghost = Path()
+                    for (idx, st) in seq.enumerated() {
+                        let gx = padL + plotW * CGFloat(idx) / CGFloat(max(1, seq.count - 1))
+                        let gq = 108.0 + Double(state.rootQ + st)
+                        let gy = padTop + plotH * CGFloat(1.0 - (max(minQ, min(maxQ, gq)) - minQ) / (maxQ - minQ))
+                        let pt = CGPoint(x: gx, y: gy)
+                        if idx == 0 { ghost.move(to: pt) } else { ghost.addLine(to: pt) }
+                    }
+                    ctx.stroke(ghost, with: .color(p.brass.opacity(0.42)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [6, 5]))
+                }
+
+                // v31.0 Intiqal v2 Modulation Timeline Strip along bottom of Linear stage
+                if let rep = state.intiqalReport, !rep.segments.isEmpty, rep.totalDurationSec > 0.1 {
+                    let stripY = padTop + plotH - 22
+                    for (sIdx, seg) in rep.segments.enumerated() {
+                        let x0 = padL + plotW * CGFloat(max(0.0, min(1.0, seg.startSec / rep.totalDurationSec)))
+                        let x1 = padL + plotW * CGFloat(max(0.0, min(1.0, seg.endSec / rep.totalDurationSec)))
+                        let segW = max(18, x1 - x0)
+                        let segColor = seg.isModulation ? p.micro : (sIdx % 2 == 0 ? p.brass : p.accentBlue)
+                        let segRect = CGRect(x: x0 + 1, y: stripY, width: segW - 2, height: 18)
+                        ctx.fill(Path(roundedRect: segRect, cornerRadius: 5), with: .color(segColor.opacity(0.24)))
+                        ctx.stroke(Path(roundedRect: segRect, cornerRadius: 5), with: .color(segColor.opacity(0.70)), lineWidth: 0.9)
+                        ctx.draw(
+                            Text("\(seg.maqamName) (\(seg.confidencePct)%)")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.ink),
+                            at: CGPoint(x: segRect.midX, y: segRect.midY)
+                        )
+                        if seg.isModulation {
+                            var modLine = Path()
+                            modLine.move(to: CGPoint(x: x0, y: padTop))
+                            modLine.addLine(to: CGPoint(x: x0, y: stripY))
+                            ctx.stroke(modLine, with: .color(p.micro.opacity(0.65)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                            ctx.draw(
+                                Text("INTIQAL")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.micro),
+                                at: CGPoint(x: x0 + 22, y: padTop + 10)
+                            )
                         }
                     }
                 }

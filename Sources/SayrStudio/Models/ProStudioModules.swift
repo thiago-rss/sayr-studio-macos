@@ -1,0 +1,411 @@
+import Foundation
+import Combine
+
+public struct PitchSample: Identifiable, Sendable {
+    public let id = UUID()
+    public let timestamp: TimeInterval
+    public let frequencyHz: Double
+    public let quarterTone: Double
+    public let centsDeviation: Double
+    public let noteLabel: String
+}
+
+// MARK: - v30.0 Multitrack Looper Engine (4 Tracks Synced to Iqa' Clock)
+
+public struct LooperNoteEvent: Identifiable, Codable, Hashable {
+    public let id: UUID
+    public var stepIndex: Int
+    public var quarterTone: Int
+    public var velocity: Double
+    public var durationBeats: Double
+
+    public init(id: UUID = UUID(), stepIndex: Int, quarterTone: Int, velocity: Double = 0.85, durationBeats: Double = 0.5) {
+        self.id = id
+        self.stepIndex = stepIndex
+        self.quarterTone = quarterTone
+        self.velocity = velocity
+        self.durationBeats = durationBeats
+    }
+}
+
+public struct LooperTrack: Identifiable, Codable, Hashable {
+    public let id: Int
+    public var name: String
+    public var roleBadge: String
+    public var isArmed: Bool = false
+    public var isMuted: Bool = false
+    public var isSolo: Bool = false
+    public var volume: Double = 0.90
+    public var pan: Double = 0.0 // -1.0 L .. +1.0 R
+    public var timbreId: String = "oud"
+    public var events: [LooperNoteEvent] = []
+    public var waveformBins: [Double] = Array(repeating: 0.08, count: 24)
+
+    public init(id: Int, name: String, roleBadge: String, timbreId: String = "oud", pan: Double = 0.0) {
+        self.id = id
+        self.name = name
+        self.roleBadge = roleBadge
+        self.timbreId = timbreId
+        self.pan = pan
+    }
+
+    public mutating func rebuildWaveform(cycleSteps: Int) {
+        let binsCount = 24
+        var bins = Array(repeating: 0.06, count: binsCount)
+        let denom = max(1, cycleSteps)
+        for ev in events {
+            let idx = min(binsCount - 1, max(0, Int(Double(ev.stepIndex % denom) / Double(denom) * Double(binsCount))))
+            bins[idx] = min(1.0, max(bins[idx], ev.velocity))
+        }
+        waveformBins = bins
+    }
+}
+
+public final class MultitrackLooperEngine: ObservableObject {
+    @Published public var tracks: [LooperTrack] = [
+        LooperTrack(id: 0, name: "Pista 1 · Solo Oud", roleBadge: "MELODIA", timbreId: "oud", pan: -0.15),
+        LooperTrack(id: 1, name: "Pista 2 · Harmonia / Qanun", roleBadge: "TAKHT", timbreId: "qanun", pan: 0.25),
+        LooperTrack(id: 2, name: "Pista 3 · Bordão / Baixo", roleBadge: "GRAVE", timbreId: "sarod", pan: 0.0),
+        LooperTrack(id: 3, name: "Pista 4 · Overdub Livre", roleBadge: "OVERDUB", timbreId: "ney", pan: 0.18)
+    ]
+    @Published public var isLooping: Bool = false
+    @Published public var quantizeToBarStart: Bool = true
+    @Published public var pendingRecordArmTrackId: Int? = nil
+    @Published public var activeCycleSteps: Int = 8
+    @Published public var activeStep: Int = 0
+
+    public init() {}
+
+    public func toggleArm(trackId: Int) {
+        for i in tracks.indices {
+            if tracks[i].id == trackId {
+                tracks[i].isArmed.toggle()
+                if tracks[i].isArmed && quantizeToBarStart {
+                    pendingRecordArmTrackId = trackId
+                } else if !tracks[i].isArmed && pendingRecordArmTrackId == trackId {
+                    pendingRecordArmTrackId = nil
+                }
+            } else {
+                tracks[i].isArmed = false
+            }
+        }
+    }
+
+    public func toggleMute(trackId: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        tracks[idx].isMuted.toggle()
+    }
+
+    public func toggleSolo(trackId: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        tracks[idx].isSolo.toggle()
+    }
+
+    public func clearTrack(trackId: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        tracks[idx].events.removeAll()
+        tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
+    }
+
+    public func clearAll() {
+        for i in tracks.indices {
+            tracks[i].events.removeAll()
+            tracks[i].rebuildWaveform(cycleSteps: activeCycleSteps)
+        }
+    }
+
+    public func recordNoteIfArmed(quarterTone: Int, velocity: Double, step: Int, cycleSteps: Int) {
+        activeCycleSteps = max(4, cycleSteps)
+        guard let idx = tracks.firstIndex(where: { $0.isArmed }) else { return }
+        if quantizeToBarStart && pendingRecordArmTrackId == tracks[idx].id && step != 0 {
+            return
+        }
+        if pendingRecordArmTrackId == tracks[idx].id && step == 0 {
+            pendingRecordArmTrackId = nil
+        }
+        let normStep = ((step % activeCycleSteps) + activeCycleSteps) % activeCycleSteps
+        tracks[idx].events.append(LooperNoteEvent(stepIndex: normStep, quarterTone: quarterTone, velocity: velocity, durationBeats: 0.5))
+        if tracks[idx].events.count > 64 {
+            tracks[idx].events.removeFirst()
+        }
+        tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
+    }
+
+    public func eventsToTrigger(atStep step: Int, cycleSteps: Int) -> [(track: LooperTrack, event: LooperNoteEvent)] {
+        guard isLooping else { return [] }
+        activeCycleSteps = max(4, cycleSteps)
+        activeStep = ((step % activeCycleSteps) + activeCycleSteps) % activeCycleSteps
+        if pendingRecordArmTrackId != nil && activeStep == 0 {
+            pendingRecordArmTrackId = nil
+        }
+        let anySolo = tracks.contains { $0.isSolo }
+        var out: [(LooperTrack, LooperNoteEvent)] = []
+        for tr in tracks {
+            if tr.isMuted { continue }
+            if anySolo && !tr.isSolo { continue }
+            for ev in tr.events where (ev.stepIndex % activeCycleSteps) == activeStep {
+                out.append((tr, ev))
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - v31.0 Offline Maqam & Intiqal v2 Timeline Analyzer
+
+public struct IntiqalTimelineSegment: Identifiable, Hashable {
+    public let id: UUID
+    public let startSec: Double
+    public let endSec: Double
+    public let maqamId: String
+    public let maqamName: String
+    public let jinsLabel: String
+    public let confidencePct: Int
+    public let isModulation: Bool
+
+    public init(
+        id: UUID = UUID(),
+        startSec: Double,
+        endSec: Double,
+        maqamId: String,
+        maqamName: String,
+        jinsLabel: String,
+        confidencePct: Int,
+        isModulation: Bool
+    ) {
+        self.id = id
+        self.startSec = startSec
+        self.endSec = endSec
+        self.maqamId = maqamId
+        self.maqamName = maqamName
+        self.jinsLabel = jinsLabel
+        self.confidencePct = confidencePct
+        self.isModulation = isModulation
+    }
+}
+
+public struct JinsDwellSummary: Identifiable, Hashable {
+    public let id: String
+    public let jinsName: String
+    public let maqamName: String
+    public let durationSec: Double
+    public let sharePct: Int
+}
+
+public struct IntiqalAnalysisReport: Hashable {
+    public let segments: [IntiqalTimelineSegment]
+    public let jinsDwell: [JinsDwellSummary]
+    public let modulationCount: Int
+    public let totalDurationSec: Double
+}
+
+public enum MaqamIntiqalAnalyzer {
+    /// Segments a pitch contour into Sayr windows, detecting dominant Maqam/Jins and Intiqal modulation points.
+    public static func analyze(
+        samples: [PitchSample],
+        rootQ: Int,
+        catalog: [MaqamDefinition],
+        windowSec: Double = 2.4
+    ) -> IntiqalAnalysisReport {
+        guard samples.count >= 6, !catalog.isEmpty else {
+            return IntiqalAnalysisReport(segments: [], jinsDwell: [], modulationCount: 0, totalDurationSec: 0)
+        }
+
+        let t0 = samples.first!.timestamp
+        let tEnd = max(t0 + 0.5, samples.last!.timestamp)
+        let totalDur = tEnd - t0
+        let win = max(1.0, min(windowSec, max(1.2, totalDur / 2.0)))
+
+        var rawSegments: [IntiqalTimelineSegment] = []
+        var cursor = t0
+        while cursor < tEnd {
+            let nextT = min(tEnd, cursor + win)
+            let chunk = samples.filter { $0.timestamp >= cursor && $0.timestamp <= nextT }
+            if chunk.count >= 3 {
+                var hist = Array(repeating: 0, count: 24)
+                for s in chunk {
+                    let rel = ((Int(round(s.quarterTone)) - rootQ) % 24 + 24) % 24
+                    hist[rel] += 1
+                }
+                var bestMaqam = catalog[0]
+                var bestScore = -1.0
+                for m in catalog {
+                    let set = Set(m.steps24.map { (($0 % 24) + 24) % 24 })
+                    var hits = 0
+                    var emph = 0
+                    for q in set where hist[q] > 0 {
+                        hits += hist[q]
+                        if m.emphasisSteps.contains(q) { emph += hist[q] }
+                    }
+                    let sc = (Double(hits) / Double(chunk.count)) + (Double(emph) / Double(chunk.count)) * 0.14
+                    if sc > bestScore {
+                        bestScore = sc
+                        bestMaqam = m
+                    }
+                }
+                let conf = max(15, min(100, Int(round(bestScore * 100.0))))
+                rawSegments.append(IntiqalTimelineSegment(
+                    startSec: max(0, cursor - t0),
+                    endSec: max(0, nextT - t0),
+                    maqamId: bestMaqam.id,
+                    maqamName: bestMaqam.name,
+                    jinsLabel: bestMaqam.lowerJins,
+                    confidencePct: conf,
+                    isModulation: false
+                ))
+            }
+            cursor = nextT
+        }
+
+        // Merge consecutive identical maqam segments and flag Intiqal modulation transitions
+        var merged: [IntiqalTimelineSegment] = []
+        for seg in rawSegments {
+            if let last = merged.last, last.maqamId == seg.maqamId {
+                let updated = IntiqalTimelineSegment(
+                    id: last.id,
+                    startSec: last.startSec,
+                    endSec: seg.endSec,
+                    maqamId: last.maqamId,
+                    maqamName: last.maqamName,
+                    jinsLabel: last.jinsLabel,
+                    confidencePct: (last.confidencePct + seg.confidencePct) / 2,
+                    isModulation: last.isModulation
+                )
+                merged[merged.count - 1] = updated
+            } else {
+                let isMod = !merged.isEmpty
+                merged.append(IntiqalTimelineSegment(
+                    startSec: seg.startSec,
+                    endSec: seg.endSec,
+                    maqamId: seg.maqamId,
+                    maqamName: seg.maqamName,
+                    jinsLabel: seg.jinsLabel,
+                    confidencePct: seg.confidencePct,
+                    isModulation: isMod
+                ))
+            }
+        }
+
+        // Dwell time summary by Jins
+        var dwellMap: [String: (jins: String, maqam: String, dur: Double)] = [:]
+        for seg in merged {
+            let d = max(0.1, seg.endSec - seg.startSec)
+            let cur = dwellMap[seg.maqamId] ?? (seg.jinsLabel, seg.maqamName, 0.0)
+            dwellMap[seg.maqamId] = (cur.jins, cur.maqam, cur.dur + d)
+        }
+        let sumDur = max(0.1, dwellMap.values.reduce(0.0) { $0 + $1.dur })
+        let dwellList = dwellMap.map { key, val in
+            JinsDwellSummary(
+                id: key,
+                jinsName: val.jins,
+                maqamName: val.maqam,
+                durationSec: val.dur,
+                sharePct: max(1, min(100, Int(round((val.dur / sumDur) * 100.0))))
+            )
+        }.sorted { $0.durationSec > $1.durationSec }
+
+        let mods = merged.filter(\.isModulation).count
+        return IntiqalAnalysisReport(segments: merged, jinsDwell: dwellList, modulationCount: mods, totalDurationSec: totalDur)
+    }
+}
+
+// MARK: - v32.0 Native MusicXML 4.0 24-TET Importer
+
+public final class MusicXMLImporter: NSObject, XMLParserDelegate {
+    private var currentElement = ""
+    private var currentText = ""
+    private var title: String = "Partitura MusicXML"
+    private var divisions: Double = 4.0
+    private var measureNumber: Int = 0
+    private var inNote = false
+    private var isRest = false
+    private var stepChar = "C"
+    private var octaveVal = 4
+    private var alterVal = 0.0
+    private var durationVal = 4.0
+
+    private var currentMeasureNotes: [RepertoireNote] = []
+    private var measures: [RepertoireMeasure] = []
+    private var baseRootQ: Int = 0
+
+    public static func parse(xmlString: String, fallbackTitle: String = "Partitura MusicXML", rootQ: Int = 0, maqamId: String = "rast", iqaId: String = "maqsum", bpm: Int = 104) -> RepertoirePiece? {
+        guard let data = xmlString.data(using: .utf8) else { return nil }
+        let importer = MusicXMLImporter()
+        importer.title = fallbackTitle
+        importer.baseRootQ = rootQ
+        let parser = XMLParser(data: data)
+        parser.delegate = importer
+        guard parser.parse(), !importer.measures.isEmpty else { return nil }
+
+        return RepertoirePiece(
+            id: "mxml_\(UUID().uuidString.prefix(8))",
+            title: importer.title,
+            composer: "Importação 24-TET (.musicxml)",
+            form: "MusicXML 4.0",
+            maqamId: maqamId,
+            rootQ: rootQ,
+            iqaId: iqaId,
+            bpm: bpm,
+            summary: "Partitura MusicXML 4.0 importada com suporte a acidentes de quarto de tom (<alter> ±0.5 / ±1.5).",
+            measures: importer.measures
+        )
+    }
+
+    public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        currentElement = elementName
+        currentText = ""
+        if elementName == "measure" {
+            measureNumber = Int(attributeDict["number"] ?? "") ?? (measures.count + 1)
+            currentMeasureNotes = []
+        } else if elementName == "note" {
+            inNote = true
+            isRest = false
+            stepChar = "C"
+            octaveVal = 4
+            alterVal = 0.0
+            durationVal = divisions
+        } else if elementName == "rest" && inNote {
+            isRest = true
+        }
+    }
+
+    public func parser(_ parser: XMLParser, foundCharacters string: String) {
+        currentText += string
+    }
+
+    public func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch elementName {
+        case "work-title", "movement-title":
+            if !trimmed.isEmpty { title = trimmed }
+        case "divisions":
+            if let d = Double(trimmed), d > 0 { divisions = d }
+        case "step":
+            if inNote && !trimmed.isEmpty { stepChar = trimmed.uppercased() }
+        case "octave":
+            if inNote, let o = Int(trimmed) { octaveVal = o }
+        case "alter":
+            if inNote, let a = Double(trimmed) { alterVal = a }
+        case "duration":
+            if inNote, let d = Double(trimmed), d > 0 { durationVal = d }
+        case "note":
+            if inNote && !isRest {
+                let stepSemis: [String: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
+                let semi = stepSemis[stepChar] ?? 0
+                let absQ = (octaveVal + 1) * 24 + semi * 2 + Int(round(alterVal * 2.0))
+                let offsetQ = absQ - (120 + baseRootQ)
+                let beats = max(0.25, min(4.0, durationVal / max(1.0, divisions)))
+                let isAccent = currentMeasureNotes.isEmpty
+                currentMeasureNotes.append(RepertoireNote(offsetQ, beats, isAccent ? 0.92 : 0.78))
+            }
+            inNote = false
+        case "measure":
+            if !currentMeasureNotes.isEmpty {
+                measures.append(RepertoireMeasure(id: measureNumber, sectionLabel: "Compasso \(measureNumber)", hint: "Partitura MusicXML 4.0 sincronizada ao palco.", notes: currentMeasureNotes))
+            }
+        default:
+            break
+        }
+        currentText = ""
+    }
+}

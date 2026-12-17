@@ -39,7 +39,8 @@ enum class EventType : uint8_t {
     Vibrato = 15,
     Portamento = 16,
     Compressor = 17,
-    SympatheticScale = 18
+    SympatheticScale = 18,
+    HybridBody = 19
 };
 
 struct DSPEvent {
@@ -520,12 +521,16 @@ struct SayrDSPKernel {
     int nextDrumSlot = 0;
 
     BiquadFilter bodyM1, bodyM2, bodyM3;
+    BiquadFilter plateM1, plateM2, plateM3;
     BiquadFilter symp1, symp2, symp3, symp4, symp5;
     BiquadFilter eqLowL, eqMidL, eqHighL;
     BiquadFilter eqLowR, eqMidR, eqHighR;
     BiquadFilter micWarmth, micAir;
     double stereoMicPos = 0.35;
     double stereoWidth = 1.0;
+    double hybridPickAttack = 0.32;
+    double hybridBodyResonance = 0.38;
+    double pickBurstEnv = 0.0;
     ChamberReverb reverb;
 
     /* Built-in 192-tap Acoustic Body IRs (5 timbres) + Double-Buffered External .wav Custom IR (up to 4096 taps) */
@@ -561,6 +566,7 @@ struct SayrDSPKernel {
 
     explicit SayrDSPKernel(double sr) : sampleRate(sr > 8000.0 ? sr : 48000.0) {
         configureFormants(SAYR_TIMBRE_OUD);
+        configureSoundboardPlates();
         configureSympatheticBank(droneRootHz);
         configureMasterEQ(0.0, 0.0, 0.0);
         configureStereoStage(0.35, 1.0);
@@ -572,6 +578,12 @@ struct SayrDSPKernel {
         convOutputBuf.fill(0.0f);
         stereoDeltaBuf.fill(0.0f);
         scopeRing.fill(0.0f);
+    }
+
+    void configureSoundboardPlates() {
+        plateM1.configureBandpass(115.0, 7.5, sampleRate);
+        plateM2.configureBandpass(248.0, 8.2, sampleRate);
+        plateM3.configureBandpass(515.0, 6.8, sampleRate);
     }
 
     void configureSympatheticBank(double rootHz) {
@@ -812,6 +824,7 @@ struct SayrDSPKernel {
                     const double spread = isDoubleCourse ? -0.09 : 0.0;
                     const double prevF = lastTriggeredFreqHz;
                     lastTriggeredFreqHz = ev.d1;
+                    pickBurstEnv = std::max(pickBurstEnv, vel * hybridPickAttack);
                     voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng, exciterMode, prevF, portamentoGlideMs);
                     nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
 
@@ -927,6 +940,11 @@ struct SayrDSPKernel {
                     configureSympatheticScale(ev.d1, ev.d2, ev.d3, ev.d4, ev.d5);
                     break;
                 }
+                case EventType::HybridBody: {
+                    hybridPickAttack = std::clamp(ev.d1, 0.0, 1.0);
+                    hybridBodyResonance = std::clamp(ev.d2, 0.0, 1.0);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -1032,7 +1050,19 @@ struct SayrDSPKernel {
             const double formant = bodyM1.process(convSample) * 0.48
                 + bodyM2.process(convSample) * 0.36
                 + bodyM3.process(convSample) * 0.22;
-            const double rawInstMono = (convSample * (0.72 + 0.28 * irBlend) + formant * (0.45 * (1.0 - irBlend * 0.45))) * instrumentGain;
+            double pickTransient = 0.0;
+            if (pickBurstEnv > 0.0004) {
+                rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                const double nPick = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                pickTransient = nPick * pickBurstEnv * 0.16;
+                pickBurstEnv *= 0.965;
+            }
+            double plateRes = 0.0;
+            if (hybridBodyResonance > 0.01) {
+                const double excite = convSample + pickTransient;
+                plateRes = (plateM1.process(excite) * 0.45 + plateM2.process(excite) * 0.35 + plateM3.process(excite) * 0.20) * hybridBodyResonance * 0.42;
+            }
+            const double rawInstMono = (convSample * (0.72 + 0.28 * irBlend) + formant * (0.45 * (1.0 - irBlend * 0.45)) + pickTransient + plateRes) * instrumentGain;
             const double instMono = micAir.process(micWarmth.process(rawInstMono));
             const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * 0.85 * stereoWidth;
 
@@ -1448,6 +1478,15 @@ void sayr_dsp_set_stereo_stage(SayrDSPKernel* kernel, double micPosition, double
     ev.type = EventType::StereoStage;
     ev.d1 = micPosition;
     ev.d2 = stereoWidth;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_hybrid_body(SayrDSPKernel* kernel, double pickAttackMix, double bodyModalResonance) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::HybridBody;
+    ev.d1 = pickAttackMix;
+    ev.d2 = bodyModalResonance;
     kernel->pushEvent(ev);
 }
 

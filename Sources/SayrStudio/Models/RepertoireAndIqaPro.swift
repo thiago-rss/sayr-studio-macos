@@ -396,6 +396,119 @@ public enum TraditionalRepertoireCatalog {
                     RepertoireNote(-2, 1.0, 0.82), RepertoireNote(0, 2.0, 0.94)
                 ])
             ]
+        ),
+        RepertoirePiece(
+            id: "muwashshah_lamma_bada",
+            title: "Lamma Bada Yatathanna",
+            composer: "Tradição Andaluz / Levantina",
+            form: "Muwashshah (10/8)",
+            maqamId: "nahawand",
+            rootQ: 4, // D
+            iqaId: "samai_thaqil",
+            bpm: 96,
+            summary: "Um dos muwashshahat mais célebres do repertório clássico, combinando ciclo 10/8 e fraseado fluido.",
+            measures: [
+                RepertoireMeasure(id: 1, sectionLabel: "Abertura · Dawr", hint: "Salto inicial de 5ª e respiração leve no 6º grau menor.", notes: [
+                    RepertoireNote(0, 1.0, 0.90), RepertoireNote(14, 1.0, 0.92), RepertoireNote(16, 0.5, 0.86),
+                    RepertoireNote(14, 0.5, 0.84), RepertoireNote(10, 1.0, 0.86), RepertoireNote(6, 1.0, 0.84)
+                ]),
+                RepertoireMeasure(id: 2, sectionLabel: "Resposta · Arco", hint: "Descida gradual destacando a sensível.", notes: [
+                    RepertoireNote(10, 0.5, 0.86), RepertoireNote(6, 0.5, 0.82), RepertoireNote(4, 1.0, 0.82),
+                    RepertoireNote(0, 1.0, 0.90), RepertoireNote(-2, 1.0, 0.84), RepertoireNote(0, 1.0, 0.92)
+                ]),
+                RepertoireMeasure(id: 3, sectionLabel: "Clímax · Jawab", hint: "Ascensão ao registro agudo em diálogo com o Sama'i.", notes: [
+                    RepertoireNote(14, 0.5, 0.88), RepertoireNote(16, 0.5, 0.86), RepertoireNote(22, 1.0, 0.92),
+                    RepertoireNote(24, 1.0, 0.94), RepertoireNote(16, 1.0, 0.86), RepertoireNote(14, 1.0, 0.88)
+                ]),
+                RepertoireMeasure(id: 4, sectionLabel: "Fecho · Qafla", hint: "Cadência simétrica regressando à tônica.", notes: [
+                    RepertoireNote(10, 0.5, 0.86), RepertoireNote(6, 0.5, 0.84), RepertoireNote(4, 0.5, 0.82),
+                    RepertoireNote(0, 0.5, 0.88), RepertoireNote(-2, 1.0, 0.84), RepertoireNote(0, 2.0, 0.94)
+                ])
+            ]
+        ),
+        RepertoirePiece(
+            id: "dulab_saba",
+            title: "Dulab Saba",
+            composer: "Repertório Clássico Árabe",
+            form: "Dulab (4/4)",
+            maqamId: "saba",
+            rootQ: 4, // D
+            iqaId: "wahda",
+            bpm: 84,
+            summary: "Introdução modal íntima em Maqam Saba, evidenciando a 4ª diminuta (G♭) e o 2º grau neutro.",
+            measures: [
+                RepertoireMeasure(id: 1, sectionLabel: "Exposição · Jins Saba", hint: "Afine com delicadeza E♭½ (3q) e G♭ (8q).", notes: [
+                    RepertoireNote(0, 1.0, 0.88), RepertoireNote(3, 0.5, 0.82), RepertoireNote(6, 0.5, 0.86),
+                    RepertoireNote(8, 1.5, 0.92), RepertoireNote(6, 0.5, 0.82)
+                ]),
+                RepertoireMeasure(id: 2, sectionLabel: "Tensão · Hijaz em Fá", hint: "Subida ao B♭ e retorno sobre a 4ª diminuta.", notes: [
+                    RepertoireNote(6, 0.5, 0.84), RepertoireNote(8, 0.5, 0.88), RepertoireNote(14, 1.0, 0.90),
+                    RepertoireNote(16, 0.5, 0.86), RepertoireNote(14, 0.5, 0.84), RepertoireNote(8, 1.0, 0.88)
+                ]),
+                RepertoireMeasure(id: 3, sectionLabel: "Lamento · Centro", hint: "Oscilação expressiva entre Fá e Sol bemol.", notes: [
+                    RepertoireNote(8, 1.0, 0.90), RepertoireNote(6, 0.5, 0.82), RepertoireNote(8, 0.5, 0.86),
+                    RepertoireNote(6, 1.0, 0.84), RepertoireNote(3, 1.0, 0.82)
+                ]),
+                RepertoireMeasure(id: 4, sectionLabel: "Cadência · Qarar", hint: "Pouso suave em Ré com ressonância aberta.", notes: [
+                    RepertoireNote(6, 0.5, 0.84), RepertoireNote(3, 1.0, 0.82), RepertoireNote(0, 2.5, 0.92)
+                ])
+            ]
+        ),
+        RepertoirePiece(
+            id: "samai_kurd",
+            title: "Sama'i Kurd",
+            composer: "Tatyos Efendi (Estilo)",
+            form: "Sama'i (10/8)",
+            maqamId: "kurd",
+            rootQ: 4, // D
+            iqaId: "samai_thaqil",
+            bpm: 94,
+            summary: "Fraseado lírico em Maqam Kurd, perfeito para transitar entre o braço fretless e o FretLab.",
+            measures: [
+                RepertoireMeasure(id: 1, sectionLabel: "Khana 1 · Kurd", hint: "Destaque o semitom inicial D → E♭ (2q).", notes: [
+                    RepertoireNote(0, 1.0, 0.90), RepertoireNote(2, 0.5, 0.82), RepertoireNote(6, 0.5, 0.86),
+                    RepertoireNote(10, 1.0, 0.90), RepertoireNote(6, 1.0, 0.84), RepertoireNote(2, 1.0, 0.80)
+                ]),
+                RepertoireMeasure(id: 2, sectionLabel: "Khana 1 · Expansão", hint: "Abertura no 5º grau (A) e 7º menor (C).", notes: [
+                    RepertoireNote(10, 0.5, 0.84), RepertoireNote(14, 1.0, 0.92), RepertoireNote(16, 0.5, 0.86),
+                    RepertoireNote(20, 1.0, 0.90), RepertoireNote(14, 1.0, 0.86), RepertoireNote(10, 1.0, 0.82)
+                ]),
+                RepertoireMeasure(id: 3, sectionLabel: "Taslim · Frase", hint: "Movimento contínuo descendente em terças.", notes: [
+                    RepertoireNote(14, 0.5, 0.88), RepertoireNote(10, 0.5, 0.84), RepertoireNote(14, 0.5, 0.86),
+                    RepertoireNote(10, 0.5, 0.82), RepertoireNote(6, 1.0, 0.84), RepertoireNote(2, 1.0, 0.80), RepertoireNote(0, 1.0, 0.88)
+                ]),
+                RepertoireMeasure(id: 4, sectionLabel: "Taslim · Final", hint: "Resolução direta E♭ → D.", notes: [
+                    RepertoireNote(6, 0.5, 0.84), RepertoireNote(2, 1.0, 0.82), RepertoireNote(0, 2.5, 0.94)
+                ])
+            ]
+        ),
+        RepertoirePiece(
+            id: "pesrev_segah",
+            title: "Peşrev Segah",
+            composer: "Repertório Clássico Otomano",
+            form: "Peşrev (8/4)",
+            maqamId: "sikah",
+            rootQ: 7, // E half-flat
+            iqaId: "masmudi_kabir",
+            bpm: 82,
+            summary: "Peça meditativa centrada na tônica neutra Sikah (E♭½), ideal para afinação no Melograph.",
+            measures: [
+                RepertoireMeasure(id: 1, sectionLabel: "Khana 1 · Sikah", hint: "Estabilize a tônica neutra E♭½ antes de subir ao Sol.", notes: [
+                    RepertoireNote(0, 1.5, 0.92), RepertoireNote(3, 0.5, 0.84), RepertoireNote(7, 1.0, 0.90),
+                    RepertoireNote(10, 1.0, 0.86)
+                ]),
+                RepertoireMeasure(id: 2, sectionLabel: "Khana 1 · Ramo", hint: "Giro expressivo sobre o 4º e 5º graus do Sikah.", notes: [
+                    RepertoireNote(7, 0.5, 0.86), RepertoireNote(10, 0.5, 0.88), RepertoireNote(14, 1.0, 0.92),
+                    RepertoireNote(10, 1.0, 0.86), RepertoireNote(7, 1.0, 0.84)
+                ]),
+                RepertoireMeasure(id: 3, sectionLabel: "Teslim · Arco", hint: "Descida cadencial suave para a tônica neutra.", notes: [
+                    RepertoireNote(10, 0.5, 0.86), RepertoireNote(7, 0.5, 0.84), RepertoireNote(3, 1.0, 0.82),
+                    RepertoireNote(7, 0.5, 0.86), RepertoireNote(3, 0.5, 0.80), RepertoireNote(0, 1.0, 0.92)
+                ]),
+                RepertoireMeasure(id: 4, sectionLabel: "Teslim · Qarar", hint: "Sustentação final em E♭½ com mínima oscilação.", notes: [
+                    RepertoireNote(3, 1.0, 0.82), RepertoireNote(0, 3.0, 0.95)
+                ])
+            ]
         )
     ]
 

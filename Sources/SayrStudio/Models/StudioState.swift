@@ -182,7 +182,7 @@ public struct StringVibrationEvent: Identifiable, Hashable {
 }
 
 public struct SayrPackDocument: Codable {
-    public var schema: String = "sayrpack/v2"
+    public var schema: String = "sayrpack/v3"
     public var source: String = "sayr-macos-native"
     public var entityId: String
     public var rootQ: Int
@@ -209,6 +209,11 @@ public struct SayrPackDocument: Codable {
     public var iqaRegionalFeelId: String? = nil
     public var iqaCountInBars: Int? = nil
     public var midiMpeRangeSemitones: Int? = nil
+    // v29–v34 fields (sayrpack/v3 Web ↔ macOS sync)
+    public var fretCount: Int? = nil
+    public var hybridPickAttack: Double? = nil
+    public var hybridBodyResonance: Double? = nil
+    public var scenes: [StudyScene]? = nil
 }
 
 private struct PersistedPrefs: Codable {
@@ -322,6 +327,7 @@ public final class StudioState: ObservableObject {
     @Published public var temperament: TemperamentProfile = .tet24
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
+    @Published public var fretCount: Int = 24
 
     // Instrument Stage, Separate Staff & Bottom Deck Controls (v9.0 Web Parity)
     @Published public var showStaffAboveNeck: Bool = true
@@ -532,6 +538,15 @@ public final class StudioState: ObservableObject {
     public let audio = SayrAudioEngine()
     public let midi = SayrMidiEngine()
     public let analytics = StudyAnalyticsStore()
+    public let looper = MultitrackLooperEngine()
+
+    // v29–v34 Pro Studio State
+    @Published public var hybridPickAttack: Double = 0.32
+    @Published public var hybridBodyResonance: Double = 0.38
+    @Published public var intiqalReport: IntiqalAnalysisReport? = nil
+    @Published public var importedRepertoirePieces: [RepertoirePiece] = []
+    @Published public var onboardingSheetOpen: Bool = false
+    @Published public var auv3SheetOpen: Bool = false
     private var transportTimer: Timer?
     private var recordingTimer: Timer?
     private var meterTimer: Timer?
@@ -1617,6 +1632,9 @@ public final class StudioState: ObservableObject {
             motifSteps.append(MotifStep(offsetQ: relQ, beats: motifStepDuration, velocity: velocity))
             if motifSteps.count > 64 { motifSteps.removeFirst() }
         }
+        if recordToMotif {
+            looper.recordNoteIfArmed(quarterTone: q, velocity: velocity, step: currentIqaStep, cycleSteps: max(4, activeIqaBeats.count))
+        }
         let sample = PitchSample(
             timestamp: Date().timeIntervalSince1970,
             frequencyHz: hz,
@@ -1647,6 +1665,7 @@ public final class StudioState: ObservableObject {
         audio.updateVibrato(rateHz: vibratoRateHz, depthCents: vibratoDepthCents)
         audio.updatePortamento(glideMs: portamentoGlideMs)
         audio.updateCompressor(thresholdDb: compThresholdDb, ratio: compRatio, makeupDb: compMakeupDb)
+        audio.updateHybridBody(pickAttack: hybridPickAttack, bodyResonance: hybridBodyResonance)
         syncSympatheticScale()
         persistPrefs()
     }
@@ -2679,6 +2698,12 @@ public final class StudioState: ObservableObject {
             if playRiqq {
                 self.audio.triggerRiqq(velocity: idx == 0 || isFillStep ? 0.85 : 0.62)
             }
+            // v30.0 Multitrack Looper 4x playback synced to Iqa' clock
+            let looperHits = self.looper.eventsToTrigger(atStep: idx, cycleSteps: max(4, self.activeIqaBeats.count))
+            for hit in looperHits {
+                let vel = max(0.15, min(1.0, hit.event.velocity * hit.track.volume))
+                self.playNote(quarterTone: hit.event.quarterTone, velocity: vel, recordToMotif: false)
+            }
             if self.takhtEnsembleEnabled {
                 let steps = self.activeEntity.steps24
                 switch kind {
@@ -2718,8 +2743,12 @@ public final class StudioState: ObservableObject {
 
     // MARK: - v26.0 Traditional Repertoire Loop A–B & v28.0 MPE / 24-bit WAV
 
+    public var allRepertoirePieces: [RepertoirePiece] {
+        importedRepertoirePieces + TraditionalRepertoireCatalog.pieces
+    }
+
     public var selectedRepertoirePiece: RepertoirePiece {
-        TraditionalRepertoireCatalog.piece(id: selectedRepertoireId)
+        allRepertoirePieces.first { $0.id == selectedRepertoireId } ?? TraditionalRepertoireCatalog.pieces[0]
     }
 
     public func loadRepertoirePiece(_ piece: RepertoirePiece) {
@@ -2734,6 +2763,59 @@ public final class StudioState: ObservableObject {
         selectIqa(piece.iqaId)
         syncDrone()
         whisper("Repertório carregado: \(piece.title) (\(piece.form))")
+    }
+
+    public func importMusicXmlRepertoirePanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Importar Partitura MusicXML 4.0 (.musicxml / .xml)"
+        if panel.runModal() == .OK, let url = panel.url,
+           let raw = try? String(contentsOf: url, encoding: .utf8),
+           let parsed = MusicXMLImporter.parse(xmlString: raw, fallbackTitle: url.deletingPathExtension().lastPathComponent, rootQ: rootQ, maqamId: maqamId, iqaId: iqaId, bpm: bpm) {
+            importedRepertoirePieces.insert(parsed, at: 0)
+            loadRepertoirePiece(parsed)
+            whisper("MusicXML 4.0 importado: \(parsed.title) (\(parsed.measures.count) compassos)")
+        } else {
+            whisper("Importação MusicXML cancelada ou inválida")
+        }
+    }
+
+    public func runIntiqalTimelineAnalysis() {
+        let src = offlineAnalysis?.samples ?? pitchHistory
+        guard src.count >= 6 else {
+            intiqalReport = nil
+            whisper("Grave ou importe um áudio no Melograph para segmentar o Sayr")
+            return
+        }
+        let report = MaqamIntiqalAnalyzer.analyze(samples: src, rootQ: rootQ, catalog: allMaqamat)
+        intiqalReport = report
+        whisper("Análise Sayr/Intiqal: \(report.segments.count) trechos · \(report.modulationCount) modulação(ões)")
+    }
+
+    public func exportLooperStemsWav24Panel() {
+        let nonEmpty = looper.tracks.filter { !$0.events.isEmpty }
+        guard !nonEmpty.isEmpty else {
+            whisper("Grave ao menos 1 pista no Looper antes de exportar stems")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "Escolher Pasta para Stems 24-bit WAV do Looper"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Exportar Stems 24-bit"
+        guard panel.runModal() == .OK, let dirURL = panel.url else { return }
+        var written = 0
+        for tr in nonEmpty {
+            let seq = tr.events.sorted { $0.stepIndex < $1.stepIndex }.map { (quarterTone: $0.quarterTone, durationBeats: $0.durationBeats, velocity: $0.velocity * tr.volume) }
+            let timbre = AcousticTimbre(rawValue: tr.timbreId) ?? acousticTimbre
+            if let wav = SayrAudioEngine.renderSequenceWav24Bit(notes: seq, bpm: bpm, rootQ: rootQ, a4Hz: a4Hz, temperament: temperament, timbre: timbre, includeDrone: false) {
+                let safeName = "looper-pista-\(tr.id + 1)-24bit.wav"
+                if (try? wav.write(to: dirURL.appendingPathComponent(safeName), options: .atomic)) != nil { written += 1 }
+            }
+        }
+        whisper("\(written) stem(s) 24-bit WAV do Looper exportados em \(dirURL.lastPathComponent)/")
     }
 
     public func playRepertoireLoop() {
@@ -2757,6 +2839,9 @@ public final class StudioState: ObservableObject {
                         let q = baseQ + note.offsetQ
                         self.playNote(quarterTone: q, velocity: note.velocity, recordToMotif: false)
                         self.activeStaffPitchQ = q
+                        let pc = ((q % 24) + 24) % 24
+                        self.oudLastPluckedPitchClassQ = pc
+                        self.fretLastPluckedPitchClass = (pc / 2) % 12
                         let ns = UInt64(max(0.08, note.durationBeats * beatSec) * 1_000_000_000)
                         try? await Task.sleep(nanoseconds: ns)
                     }
@@ -2902,7 +2987,7 @@ public final class StudioState: ObservableObject {
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
             let doc = SayrPackDocument(
-                schema: "sayrpack/v2",
+                schema: "sayrpack/v3",
                 entityId: maqamId,
                 rootQ: rootQ,
                 bpm: bpm,
@@ -2926,13 +3011,17 @@ public final class StudioState: ObservableObject {
                 compMakeupDb: compMakeupDb,
                 iqaRegionalFeelId: iqaRegionalFeel.rawValue,
                 iqaCountInBars: iqaCountInBars,
-                midiMpeRangeSemitones: midiMpeRangeSemitones
+                midiMpeRangeSemitones: midiMpeRangeSemitones,
+                fretCount: fretCount,
+                hybridPickAttack: hybridPickAttack,
+                hybridBodyResonance: hybridBodyResonance,
+                scenes: scenes
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             if let data = try? encoder.encode(doc) {
                 try? data.write(to: url, options: .atomic)
-                whisper("Pacote .sayrpack v2 salvo: \(url.lastPathComponent)")
+                whisper("Pacote .sayrpack/v3 (Web ↔ macOS) salvo: \(url.lastPathComponent)")
             }
         }
     }
@@ -3008,6 +3097,10 @@ public final class StudioState: ObservableObject {
                 if let feelId = doc.iqaRegionalFeelId, let feel = IqaRegionalFeel(rawValue: feelId) { iqaRegionalFeel = feel }
                 if let ci = doc.iqaCountInBars { iqaCountInBars = max(0, min(2, ci)) }
                 if let mpe = doc.midiMpeRangeSemitones { setMidiMpeRange(mpe) }
+                if let fc = doc.fretCount { fretCount = max(12, min(24, fc)) }
+                if let hpa = doc.hybridPickAttack { hybridPickAttack = max(0, min(1, hpa)) }
+                if let hbr = doc.hybridBodyResonance { hybridBodyResonance = max(0, min(1, hbr)) }
+                if let sc = doc.scenes, !sc.isEmpty { scenes = sc }
                 syncDrone()
                 syncAcousticModel()
                 rescheduleTransportIfRunning()

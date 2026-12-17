@@ -25,20 +25,21 @@ struct FretLabPortalView: View {
     @StateObject private var ui = FretPortalUIState()
     @StateObject private var capsule = SayrCapsuleController()
 
-    private let fretCount = 15
+    private var fretCount: Int { max(12, min(24, state.fretCount)) }
+    private var extraNeckW: CGFloat { CGFloat(max(0, fretCount - 15)) * 16.0 }
 
-    // Exact 1:1 Web SVG Virtual Coordinate Frame (1120 × 430)
-    private let vW: CGFloat = 1120.0
+    // Adaptive 1:1 Web SVG Virtual Coordinate Frame (1120–1264 × 430 for up to 24 frets)
+    private var vW: CGFloat { 1120.0 + extraNeckW }
     private let vH: CGFloat = 430.0
     private let vNutX: CGFloat = 175.0
-    private let vNeckEndX: CGFloat = 955.0
+    private var vNeckEndX: CGFloat { 955.0 + extraNeckW }
     private let vTopY: CGFloat = 112.0
     private let vBottomY: CGFloat = 328.0
     private let vCenterY: CGFloat = 220.0
     private let vTaperNutScale: CGFloat = 0.80
-    private let vTaperEndScale: CGFloat = 1.02
-    private let vFarX: CGFloat = 1118.0
-    private let vPickupX: CGFloat = 1034.0
+    private let vTaperEndScale: CGFloat = 1.04
+    private var vFarX: CGFloat { 1118.0 + extraNeckW }
+    private var vPickupX: CGFloat { 1034.0 + extraNeckW }
     private let vFocalR: CGFloat = 36.0
     private let vMaxHalfPerp: CGFloat = 174.0
     private let vNodeRadius: CGFloat = 15.2
@@ -59,7 +60,7 @@ struct FretLabPortalView: View {
                 segments: [
                     SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Cordas & Afinação", value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz"),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(formOption.label) · \(positionLabel)"),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(fretCount) casas · \(formOption.label) · \(positionLabel)"),
                     SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
                 ],
                 controller: capsule
@@ -203,13 +204,39 @@ struct FretLabPortalView: View {
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
 
-                    // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar · zero duplicate Teoria button)
+                    // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar + 12..24 Fret Span Selector)
                     HStack(spacing: 6) {
                         stageToolbarPill("Pauta", icon: "music.quarternote.3", active: state.showStaffAboveNeck, palette: p) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                         }
                         stageToolbarPill("Canhoto", icon: "arrow.left.and.right", active: state.leftHandedMode, palette: p) {
                             state.leftHandedMode.toggle(); state.persistPrefs()
+                        }
+                        Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 15)
+                        HStack(spacing: 3) {
+                            Text("CASAS")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(0.8)
+                                .foregroundStyle(p.muted)
+                                .padding(.trailing, 2)
+                            ForEach([12, 15, 18, 22, 24], id: \.self) { countOpt in
+                                let isSel = state.fretCount == countOpt
+                                Button {
+                                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                                        state.fretCount = countOpt
+                                        state.persistPrefs()
+                                    }
+                                } label: {
+                                    Text("\(countOpt)")
+                                        .font(.system(size: 10, weight: isSel ? .bold : .medium, design: .monospaced))
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3.5)
+                                        .background(Capsule().fill(isSel ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : Color.clear))
+                                        .overlay(Capsule().stroke(isSel ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.8))
+                                        .foregroundStyle(isSel ? p.brass : p.muted)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                     .padding(.horizontal, 8)
@@ -304,6 +331,8 @@ struct FretLabPortalView: View {
         case 2: return "Pos II"
         case 3: return "Pos III"
         case 4: return "Pos IV"
+        case 5: return "Pos V"
+        case 6: return "Pos VI"
         default: return "Braço Todo"
         }
     }
@@ -481,13 +510,34 @@ struct FretLabPortalView: View {
                         .pickerStyle(.menu)
                     }
 
+                    SayrPopoverField("Casas no Braço", palette: p) {
+                        Picker("Casas", selection: Binding(
+                            get: { state.fretCount },
+                            set: { state.fretCount = $0; state.persistPrefs() }
+                        )) {
+                            Text("12 Casas").tag(12)
+                            Text("15 Casas").tag(15)
+                            Text("18 Casas").tag(18)
+                            Text("22 Casas").tag(22)
+                            Text("24 Casas (2 Oitavas)").tag(24)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+
                     SayrPopoverField("Região CAGED", palette: p) {
                         Picker("Região", selection: $state.fretPositionFilter) {
-                            Text("Braço Todo (0–15)").tag(0)
+                            Text("Braço Todo (0–\(fretCount))").tag(0)
                             Text("Posição I (0–4)").tag(1)
                             Text("Posição II (4–8)").tag(2)
                             Text("Posição III (7–11)").tag(3)
                             Text("Posição IV (10–15)").tag(4)
+                            if fretCount >= 18 {
+                                Text("Posição V (14–19)").tag(5)
+                            }
+                            if fretCount >= 22 {
+                                Text("Posição VI (19–24)").tag(6)
+                            }
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
@@ -599,6 +649,8 @@ struct FretLabPortalView: View {
         case 2: return fret >= 4 && fret <= 8
         case 3: return fret >= 7 && fret <= 11
         case 4: return fret >= 10 && fret <= 15
+        case 5: return fret >= 14 && fret <= 19
+        case 6: return fret >= 19 && fret <= 24
         default: return true
         }
     }
@@ -847,15 +899,19 @@ struct FretLabPortalView: View {
             dir: 1.0
         )
 
-        // Fretboard pearl dot inlays
-        for dotFret in [3, 5, 7, 9, 12, 15] {
+        // Fretboard pearl dot inlays (up to 24th fret with double octave dots at 12 & 24)
+        let inlayFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter { $0 <= fretCount }
+        for dotFret in inlayFrets {
             let cx = vFretCenterX(dotFret)
-            if dotFret == 12 {
+            let dotScale: CGFloat = dotFret >= 19 ? 0.80 : 1.0
+            if dotFret == 12 || dotFret == 24 {
                 let off = vHalfH(atX: cx, stringCount: count) * 0.44
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - 5.2, y: vCenterY - off - 5.2, width: 10.4, height: 10.4)), with: .color(luth.sadaf.opacity(0.50)))
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - 5.2, y: vCenterY + off - 5.2, width: 10.4, height: 10.4)), with: .color(luth.sadaf.opacity(0.50)))
+                let r = 5.2 * dotScale
+                ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: vCenterY - off - r, width: r * 2, height: r * 2)), with: .color(luth.sadaf.opacity(0.52)))
+                ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: vCenterY + off - r, width: r * 2, height: r * 2)), with: .color(luth.sadaf.opacity(0.52)))
             } else {
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - 5.5, y: vCenterY - 5.5, width: 11.0, height: 11.0)), with: .color(luth.sadaf.opacity(0.50)))
+                let r = 5.5 * dotScale
+                ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: vCenterY - r, width: r * 2, height: r * 2)), with: .color(luth.sadaf.opacity(0.50)))
             }
         }
 
@@ -870,13 +926,13 @@ struct FretLabPortalView: View {
             var wire = Path()
             wire.move(to: CGPoint(x: fx, y: vCenterY - hh + 2))
             wire.addLine(to: CGPoint(x: fx, y: vCenterY + hh - 2))
-            ctx.stroke(wire, with: .color(Color(hex: 0xD8E0E8, alpha: 0.72)), lineWidth: 2.3)
+            ctx.stroke(wire, with: .color(Color(hex: 0xD8E0E8, alpha: 0.72)), lineWidth: f >= 18 ? 1.8 : 2.3)
 
-            if [3, 5, 7, 9, 12, 15].contains(f) {
+            if inlayFrets.contains(f) {
                 drawUnflippedText(
                     ctx: &ctx,
                     text: "\(f)",
-                    font: .system(size: 12, weight: .bold, design: .monospaced),
+                    font: .system(size: f >= 18 ? 10.5 : 12, weight: .bold, design: .monospaced),
                     color: p.muted,
                     at: CGPoint(x: vFretCenterX(f), y: vCenterY + hh + 18)
                 )
@@ -1001,13 +1057,15 @@ struct FretLabPortalView: View {
                     ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 18.5, y: center.y - 18.5, width: 37, height: 37)), with: .color(p.brass.opacity(0.65)), lineWidth: 2.0)
                 }
 
-                drawThemedFretNode(ctx: &ctx, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth, scale: mScale)
+                let fretScale: CGFloat = f >= 20 ? 0.74 : (f >= 16 ? 0.84 : 1.0)
+                let nodeScale = mScale * fretScale
+                drawThemedFretNode(ctx: &ctx, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth, scale: nodeScale)
 
                 let lbl = formattedLabel(absQ: absQ, relQ: relQ, entity: entity, isBend: microBendMatch)
                 drawUnflippedText(
                     ctx: &ctx,
                     text: lbl,
-                    font: .system(size: (state.neckLabelMode == .cents ? 9.0 : 11.2) * mScale, weight: .bold, design: .monospaced),
+                    font: .system(size: (state.neckLabelMode == .cents ? 8.8 : 11.0) * nodeScale, weight: .bold, design: .monospaced),
                     color: Color(hex: 0xFFFDF8),
                     at: center
                 )

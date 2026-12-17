@@ -1325,14 +1325,29 @@ struct StudyDossiersView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("CADERNO DE REPERTÓRIO TRADICIONAL · LOOP A–B & WAV 24-BIT")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.4)
-                    .foregroundStyle(p.brass)
+                HStack {
+                    Text("CADERNO DE REPERTÓRIO TRADICIONAL (\(state.allRepertoirePieces.count) PEÇAS) · LOOP A–B & MUSICXML 4.0")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.4)
+                        .foregroundStyle(p.brass)
+                    Spacer()
+                    Button {
+                        state.importMusicXmlRepertoirePanel()
+                    } label: {
+                        Label("Importar MusicXML 4.0", systemImage: "doc.badge.plus")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(p.micro.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.85))
+                            .foregroundStyle(p.micro)
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
-                        ForEach(TraditionalRepertoireCatalog.pieces) { item in
+                        ForEach(state.allRepertoirePieces) { item in
                             let sel = item.id == piece.id
                             Button {
                                 state.loadRepertoirePiece(item)

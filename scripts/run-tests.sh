@@ -34,10 +34,12 @@ int main() {
     sayr_dsp_set_vibrato(k, 5.5, 18.0);
     sayr_dsp_set_portamento(k, 42.0);
     sayr_dsp_set_compressor(k, -14.0, 4.0, 3.0);
+    sayr_dsp_set_hybrid_body(k, 0.55, 0.65);
     for (int model = 0; model < 14; ++model) {
         int taps = sayr_dsp_load_ir_preset(k, model % 5);
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
         sayr_dsp_set_acoustic_model(k, model, 0.45, 0.30, 0.60);
+        sayr_dsp_set_hybrid_body(k, 0.35 + 0.03 * model, 0.40 + 0.03 * model);
         sayr_dsp_set_articulation(k, 2.8, model % 4, 0.45);
         sayr_dsp_set_stereo_stage(k, (model % 2 == 0) ? 0.25 : 0.80, (model % 2 == 0) ? 1.40 : 0.65);
         sayr_dsp_set_sympathetic(k, 0.40);
@@ -222,7 +224,7 @@ MainActor.assumeIsolated {
 expect(MicrotonalTheory.guitarTunings.count == 40, "Expected 40 FretLab tunings, got \(MicrotonalTheory.guitarTunings.count)")
 expect(IqaRegionalFeel.allCases.count == 5, "Expected 5 regional Iqa feels")
 expect(IqaSubdivisionOrnament.allCases.count == 4, "Expected 4 subdivision ornaments")
-expect(TraditionalRepertoireCatalog.pieces.count == 6, "Expected 6 traditional repertoire pieces")
+expect(TraditionalRepertoireCatalog.pieces.count == 10, "Expected 10 traditional repertoire pieces, got \(TraditionalRepertoireCatalog.pieces.count)")
 for piece in TraditionalRepertoireCatalog.pieces {
     expect(piece.measures.count == 4 && piece.measures.allSatisfy { !$0.notes.isEmpty }, "Invalid repertoire piece \(piece.id)")
 }
@@ -235,7 +237,44 @@ let jsonOut = MelographPitchExporter.exportJSON(samples: sampleList, maqamName: 
 expect(csvOut.contains("time_sec,frequency_hz") && csvOut.contains("D4"), "Melograph CSV export invalid")
 expect(jsonOut.contains("Maqam Rast") && jsonOut.contains("samples"), "Melograph JSON export invalid")
 
-print("PASS [Swift]: 24-TET math, temperaments, 40 FretLab tunings, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 78-lesson curriculum, Iqa Pro, Repertoire & Melograph CSV/JSON verified.")
+// 9. v29–v34 Pro Studio Modules: Multitrack Looper 4x, Intiqal v2 Analyzer, MusicXML 4.0 24-TET Importer
+MainActor.assumeIsolated {
+    let looper = MultitrackLooperEngine()
+    expect(looper.tracks.count == 4, "Looper must initialize 4 tracks")
+    looper.isLooping = true
+    looper.quantizeToBarStart = false
+    looper.toggleArm(trackId: 0)
+    looper.recordNoteIfArmed(quarterTone: 120, velocity: 0.9, step: 0, cycleSteps: 8)
+    looper.recordNoteIfArmed(quarterTone: 127, velocity: 0.85, step: 2, cycleSteps: 8)
+    let hits = looper.eventsToTrigger(atStep: 2, cycleSteps: 8)
+    expect(hits.count == 1 && hits[0].event.quarterTone == 127, "Looper step playback mismatch")
+}
+
+var intiqalSamples: [PitchSample] = []
+for i in 0..<12 {
+    let q: Double = i < 6 ? Double(120 + [0, 4, 7, 10, 14, 7][i]) : Double(120 + [0, 2, 8, 10, 14, 8][i - 6])
+    intiqalSamples.append(PitchSample(timestamp: Double(i) * 0.5, frequencyHz: 261.63, quarterTone: q, centsDeviation: 0.0, noteLabel: "C4"))
+}
+let intiqalRep = MaqamIntiqalAnalyzer.analyze(samples: intiqalSamples, rootQ: 0, catalog: MicrotonalTheory.maqamat)
+expect(!intiqalRep.segments.isEmpty && !intiqalRep.jinsDwell.isEmpty, "MaqamIntiqalAnalyzer returned empty report")
+
+let xmlSnippet = """
+<score-partwise version=\"4.0\">
+  <work><work-title>Teste 24-TET</work-title></work>
+  <part id=\"P1\">
+    <measure number=\"1\">
+      <attributes><divisions>2</divisions></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note>
+      <note><pitch><step>E</step><alter>-0.5</alter><octave>4</octave></pitch><duration>2</duration></note>
+    </measure>
+  </part>
+</score-partwise>
+"""
+let importedXml = MusicXMLImporter.parse(xmlString: xmlSnippet, fallbackTitle: "Fallback", rootQ: 0, maqamId: "rast", iqaId: "maqsum", bpm: 96)
+expect(importedXml != nil && importedXml!.measures.count == 1 && importedXml!.measures[0].notes.count == 2, "MusicXML 24-TET import failed")
+expect(importedXml!.measures[0].notes[1].offsetQ == 7, "Quarter-tone E-half-flat must map to offsetQ 7, got \(importedXml!.measures[0].notes[1].offsetQ)")
+
+print("PASS [Swift]: 24-TET math, temperaments, 40 FretLab tunings, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 78-lesson curriculum, Iqa Pro, 10 Repertoire pieces, Looper 4x & MusicXML 24-TET verified.")
 EOF
 
 swiftc -O \
@@ -248,6 +287,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyEtudeGenerator.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/RepertoireAndIqaPro.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/ProStudioModules.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 

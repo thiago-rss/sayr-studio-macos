@@ -79,6 +79,10 @@ struct SayrStudioApp: App {
                     state.exportMtsSysexPanel()
                 }
 
+                Button("Importar Partitura MusicXML 4.0 (.musicxml)...") {
+                    state.importMusicXmlRepertoirePanel()
+                }
+
                 Button("Transcrever Melograph para MusicXML 4.0...") {
                     state.transcribeMelographToMusicXmlPanel()
                 }
@@ -93,6 +97,10 @@ struct SayrStudioApp: App {
 
                 Button("Exportar Sequência WAV 24-bit Estéreo...") {
                     state.exportActiveSequenceWav24Panel()
+                }
+
+                Button("Exportar Stems WAV 24-bit do Looper (4 Pistas)...") {
+                    state.exportLooperStemsWav24Panel()
                 }
 
                 Divider()
@@ -195,6 +203,14 @@ struct SayrStudioApp: App {
                     state.mixerSheetOpen.toggle()
                 }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
+
+                Button("Integração DAW / Audio Unit v3 (AUv3)...") {
+                    state.auv3SheetOpen.toggle()
+                }
+
+                Button("Assistente de Calibração de Áudio & Boas-Vindas...") {
+                    state.onboardingSheetOpen.toggle()
+                }
 
                 Button(state.midiClockOutEnabled ? "Desativar MIDI Clock Out (24 PPQN)" : "Ativar MIDI Clock Out (24 PPQN)") {
                     state.midiClockOutEnabled.toggle()

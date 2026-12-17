@@ -141,6 +141,18 @@ struct SanctuaryShellView: View {
                 if state.commandMirrorOpen {
                     commandMirrorOverlay(palette: p, arch: arch)
                 }
+
+                // 9. v29.0 AUv3 DAW Integration Overlay
+                if state.auv3SheetOpen {
+                    auv3IntegrationOverlay(palette: p)
+                        .transition(.opacity)
+                }
+
+                // 10. v34.0 Interactive Onboarding & Audio Calibration Overlay
+                if state.onboardingSheetOpen {
+                    onboardingCalibrationOverlay(palette: p)
+                        .transition(.opacity)
+                }
             }
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
@@ -148,6 +160,8 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
             .animation(.easeInOut(duration: 0.18), value: state.mixerSheetOpen)
             .animation(.easeInOut(duration: 0.18), value: state.intiqalMapOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.auv3SheetOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.onboardingSheetOpen)
         }
         .background(p.ground)
         .contrast(state.highContrastEnabled ? 1.24 : 1.0)
@@ -886,7 +900,7 @@ struct SanctuaryShellView: View {
             .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v28.0 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v34.0 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -1159,6 +1173,48 @@ struct SanctuaryShellView: View {
                         mixerSliderCard(title: "Corpo Acústico (IR)", value: $state.irMix, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
                             state.syncAcousticModel()
                         }
+                    }
+
+                    // v33.0 Hybrid Acoustic Synthesis + AUv3 / Calibration
+                    HStack(spacing: 10) {
+                        mixerSliderCard(title: "Ataque Híbrido (Palheta)", value: $state.hybridPickAttack, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        mixerSliderCard(title: "Tampo Modal (3 Placas)", value: $state.hybridBodyResonance, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        VStack(spacing: 6) {
+                            Button {
+                                state.mixerSheetOpen = false
+                                state.auv3SheetOpen = true
+                            } label: {
+                                Label("Plugin AUv3 (DAW)", systemImage: "puzzlepiece.extension")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(p.brass.opacity(0.18)))
+                                    .overlay(Capsule().stroke(p.brass.opacity(0.50), lineWidth: 0.85))
+                                    .foregroundStyle(p.brass)
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                state.mixerSheetOpen = false
+                                state.onboardingSheetOpen = true
+                            } label: {
+                                Label("Calibração CoreAudio", systemImage: "waveform.badge.magnifyingglass")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(p.micro.opacity(0.16)))
+                                    .overlay(Capsule().stroke(p.micro.opacity(0.45), lineWidth: 0.85))
+                                    .foregroundStyle(p.micro)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
                     }
 
                     // v19.0 Stereo Stage (SayrDSPKernel v4) + Virtual Takht Ensemble + 4-Ch Multitrack WAV Export
@@ -1535,7 +1591,31 @@ struct SanctuaryShellView: View {
                                 state.exportActiveSequenceWav24Panel()
                             }
                         }
-                        ForEach(TraditionalRepertoireCatalog.pieces.filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.form.lowercased().contains(q) }) { piece in
+                        if q.isEmpty || "auv3 daw plugin logic ableton reaper".contains(q) {
+                            cmdRow(title: "Integração DAW / Audio Unit v3 (AUv3)", tag: "AUv3", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.auv3SheetOpen = true
+                            }
+                        }
+                        if q.isEmpty || "looper stems multipista gravador".contains(q) {
+                            cmdRow(title: "Exportar Stems WAV 24-bit do Looper (4 Pistas)", tag: "LOOPER", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.exportLooperStemsWav24Panel()
+                            }
+                        }
+                        if q.isEmpty || "musicxml partitura importar repertorio".contains(q) {
+                            cmdRow(title: "Importar Partitura MusicXML 4.0 (24-TET)", tag: "SCORE", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.importMusicXmlRepertoirePanel()
+                            }
+                        }
+                        if q.isEmpty || "calibracao onboarding audio coreaudio".contains(q) {
+                            cmdRow(title: "Assistente de Calibração CoreAudio & Boas-Vindas", tag: "SETUP", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.onboardingSheetOpen = true
+                            }
+                        }
+                        ForEach(state.allRepertoirePieces.filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.form.lowercased().contains(q) }) { piece in
                             cmdRow(title: "\(piece.title) (\(piece.form))", tag: "REPERTÓRIO", palette: p) {
                                 state.loadRepertoirePiece(piece)
                                 state.studyDrawerOpen = true
@@ -1750,6 +1830,242 @@ struct SanctuaryShellView: View {
                 material: .hudWindow,
                 tintOpacity: p.isLight ? 0.78 : 0.72,
                 borderAccent: p.brass.opacity(0.35),
+                shadowRadius: 34
+            )
+        }
+    }
+
+    // MARK: - v29.0 Audio Unit v3 (AUv3) DAW Integration Modal
+
+    private func auv3IntegrationOverlay(palette p: SayrPalette) -> some View {
+        ZStack {
+            Color.black.opacity(p.isLight ? 0.30 : 0.60)
+                .ignoresSafeArea()
+                .onTapGesture { state.auv3SheetOpen = false }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAYR AUDIO LABS · AUDIO UNIT v3 (v29.0)")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.6)
+                            .foregroundStyle(p.brass)
+                        Text("Bridge AUv3 para Logic Pro, Ableton, Reaper & GarageBand")
+                            .font(.system(size: 17.5, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Button {
+                        state.auv3SheetOpen = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(p.ink.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text("Componente: aumu / s24t / Sayr")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                        Spacer()
+                        Text("Bundle: labs.sayraudio.studio.macos.auv3")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                    }
+                    Text("O plugin SayrAUv3.appex expõe os 14 modelos físicos do SayrDSPKernel, 12 parâmetros automatizáveis (AUParameterTree), entrada MIDI/MPE ±48st e síntese híbrida diretamente dentro da sua DAW no macOS.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 14).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.brass.opacity(0.28), lineWidth: 0.85))
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("PARÂMETROS AUTOMATIZÁVEIS (12)")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .tracking(1.2)
+                            .foregroundStyle(p.micro)
+                        Text("Timbre (0–13) · Risha · Sala · IR Mix · Simpáticas · Ataque Híbrido · Tampo Modal · Vibrato Hz/¢ · Portamento · Comp. Threshold · Comp. Ratio")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(p.ink)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(0.05)))
+                }
+
+                HStack {
+                    Text("Build local: bash desktop-macos/scripts/build-auv3.sh")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Spacer()
+                    Button("Sincronizar Estado com DSP") {
+                        state.syncAcousticModel()
+                        state.syncMixerAndEQ()
+                        state.whisper("Parâmetros DSP sincronizados com o perfil AUv3")
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(p.brass.opacity(0.22)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                    .foregroundStyle(p.brass)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(22)
+            .frame(width: 580)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.78 : 0.72,
+                borderAccent: p.brass.opacity(0.35),
+                shadowRadius: 34
+            )
+        }
+    }
+
+    // MARK: - v34.0 Interactive Onboarding & CoreAudio Calibration Modal
+
+    private func onboardingCalibrationOverlay(palette p: SayrPalette) -> some View {
+        ZStack {
+            Color.black.opacity(p.isLight ? 0.30 : 0.60)
+                .ignoresSafeArea()
+                .onTapGesture { state.onboardingSheetOpen = false }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAYR STUDIO v34.0 · CALIBRAÇÃO & BOAS-VINDAS")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.6)
+                            .foregroundStyle(p.micro)
+                        Text("Setup Rápido de Áudio, Referência A4 e Estúdio")
+                            .font(.system(size: 17.5, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Button {
+                        state.onboardingSheetOpen = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(p.ink.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("INTERFACE COREAUDIO")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.muted)
+                        Text(state.audioHardware.deviceName)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                        Text(String(format: "%.0f Hz · %u frames · %.1f ms", state.audioHardware.sampleRate, state.audioHardware.bufferFrames, state.audioHardware.latencyMs))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(p.statusOk)
+                    }
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(0.05)))
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("BUFFER DE BAIXA LATÊNCIA")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.muted)
+                        HStack(spacing: 5) {
+                            ForEach([UInt32(128), 256, 512], id: \.self) { sz in
+                                let active = state.audioHardware.bufferFrames == sz
+                                Button("\(sz)") {
+                                    state.setAudioBufferFrames(sz)
+                                }
+                                .font(.system(size: 10, weight: active ? .bold : .medium, design: .monospaced))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(active ? p.brass.opacity(0.24) : p.ink.opacity(0.06)))
+                                .overlay(Capsule().stroke(active ? p.brass.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
+                                .foregroundStyle(active ? p.brass : p.muted)
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(11)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(0.05)))
+                }
+
+                HStack(spacing: 10) {
+                    Text("DIAPASÃO A4:")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(p.muted)
+                    ForEach([415, 432, 440, 442], id: \.self) { hz in
+                        let sel = Int(state.a4Hz) == hz
+                        Button("\(hz) Hz") {
+                            state.a4Hz = Double(hz)
+                            state.syncDrone()
+                        }
+                        .font(.system(size: 10, weight: sel ? .bold : .medium, design: .monospaced))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(sel ? p.micro.opacity(0.22) : p.ink.opacity(0.06)))
+                        .overlay(Capsule().stroke(sel ? p.micro.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(sel ? p.micro : p.muted)
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                    Button("Testar Som (A4)") {
+                        state.playNote(quarterTone: 138, velocity: 0.88, recordToMotif: false)
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.brass.opacity(0.20)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.52), lineWidth: 0.85))
+                    .foregroundStyle(p.brass)
+                    .buttonStyle(.plain)
+                }
+
+                HStack {
+                    Button("Atualizar Hardware") {
+                        state.refreshAudioHardware()
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(p.muted)
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Button("Concluir Calibração") {
+                        state.onboardingSheetOpen = false
+                        state.whisper("Calibração de áudio concluída")
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(p.brass))
+                    .foregroundStyle(p.ground)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(22)
+            .frame(width: 560)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.78 : 0.72,
+                borderAccent: p.micro.opacity(0.38),
                 shadowRadius: 34
             )
         }

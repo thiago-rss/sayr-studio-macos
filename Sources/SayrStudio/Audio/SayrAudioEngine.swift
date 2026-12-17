@@ -3,14 +3,7 @@ import CoreAudio
 import Foundation
 import os
 
-public struct PitchSample: Identifiable, Sendable {
-    public let id = UUID()
-    public let timestamp: TimeInterval
-    public let frequencyHz: Double
-    public let quarterTone: Double
-    public let centsDeviation: Double
-    public let noteLabel: String
-}
+// PitchSample is declared in Models/ProStudioModules.swift so standalone Model tests can access it.
 
 public struct RecordedTake: Sendable {
     public let sampleRate: Int
@@ -179,6 +172,11 @@ public final class SayrAudioEngine {
     public func updatePortamento(glideMs: Double) {
         guard let k = dspKernel else { return }
         sayr_dsp_set_portamento(k, glideMs)
+    }
+
+    public func updateHybridBody(pickAttack: Double, bodyResonance: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_hybrid_body(k, max(0.0, min(1.0, pickAttack)), max(0.0, min(1.0, bodyResonance)))
     }
 
     /// Loads an external .wav/.aiff/.caf impulse response file into the C++20 vDSP convolver (up to 8192 taps)

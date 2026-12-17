@@ -7,40 +7,58 @@ ROOT_DIR="$(cd "$MACOS_DIR/.." && pwd)"
 
 APP_NAME="Sayr Studio"
 BUNDLE_ID="labs.sayraudio.studio.macos"
-VERSION="28.0.0"
+VERSION="34.0.0"
 BUILD_DIR="$MACOS_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
+UNIVERSAL=0
+if [[ "${1:-}" == "--universal" ]]; then
+  UNIVERSAL=1
+fi
 
-echo "==> Compilando SayrDSP Core C++20 + Accelerate vDSP..."
 mkdir -p "$BUILD_DIR"
 SDK="$(xcrun --show-sdk-path)"
 ARCH="$(uname -m)"
-DSP_OBJ="$BUILD_DIR/SayrDSPKernel.o"
 BIN_PATH="$BUILD_DIR/SayrStudio"
 
-clang++ -O3 -std=c++20 -c \
-  -arch "${ARCH}" \
-  -mmacosx-version-min=14.0 \
-  -isysroot "$SDK" \
-  "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
-  -o "$DSP_OBJ"
+build_arch() {
+  local target_arch="$1"
+  local obj_out="$BUILD_DIR/SayrDSPKernel_${target_arch}.o"
+  local bin_out="$BUILD_DIR/SayrStudio_${target_arch}"
+  echo "==> Compilando SayrDSP Core C++20 (${target_arch}) + Accelerate vDSP..."
+  clang++ -O3 -std=c++20 -c \
+    -arch "${target_arch}" \
+    -mmacosx-version-min=14.0 \
+    -isysroot "$SDK" \
+    "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
+    -o "$obj_out"
 
-echo "==> Compilando Sayr Studio nativo para macOS (swiftc Release + C++20 Bridge)..."
-# shellcheck disable=SC2046
-swiftc -O -parse-as-library \
-  -target "${ARCH}-apple-macosx14.0" \
-  -sdk "$SDK" \
-  -import-objc-header "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h" \
-  -framework AppKit \
-  -framework SwiftUI \
-  -framework AVFoundation \
-  -framework CoreAudio \
-  -framework CoreMIDI \
-  -framework Accelerate \
-  -lc++ \
-  "$DSP_OBJ" \
-  $(find "$MACOS_DIR/Sources/SayrStudio" -name '*.swift' | sort) \
-  -o "$BIN_PATH"
+  echo "==> Compilando Sayr Studio nativo (${target_arch}, swiftc Release + C++20 Bridge)..."
+  # shellcheck disable=SC2046
+  swiftc -O -parse-as-library \
+    -target "${target_arch}-apple-macosx14.0" \
+    -sdk "$SDK" \
+    -import-objc-header "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h" \
+    -framework AppKit \
+    -framework SwiftUI \
+    -framework AVFoundation \
+    -framework CoreAudio \
+    -framework CoreMIDI \
+    -framework Accelerate \
+    -lc++ \
+    "$obj_out" \
+    $(find "$MACOS_DIR/Sources/SayrStudio" -name '*.swift' | sort) \
+    -o "$bin_out"
+}
+
+if [[ "$UNIVERSAL" -eq 1 ]]; then
+  echo "==> Build Universal (arm64 + x86_64) v${VERSION}..."
+  build_arch "arm64"
+  build_arch "x86_64"
+  lipo -create -output "$BIN_PATH" "$BUILD_DIR/SayrStudio_arm64" "$BUILD_DIR/SayrStudio_x86_64"
+else
+  build_arch "$ARCH"
+  cp "$BUILD_DIR/SayrStudio_${ARCH}" "$BIN_PATH"
+fi
 
 if [[ ! -f "$BIN_PATH" ]]; then
   echo "Erro: binário SayrStudio não encontrado em $BIN_PATH"
