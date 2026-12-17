@@ -22,7 +22,7 @@ struct StudyDossiersView: View {
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.brass)
-                        Text("Biblioteca Curatorial de Maqam, Ajnas, Iqa'at & Fusão")
+                        Text("Biblioteca Curatorial de Maqam, Tetracordes, Ritmos & Fusão")
                             .font(.system(size: 18.5, weight: .semibold, design: arch.headingDesign))
                             .tracking(arch.titleTracking)
                             .foregroundStyle(p.ink)
@@ -30,7 +30,7 @@ struct StudyDossiersView: View {
 
                     Spacer()
 
-                    Button("Ouvir Jins Atual") {
+                    Button("Ouvir Escala Atual") {
                         state.playSayrPreview()
                     }
                     .buttonStyle(.bordered)
@@ -156,7 +156,7 @@ struct StudyDossiersView: View {
                                 Button {
                                     state.applyDossier(dossier, playPreview: true)
                                 } label: {
-                                    Label("Aplicar ao Estúdio + Ouvir Jins", systemImage: "play.circle.fill")
+                                    Label("Aplicar ao Estúdio + Ouvir Escala", systemImage: "play.circle.fill")
                                         .font(.system(size: 12.5, weight: .bold))
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
@@ -188,7 +188,7 @@ struct StudyDossiersView: View {
                             }
 
                             // Editorial Dossier Blocks
-                            dossierCard(label: "ESTRUTURA & SAYR", accent: p.brass, bodyText: dossier.structure, palette: p, arch: arch)
+                            dossierCard(label: "ESTRUTURA & PERCURSO MELÓDICO", accent: p.brass, bodyText: dossier.structure, palette: p, arch: arch)
                             dossierCard(label: "TEMPERAMENTO & ENTONAÇÃO VIVA", accent: p.micro, bodyText: dossier.temperament, palette: p, arch: arch)
                             dossierCard(label: "ARMADILHA CLÁSSICA A EVITAR", accent: p.statusWarn, bodyText: dossier.pitfall, palette: p, arch: arch)
 

@@ -44,11 +44,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 
     public var subtitle: String {
         switch self {
-        case .oud: return "Braço fretless 24-TET com Intiqal visual, dedilhado, Zahfa + vibrato e bancada completa."
-        case .fretlab: return "Escala trastejada com CAGED, sobreposição Intiqal, acordes modais, bends -50¢ e física 60fps."
+        case .oud: return "Braço fretless 24-TET com modulação visual, dedilhado, glissando com vibrato e bancada de estudo."
+        case .fretlab: return "Escala trastejada com CAGED, sobreposição de modulação, acordes modais, bends -50¢ e física 60fps."
         case .microlab: return "Teclado 24-TET, editor EDO/Cents ao vivo, diagrama polar 360° e Scala (.scl / .kbm)."
-        case .melograph: return "Análise YIN em tempo real e offline (.wav/.mp3/.m4a) com zoom, scroll e cursor interativo."
-        case .iqa: return "Roda 360° com mixer por peça, variações Asl/Muzakhraf, sequenciador A→B e MIDI GM."
+        case .melograph: return "Análise YIN em tempo real e offline (.wav/.mp3/.m4a) com zoom, rolagem e cursor interativo."
+        case .iqa: return "Roda rítmica 360° com mixer por peça, modo Base/Ornamentado, sequenciador A→B e MIDI GM."
         }
     }
 
@@ -75,11 +75,11 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .staff: return "Pentagrama & Sayr"
+        case .staff: return "Pentagrama & Fraseado"
         case .chords: return "Acordes Modais"
         case .earTrainer: return "Ouvido 24-TET"
         case .tuner: return "CoreAudio & Afinador"
-        case .repertoire: return "Repertório & Taqsim"
+        case .repertoire: return "Repertório & Improvisação"
         case .motif: return "Motif & MIDI/XML"
         }
     }
@@ -205,6 +205,7 @@ private struct PersistedPrefs: Codable {
     var iqaSwingAmount: Double?
     var showIntiqalOverlay: Bool?
     var showOudFingering: Bool?
+    var artisticFormOverride: String?
 }
 
 @MainActor
@@ -226,6 +227,7 @@ public final class StudioState: ObservableObject {
     @Published public var activeIqaBeats: [IqaBeatKind] = MicrotonalTheory.iqaPatterns[0].beats
     @Published public var paletteId: String = "damascus_oud"
     @Published public var architecture: SayrArchitecture = .fluid
+    @Published public var artisticFormOverride: String = "auto"
     @Published public var temperament: TemperamentProfile = .tet24
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
@@ -570,6 +572,15 @@ public final class StudioState: ObservableObject {
         SayrPalette.find(paletteId)
     }
 
+    public var effectiveOudFormId: String {
+        artisticFormOverride == "auto" ? palette.oudArtisticForm : artisticFormOverride
+    }
+
+    public var effectiveGuitarFormId: String {
+        if artisticFormOverride == "auto" { return palette.guitarArtisticForm }
+        return SayrArtisticFormCatalog.guitarId(forUnifiedId: artisticFormOverride)
+    }
+
     public var selectedDossier: StudyDossier {
         StudyDossierLibrary.all.first { $0.id == selectedDossierId } ?? StudyDossierLibrary.all[0]
     }
@@ -618,7 +629,8 @@ public final class StudioState: ObservableObject {
             iqaPolyrhythmLayer: iqaPolyrhythmLayer,
             iqaSwingAmount: iqaSwingAmount,
             showIntiqalOverlay: showIntiqalOverlay,
-            showOudFingering: showOudFingering
+            showOudFingering: showOudFingering,
+            artisticFormOverride: artisticFormOverride
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -674,6 +686,7 @@ public final class StudioState: ObservableObject {
         if let v = prefs.iqaSwingAmount { iqaSwingAmount = v }
         if let v = prefs.showIntiqalOverlay { showIntiqalOverlay = v }
         if let v = prefs.showOudFingering { showOudFingering = v }
+        if let v = prefs.artisticFormOverride { artisticFormOverride = v }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
@@ -729,7 +742,7 @@ public final class StudioState: ObservableObject {
         maqamId = m.id
         clearChordHighlight()
         persistPrefs()
-        whisper("Intiqal → Maqam \(m.name)")
+        whisper("Modulação → Maqam \(m.name)")
         playSayrPreview()
     }
 
@@ -838,7 +851,7 @@ public final class StudioState: ObservableObject {
             let pool = Array(MicrotonalTheory.maqamat.prefix(10))
             let chosen = pool.shuffled().prefix(4)
             guard let target = chosen.first else { return }
-            let options = chosen.shuffled().map { (id: $0.id, label: "\($0.name) (\($0.arabicName))") }
+            let options = chosen.shuffled().map { (id: $0.id, label: $0.name) }
             let notes = target.steps24.map { baseQ + $0 } + [baseQ + 24]
             earQuestion = EarTrainerQuestion(
                 mode: "maqam",
@@ -851,13 +864,13 @@ public final class StudioState: ObservableObject {
         } else {
             let intervals: [(id: String, label: String, q: Int)] = [
                 ("b2", "2ª Menor (100¢)", 2),
-                ("2n", "2ª Neutra Bayati (150¢)", 3),
+                ("2n", "2ª Neutra (150¢)", 3),
                 ("2m", "2ª Maior (200¢)", 4),
                 ("b3", "3ª Menor (300¢)", 6),
-                ("3n", "3ª Neutra Rast (350¢)", 7),
+                ("3n", "3ª Neutra (350¢)", 7),
                 ("3m", "3ª Maior (400¢)", 8),
                 ("4j", "4ª Justa (500¢)", 10),
-                ("5j", "5ª Justa Ghammaz (700¢)", 14)
+                ("5j", "5ª Justa · Dominante (700¢)", 14)
             ]
             let chosen = intervals.shuffled().prefix(4)
             guard let target = chosen.first else { return }
@@ -976,7 +989,7 @@ public final class StudioState: ObservableObject {
         iqaOrnamented.toggle()
         let base = (iqaSequencerAB && iqaActiveSlotB) ? secondaryIqa.beats : currentIqa.beats
         activeIqaBeats = iqaOrnamented ? ornamentedBeats(from: base) : base
-        whisper(iqaOrnamented ? "Variação Muzakhraf (Ornamentado)" : "Esqueleto Asl (Básico)")
+        whisper(iqaOrnamented ? "Variação: Ornamentado" : "Variação: Base")
     }
 
     private func ornamentedBeats(from base: [IqaBeatKind]) -> [IqaBeatKind] {
@@ -1007,7 +1020,7 @@ public final class StudioState: ObservableObject {
         iqaOrnamented = false
         iqaActiveSlotB = false
         activeIqaBeats = currentIqa.beats
-        whisper("Padrão \(currentIqa.name) restaurado (Asl)")
+        whisper("Padrão \(currentIqa.name) restaurado (Base)")
     }
 
     public func whisper(_ message: String) {
@@ -1264,7 +1277,7 @@ public final class StudioState: ObservableObject {
                         .font(.system(size: 10, weight: .bold))
                         .tracking(1.6)
                         .foregroundStyle(p.brass)
-                    Text("Maqam \(maqam.name) (\(maqam.arabicName)) · \(root.label) · \(temp.name)")
+                    Text("Maqam \(maqam.name) · \(root.label) · \(temp.name)")
                         .font(.system(size: 20, weight: .bold, design: .serif))
                         .foregroundStyle(p.ink)
                 }

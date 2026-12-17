@@ -362,7 +362,7 @@ struct StudioWorkbenchView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Text("Risha")
+                    Text("Palheta")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(p.muted)
                         .frame(width: 44, alignment: .leading)
@@ -490,15 +490,15 @@ struct StudioWorkbenchView: View {
 
     private func repertoireAndTaqsimPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let acts = [
-            ("1. Istihlal", "Apresente o 1º Jins e firme a tônica."),
-            ("2. Ghammaz", "Desenvolva o 2º Jins e faça Intiqal."),
-            ("3. Jawab", "Clímax expressivo na oitava aguda."),
-            ("4. Qafla", "Descida cadencial de volta ao Qarar.")
+            ("1. Abertura", "Apresente o 1º tetracorde e firme a tônica."),
+            ("2. Desenvolvimento", "Explore a 5ª (dominante) e realize modulações."),
+            ("3. Clímax", "Expanda a frase na oitava aguda."),
+            ("4. Cadência", "Descida resolutiva de volta à tônica.")
         ]
 
         return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 7) {
-                Text("REPERTÓRIO EXECUTÁVEL · DULAB, TAQSIM & FUSÃO")
+                Text("REPERTÓRIO EXECUTÁVEL · FRASES, IMPROVISAÇÃO & FUSÃO")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.brass)
@@ -545,7 +545,7 @@ struct StudioWorkbenchView: View {
             Divider().overlay(p.line)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("ARCO DO TAQSIM (4 ATOS)")
+                Text("ARCO DE IMPROVISAÇÃO (4 FASES)")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.micro)

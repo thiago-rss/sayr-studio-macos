@@ -22,7 +22,7 @@ struct ThemeGalleryView: View {
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.brass)
-                        Text("16 Paletas × 16 Motivos Geométricos × 4 Arquiteturas")
+                        Text("16 Paletas × 16 Formas Abstratas × 4 Arquiteturas")
                             .font(.system(size: 19, weight: .semibold, design: arch.headingDesign))
                             .foregroundStyle(p.ink)
                     }

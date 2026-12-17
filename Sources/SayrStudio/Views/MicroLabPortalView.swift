@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MicroLabPortalView: View {
     @ObservedObject var state: StudioState
+    @StateObject private var capsule = SayrCapsuleController()
 
     private let whiteOffsets: [Int] = [0, 4, 8, 10, 14, 18, 22, 24, 28, 32, 34, 38, 42, 46, 48]
     private let blackKeys: [(q: Int, pos: CGFloat)] = [
@@ -23,42 +24,17 @@ struct MicroLabPortalView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("MÓDULO III · DIAGRAMA POLAR 360°, EDITOR EDO/CENTS & TECLADO 24-TET")
+                    Text("LABORATÓRIO MICROTONAL · DIAGRAMA POLAR 360° & TECLADO 24-TET")
                         .font(.system(size: 10, weight: .bold))
                         .tracking(1.4)
                         .foregroundStyle(p.brass)
-                    Text("Sayr MicroLab · \(maqam.name) (\(maqam.arabicName)) em \(state.currentRoot.label)")
-                        .font(.system(size: 18.5, weight: .semibold, design: arch.headingDesign))
+                    Text("Sayr MicroLab · \(maqam.name) em \(state.currentRoot.label)")
+                        .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
                         .tracking(arch.titleTracking)
                         .foregroundStyle(p.ink)
                 }
                 Spacer()
-                HStack(spacing: 5) {
-                    Button {
-                        state.useCustomCentsMode.toggle()
-                    } label: {
-                        Label(state.useCustomCentsMode ? "Editor EDO Ativo" : "Editor EDO/Cents", systemImage: "slider.horizontal.3")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(state.useCustomCentsMode ? p.micro.opacity(0.24) : p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.useCustomCentsMode ? p.micro : p.lineStrong, lineWidth: 1))
-                            .foregroundStyle(p.ink)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button("Imp .scl") { state.importScalaPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Exp .scl") { state.exportScalaPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Imp .kbm") { state.importKbmPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Exp .kbm") { state.exportKbmPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                HStack(spacing: 6) {
                     Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -71,8 +47,23 @@ struct MicroLabPortalView: View {
                 }
             }
 
+            // Central 4-Selector Floating Command Capsule
+            SayrCommandCapsuleBar(
+                palette: p,
+                architecture: arch,
+                segments: [
+                    SayrCommandSegment(id: 0, icon: "hexagon", kicker: "Sistema & EDO", value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "Escala & Tônica", value: "\(maqam.name) · \(state.currentRoot.label)"),
+                    SayrCommandSegment(id: 2, icon: "doc.text", kicker: "Scala (.scl/.kbm)", value: "A4 \(Int(state.a4Hz))Hz · \(state.kbmMapping.mapSize) teclas"),
+                    SayrCommandSegment(id: 3, icon: "waveform", kicker: "Timbre & Som", value: state.droneEnabled ? "Drone Ativo" : "Palheta \(Int(state.rishaPosition * 100))%")
+                ],
+                controller: capsule
+            ) { idx in
+                microPopoverContent(index: idx, palette: p)
+            }
+
             GeometryReader { geo in
-                let polarH = max(172, min(geo.size.height * (state.useCustomCentsMode ? 0.44 : 0.49), 260))
+                let polarH = max(168, min(geo.size.height * (state.useCustomCentsMode ? 0.43 : 0.49), 255))
                 VStack(spacing: 10) {
                     HStack(spacing: 16) {
                         polarDiagramView(size: polarH - 16, palette: p, maqam: maqam)
@@ -162,6 +153,100 @@ struct MicroLabPortalView: View {
         .padding(16)
     }
 
+    @ViewBuilder
+    private func microPopoverContent(index: Int, palette p: SayrPalette) -> some View {
+        switch index {
+        case 0: // Sistema & EDO
+            VStack(alignment: .leading, spacing: 12) {
+                SayrPopoverSection("Divisão de Oitava (EDO)", palette: p) {
+                    HStack(spacing: 6) {
+                        ForEach([19, 24, 31, 53], id: \.self) { edo in
+                            SayrPopoverChip("\(edo)-EDO", isActive: state.useCustomCentsMode && state.customEdoDivisions == edo, palette: p) {
+                                state.applyEdoPreset(edo)
+                            }
+                        }
+                        SayrPopoverChip(state.useCustomCentsMode ? "Fechar Editor Cents" : "Abrir Editor Cents", isActive: state.useCustomCentsMode, palette: p, accent: p.micro) {
+                            state.useCustomCentsMode.toggle()
+                        }
+                    }
+                }
+                SayrPopoverSection("Perfil de Temperamento", palette: p) {
+                    HStack(spacing: 6) {
+                        ForEach(TemperamentProfile.allCases) { prof in
+                            SayrPopoverChip(prof.name, isActive: state.temperament == prof, palette: p) {
+                                state.selectTemperament(prof)
+                            }
+                        }
+                    }
+                }
+            }
+        case 1: // Escala & Tônica
+            VStack(alignment: .leading, spacing: 12) {
+                SayrPopoverSection("Maqam / Escala", palette: p) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6)], spacing: 6) {
+                        ForEach(state.allMaqamat) { m in
+                            SayrPopoverChip(m.name, isActive: state.maqamId == m.id, palette: p) {
+                                state.maqamId = m.id
+                                state.persistPrefs()
+                            }
+                        }
+                    }
+                }
+                SayrPopoverSection("Nota Tônica", palette: p) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 6)], spacing: 6) {
+                        ForEach(MicrotonalTheory.roots) { r in
+                            SayrPopoverChip(r.label, isActive: state.rootQ == r.id, palette: p) {
+                                state.rootQ = r.id
+                                state.syncDrone()
+                            }
+                        }
+                    }
+                }
+            }
+        case 2: // Scala (.scl / .kbm)
+            HStack(spacing: 10) {
+                SayrPopoverChip("Importar .scl", isActive: false, palette: p) { state.importScalaPanel() }
+                SayrPopoverChip("Exportar .scl", isActive: false, palette: p) { state.exportScalaPanel() }
+                SayrPopoverChip("Importar .kbm", isActive: false, palette: p) { state.importKbmPanel() }
+                SayrPopoverChip("Exportar .kbm", isActive: false, palette: p) { state.exportKbmPanel() }
+                Spacer()
+                HStack(spacing: 6) {
+                    Text("A4 \(Int(state.a4Hz)) Hz")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                    Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                        .frame(width: 120)
+                        .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                }
+            }
+        default: // Timbre & Som
+            HStack(spacing: 14) {
+                SayrPopoverChip(state.droneEnabled ? "Drone 3:2 Ativo" : "Ativar Drone 3:2", isActive: state.droneEnabled, palette: p, accent: p.accentBlue) {
+                    state.toggleDrone()
+                }
+                SayrPopoverChip("Ouvir Escala", isActive: false, palette: p) {
+                    state.playSayrPreview()
+                }
+                HStack(spacing: 6) {
+                    Text("Posição da Palheta")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(p.muted)
+                    Slider(value: $state.rishaPosition, in: 0.1...0.9)
+                        .frame(width: 120)
+                        .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
+                }
+                HStack(spacing: 6) {
+                    Text("Sala")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(p.muted)
+                    Slider(value: $state.roomAmbience, in: 0.0...0.85)
+                        .frame(width: 100)
+                        .onChange(of: state.roomAmbience) { _, _ in state.syncAcousticModel() }
+                }
+            }
+        }
+    }
+
     private func customEdoEditorStrip(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
@@ -169,25 +254,7 @@ struct MicroLabPortalView: View {
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(p.micro)
-
-                ForEach([19, 24, 31, 53], id: \.self) { edo in
-                    let active = state.customEdoDivisions == edo
-                    Button {
-                        state.applyEdoPreset(edo)
-                    } label: {
-                        Text("\(edo)-EDO")
-                            .font(.system(size: 10, weight: active ? .bold : .medium, design: .monospaced))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.brass : p.line, lineWidth: 1))
-                            .foregroundStyle(active ? p.ground : p.ink)
-                    }
-                    .buttonStyle(.plain)
-                }
-
                 Spacer()
-
                 Text("A4 \(Int(state.a4Hz))Hz · .kbm \(state.kbmMapping.mapSize) teclas")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(p.muted)
@@ -393,14 +460,14 @@ struct MicroLabPortalView: View {
                 }
 
                 ctx.draw(
-                    Text(maqam.arabicName).font(.system(size: 18, weight: .bold)).foregroundStyle(p.brass),
+                    Text(maqam.name).font(.system(size: 14, weight: .bold, design: .serif)).foregroundStyle(p.brass),
                     at: CGPoint(x: center.x, y: center.y - 7)
                 )
                 ctx.draw(
                     Text(state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : "24-TET")
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.muted),
-                    at: CGPoint(x: center.x, y: center.y + 13)
+                    at: CGPoint(x: center.x, y: center.y + 12)
                 )
             }
             .frame(width: size, height: size)

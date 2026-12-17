@@ -722,7 +722,7 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v7.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v8.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -936,7 +936,7 @@ struct SanctuaryShellView: View {
                             }
                         }
                         ForEach(state.allMaqamat.filter { q.isEmpty || $0.name.lowercased().contains(q) }) { m in
-                            cmdRow(title: "Maqam \(m.name) (\(m.arabicName))", tag: "MAQAM", palette: p) {
+                            cmdRow(title: "Maqam \(m.name)", tag: "ESCALA", palette: p) {
                                 state.maqamId = m.id
                                 state.commandMirrorOpen = false
                                 state.whisper("Maqam \(m.name)")

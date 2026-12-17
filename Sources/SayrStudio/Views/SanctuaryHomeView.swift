@@ -34,7 +34,7 @@ struct SanctuaryHomeView: View {
                             .tracking(arch.titleTracking)
                             .foregroundStyle(p.ink)
 
-                        Text("Suíte nativa em SwiftUI, Metal 60fps e SayrDSP Core (C++20 + Accelerate vDSP) com 16 paletas WCAG, 16 motivos geométricos, 4 arquiteturas e 14 dossiês interativos.")
+                        Text("Suíte nativa em SwiftUI, Metal 60fps e SayrDSP Core (C++20 + Accelerate vDSP) com 16 paletas WCAG, 16 formas abstratas de instrumentos, menu central de 4 seletores e 14 dossiês interativos.")
                             .font(.system(size: 13))
                             .foregroundStyle(p.muted)
                             .multilineTextAlignment(.center)

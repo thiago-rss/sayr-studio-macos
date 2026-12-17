@@ -2,23 +2,26 @@ import SwiftUI
 
 struct IqaPortalView: View {
     @ObservedObject var state: StudioState
+    @StateObject private var capsule = SayrCapsuleController()
 
     var body: some View {
         let p = state.palette
         let arch = state.architecture
         let iqa = (state.iqaSequencerAB && state.iqaActiveSlotB) ? state.secondaryIqa : state.currentIqa
         let beats = state.activeIqaBeats
+        let activeFormId = state.effectiveOudFormId
+        let formOpt = SayrArtisticFormCatalog.option(for: activeFormId)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("MÓDULO V · RODA RÍTMICA 360° (DARBUKA & RIQQ · MIXER & SEQUENCIADOR A→B)")
+                    Text("RODA RÍTMICA 360° · PERCUSSÃO, POLIRRITMIA & SEQUENCIADOR A→B")
                         .font(.system(size: 10, weight: .bold))
                         .tracking(1.4)
                         .foregroundStyle(p.brass)
                     HStack(spacing: 8) {
                         Text("Sayr Iqa' Studio · \(iqa.name) (\(iqa.meterLabel))")
-                            .font(.system(size: 18.5, weight: .semibold, design: arch.headingDesign))
+                            .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
                             .tracking(arch.titleTracking)
                             .foregroundStyle(p.ink)
                         if state.iqaSequencerAB {
@@ -32,42 +35,10 @@ struct IqaPortalView: View {
                     }
                 }
                 Spacer()
-                Picker("Iqa' A", selection: Binding(
-                    get: { state.iqaId },
-                    set: { state.selectIqa($0) }
-                )) {
-                    ForEach(MicrotonalTheory.iqaPatterns) { pat in
-                        Text("A: \(pat.name) (\(pat.meterLabel))").tag(pat.id)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 175)
-
-                // Asl (Básico) vs Muzakhraf (Ornamentado)
-                Button {
-                    state.toggleIqaOrnamented()
-                } label: {
-                    Text(state.iqaOrnamented ? "Muzakhraf" : "Asl")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(state.iqaOrnamented ? p.micro : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.iqaOrnamented ? p.micro : p.lineStrong, lineWidth: 1))
-                        .foregroundStyle(state.iqaOrnamented ? Color(hex: 0xFFFDF8) : p.ink)
-                }
-                .buttonStyle(.plain)
-                .help("Alternar entre esqueleto Asl (básico) e variação Muzakhraf (ornamentada)")
-
-                Button("Restaurar") {
-                    state.resetIqaPattern()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
                 Button {
                     state.exportIqaMidiPanel()
                 } label: {
-                    Label("MIDI", systemImage: "square.and.arrow.up")
+                    Label("Exportar MIDI", systemImage: "square.and.arrow.up")
                         .font(.system(size: 10.5, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
@@ -78,87 +49,22 @@ struct IqaPortalView: View {
                 .buttonStyle(.plain)
             }
 
-            // Polyrhythm, Swing & A->B Sequencer Control Bar
-            HStack(spacing: 10) {
-                Text("RIQQ")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(p.muted)
-
-                let polyOptions: [(id: Int, label: String)] = [
-                    (0, "Off"),
-                    (1, "Colcheias"),
-                    (2, "Contratempo"),
-                    (3, "3:2")
-                ]
-                HStack(spacing: 3) {
-                    ForEach(polyOptions, id: \.id) { opt in
-                        let active = state.iqaPolyrhythmLayer == opt.id
-                        Button {
-                            state.iqaPolyrhythmLayer = opt.id
-                            state.persistPrefs()
-                        } label: {
-                            Text(opt.label)
-                                .font(.system(size: 10, weight: active ? .bold : .medium))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.micro : p.line, lineWidth: 1))
-                                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Divider().frame(height: 16).overlay(p.line)
-
-                HStack(spacing: 5) {
-                    Text("Balanço")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(p.muted)
-                    Slider(value: $state.iqaSwingAmount, in: 0...0.30)
-                        .frame(width: 78)
-                        .tint(p.brass)
-                    Text(String(format: "%.0f%%", state.iqaSwingAmount * 100))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(p.ink)
-                        .frame(width: 30, alignment: .trailing)
-                }
-
-                Divider().frame(height: 16).overlay(p.line)
-
-                // A->B Pattern Sequencer
-                Button {
-                    state.iqaSequencerAB.toggle()
-                    if !state.iqaSequencerAB { state.iqaActiveSlotB = false }
-                } label: {
-                    Label("Seq A→B", systemImage: "repeat")
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(state.iqaSequencerAB ? p.brass : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(state.iqaSequencerAB ? p.brass : p.line, lineWidth: 1))
-                        .foregroundStyle(state.iqaSequencerAB ? p.ground : p.ink)
-                }
-                .buttonStyle(.plain)
-
-                if state.iqaSequencerAB {
-                    Picker("Iqa' B", selection: $state.iqaSecondaryId) {
-                        ForEach(MicrotonalTheory.iqaPatterns) { pat in
-                            Text("B: \(pat.name)").tag(pat.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
-                }
-
-                Spacer()
+            // Central 4-Selector Floating Command Capsule
+            SayrCommandCapsuleBar(
+                palette: p,
+                architecture: arch,
+                segments: [
+                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: "Ritmo & Ciclo", value: "\(iqa.name) (\(iqa.meterLabel))"),
+                    SayrCommandSegment(id: 1, icon: "metronome", kicker: "Tempo & Groove", value: "\(state.bpm) BPM · \(Int(state.iqaSwingAmount * 100))% balanço"),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Variações & Forma", value: "\(state.iqaOrnamented ? "Ornamentado" : "Base") · \(formOpt.label)"),
+                    SayrCommandSegment(id: 3, icon: "slider.vertical.3", kicker: "Mixer & Drone", value: state.droneEnabled ? "Drone Ativo" : "4 Peças + Drone")
+                ],
+                controller: capsule
+            ) { idx in
+                iqaPopoverContent(index: idx, palette: p)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
 
-            // Center Stage: 360° Rhythmic Wheel + Per-Piece Percussion Mixer
+            // Center Stage: 360° Rhythmic Wheel with Sculptural Aura + Per-Piece Mixer
             HStack(spacing: 12) {
                 GeometryReader { geo in
                     let size = max(195, min(geo.size.width, geo.size.height) * 0.92)
@@ -174,14 +80,27 @@ struct IqaPortalView: View {
                                 let now = timeline.date.timeIntervalSinceReferenceDate
                                 Canvas { ctx, sz in
                                     let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                                    let outerR = min(sz.width, sz.height) * 0.44
+                                    let outerR = min(sz.width, sz.height) * 0.42
                                     let beadR = outerR * 0.84
                                     let skinR = outerR * 0.66
                                     let count = max(1, beats.count)
                                     let activeIdx = state.transportRunning ? (state.currentIqaStep % count) : -1
                                     let activeKind = activeIdx >= 0 ? beats[activeIdx] : .rest
 
-                                    // 1. Outer Bezel
+                                    let dtHit = now - state.lastDrumHitAt
+                                    let hasWave = dtHit >= 0 && dtHit < 0.72
+                                    let pulse: CGFloat = hasWave ? CGFloat(max(0.0, 1.0 - dtHit / 0.72)) : 0.0
+
+                                    // 16 Post-Skeuomorphic Sculptural Geometric Aura around the Rhythm Wheel
+                                    SayrArtisticFormRenderer.drawAbstractIqaAura(
+                                        ctx: &ctx,
+                                        formId: activeFormId,
+                                        palette: p,
+                                        center: center,
+                                        radius: outerR,
+                                        pulse: pulse
+                                    )
+
                                     let bezel = Path(ellipseIn: CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2))
                                     ctx.fill(bezel, with: .radialGradient(
                                         Gradient(colors: [p.luthier.ebonyLight, p.luthier.ebonyDark]),
@@ -189,12 +108,7 @@ struct IqaPortalView: View {
                                         startRadius: skinR,
                                         endRadius: outerR
                                     ))
-                                    ctx.stroke(bezel, with: .color(p.luthier.rosetteRing.opacity(0.85)), lineWidth: 2.4)
-                                    ctx.stroke(
-                                        Path(ellipseIn: CGRect(x: center.x - outerR + 4, y: center.y - outerR + 4, width: (outerR - 4) * 2, height: (outerR - 4) * 2)),
-                                        with: .color(p.luthier.sadaf.opacity(0.42)),
-                                        lineWidth: 0.9
-                                    )
+                                    ctx.stroke(bezel, with: .color(p.luthier.rosetteRing.opacity(0.85)), lineWidth: 2.2)
 
                                     for idx in 0..<count {
                                         let angle = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * Double.pi
@@ -213,11 +127,7 @@ struct IqaPortalView: View {
                                         }
                                     }
 
-                                    // 2. Drumhead Membrane
-                                    let dtHit = now - state.lastDrumHitAt
-                                    let hasWave = dtHit >= 0 && dtHit < 0.72
                                     let hitColor = beatColor(state.lastDrumHitKind, palette: p)
-
                                     let skin = Path(ellipseIn: CGRect(x: center.x - skinR, y: center.y - skinR, width: skinR * 2, height: skinR * 2))
                                     ctx.fill(skin, with: .radialGradient(
                                         Gradient(colors: [p.luthier.soundboard.opacity(p.isLight ? 0.42 : 0.28), p.luthier.ebonyDark.opacity(0.95)]),
@@ -254,7 +164,6 @@ struct IqaPortalView: View {
                                         )
                                     }
 
-                                    // 3. Sweeping Playhead
                                     if activeIdx >= 0 {
                                         let angle = -Double.pi / 2.0 + (Double(activeIdx) / Double(count)) * 2.0 * Double.pi
                                         var ray = Path()
@@ -263,7 +172,6 @@ struct IqaPortalView: View {
                                         ctx.stroke(ray, with: .color(p.brass), lineWidth: 2.6)
                                     }
 
-                                    // 4. Interactive Dum/Tak/Ka Beads
                                     for (idx, kind) in beats.enumerated() {
                                         let angle = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * Double.pi
                                         let pt = CGPoint(x: center.x + cos(angle) * beadR, y: center.y + sin(angle) * beadR)
@@ -290,7 +198,6 @@ struct IqaPortalView: View {
                                         }
                                     }
 
-                                    // Center Tempo Readout
                                     ctx.draw(
                                         Text("\(state.bpm)")
                                             .font(.system(size: 30, weight: .bold, design: arch.headingDesign))
@@ -329,26 +236,26 @@ struct IqaPortalView: View {
                 }
                 .sayrStageWell(palette: p, arch: arch)
 
-                // Onda B: Per-Piece Percussion Mixer
+                // Per-Piece Percussion Mixer
                 VStack(alignment: .leading, spacing: 10) {
                     Text("MIXER POR PEÇA")
                         .font(.system(size: 9.5, weight: .bold))
                         .tracking(1.3)
                         .foregroundStyle(p.brass)
 
-                    drumSlider(label: "Dum", value: $state.dumGain, color: p.luthier.rootGem, palette: p)
-                    drumSlider(label: "Tak", value: $state.takGain, color: p.luthier.microGem, palette: p)
-                    drumSlider(label: "Ka", value: $state.kaGain, color: p.accentBlue, palette: p)
-                    drumSlider(label: "Riqq", value: $state.riqqGain, color: p.brass, palette: p)
+                    drumSlider(label: "Dum (Grave)", value: $state.dumGain, color: p.luthier.rootGem, palette: p)
+                    drumSlider(label: "Tak (Borda)", value: $state.takGain, color: p.luthier.microGem, palette: p)
+                    drumSlider(label: "Ka (Ornamento)", value: $state.kaGain, color: p.accentBlue, palette: p)
+                    drumSlider(label: "Pandeiro (Riqq)", value: $state.riqqGain, color: p.brass, palette: p)
 
                     Spacer(minLength: 0)
 
-                    Text("Teclas 1–4 disparam Dum, Tak, Ka e Riqq ao vivo")
+                    Text("Teclas 1–4 disparam Dum, Tak, Ka e Pandeiro ao vivo")
                         .font(.system(size: 9.5))
                         .foregroundStyle(p.muted)
                 }
                 .padding(12)
-                .frame(width: 192)
+                .frame(width: 196)
                 .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: true)
             }
 
@@ -383,7 +290,7 @@ struct IqaPortalView: View {
                 Button {
                     state.audio.triggerRiqq(velocity: 0.85)
                 } label: {
-                    Text("Riqq (4)")
+                    Text("Pandeiro (4)")
                         .font(.system(size: 12, weight: .bold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
@@ -393,7 +300,7 @@ struct IqaPortalView: View {
                 .buttonStyle(.plain)
 
                 Spacer()
-                Button(state.transportRunning ? "Pausar Ciclo" : "Iniciar Ciclo Sync") {
+                Button(state.transportRunning ? "Pausar Ciclo" : "Iniciar Ciclo") {
                     state.toggleTransport()
                 }
                 .buttonStyle(.borderedProminent)
@@ -402,6 +309,110 @@ struct IqaPortalView: View {
             }
         }
         .padding(16)
+    }
+
+    @ViewBuilder
+    private func iqaPopoverContent(index: Int, palette p: SayrPalette) -> some View {
+        switch index {
+        case 0: // Ritmo & Ciclo
+            VStack(alignment: .leading, spacing: 12) {
+                SayrPopoverSection("Ciclo Principal (Padrão A)", palette: p) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 6)], spacing: 6) {
+                        ForEach(MicrotonalTheory.iqaPatterns) { pat in
+                            SayrPopoverChip("\(pat.name) (\(pat.meterLabel))", isActive: state.iqaId == pat.id, palette: p) {
+                                state.selectIqa(pat.id)
+                            }
+                        }
+                    }
+                }
+                HStack(spacing: 10) {
+                    SayrPopoverChip(state.iqaSequencerAB ? "Sequenciador A→B Ativo" : "Ativar Sequenciador A→B", isActive: state.iqaSequencerAB, palette: p) {
+                        state.iqaSequencerAB.toggle()
+                        if !state.iqaSequencerAB { state.iqaActiveSlotB = false }
+                    }
+                    if state.iqaSequencerAB {
+                        Picker("Padrão B", selection: $state.iqaSecondaryId) {
+                            ForEach(MicrotonalTheory.iqaPatterns) { pat in
+                                Text("B: \(pat.name)").tag(pat.id)
+                            }
+                        }
+                        .frame(width: 165)
+                    }
+                    Spacer()
+                    SayrPopoverChip("Restaurar Padrão", isActive: false, palette: p) {
+                        state.resetIqaPattern()
+                    }
+                }
+            }
+        case 1: // Tempo & Groove
+            HStack(spacing: 16) {
+                SayrPopoverSection("Andamento (\(state.bpm) BPM)", palette: p) {
+                    HStack(spacing: 8) {
+                        Slider(value: Binding(get: { Double(state.bpm) }, set: { state.bpm = Int($0); state.rescheduleTransportIfRunning() }), in: 40...220, step: 1)
+                            .frame(width: 170)
+                        SayrPopoverChip("Tap Tempo", isActive: false, palette: p) {
+                            state.tapTempo()
+                        }
+                    }
+                }
+                SayrPopoverSection("Balanço / Swing (\(Int(state.iqaSwingAmount * 100))%)", palette: p) {
+                    Slider(value: $state.iqaSwingAmount, in: 0...0.30)
+                        .frame(width: 140)
+                        .tint(p.brass)
+                }
+                SayrPopoverSection("Camada de Pandeiro", palette: p) {
+                    HStack(spacing: 5) {
+                        ForEach([(0, "Off"), (1, "Colcheias"), (2, "Contratempo"), (3, "3:2")], id: \.0) { opt in
+                            SayrPopoverChip(opt.1, isActive: state.iqaPolyrhythmLayer == opt.0, palette: p, accent: p.micro) {
+                                state.iqaPolyrhythmLayer = opt.0
+                                state.persistPrefs()
+                            }
+                        }
+                    }
+                }
+            }
+        case 2: // Variações & Forma
+            VStack(alignment: .leading, spacing: 12) {
+                SayrPopoverSection("Densidade Rítmica", palette: p) {
+                    HStack(spacing: 8) {
+                        SayrPopoverChip("Base (Esqueleto)", isActive: !state.iqaOrnamented, palette: p) {
+                            if state.iqaOrnamented { state.toggleIqaOrnamented() }
+                        }
+                        SayrPopoverChip("Ornamentado (Preenchido)", isActive: state.iqaOrnamented, palette: p, accent: p.micro) {
+                            if !state.iqaOrnamented { state.toggleIqaOrnamented() }
+                        }
+                    }
+                }
+                SayrPopoverSection("Aura Geométrica da Roda (16 Estilos)", palette: p) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            SayrPopoverChip("Automática (Tema)", isActive: state.artisticFormOverride == "auto", palette: p, accent: p.accentBlue) {
+                                state.artisticFormOverride = "auto"
+                                state.persistPrefs()
+                            }
+                            ForEach(SayrArtisticFormCatalog.forms) { form in
+                                SayrPopoverChip(form.label, isActive: state.artisticFormOverride == form.id, palette: p) {
+                                    state.artisticFormOverride = form.id
+                                    state.persistPrefs()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        default: // Mixer & Drone
+            HStack(spacing: 14) {
+                SayrPopoverChip(state.droneEnabled ? "Drone 3:2 Ativo (\(state.currentRoot.label))" : "Ativar Drone 3:2", isActive: state.droneEnabled, palette: p, accent: p.accentBlue) {
+                    state.toggleDrone()
+                }
+                SayrPopoverChip("Abrir Mixer Master", isActive: state.mixerSheetOpen, palette: p) {
+                    state.mixerSheetOpen.toggle()
+                }
+                SayrPopoverChip("Exportar MIDI (Canal 10)", isActive: false, palette: p) {
+                    state.exportIqaMidiPanel()
+                }
+            }
+        }
     }
 
     private func drumSlider(label: String, value: Binding<Double>, color: Color, palette p: SayrPalette) -> some View {

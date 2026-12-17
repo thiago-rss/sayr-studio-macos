@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MelographPortalView: View {
     @ObservedObject var state: StudioState
+    @StateObject private var capsule = SayrCapsuleController()
 
     var body: some View {
         let p = state.palette
@@ -29,51 +30,27 @@ struct MelographPortalView: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isOffline
-                         ? "MÓDULO IV · ANÁLISE OFFLINE YIN (\(state.offlineAnalysis?.fileName.uppercased() ?? ""))"
-                         : "MÓDULO IV · ANALISADOR DE ENTONAÇÃO YIN (SUB-CENT)")
+                         ? "ANÁLISE OFFLINE YIN (\(state.offlineAnalysis?.fileName.uppercased() ?? ""))"
+                         : "ANALISADOR DE ENTONAÇÃO YIN EM TEMPO REAL (SUB-CENT)")
                         .font(.system(size: 10, weight: .bold))
                         .tracking(1.4)
                         .foregroundStyle(p.brass)
                     Text("Sayr Melograph · Corredores ±15¢ de \(maqam.name) em \(state.currentRoot.label)")
-                        .font(.system(size: 18.5, weight: .semibold, design: arch.headingDesign))
+                        .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
                         .tracking(arch.titleTracking)
                         .foregroundStyle(p.ink)
                 }
                 Spacer()
-
-                Button {
-                    state.importAudioForMelographPanel()
-                } label: {
-                    Label("Importar Áudio", systemImage: "waveform.badge.plus")
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.brass.opacity(0.5), lineWidth: 1))
-                        .foregroundStyle(p.ink)
-                }
-                .buttonStyle(.plain)
-
-                if state.lastTake != nil {
-                    Button("Analisar Take") {
-                        state.analyzeLatestTakeInMelograph()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
                 if isOffline {
-                    Button("Voltar ao Vivo") {
-                        state.clearOfflineMelograph()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    Button("Voltar ao Vivo") { state.clearOfflineMelograph() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                 } else {
                     Button {
                         state.toggleMic()
                     } label: {
                         Label(state.micListening ? "Mic Ativo" : "Microfone", systemImage: state.micListening ? "mic.fill" : "mic")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.28) : p.elevated))
@@ -81,26 +58,22 @@ struct MelographPortalView: View {
                             .foregroundStyle(p.ink)
                     }
                     .buttonStyle(.plain)
-
-                    Button {
-                        state.melographFrozen.toggle()
-                    } label: {
-                        Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "snowflake")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(state.melographFrozen ? p.accentBlue.opacity(0.25) : p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.melographFrozen ? p.accentBlue : p.lineStrong, lineWidth: 1))
-                            .foregroundStyle(p.ink)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button("Limpar") {
-                        state.pitchHistory.removeAll()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
+            }
+
+            // Central 4-Selector Floating Command Capsule
+            SayrCommandCapsuleBar(
+                palette: p,
+                architecture: arch,
+                segments: [
+                    SayrCommandSegment(id: 0, icon: "music.note.list", kicker: "Escala & Tônica", value: "\(maqam.name) · \(state.currentRoot.label)"),
+                    SayrCommandSegment(id: 1, icon: "tuningfork", kicker: "Sistema & A4", value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz"),
+                    SayrCommandSegment(id: 2, icon: "mic", kicker: "Captura & Análise", value: isOffline ? "Áudio Offline" : (state.micListening ? "Microfone Ativo" : "Em Espera")),
+                    SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: "Drone & Exportar", value: state.droneEnabled ? "Drone Ativo" : "PDF / PNG / WAV")
+                ],
+                controller: capsule
+            ) { idx in
+                melographPopoverContent(index: idx, isOffline: isOffline, palette: p)
             }
 
             // Telemetry Strip Card
@@ -155,7 +128,6 @@ struct MelographPortalView: View {
 
                 Spacer()
 
-                // Zoom & Scroll controls for Offline or Frozen inspection
                 if isOffline || state.melographFrozen {
                     VStack(alignment: .trailing, spacing: 4) {
                         HStack(spacing: 6) {
@@ -183,7 +155,7 @@ struct MelographPortalView: View {
             .padding(.vertical, 9)
             .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: true)
 
-            // Recessed Museum Pitch Plot Stage
+            // Recessed Pitch Plot Stage
             GeometryReader { geo in
                 Canvas { ctx, size in
                     let minQ = 96.0 + Double(state.rootQ)
@@ -223,7 +195,6 @@ struct MelographPortalView: View {
                         )
                     }
 
-                    // Slice samples by zoom/scroll window
                     let totalCount = activeSamples.count
                     guard totalCount >= 1 else { return }
                     let visibleCount = max(2, Int(round(Double(totalCount) / max(1.0, state.melographZoom))))
@@ -260,7 +231,6 @@ struct MelographPortalView: View {
                     ctx.stroke(curve, with: .color(p.brass.opacity(0.32)), lineWidth: 6.5)
                     ctx.stroke(curve, with: .color(p.brass), lineWidth: 2.3)
 
-                    // Interactive Synchronized Cursor (Offline Mode)
                     if isOffline, let firstT = pts.first?.timestamp, let lastT = pts.last?.timestamp, lastT > firstT {
                         let normC = (state.melographCursorSec - firstT) / (lastT - firstT)
                         if normC >= 0.0 && normC <= 1.0 {
@@ -300,12 +270,95 @@ struct MelographPortalView: View {
             .sayrStageWell(palette: p, arch: arch)
 
             if isOffline {
-                Text("Clique ou arraste sobre o traçado para posicionar o cursor e audicionar a frequência exata detectada")
+                Text("Clique ou arraste sobre o traçado para posicionar o cursor e ouvir a frequência exata detectada")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(p.muted)
             }
         }
         .padding(16)
+    }
+
+    @ViewBuilder
+    private func melographPopoverContent(index: Int, isOffline: Bool, palette p: SayrPalette) -> some View {
+        switch index {
+        case 0: // Escala & Tônica
+            VStack(alignment: .leading, spacing: 12) {
+                SayrPopoverSection("Corredores de Maqam", palette: p) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6)], spacing: 6) {
+                        ForEach(state.allMaqamat) { m in
+                            SayrPopoverChip(m.name, isActive: state.maqamId == m.id, palette: p) {
+                                state.maqamId = m.id
+                                state.persistPrefs()
+                            }
+                        }
+                    }
+                }
+                SayrPopoverSection("Nota Tônica", palette: p) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 6)], spacing: 6) {
+                        ForEach(MicrotonalTheory.roots) { r in
+                            SayrPopoverChip(r.label, isActive: state.rootQ == r.id, palette: p) {
+                                state.rootQ = r.id
+                                state.syncDrone()
+                            }
+                        }
+                    }
+                }
+            }
+        case 1: // Sistema & A4
+            HStack(spacing: 16) {
+                SayrPopoverSection("Temperamento", palette: p) {
+                    HStack(spacing: 6) {
+                        ForEach(TemperamentProfile.allCases) { prof in
+                            SayrPopoverChip(prof.name, isActive: state.temperament == prof, palette: p) {
+                                state.selectTemperament(prof)
+                            }
+                        }
+                    }
+                }
+                SayrPopoverSection("Calibração A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
+                    Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                        .frame(width: 160)
+                        .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                }
+            }
+        case 2: // Captura & Análise
+            HStack(spacing: 10) {
+                SayrPopoverChip(state.micListening ? "Pausar Microfone" : "Ativar Microfone", isActive: state.micListening, palette: p, accent: p.statusDanger) {
+                    state.toggleMic()
+                }
+                SayrPopoverChip(state.melographFrozen ? "Retomar Traçado" : "Congelar Traçado", isActive: state.melographFrozen, palette: p, accent: p.accentBlue) {
+                    state.melographFrozen.toggle()
+                }
+                SayrPopoverChip("Importar Áudio (.wav/.mp3/.m4a)", isActive: isOffline, palette: p) {
+                    state.importAudioForMelographPanel()
+                }
+                if state.lastTake != nil {
+                    SayrPopoverChip("Analisar Último Take", isActive: false, palette: p) {
+                        state.analyzeLatestTakeInMelograph()
+                    }
+                }
+                SayrPopoverChip("Limpar Traçado", isActive: false, palette: p) {
+                    state.pitchHistory.removeAll()
+                }
+            }
+        default: // Drone & Exportar
+            HStack(spacing: 10) {
+                SayrPopoverChip(state.droneEnabled ? "Drone 3:2 Ativo" : "Ativar Drone 3:2", isActive: state.droneEnabled, palette: p, accent: p.accentBlue) {
+                    state.toggleDrone()
+                }
+                SayrPopoverChip("Exportar PDF de Estudo", isActive: false, palette: p) {
+                    state.exportVectorPDFPanel()
+                }
+                SayrPopoverChip("Exportar PNG Alta Res.", isActive: false, palette: p) {
+                    state.exportSnapshotPNGPanel()
+                }
+                if state.lastTake != nil {
+                    SayrPopoverChip("Exportar Take WAV", isActive: false, palette: p) {
+                        state.exportWavPanel()
+                    }
+                }
+            }
+        }
     }
 
     private func handleCanvasScrub(at loc: CGPoint, in size: CGSize, samples: [PitchSample], audition: Bool) {
