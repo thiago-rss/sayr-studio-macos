@@ -8,7 +8,7 @@ struct FretLabPortalView: View {
     var body: some View {
         let p = state.palette
         let maqam = state.currentMaqam
-        let strings = MicrotonalTheory.guitarStrings
+        let strings = state.currentGuitarTuning.courses
 
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -22,9 +22,14 @@ struct FretLabPortalView: View {
                         .foregroundStyle(p.ink)
                 }
                 Spacer()
-                Text("6 Cordas · 15 Trastes")
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(p.muted)
+                Picker("Afinação", selection: $state.guitarTuningId) {
+                    ForEach(MicrotonalTheory.guitarTunings) { tun in
+                        Text(tun.name).tag(tun.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 155)
+                .onChange(of: state.guitarTuningId) { _, _ in state.persistPrefs() }
             }
 
             GeometryReader { geo in
@@ -45,7 +50,6 @@ struct FretLabPortalView: View {
                     ctx.fill(boardPath, with: .color(p.panel.opacity(0.92)))
                     ctx.stroke(boardPath, with: .color(p.brass.opacity(0.32)), lineWidth: 1)
 
-                    // Fret wires & inlay markers
                     let markers: Set<Int> = [3, 5, 7, 9, 12, 15]
                     for f in 0...fretCount {
                         let x = padL + CGFloat(f) * fretW
@@ -65,7 +69,6 @@ struct FretLabPortalView: View {
                         }
                     }
 
-                    // Strings + scale notes
                     for (sIdx, str) in strings.enumerated() {
                         let y = padT + CGFloat(sIdx) * rowH
                         var line = Path()
@@ -81,10 +84,8 @@ struct FretLabPortalView: View {
                         )
 
                         for f in 0...fretCount {
-                            // Standard semitone frets = 2 quarter-tones each
                             let q = str.openQ + f * 2
                             let rel = ((q - state.rootQ) % 24 + 24) % 24
-                            // Highlight exact 12-TET degrees OR nearest quarter-tone proximity
                             let exact = maqam.contains(quarterToneFromRoot: rel)
                             let nearMicro = !exact && (maqam.contains(quarterToneFromRoot: rel - 1) || maqam.contains(quarterToneFromRoot: rel + 1))
                             guard exact || nearMicro else { continue }

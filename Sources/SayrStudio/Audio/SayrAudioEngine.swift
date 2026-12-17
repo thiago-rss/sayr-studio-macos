@@ -11,6 +11,13 @@ public struct PitchSample: Identifiable {
     public let noteLabel: String
 }
 
+public struct RecordedTake {
+    public let sampleRate: Int
+    public let durationSec: Double
+    public let wavData: Data
+    public let markers: [Double]
+}
+
 private struct PluckVoice {
     var frequency: Double
     var phase: Double
@@ -38,6 +45,10 @@ private struct SynthRenderState {
     var plucks: [PluckVoice] = []
     var drums: [DrumVoice] = []
     var rngState: UInt64 = 0x5A72_A0D1_0123_4567
+    // Real-time PCM 16-bit recording buffer (interleaved mono -> stereo WAV)
+    var isRecording: Bool = false
+    var recordedSamples: [Int16] = []
+    var recordingMarkers: [Double] = []
 }
 
 public final class SayrAudioEngine {
@@ -72,6 +83,8 @@ public final class SayrAudioEngine {
                 let sr = st.sampleRate
                 let invSr = 1.0 / sr
                 let twoPi = 2.0 * Double.pi
+                // Cap recording at 10 minutes (~28.8M samples) to guard memory
+                let maxRecSamples = Int(sr * 600.0)
 
                 for frame in 0..<Int(frameCount) {
                     var sample = 0.0
@@ -155,10 +168,14 @@ public final class SayrAudioEngine {
                         }
                     }
 
-                    // Soft tanh limiter so audio never clips
                     let limited = Float(tanh(sample))
                     leftPtr?[frame] = limited
                     rightPtr?[frame] = limited
+
+                    if st.isRecording && st.recordedSamples.count < maxRecSamples {
+                        let clamped = max(-1.0, min(1.0, Double(limited)))
+                        st.recordedSamples.append(Int16(clamped * 32767.0))
+                    }
                 }
             }
             return noErr
@@ -175,7 +192,7 @@ public final class SayrAudioEngine {
             try engine.start()
             isStarted = true
         } catch {
-            // Audio device unavailable or suspended; fail silently
+            // Audio device unavailable or suspended
         }
     }
 
@@ -184,7 +201,6 @@ public final class SayrAudioEngine {
         guard frequencyHz > 30.0 && frequencyHz < 4200.0 else { return }
         renderState.withLock { st in
             let sr = st.sampleRate
-            // ~1.4s natural acoustic oud/string decay
             let decayPerSample = pow(0.001, 1.0 / (sr * 1.45))
             if st.plucks.count >= 16 {
                 st.plucks.removeFirst()
@@ -210,7 +226,6 @@ public final class SayrAudioEngine {
 
     public func setDrone(enabled: Bool, rootQ: Int, a4Hz: Double, volume: Double) {
         if enabled { ensureStarted() }
-        // Place drone in comfortable low-mid octave (C3 = quarterTone 96)
         let droneQ = 96.0 + Double(rootQ)
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: droneQ, a4Hz: a4Hz)
         renderState.withLock { st in
@@ -229,9 +244,77 @@ public final class SayrAudioEngine {
         }
     }
 
-    // MARK: - Live Microphone Pitch Detection (Autocorrelation for Melograph)
+    // MARK: - Real-Time PCM 16-bit WAV Session Recorder
 
-    public func setMicrophoneListening(_ enabled: Bool, a4Hz: Double) {
+    public func startRecording() {
+        ensureStarted()
+        renderState.withLock { st in
+            st.recordedSamples.removeAll(keepingCapacity: true)
+            st.recordedSamples.reserveCapacity(Int(st.sampleRate * 30.0))
+            st.recordingMarkers.removeAll()
+            st.isRecording = true
+        }
+    }
+
+    public func addRecordingMarker() -> Double {
+        return renderState.withLock { st in
+            guard st.isRecording else { return 0.0 }
+            let sec = Double(st.recordedSamples.count) / max(1.0, st.sampleRate)
+            st.recordingMarkers.append(sec)
+            return sec
+        }
+    }
+
+    public func stopRecording() -> RecordedTake? {
+        let snapshot: (samples: [Int16], sr: Int, markers: [Double]) = renderState.withLock { st in
+            st.isRecording = false
+            let out = (st.recordedSamples, Int(st.sampleRate), st.recordingMarkers)
+            st.recordedSamples.removeAll()
+            return out
+        }
+        guard !snapshot.samples.isEmpty else { return nil }
+        let wav = Self.encodeMono16BitWav(samples: snapshot.samples, sampleRate: snapshot.sr)
+        let dur = Double(snapshot.samples.count) / Double(max(1, snapshot.sr))
+        return RecordedTake(sampleRate: snapshot.sr, durationSec: dur, wavData: wav, markers: snapshot.markers)
+    }
+
+    private static func encodeMono16BitWav(samples: [Int16], sampleRate: Int) -> Data {
+        let numChannels: UInt16 = 1
+        let bitsPerSample: UInt16 = 16
+        let byteRate: UInt32 = UInt32(sampleRate) * UInt32(numChannels) * UInt32(bitsPerSample / 8)
+        let blockAlign: UInt16 = numChannels * (bitsPerSample / 8)
+        let dataSize: UInt32 = UInt32(samples.count * 2)
+        let chunkSize: UInt32 = 36 + dataSize
+
+        var data = Data(capacity: 44 + Int(dataSize))
+        func appendLE<T: FixedWidthInteger>(_ value: T) {
+            var v = value.littleEndian
+            withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: "RIFF".utf8)
+        appendLE(chunkSize)
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8)
+        appendLE(UInt32(16)) // PCM fmt chunk size
+        appendLE(UInt16(1))  // PCM format
+        appendLE(numChannels)
+        appendLE(UInt32(sampleRate))
+        appendLE(byteRate)
+        appendLE(blockAlign)
+        appendLE(bitsPerSample)
+        data.append(contentsOf: "data".utf8)
+        appendLE(dataSize)
+        samples.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                data.append(UnsafeBufferPointer(start: UnsafeRawPointer(base).assumingMemoryBound(to: UInt8.self), count: Int(dataSize)))
+            }
+        }
+        return data
+    }
+
+    // MARK: - High-Precision YIN Pitch Detector (CMNDF + Parabolic Interpolation)
+
+    public func setMicrophoneListening(_ enabled: Bool, getA4Hz: @escaping () -> Double) {
         if enabled {
             guard !micTapInstalled else { return }
             let inputNode = engine.inputNode
@@ -239,52 +322,65 @@ public final class SayrAudioEngine {
             guard format.sampleRate > 8000, format.channelCount > 0 else { return }
 
             inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-                guard let self, let channelData = buffer.floatChannelData?[0] else { return }
+                guard let self, let ch = buffer.floatChannelData?[0] else { return }
                 let count = Int(buffer.frameLength)
-                guard count >= 512 else { return }
+                guard count >= 1024 else { return }
 
-                // RMS gate
                 var energy: Float = 0
-                for i in 0..<count {
-                    let s = channelData[i]
-                    energy += s * s
-                }
+                for i in 0..<count { energy += ch[i] * ch[i] }
                 let rms = sqrt(energy / Float(count))
-                guard rms > 0.015 else { return }
+                guard rms > 0.012 else { return }
 
-                // Simple autocorrelation in musical range (75 Hz .. 1100 Hz)
                 let sr = format.sampleRate
-                let minLag = max(16, Int(sr / 1100.0))
-                let maxLag = min(count / 2, Int(sr / 75.0))
-                guard minLag < maxLag else { return }
+                let half = min(count / 2, Int(sr / 65.0))
+                let minTau = max(16, Int(sr / 1200.0))
+                guard minTau + 2 < half else { return }
 
-                var bestLag = 0
-                var bestCorr: Float = 0.0
-                for lag in minLag..<maxLag {
+                // Step 1 & 2: YIN Difference Function + Cumulative Mean Normalized Difference (CMNDF)
+                var diff = [Float](repeating: 0, count: half)
+                for tau in 1..<half {
                     var sum: Float = 0
-                    var normA: Float = 0
-                    var normB: Float = 0
-                    let limit = count - lag
+                    let limit = half
                     for i in 0..<limit {
-                        let a = channelData[i]
-                        let b = channelData[i + lag]
-                        sum += a * b
-                        normA += a * a
-                        normB += b * b
+                        let d = ch[i] - ch[i + tau]
+                        sum += d * d
                     }
-                    let denom = sqrt(normA * normB)
-                    if denom > 1e-6 {
-                        let corr = sum / denom
-                        if corr > bestCorr {
-                            bestCorr = corr
-                            bestLag = lag
-                        }
-                    }
+                    diff[tau] = sum
                 }
 
-                guard bestCorr > 0.72, bestLag > 0 else { return }
-                let freq = sr / Double(bestLag)
-                let qCont = MicrotonalTheory.quarterTone(fromHz: freq, a4Hz: a4Hz)
+                var cmndf = [Float](repeating: 1.0, count: half)
+                var runningSum: Float = 0
+                for tau in 1..<half {
+                    runningSum += diff[tau]
+                    cmndf[tau] = runningSum > 1e-8 ? diff[tau] * Float(tau) / runningSum : 1.0
+                }
+
+                // Step 3: Absolute threshold (0.14)
+                var bestTau = -1
+                for tau in minTau..<(half - 1) {
+                    if cmndf[tau] < 0.14 {
+                        var t = tau
+                        while t + 1 < half && cmndf[t + 1] < cmndf[t] {
+                            t += 1
+                        }
+                        bestTau = t
+                        break
+                    }
+                }
+                guard bestTau > 0 else { return }
+
+                // Step 4: Parabolic interpolation for sub-sample / sub-cent precision
+                let s0 = cmndf[bestTau - 1]
+                let s1 = cmndf[bestTau]
+                let s2 = cmndf[bestTau + 1]
+                let denom = 2.0 * Double(s0 - 2.0 * s1 + s2)
+                let shift = abs(denom) > 1e-6 ? Double(s0 - s2) / denom : 0.0
+                let refinedTau = Double(bestTau) + max(-0.5, min(0.5, shift))
+                guard refinedTau > 1.0 else { return }
+
+                let freq = sr / refinedTau
+                let a4 = getA4Hz()
+                let qCont = MicrotonalTheory.quarterTone(fromHz: freq, a4Hz: a4)
                 let qNearest = round(qCont)
                 let centsDev = (qCont - qNearest) * 50.0
                 let sample = PitchSample(

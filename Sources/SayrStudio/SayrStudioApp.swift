@@ -20,7 +20,7 @@ struct SayrStudioApp: App {
         .defaultSize(width: 1440, height: 900)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Abrir .sayrpack...") {
+                Button("Abrir .sayrpack ou .scl...") {
                     state.openSayrPackPanel()
                 }
                 .keyboardShortcut("o", modifiers: .command)
@@ -29,6 +29,28 @@ struct SayrStudioApp: App {
                     state.saveSayrPackPanel()
                 }
                 .keyboardShortcut("s", modifiers: .command)
+
+                Divider()
+
+                Button("Importar Escala Scala (.scl)...") {
+                    state.importScalaPanel()
+                }
+
+                Button("Exportar Maqam como Scala (.scl)...") {
+                    state.exportScalaPanel()
+                }
+
+                Divider()
+
+                Button(state.isRecording ? "Parar Gravação WAV" : "Gravar Sessão PCM WAV") {
+                    state.toggleRecording()
+                }
+                .keyboardShortcut("r", modifiers: .command)
+
+                Button("Exportar Último Take (.wav)...") {
+                    state.exportWavPanel()
+                }
+                .disabled(state.lastTake == nil)
             }
 
             CommandMenu("Portais") {

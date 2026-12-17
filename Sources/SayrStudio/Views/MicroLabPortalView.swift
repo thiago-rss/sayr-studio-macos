@@ -20,13 +20,21 @@ struct MicroLabPortalView: View {
                 }
                 Spacer()
                 HStack(spacing: 6) {
+                    Button("Importar .scl") { state.importScalaPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Exportar .scl") { state.exportScalaPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                         .buttonStyle(.bordered)
+                        .controlSize(.small)
                     Text("Base: \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ + state.rootQ))")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(p.brass)
                     Button("+8ª") { state.microOctaveBaseQ = min(144, state.microOctaveBaseQ + 24) }
                         .buttonStyle(.bordered)
+                        .controlSize(.small)
                 }
             }
 

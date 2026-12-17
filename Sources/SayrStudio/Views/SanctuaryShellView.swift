@@ -265,32 +265,30 @@ struct SanctuaryShellView: View {
 
     private func resonanceHeader(palette p: SayrPalette, isCompact: Bool) -> some View {
         VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                // Maqam Picker
+            HStack(spacing: 7) {
                 Picker("Maqam", selection: $state.maqamId) {
-                    ForEach(MicrotonalTheory.maqamat) { m in
+                    ForEach(state.allMaqamat) { m in
                         Text(m.name).tag(m.id)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 112)
+                .frame(width: 118)
+                .onChange(of: state.maqamId) { _, _ in state.persistPrefs() }
 
-                // Root Picker
                 Picker("Tônica", selection: $state.rootQ) {
                     ForEach(MicrotonalTheory.roots) { r in
                         Text(r.label).tag(r.id)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 62)
+                .frame(width: 58)
                 .onChange(of: state.rootQ) { _, _ in state.syncDrone() }
 
-                // BPM Stepper + Tap
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Text("\(state.bpm) BPM")
-                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.ink)
-                        .frame(width: 60, alignment: .trailing)
+                        .frame(width: 56, alignment: .trailing)
                     Stepper("", value: $state.bpm, in: 40...220)
                         .labelsHidden()
                         .onChange(of: state.bpm) { _, _ in state.rescheduleTransportIfRunning() }
@@ -299,7 +297,15 @@ struct SanctuaryShellView: View {
                         .controlSize(.small)
                 }
 
-                // Play Sync
+                HStack(spacing: 3) {
+                    Text(String(format: "A4 %.0f", state.a4Hz))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Stepper("", value: $state.a4Hz, in: 415...446, step: 1)
+                        .labelsHidden()
+                        .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                }
+
                 Button {
                     state.toggleTransport()
                 } label: {
@@ -312,13 +318,12 @@ struct SanctuaryShellView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Drone 3:2
                 Button {
                     state.toggleDrone()
                 } label: {
                     Text("Drone")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 9)
                         .padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 8).fill(state.droneEnabled ? p.brass.opacity(0.28) : p.elevated))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.droneEnabled ? p.brass : p.line, lineWidth: 1))
@@ -328,22 +333,14 @@ struct SanctuaryShellView: View {
 
                 if !isCompact {
                     Slider(value: $state.droneVolume, in: 0...1)
-                        .frame(width: 64)
+                        .frame(width: 56)
                         .tint(p.brass)
                         .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
+                    headerSecondaryControls(palette: p)
                 }
-
-                // Panic
-                Button("Silenciar") {
-                    state.panicStopAll()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(.red)
 
                 Spacer(minLength: 4)
 
-                // Mirror Toggle
                 Button {
                     state.toggleMirror()
                 } label: {
@@ -357,7 +354,6 @@ struct SanctuaryShellView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Command Mirror (⌘K)
                 Button("⌘K") {
                     state.commandMirrorOpen = true
                 }
@@ -368,13 +364,67 @@ struct SanctuaryShellView: View {
                 .foregroundStyle(p.ground)
                 .buttonStyle(.plain)
             }
+
+            if isCompact {
+                HStack(spacing: 8) {
+                    Slider(value: $state.droneVolume, in: 0...1)
+                        .frame(width: 68)
+                        .tint(p.brass)
+                        .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
+                    headerSecondaryControls(palette: p)
+                    Spacer()
+                }
+            }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .background(p.panel.opacity(0.88))
         .overlay(alignment: .bottom) {
             Rectangle().fill(p.brass.opacity(0.22)).frame(height: 1)
         }
+    }
+
+    @ViewBuilder
+    private func headerSecondaryControls(palette p: SayrPalette) -> some View {
+        Button {
+            state.toggleRecording()
+        } label: {
+            HStack(spacing: 4) {
+                Circle().fill(state.isRecording ? Color.red : p.muted).frame(width: 7, height: 7)
+                Text(state.isRecording ? state.formattedRecordingTime : "Gravar")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8).fill(state.isRecording ? Color.red.opacity(0.25) : p.elevated))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.isRecording ? Color.red.opacity(0.75) : p.line, lineWidth: 1))
+            .foregroundStyle(p.ink)
+        }
+        .buttonStyle(.plain)
+
+        if state.isRecording {
+            Button("+ Marca (\(state.recordingMarkerCount))") {
+                state.addRecordingMarker()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+
+        if state.lastTake != nil && !state.isRecording {
+            Button(".WAV") {
+                state.exportWavPanel()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(.green)
+        }
+
+        Button("Silenciar") {
+            state.panicStopAll()
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .tint(.red)
     }
 
     // MARK: - Stage View (Primary Portal + Adaptive Horizontal/Vertical Mirror Split)
@@ -548,11 +598,17 @@ struct SanctuaryShellView: View {
 
             Spacer()
 
+            if !isNarrow {
+                Text(state.midiLiveStatus)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(state.midiDevices.isEmpty ? p.muted : p.brass)
+            }
+
             Text("Nota: \(state.lastPlayedLabel)\(state.lastPlayedHz > 0 ? String(format: " · %.1f Hz", state.lastPlayedHz) : "")")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            Text("COREAUDIO · MACOS NATIVE")
+            Text("COREAUDIO · COREMIDI")
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -607,7 +663,7 @@ struct SanctuaryShellView: View {
                                 state.commandMirrorOpen = false
                             }
                         }
-                        ForEach(MicrotonalTheory.maqamat.filter { q.isEmpty || $0.name.lowercased().contains(q) }) { m in
+                        ForEach(state.allMaqamat.filter { q.isEmpty || $0.name.lowercased().contains(q) }) { m in
                             cmdRow(title: "Maqam \(m.name) (\(m.arabicName))", tag: "MAQAM", palette: p) {
                                 state.maqamId = m.id
                                 state.commandMirrorOpen = false

@@ -44,11 +44,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 
     public var subtitle: String {
         switch self {
-        case .oud: return "Braço fretless 24-TET interativo com 6 ordens árabes e síntese CoreAudio."
-        case .fretlab: return "Escala trastejada interativa com destaque modal, graus e afinação A4."
-        case .microlab: return "Teclado microtonal 24-TET e astrolábio de classes de altura em 360°."
-        case .melograph: return "Traçador de entonação em tempo real (microfone ou síntese) em ±cents."
-        case .iqa: return "Roda rítmica circular de 360° (Dum/Tak/Ka) sincronizada ao pulso mestre."
+        case .oud: return "Braço fretless 24-TET interativo com 4 afinações tradicionais e síntese CoreAudio."
+        case .fretlab: return "Escala trastejada com afinações modais (Standard/DADGAD/Drop D) e A4."
+        case .microlab: return "Teclado microtonal 24-TET, astrolábio 360° e import/export Scala (.scl)."
+        case .melograph: return "Traçador YIN de alta precisão em tempo real (microfone, MIDI ou síntese)."
+        case .iqa: return "Roda rítmica circular de 360° editável (10 Iqa'at · Dum/Tak/Ka) em CoreAudio."
         }
     }
 
@@ -107,6 +107,18 @@ public struct SayrPackDocument: Codable {
     public var themeId: String?
 }
 
+private struct PersistedPrefs: Codable {
+    var maqamId: String
+    var rootQ: Int
+    var bpm: Int
+    var a4Hz: Double
+    var iqaId: String
+    var paletteId: String
+    var oudTuningId: String
+    var guitarTuningId: String
+    var scenes: [StudyScene]
+}
+
 @MainActor
 public final class StudioState: ObservableObject {
     @Published public var inSanctuary: Bool = true
@@ -118,17 +130,31 @@ public final class StudioState: ObservableObject {
     @Published public var railExpanded: Bool = true
 
     @Published public var maqamId: String = "rast"
+    @Published public var customScalaMaqam: MaqamDefinition? = nil
     @Published public var rootQ: Int = 0
     @Published public var bpm: Int = 108
     @Published public var a4Hz: Double = 440.0
     @Published public var iqaId: String = "maqsum"
+    @Published public var activeIqaBeats: [IqaBeatKind] = MicrotonalTheory.iqaPatterns[0].beats
     @Published public var paletteId: String = "baghdad_night"
+    @Published public var oudTuningId: String = "arabic_cc"
+    @Published public var guitarTuningId: String = "std_e"
 
     @Published public var droneEnabled: Bool = false
     @Published public var droneVolume: Double = 0.45
     @Published public var transportRunning: Bool = false
     @Published public var currentIqaStep: Int = 0
     @Published public var micListening: Bool = false
+
+    // Real-time WAV Recording State
+    @Published public var isRecording: Bool = false
+    @Published public var recordingSeconds: Int = 0
+    @Published public var recordingMarkerCount: Int = 0
+    @Published public var lastTake: RecordedTake? = nil
+
+    // CoreMIDI Live State
+    @Published public var midiDevices: [String] = []
+    @Published public var midiLiveStatus: String = "MIDI: aguardando"
 
     @Published public var commandMirrorOpen: Bool = false
     @Published public var whisperMessage: String? = nil
@@ -148,24 +174,63 @@ public final class StudioState: ObservableObject {
     @Published public var scenes: [StudyScene] = [
         StudyScene(id: UUID(), name: "Rast em C · 108 BPM", maqamId: "rast", rootQ: 0, bpm: 108, a4Hz: 440, iqaId: "maqsum", primaryPortal: .oud, mirrorPortal: .melograph),
         StudyScene(id: UUID(), name: "Bayati em D · Sama'i", maqamId: "bayati", rootQ: 4, bpm: 92, a4Hz: 440, iqaId: "samai", primaryPortal: .oud, mirrorPortal: .iqa),
-        StudyScene(id: UUID(), name: "Hijaz em D · Baladi", maqamId: "hijaz", rootQ: 4, bpm: 116, a4Hz: 440, iqaId: "baladi", primaryPortal: .microlab, mirrorPortal: .melograph)
+        StudyScene(id: UUID(), name: "Hijaz Kar em C · Jurjina", maqamId: "hijaz_kar", rootQ: 0, bpm: 112, a4Hz: 440, iqaId: "jurjina", primaryPortal: .microlab, mirrorPortal: .melograph)
     ]
 
     public let audio = SayrAudioEngine()
+    public let midi = SayrMidiEngine()
     private var transportTimer: Timer?
+    private var recordingTimer: Timer?
     private var tapTimes: [Date] = []
     private var whisperTask: Task<Void, Never>?
+    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v2"
 
     public init() {
+        loadPersistedPrefs()
+
         audio.onMicPitch = { [weak self] sample in
             Task { @MainActor [weak self] in
                 self?.appendPitchSample(sample)
             }
         }
+
+        midi.getA4Hz = { [weak self] in
+            self?.a4Hz ?? 440.0
+        }
+        midi.onDevicesChanged = { [weak self] names in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.midiDevices = names
+                self.midiLiveStatus = names.isEmpty ? "MIDI: pronto" : "MIDI: \(names[0])"
+            }
+        }
+        midi.onNoteOn = { [weak self] evt in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.audio.playPluck(frequencyHz: evt.frequencyHz, velocity: evt.velocity)
+                let bendStr = abs(evt.bendCents) >= 1.0 ? String(format: " (%+.0f¢)", evt.bendCents) : ""
+                self.midiLiveStatus = "MIDI Ch\(evt.channel): \(evt.noteLabel)\(bendStr)"
+                let sample = PitchSample(
+                    timestamp: Date().timeIntervalSince1970,
+                    frequencyHz: evt.frequencyHz,
+                    quarterTone: evt.quarterTone,
+                    centsDeviation: evt.bendCents,
+                    noteLabel: evt.noteLabel
+                )
+                self.appendPitchSample(sample)
+            }
+        }
+    }
+
+    public var allMaqamat: [MaqamDefinition] {
+        if let custom = customScalaMaqam {
+            return [custom] + MicrotonalTheory.maqamat
+        }
+        return MicrotonalTheory.maqamat
     }
 
     public var currentMaqam: MaqamDefinition {
-        MicrotonalTheory.maqamat.first { $0.id == maqamId } ?? MicrotonalTheory.maqamat[0]
+        allMaqamat.first { $0.id == maqamId } ?? MicrotonalTheory.maqamat[0]
     }
 
     public var currentRoot: RootNote {
@@ -176,15 +241,87 @@ public final class StudioState: ObservableObject {
         MicrotonalTheory.iqaPatterns.first { $0.id == iqaId } ?? MicrotonalTheory.iqaPatterns[0]
     }
 
+    public var currentOudTuning: InstrumentTuning {
+        MicrotonalTheory.oudTunings.first { $0.id == oudTuningId } ?? MicrotonalTheory.oudTunings[0]
+    }
+
+    public var currentGuitarTuning: InstrumentTuning {
+        MicrotonalTheory.guitarTunings.first { $0.id == guitarTuningId } ?? MicrotonalTheory.guitarTunings[0]
+    }
+
     public var palette: SayrPalette {
         SayrPalette.find(paletteId)
+    }
+
+    public var formattedRecordingTime: String {
+        let mins = recordingSeconds / 60
+        let secs = recordingSeconds % 60
+        return String(format: "%02d:%02d", mins, secs)
+    }
+
+    public func persistPrefs() {
+        let prefs = PersistedPrefs(
+            maqamId: maqamId == "custom_scala" ? "rast" : maqamId,
+            rootQ: rootQ,
+            bpm: bpm,
+            a4Hz: a4Hz,
+            iqaId: iqaId,
+            paletteId: paletteId,
+            oudTuningId: oudTuningId,
+            guitarTuningId: guitarTuningId,
+            scenes: scenes
+        )
+        if let data = try? JSONEncoder().encode(prefs) {
+            UserDefaults.standard.set(data, forKey: prefsKey)
+        }
+    }
+
+    private func loadPersistedPrefs() {
+        guard let data = UserDefaults.standard.data(forKey: prefsKey),
+              let prefs = try? JSONDecoder().decode(PersistedPrefs.self, from: data) else {
+            return
+        }
+        if MicrotonalTheory.maqamat.contains(where: { $0.id == prefs.maqamId }) { maqamId = prefs.maqamId }
+        rootQ = max(0, min(22, prefs.rootQ))
+        bpm = max(40, min(220, prefs.bpm))
+        a4Hz = max(415, min(446, prefs.a4Hz))
+        if let pat = MicrotonalTheory.iqaPatterns.first(where: { $0.id == prefs.iqaId }) {
+            iqaId = pat.id
+            activeIqaBeats = pat.beats
+        }
+        if SayrPalette.all.contains(where: { $0.id == prefs.paletteId }) { paletteId = prefs.paletteId }
+        if MicrotonalTheory.oudTunings.contains(where: { $0.id == prefs.oudTuningId }) { oudTuningId = prefs.oudTuningId }
+        if MicrotonalTheory.guitarTunings.contains(where: { $0.id == prefs.guitarTuningId }) { guitarTuningId = prefs.guitarTuningId }
+        if !prefs.scenes.isEmpty { scenes = prefs.scenes }
+    }
+
+    public func selectIqa(_ id: String) {
+        iqaId = id
+        if let pat = MicrotonalTheory.iqaPatterns.first(where: { $0.id == id }) {
+            activeIqaBeats = pat.beats
+            currentIqaStep = 0
+        }
+        persistPrefs()
+    }
+
+    public func cycleIqaBeat(at index: Int) {
+        guard index >= 0 && index < activeIqaBeats.count else { return }
+        activeIqaBeats[index] = activeIqaBeats[index].next
+        if activeIqaBeats[index] != .rest {
+            audio.triggerDrum(activeIqaBeats[index])
+        }
+    }
+
+    public func resetIqaPattern() {
+        activeIqaBeats = currentIqa.beats
+        whisper("Padrão \(currentIqa.name) restaurado")
     }
 
     public func whisper(_ message: String) {
         whisperTask?.cancel()
         whisperMessage = message
         whisperTask = Task {
-            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            try? await Task.sleep(nanoseconds: 2_300_000_000)
             if !Task.isCancelled {
                 whisperMessage = nil
             }
@@ -212,9 +349,7 @@ public final class StudioState: ObservableObject {
     }
 
     public func toggleMirror() {
-        if inSanctuary {
-            inSanctuary = false
-        }
+        if inSanctuary { inSanctuary = false }
         mirrorOpen.toggle()
         if mirrorOpen && mirrorPortal == activePortal {
             mirrorPortal = activePortal == .melograph ? .iqa : .melograph
@@ -226,6 +361,7 @@ public final class StudioState: ObservableObject {
         if let idx = all.firstIndex(where: { $0.id == paletteId }) {
             let next = all[(idx + 1) % all.count]
             paletteId = next.id
+            persistPrefs()
             whisper("Paleta: \(next.name)")
         }
     }
@@ -250,13 +386,14 @@ public final class StudioState: ObservableObject {
         lastPlayedLabel = sample.noteLabel
         lastPlayedHz = sample.frequencyHz
         pitchHistory.append(sample)
-        if pitchHistory.count > 90 {
-            pitchHistory.removeFirst(pitchHistory.count - 90)
+        if pitchHistory.count > 110 {
+            pitchHistory.removeFirst(pitchHistory.count - 110)
         }
     }
 
     public func syncDrone() {
         audio.setDrone(enabled: droneEnabled, rootQ: rootQ, a4Hz: a4Hz, volume: droneVolume)
+        persistPrefs()
     }
 
     public func toggleDrone() {
@@ -267,16 +404,62 @@ public final class StudioState: ObservableObject {
 
     public func toggleMic() {
         micListening.toggle()
-        audio.setMicrophoneListening(micListening, a4Hz: a4Hz)
-        whisper(micListening ? "Microfone Melograph ativo" : "Microfone pausado")
+        audio.setMicrophoneListening(micListening) { [weak self] in
+            self?.a4Hz ?? 440.0
+        }
+        whisper(micListening ? "Microfone YIN ativo" : "Microfone pausado")
     }
 
-    public func toggleTransport() {
-        if transportRunning {
-            stopTransport()
+    // MARK: - Recording & WAV Export
+
+    public func toggleRecording() {
+        if isRecording {
+            recordingTimer?.invalidate()
+            recordingTimer = nil
+            isRecording = false
+            if let take = audio.stopRecording() {
+                lastTake = take
+                whisper(String(format: "Gravação pronta: %.1fs · %d marca(s)", take.durationSec, take.markers.count))
+            }
         } else {
-            startTransport()
+            recordingSeconds = 0
+            recordingMarkerCount = 0
+            isRecording = true
+            audio.startRecording()
+            recordingTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.recordingSeconds += 1
+                }
+            }
+            whisper("Gravando áudio CoreAudio PCM 16-bit...")
         }
+    }
+
+    public func addRecordingMarker() {
+        guard isRecording else { return }
+        let sec = audio.addRecordingMarker()
+        recordingMarkerCount += 1
+        whisper(String(format: "Marca #%d em %.1fs", recordingMarkerCount, sec))
+    }
+
+    public func exportWavPanel() {
+        guard let take = lastTake else {
+            whisper("Nenhuma gravação pronta para exportar")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-rec-\(maqamId)-\(bpm)bpm.wav"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? take.wavData.write(to: url, options: .atomic)
+            whisper("WAV exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    // MARK: - Transport & Tap Tempo
+
+    public func toggleTransport() {
+        if transportRunning { stopTransport() } else { startTransport() }
     }
 
     public func startTransport() {
@@ -294,18 +477,18 @@ public final class StudioState: ObservableObject {
     }
 
     public func rescheduleTransportIfRunning() {
+        persistPrefs()
         guard transportRunning else { return }
         transportTimer?.invalidate()
         scheduleTransportTimer()
     }
 
     private func scheduleTransportTimer() {
-        // Eighth-note subdivision for Arabic Iqa' patterns
         let interval = max(0.08, 60.0 / Double(max(40, min(220, bpm))) / 2.0)
         transportTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.transportRunning else { return }
-                let beatsCount = max(1, self.currentIqa.beats.count)
+                let beatsCount = max(1, self.activeIqaBeats.count)
                 self.currentIqaStep = (self.currentIqaStep + 1) % beatsCount
                 self.triggerCurrentBeat()
             }
@@ -313,24 +496,19 @@ public final class StudioState: ObservableObject {
     }
 
     private func triggerCurrentBeat() {
-        let beats = currentIqa.beats
-        guard !beats.isEmpty else { return }
-        let kind = beats[currentIqaStep % beats.count]
+        guard !activeIqaBeats.isEmpty else { return }
+        let kind = activeIqaBeats[currentIqaStep % activeIqaBeats.count]
         audio.triggerDrum(kind)
     }
 
     public func tapTempo() {
         let now = Date()
-        if let last = tapTimes.last, now.timeIntervalSince(last) > 2.2 {
-            tapTimes.removeAll()
-        }
+        if let last = tapTimes.last, now.timeIntervalSince(last) > 2.2 { tapTimes.removeAll() }
         tapTimes.append(now)
         if tapTimes.count > 6 { tapTimes.removeFirst() }
         guard tapTimes.count >= 2 else { return }
         var sum = 0.0
-        for i in 1..<tapTimes.count {
-            sum += tapTimes[i].timeIntervalSince(tapTimes[i - 1])
-        }
+        for i in 1..<tapTimes.count { sum += tapTimes[i].timeIntervalSince(tapTimes[i - 1]) }
         let avg = sum / Double(tapTimes.count - 1)
         if avg > 0.25 && avg < 1.6 {
             bpm = max(40, min(220, Int(round(60.0 / avg))))
@@ -344,6 +522,8 @@ public final class StudioState: ObservableObject {
         audio.panicStopAll()
         whisper("Áudio silenciado")
     }
+
+    // MARK: - Scenes
 
     public func saveCurrentScene(named rawName: String) {
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -360,6 +540,7 @@ public final class StudioState: ObservableObject {
             mirrorPortal: mirrorOpen ? mirrorPortal : nil
         )
         scenes.insert(scene, at: 0)
+        persistPrefs()
         whisper("Cena salva: \(finalName)")
     }
 
@@ -368,7 +549,7 @@ public final class StudioState: ObservableObject {
         rootQ = scene.rootQ
         bpm = scene.bpm
         a4Hz = scene.a4Hz
-        iqaId = scene.iqaId
+        selectIqa(scene.iqaId)
         activePortal = scene.primaryPortal
         if let mp = scene.mirrorPortal {
             mirrorPortal = mp
@@ -382,7 +563,7 @@ public final class StudioState: ObservableObject {
         whisper("Cena carregada: \(scene.name)")
     }
 
-    // MARK: - Native macOS .sayrpack Open / Save
+    // MARK: - Native macOS .sayrpack & Scala .scl Open / Save
 
     public func saveSayrPackPanel() {
         let panel = NSSavePanel()
@@ -410,24 +591,71 @@ public final class StudioState: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url,
-           let data = try? Data(contentsOf: url),
-           let doc = try? JSONDecoder().decode(SayrPackDocument.self, from: data) {
-            if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.entityId }) {
-                maqamId = doc.entityId
+        if panel.runModal() == .OK, let url = panel.url {
+            if url.pathExtension.lowercased() == "scl",
+               let raw = try? String(contentsOf: url, encoding: .utf8) {
+                applyImportedScala(raw: raw, filename: url.deletingPathExtension().lastPathComponent)
+                return
             }
-            rootQ = max(0, min(22, doc.rootQ))
-            bpm = max(40, min(220, doc.bpm))
-            a4Hz = max(415, min(446, doc.a4Hz))
-            if let iqa = doc.iqaId, MicrotonalTheory.iqaPatterns.contains(where: { $0.id == iqa }) {
-                iqaId = iqa
+            if let data = try? Data(contentsOf: url),
+               let doc = try? JSONDecoder().decode(SayrPackDocument.self, from: data) {
+                if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.entityId }) {
+                    maqamId = doc.entityId
+                }
+                rootQ = max(0, min(22, doc.rootQ))
+                bpm = max(40, min(220, doc.bpm))
+                a4Hz = max(415, min(446, doc.a4Hz))
+                if let iqa = doc.iqaId, MicrotonalTheory.iqaPatterns.contains(where: { $0.id == iqa }) {
+                    selectIqa(iqa)
+                }
+                if let th = doc.themeId, SayrPalette.all.contains(where: { $0.id == th }) {
+                    paletteId = th
+                }
+                syncDrone()
+                rescheduleTransportIfRunning()
+                whisper("Carregado: \(url.lastPathComponent)")
             }
-            if let th = doc.themeId, SayrPalette.all.contains(where: { $0.id == th }) {
-                paletteId = th
-            }
-            syncDrone()
-            rescheduleTransportIfRunning()
-            whisper("Carregado: \(url.lastPathComponent)")
         }
+    }
+
+    public func exportScalaPanel() {
+        let sclText = ScalaCodec.exportMaqamToScl(maqam: currentMaqam, root: currentRoot)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).scl"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? sclText.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Scala .scl exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    public func importScalaPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url,
+           let raw = try? String(contentsOf: url, encoding: .utf8) {
+            applyImportedScala(raw: raw, filename: url.deletingPathExtension().lastPathComponent)
+        }
+    }
+
+    private func applyImportedScala(raw: String, filename: String) {
+        guard let parsed = ScalaCodec.parseScl(raw, fallbackName: filename) else {
+            whisper("Arquivo .scl inválido")
+            return
+        }
+        let steps = ScalaCodec.toQuarterToneSteps(parsed)
+        let custom = MaqamDefinition(
+            id: "custom_scala",
+            name: "Scala: \(parsed.name)",
+            arabicName: "سلم",
+            ajnas: "\(steps.count) graus (.scl)",
+            character: parsed.description,
+            steps24: steps,
+            emphasisSteps: Set(steps.filter { $0 % 2 != 0 })
+        )
+        customScalaMaqam = custom
+        maqamId = custom.id
+        whisper("Escala .scl carregada: \(parsed.name) (\(steps.count) graus)")
     }
 }
