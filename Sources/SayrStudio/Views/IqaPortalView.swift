@@ -267,7 +267,7 @@ struct IqaPortalView: View {
                             )
                         }
 
-                        // 6. Recessed Orbit Track (r = 136) + Specular Brass Orbit Ring
+                        // 6. Recessed Orbit Track (r = 136) + Specular Brass Orbit Ring + Dynamic Accent Arcs
                         let orbitRect = CGRect(x: 64, y: 64, width: 272, height: 272)
                         let orbitPath = Path(ellipseIn: orbitRect)
                         ctx.stroke(
@@ -281,7 +281,29 @@ struct IqaPortalView: View {
                             lineWidth: 1.4
                         )
 
-                        // 7. Optional Inner Polyrhythm Ring
+                        // Dynamic Accent Arcs highlighting Dum & Tak strong-beat sectors along the 360° orbit
+                        let stepArcRad = (2.0 * .pi) / Double(count)
+                        for (idx, kind) in beats.enumerated() where kind == .dum || kind == .tak {
+                            let a0 = -Double.pi / 2.0 + Double(idx) * stepArcRad
+                            let a1 = a0 + stepArcRad * 0.78
+                            var accentArc = Path()
+                            accentArc.addArc(
+                                center: center,
+                                radius: 136,
+                                startAngle: .radians(a0),
+                                endAngle: .radians(a1),
+                                clockwise: false
+                            )
+                            let arcCol = kind == .dum ? p.luthier.rootGem : p.accentBlue
+                            let isHot = (activeIdx == idx)
+                            ctx.stroke(
+                                accentArc,
+                                with: .color(arcCol.opacity(isHot ? 0.55 : 0.22)),
+                                style: StrokeStyle(lineWidth: isHot ? 6.5 : 3.2, lineCap: .round)
+                            )
+                        }
+
+                        // 7. Optional Dual Inner + Outer Polyrhythm (Riqq) Ring
                         if state.iqaPolyrhythmLayer > 0 {
                             let polyRect = CGRect(x: 112, y: 112, width: 176, height: 176)
                             ctx.stroke(
@@ -295,24 +317,35 @@ struct IqaPortalView: View {
                                     || (state.iqaPolyrhythmLayer == 3 && idx % 3 == 0)
                                 if hasRiqq {
                                     let a = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * .pi
+                                    let isNow = (activeIdx == idx)
+                                    // Inner polyrhythm bead
                                     let pt = CGPoint(x: center.x + CGFloat(cos(a)) * 88, y: center.y + CGFloat(sin(a)) * 88)
-                                    let rDot: CGFloat = activeIdx == idx ? 5.2 : 3.4
+                                    let rDot: CGFloat = isNow ? 5.6 : 3.4
                                     ctx.fill(
                                         Path(ellipseIn: CGRect(x: pt.x - rDot, y: pt.y - rDot, width: rDot * 2, height: rDot * 2)),
-                                        with: .color(activeIdx == idx ? p.brass : p.accentBlue.opacity(0.72))
+                                        with: .color(isNow ? p.brass : p.accentBlue.opacity(0.74))
+                                    )
+                                    // Outer specular Riqq jingle tick (r = 148..156)
+                                    var jingleTick = Path()
+                                    jingleTick.move(to: CGPoint(x: center.x + CGFloat(cos(a)) * 148, y: center.y + CGFloat(sin(a)) * 148))
+                                    jingleTick.addLine(to: CGPoint(x: center.x + CGFloat(cos(a)) * (isNow ? 158 : 153), y: center.y + CGFloat(sin(a)) * (isNow ? 158 : 153)))
+                                    ctx.stroke(
+                                        jingleTick,
+                                        with: .color(isNow ? Color(hex: 0xFFFDF8) : p.brass.opacity(0.68)),
+                                        style: StrokeStyle(lineWidth: isNow ? 2.6 : 1.4, lineCap: .round)
                                     )
                                 }
                             }
                         }
 
-                        // 8. Continuous 60fps Sweeping Hand + Luminous Sweep Fan Wedge
+                        // 8. Continuous 60fps Sweeping Hand + Multi-Layer Luminous Comet Trail
                         if state.transportRunning && activeIdx >= 0 {
                             let stepSec = max(0.08, 60.0 / Double(max(40, state.bpm)) / 2.0)
                             let subFrac = max(0.0, min(0.98, dtHit / stepSec))
                             let contStep = Double(activeIdx) + subFrac
                             let handAngle = -Double.pi / 2.0 + (contStep / Double(count)) * 2.0 * .pi
 
-                            let sweepSpan = 0.44
+                            let sweepSpan = 0.52
                             var wedge = Path()
                             wedge.move(to: center)
                             wedge.addArc(
@@ -326,54 +359,115 @@ struct IqaPortalView: View {
                             ctx.fill(
                                 wedge,
                                 with: .radialGradient(
-                                    Gradient(colors: [p.brass.opacity(0.02), p.brass.opacity(0.26)]),
+                                    Gradient(colors: [p.brass.opacity(0.02), p.brass.opacity(0.28)]),
                                     center: center,
                                     startRadius: 52,
                                     endRadius: 136
                                 )
                             )
 
+                            // 3-segment fading luminous comet arc along orbit r = 136
+                            for segIdx in 0..<3 {
+                                let frac0 = Double(segIdx) / 3.0
+                                let frac1 = Double(segIdx + 1) / 3.0
+                                var cometArc = Path()
+                                cometArc.addArc(
+                                    center: center,
+                                    radius: 136,
+                                    startAngle: .radians(handAngle - sweepSpan * (1.0 - frac0)),
+                                    endAngle: .radians(handAngle - sweepSpan * (1.0 - frac1)),
+                                    clockwise: false
+                                )
+                                let alpha = 0.14 + frac1 * 0.62
+                                ctx.stroke(
+                                    cometArc,
+                                    with: .color(p.brass.opacity(alpha * 0.42)),
+                                    style: StrokeStyle(lineWidth: 4.0 + CGFloat(frac1) * 5.0, lineCap: .round)
+                                )
+                                ctx.stroke(
+                                    cometArc,
+                                    with: .color(Color(hex: 0xFFFDF8).opacity(alpha * 0.75)),
+                                    style: StrokeStyle(lineWidth: 1.0 + CGFloat(frac1) * 1.6, lineCap: .round)
+                                )
+                            }
+
                             let p0 = CGPoint(x: center.x + CGFloat(cos(handAngle)) * 54, y: center.y + CGFloat(sin(handAngle)) * 54)
                             let p1 = CGPoint(x: center.x + CGFloat(cos(handAngle)) * 136, y: center.y + CGFloat(sin(handAngle)) * 136)
                             var needle = Path()
                             needle.move(to: p0)
                             needle.addLine(to: p1)
-                            ctx.stroke(needle, with: .color(p.brass.opacity(0.35)), lineWidth: 5.8)
+                            ctx.stroke(needle, with: .color(p.brass.opacity(0.38)), lineWidth: 6.0)
                             ctx.stroke(needle, with: .color(p.brass), lineWidth: 2.2)
 
-                            ctx.fill(Path(ellipseIn: CGRect(x: p1.x - 16, y: p1.y - 16, width: 32, height: 32)), with: .color(p.brass.opacity(0.24)))
-                            ctx.fill(Path(ellipseIn: CGRect(x: p1.x - 4.5, y: p1.y - 4.5, width: 9, height: 9)), with: .color(Color(hex: 0xFFFDF8)))
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: p1.x - 18, y: p1.y - 18, width: 36, height: 36)),
+                                with: .radialGradient(Gradient(colors: [p.brass.opacity(0.45), Color.clear]), center: p1, startRadius: 2, endRadius: 18)
+                            )
+                            ctx.fill(Path(ellipseIn: CGRect(x: p1.x - 4.8, y: p1.y - 4.8, width: 9.6, height: 9.6)), with: .color(Color(hex: 0xFFFDF8)))
                         }
 
-                        // 9. 3-Layer Sculptural Tactile Nodes + Dual Concentric Acoustic Shockwaves
+                        // 9. 3-Layer Sculptural Tactile Nodes + Stroke-Differentiated Concentric Shockwaves
+                        if isDumPulse {
+                            // Deep bass acoustic membrane wave expanding from the center hub on Dum
+                            let hubWaveR: CGFloat = 58.0 + rippleT * 72.0
+                            ctx.stroke(
+                                Path(ellipseIn: CGRect(x: center.x - hubWaveR, y: center.y - hubWaveR, width: hubWaveR * 2, height: hubWaveR * 2)),
+                                with: .color(p.luthier.rootGem.opacity(Double(1.0 - rippleT) * 0.42)),
+                                lineWidth: 2.4 * (1.0 - rippleT * 0.4)
+                            )
+                        }
+
                         for (idx, kind) in beats.enumerated() {
                             let a = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * .pi
                             let pt = CGPoint(x: center.x + CGFloat(cos(a)) * 136, y: center.y + CGFloat(sin(a)) * 136)
                             let isActive = (activeIdx == idx)
 
                             if isActive && hasRipple && kind != .rest {
-                                let rr1 = 18.0 + rippleT * 32.0
-                                let rr2 = 14.0 + rippleT * 18.0
                                 let rc = beatColor(kind, palette: p)
-                                ctx.stroke(
-                                    Path(ellipseIn: CGRect(x: pt.x - rr1, y: pt.y - rr1, width: rr1 * 2, height: rr1 * 2)),
-                                    with: .color(rc.opacity(Double(1.0 - rippleT) * 0.85)),
-                                    lineWidth: kind == .dum ? 2.6 : 1.8
-                                )
-                                ctx.stroke(
-                                    Path(ellipseIn: CGRect(x: pt.x - rr2, y: pt.y - rr2, width: rr2 * 2, height: rr2 * 2)),
-                                    with: .color(Color(hex: 0xFFFDF8).opacity(Double(1.0 - rippleT) * 0.45)),
-                                    lineWidth: 1.0
-                                )
+                                let fade = Double(1.0 - rippleT)
+                                switch kind {
+                                case .dum:
+                                    let rr1 = 20.0 + rippleT * 36.0
+                                    let rr2 = 15.0 + rippleT * 20.0
+                                    ctx.stroke(
+                                        Path(ellipseIn: CGRect(x: pt.x - rr1, y: pt.y - rr1, width: rr1 * 2, height: rr1 * 2)),
+                                        with: .color(rc.opacity(fade * 0.88)),
+                                        lineWidth: 2.8
+                                    )
+                                    ctx.stroke(
+                                        Path(ellipseIn: CGRect(x: pt.x - rr2, y: pt.y - rr2, width: rr2 * 2, height: rr2 * 2)),
+                                        with: .color(p.brass.opacity(fade * 0.60)),
+                                        lineWidth: 1.4
+                                    )
+                                case .tak:
+                                    let rr1 = 16.0 + rippleT * 28.0
+                                    let rr2 = 12.0 + rippleT * 16.0
+                                    ctx.stroke(
+                                        Path(ellipseIn: CGRect(x: pt.x - rr1, y: pt.y - rr1, width: rr1 * 2, height: rr1 * 2)),
+                                        with: .color(rc.opacity(fade * 0.85)),
+                                        lineWidth: 1.9
+                                    )
+                                    ctx.stroke(
+                                        Path(ellipseIn: CGRect(x: pt.x - rr2, y: pt.y - rr2, width: rr2 * 2, height: rr2 * 2)),
+                                        with: .color(Color(hex: 0xFFFDF8).opacity(fade * 0.58)),
+                                        lineWidth: 1.1
+                                    )
+                                case .ka:
+                                    let sr = 16.0 + rippleT * 26.0
+                                    let burst = starPath(center: pt, points: 4, outerR: sr, innerR: sr * 0.48, rotation: Double(rippleT) * 0.35)
+                                    ctx.stroke(burst, with: .color(rc.opacity(fade * 0.85)), lineWidth: 1.6)
+                                case .rest:
+                                    break
+                                }
                             }
 
                             drawSculpturalNode(ctx: &ctx, center: pt, kind: kind, isActive: isActive, palette: p)
                         }
 
-                        // 10. Recessed Center Hub Plate with Acoustic Dum Breathing Pulse
-                        let rimR: CGFloat = 58 + dumBreath * 0.8
+                        // 10. Recessed Center Hub Plate with Organic Acoustic Membrane Micro-Pulsation
+                        let rimR: CGFloat = 58 + dumBreath * 0.85
                         let hubRim = Path(ellipseIn: CGRect(x: center.x - rimR, y: center.y - rimR, width: rimR * 2, height: rimR * 2))
-                        ctx.stroke(hubRim, with: .color((isDumPulse ? p.luthier.rootGem : p.brass).opacity(isDumPulse ? 0.78 : 0.55)), lineWidth: isDumPulse ? 1.8 : 1.3)
+                        ctx.stroke(hubRim, with: .color((isDumPulse ? p.luthier.rootGem : p.brass).opacity(isDumPulse ? 0.82 : 0.55)), lineWidth: isDumPulse ? 2.0 : 1.3)
 
                         let plateR: CGFloat = 52 + dumBreath * 0.45
                         let hubPlate = Path(ellipseIn: CGRect(x: center.x - plateR, y: center.y - plateR, width: plateR * 2, height: plateR * 2))
@@ -390,6 +484,16 @@ struct IqaPortalView: View {
                             )
                         )
                         ctx.stroke(hubPlate, with: .color(p.line.opacity(0.65)), lineWidth: 1.0)
+
+                        if hasRipple {
+                            let innerMembraneR: CGFloat = 18.0 + rippleT * 30.0
+                            let membraneColor = isDumPulse ? p.luthier.rootGem : p.brass
+                            ctx.stroke(
+                                Path(ellipseIn: CGRect(x: center.x - innerMembraneR, y: center.y - innerMembraneR, width: innerMembraneR * 2, height: innerMembraneR * 2)),
+                                with: .color(membraneColor.opacity(Double(1.0 - rippleT) * 0.32)),
+                                lineWidth: 1.1
+                            )
+                        }
 
                         ctx.draw(
                             Text("\(state.bpm)")

@@ -159,8 +159,17 @@ public struct StringVibrationEvent: Identifiable, Hashable {
     public let frequencyHz: Double
     public let startedAt: TimeInterval
     public let amplitude: Double
+    public let isSympathetic: Bool
 
-    public init(stringIndex: Int, stepIndex: Int, pitchClassQ: Int, frequencyHz: Double, startedAt: TimeInterval, amplitude: Double = 1.0) {
+    public init(
+        stringIndex: Int,
+        stepIndex: Int,
+        pitchClassQ: Int,
+        frequencyHz: Double,
+        startedAt: TimeInterval,
+        amplitude: Double = 1.0,
+        isSympathetic: Bool = false
+    ) {
         self.id = UUID()
         self.stringIndex = stringIndex
         self.stepIndex = stepIndex
@@ -168,6 +177,7 @@ public struct StringVibrationEvent: Identifiable, Hashable {
         self.frequencyHz = frequencyHz
         self.startedAt = startedAt
         self.amplitude = amplitude
+        self.isSympathetic = isSympathetic
     }
 }
 
@@ -1215,8 +1225,9 @@ public final class StudioState: ObservableObject {
 
     // MARK: - String & Acoustic Physics Triggers
 
-    public func triggerOudPluck(courseIndex: Int, stepQ: Int, quarterTone q: Int, extraCents: Double = 0.0) {
+    public func triggerOudPluck(courseIndex: Int, stepQ: Int, quarterTone q: Int, extraCents: Double = 0.0, velocity: Double = 0.90) {
         let now = Date().timeIntervalSinceReferenceDate
+        let vel = max(0.32, min(1.0, velocity))
         let baseHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         let hz = abs(extraCents) > 0.5 ? baseHz * pow(2.0, extraCents / 1200.0) : baseHz
         let pc = ((q % 24) + 24) % 24
@@ -1233,20 +1244,49 @@ public final class StudioState: ObservableObject {
             pitchClassQ: pc,
             frequencyHz: hz,
             startedAt: now,
-            amplitude: 1.0
+            amplitude: vel,
+            isSympathetic: false
         ))
 
+        // Visual sympathetic resonance on harmonically coupled open courses (unison/octave & 3:2 fifth)
+        if sympatheticResonance > 0.05 {
+            let openCourses = currentOudTuning.openQuarterTones
+            for otherIdx in 0..<openCourses.count where otherIdx != courseIndex {
+                let openQ = openCourses[otherIdx]
+                let openPc = ((openQ % 24) + 24) % 24
+                let isUnison = (openPc == pc)
+                let diff = (openPc - pc + 24) % 24
+                let isFifth = (diff == 14 || diff == 10)
+                guard isUnison || isFifth else { continue }
+                let hasActivePrimary = oudVibrations.contains { !$0.isSympathetic && $0.stringIndex == otherIdx && (now - $0.startedAt) < 1.2 }
+                guard !hasActivePrimary else { continue }
+                oudVibrations.removeAll { $0.isSympathetic && $0.stringIndex == otherIdx }
+                let sympAmp = min(0.76, sympatheticResonance * vel * (isUnison ? 0.58 : 0.36))
+                let openHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(openQ), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+                oudVibrations.append(StringVibrationEvent(
+                    stringIndex: otherIdx,
+                    stepIndex: 0,
+                    pitchClassQ: openPc,
+                    frequencyHz: openHz,
+                    startedAt: now,
+                    amplitude: sympAmp,
+                    isSympathetic: true
+                ))
+            }
+        }
+
         if abs(extraCents) > 0.5 {
-            audio.playPluck(frequencyHz: hz, velocity: 0.88)
+            audio.playPluck(frequencyHz: hz, velocity: vel)
             lastPlayedLabel = "\(MicrotonalTheory.noteLabel(forQuarterTone: q)) (\(String(format: "%+.0f¢", extraCents)))"
             lastPlayedHz = hz
         } else {
-            playNote(quarterTone: q, velocity: 0.90)
+            playNote(quarterTone: q, velocity: vel)
         }
     }
 
-    public func triggerGuitarPluck(stringIndex: Int, fret: Int, quarterTone q: Int) {
+    public func triggerGuitarPluck(stringIndex: Int, fret: Int, quarterTone q: Int, velocity: Double = 0.88) {
         let now = Date().timeIntervalSinceReferenceDate
+        let vel = max(0.32, min(1.0, velocity))
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         let pc12 = (((q / 2) % 12) + 12) % 12
 
@@ -1262,10 +1302,38 @@ public final class StudioState: ObservableObject {
             pitchClassQ: pc12 * 2,
             frequencyHz: hz,
             startedAt: now,
-            amplitude: 1.0
+            amplitude: vel,
+            isSympathetic: false
         ))
 
-        playNote(quarterTone: q, velocity: 0.88)
+        // Visual sympathetic resonance on harmonically coupled open strings (unison/octave & 3:2 fifth)
+        if sympatheticResonance > 0.05 {
+            let openStrings = currentGuitarTuning.openQuarterTones
+            for otherIdx in 0..<openStrings.count where otherIdx != stringIndex {
+                let openQ = openStrings[otherIdx]
+                let openPc12 = (((openQ / 2) % 12) + 12) % 12
+                let isUnison = (openPc12 == pc12)
+                let diff = (openPc12 - pc12 + 12) % 12
+                let isFifth = (diff == 7 || diff == 5)
+                guard isUnison || isFifth else { continue }
+                let hasActivePrimary = guitarVibrations.contains { !$0.isSympathetic && $0.stringIndex == otherIdx && (now - $0.startedAt) < 1.2 }
+                guard !hasActivePrimary else { continue }
+                guitarVibrations.removeAll { $0.isSympathetic && $0.stringIndex == otherIdx }
+                let sympAmp = min(0.74, sympatheticResonance * vel * (isUnison ? 0.54 : 0.34))
+                let openHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(openQ), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+                guitarVibrations.append(StringVibrationEvent(
+                    stringIndex: otherIdx,
+                    stepIndex: 0,
+                    pitchClassQ: openPc12 * 2,
+                    frequencyHz: openHz,
+                    startedAt: now,
+                    amplitude: sympAmp,
+                    isSympathetic: true
+                ))
+            }
+        }
+
+        playNote(quarterTone: q, velocity: vel)
     }
 
     // MARK: - Iqa' (Asl vs Muzakhraf + A->B Sequencer + Per-Piece Mixer)

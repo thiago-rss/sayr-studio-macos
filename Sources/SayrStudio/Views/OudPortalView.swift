@@ -12,8 +12,13 @@ private struct OudHoverNoteInfo {
 private final class OudPortalUIState: ObservableObject {
     @Published var hoverInfo: OudHoverNoteInfo? = nil
     @Published var hoverPoint: CGPoint = .zero
+    @Published var dragTrail: [CGPoint] = []
+    @Published var activeGlissCents: Double = 0.0
+    @Published var isDraggingFingerboard: Bool = false
     var dragOriginY: CGFloat? = nil
     var lastVibratoBucket: Int = 0
+    var lastDragPoint: CGPoint? = nil
+    var lastDragTime: TimeInterval = 0
     var workbenchDragStartH: CGFloat? = nil
 }
 
@@ -128,20 +133,44 @@ struct OudPortalView: View {
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
                                         .onChanged { val in
+                                            let nowT = Date().timeIntervalSinceReferenceDate
+                                            let vPt = screenToVirtual(val.location, in: geo.size)
                                             if ui.dragOriginY == nil {
                                                 ui.dragOriginY = val.location.y
                                                 ui.lastVibratoBucket = 0
+                                                ui.dragTrail = [vPt]
+                                            } else {
+                                                ui.dragTrail.append(vPt)
+                                                if ui.dragTrail.count > 24 { ui.dragTrail.removeFirst() }
                                             }
+                                            var vel = 0.84
+                                            if let prev = ui.lastDragPoint {
+                                                let dt = max(0.008, nowT - ui.lastDragTime)
+                                                let speed = Double(hypot(val.location.x - prev.x, val.location.y - prev.y)) / dt
+                                                vel = max(0.46, min(1.0, 0.52 + speed / 900.0))
+                                            }
+                                            ui.lastDragPoint = val.location
+                                            ui.lastDragTime = nowT
+                                            ui.isDraggingFingerboard = true
                                             let dy = (ui.dragOriginY ?? val.location.y) - val.location.y
                                             let extraCents = max(-45.0, min(45.0, Double(dy) * 1.1))
-                                            let vPt = screenToVirtual(val.location, in: geo.size)
-                                            handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: true, extraCents: extraCents)
+                                            ui.activeGlissCents = extraCents
+                                            handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: true, extraCents: extraCents, velocity: vel)
                                         }
                                         .onEnded { val in
+                                            let vPt = screenToVirtual(val.location, in: geo.size)
+                                            let dist = ui.lastDragPoint.map { hypot(val.location.x - $0.x, val.location.y - $0.y) } ?? 0
+                                            let vel = max(0.62, min(1.0, 0.78 + Double(dist) / 140.0))
+                                            let wasDrag = ui.dragTrail.count > 2
                                             ui.dragOriginY = nil
                                             ui.lastVibratoBucket = 0
-                                            let vPt = screenToVirtual(val.location, in: geo.size)
-                                            handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: false, extraCents: 0.0)
+                                            ui.lastDragPoint = nil
+                                            ui.isDraggingFingerboard = false
+                                            ui.activeGlissCents = 0.0
+                                            ui.dragTrail.removeAll()
+                                            if !wasDrag {
+                                                handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: false, extraCents: 0.0, velocity: vel)
+                                            }
                                         }
                                 )
                             }
@@ -622,7 +651,7 @@ struct OudPortalView: View {
         )
     }
 
-    private func handleInteractiveTouch(at pt: CGPoint, tuning: InstrumentTuning, formId: String, isDrag: Bool, extraCents: Double) {
+    private func handleInteractiveTouch(at pt: CGPoint, tuning: InstrumentTuning, formId: String, isDrag: Bool, extraCents: Double, velocity: Double = 0.88) {
         let courses = tuning.openQuarterTones.count
         guard courses > 0 else { return }
 
@@ -646,7 +675,7 @@ struct OudPortalView: View {
             )
             for node in nodes where node.slotIndex < courses {
                 if hypot(pt.x - node.nodeCenter.x, pt.y - node.nodeCenter.y) < vNodeRadius * 1.45 {
-                    state.triggerOudPluck(courseIndex: node.slotIndex, stepQ: 0, quarterTone: tuning.openQuarterTones[node.slotIndex])
+                    state.triggerOudPluck(courseIndex: node.slotIndex, stepQ: 0, quarterTone: tuning.openQuarterTones[node.slotIndex], velocity: velocity)
                     return
                 }
             }
@@ -675,19 +704,23 @@ struct OudPortalView: View {
             if d < bestXDist { bestXDist = d; bestQ = q }
         }
 
-        let vibBucket = Int(round(extraCents / 15.0))
+        // Position micro-dynamics: closer to rosette gives slightly crisper attack
+        let posBoost = Double(max(0, min(1, (clampedX - vNutX) / max(1, vNeckEndX - vNutX)))) * 0.10
+        let dynVel = max(0.38, min(1.0, velocity + posBoost - 0.04))
+
+        let vibBucket = Int(round(extraCents / 14.0))
         if isDrag && bestCourse == state.oudLastPluckedCourse && bestQ == state.oudLastPluckedStep {
-            if abs(vibBucket - ui.lastVibratoBucket) >= 1 && abs(extraCents) >= 12.0 {
+            if abs(vibBucket - ui.lastVibratoBucket) >= 1 && abs(extraCents) >= 10.0 {
                 ui.lastVibratoBucket = vibBucket
                 let pitchQ = tuning.openQuarterTones[bestCourse] + bestQ
-                state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: extraCents)
+                state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: extraCents, velocity: max(0.45, dynVel * 0.85))
             }
             return
         }
 
         ui.lastVibratoBucket = vibBucket
         let pitchQ = tuning.openQuarterTones[bestCourse] + bestQ
-        state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: isDrag ? extraCents : 0.0)
+        state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: isDrag ? extraCents : 0.0, velocity: dynVel)
     }
 
     private func fingerIndex(forStepQ q: Int) -> Int {
@@ -810,6 +843,50 @@ struct OudPortalView: View {
         // 6. Crisp, Large, Highly Readable Marquetry Inlays
         drawVirtualInlays(ctx: &ctx, now: now, entity: entity, tuning: tuning, luth: luth, palette: p)
 
+        // 7. Expressive Glissando & Vibrato Ribbon Trail during fingerboard drag
+        if ui.isDraggingFingerboard && ui.dragTrail.count >= 2 {
+            let trailColor = abs(ui.activeGlissCents) >= 12.0 ? p.micro : p.brass
+            let pts = ui.dragTrail
+            for i in 1..<pts.count {
+                let frac = CGFloat(i) / CGFloat(pts.count)
+                var seg = Path()
+                seg.move(to: pts[i - 1])
+                seg.addLine(to: pts[i])
+                ctx.stroke(
+                    seg,
+                    with: .color(trailColor.opacity(Double(frac) * 0.34)),
+                    style: StrokeStyle(lineWidth: 3.0 + frac * 9.0, lineCap: .round)
+                )
+                ctx.stroke(
+                    seg,
+                    with: .color(Color(hex: 0xFFFDF8).opacity(Double(frac) * 0.78)),
+                    style: StrokeStyle(lineWidth: 1.0 + frac * 2.2, lineCap: .round)
+                )
+            }
+            if let tip = pts.last {
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: tip.x - 16, y: tip.y - 16, width: 32, height: 32)),
+                    with: .radialGradient(Gradient(colors: [trailColor.opacity(0.45), Color.clear]), center: tip, startRadius: 2, endRadius: 16)
+                )
+                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 5.5, y: tip.y - 5.5, width: 11, height: 11)), with: .color(Color(hex: 0xFFFDF8)))
+                ctx.stroke(Path(ellipseIn: CGRect(x: tip.x - 5.5, y: tip.y - 5.5, width: 11, height: 11)), with: .color(trailColor), lineWidth: 2.0)
+
+                if abs(ui.activeGlissCents) >= 4.0 {
+                    let badgePt = CGPoint(x: tip.x, y: max(28, tip.y - 24))
+                    let badgeRect = CGRect(x: badgePt.x - 26, y: badgePt.y - 11, width: 52, height: 22)
+                    ctx.fill(Path(roundedRect: badgeRect, cornerRadius: 11), with: .color(p.ground.opacity(0.88)))
+                    ctx.stroke(Path(roundedRect: badgeRect, cornerRadius: 11), with: .color(trailColor.opacity(0.85)), lineWidth: 1.2)
+                    drawUnflippedText(
+                        ctx: &ctx,
+                        text: String(format: "%+.0f¢", ui.activeGlissCents),
+                        font: .system(size: 10.5, weight: .bold, design: .monospaced),
+                        color: trailColor,
+                        at: badgePt
+                    )
+                }
+            }
+        }
+
         if state.micListening, let live = state.pitchHistory.last {
             for c in 0..<courses {
                 let rel = live.quarterTone - Double(tuning.openQuarterTones[c])
@@ -867,8 +944,8 @@ struct OudPortalView: View {
 
                 if let v = vib {
                     let dt = now - v.startedAt
-                    let decay = exp(-dt * 2.35)
-                    let xStart = vXForQuarterStep(Double(v.stepIndex))
+                    let decay = exp(-dt * (v.isSympathetic ? 1.65 : 2.35))
+                    let xStart = v.isSympathetic ? vNutX : vXForQuarterStep(Double(v.stepIndex))
                     let yStart = vStringY(courseIdx: c, totalCourses: courses, atX: xStart) + sub * pairGap
 
                     if xStart > vNutX + 1 {
@@ -878,7 +955,7 @@ struct OudPortalView: View {
                         ctx.stroke(staticSeg, with: .color(baseColor.opacity(0.80)), lineWidth: thickness)
                     }
 
-                    let visualFreq = 26.0 + Double(courses - c) * 5.0
+                    let visualFreq = (v.isSympathetic ? 18.0 : 26.0) + Double(courses - c) * 5.0
                     let maxAmp: CGFloat = (isBass ? 8.0 : 5.8) * CGFloat(decay * v.amplitude)
                     let phase = sin(2.0 * .pi * visualFreq * dt + Double(sub) * 0.45)
 
@@ -887,12 +964,21 @@ struct OudPortalView: View {
                         let u = CGFloat(s) / 36.0
                         let px = xStart + (vRosetteX - xStart) * u
                         let baseY = yStart + (yEnd - yStart) * u
-                        let dy = CGFloat(sin(.pi * Double(u)) * phase) * maxAmp
+                        let modeShape = v.isSympathetic
+                            ? (sin(.pi * Double(u)) + 0.35 * sin(2.0 * .pi * Double(u)))
+                            : sin(.pi * Double(u))
+                        let dy = CGFloat(modeShape * phase) * maxAmp
                         let pt = CGPoint(x: px, y: baseY + dy)
                         if s == 0 { wavePath.move(to: pt) } else { wavePath.addLine(to: pt) }
                     }
-                    ctx.stroke(wavePath, with: .color(p.brass.opacity(0.42 * decay)), lineWidth: thickness + 5.0)
-                    ctx.stroke(wavePath, with: .color(baseColor), lineWidth: thickness + 0.4)
+                    if v.isSympathetic {
+                        ctx.stroke(wavePath, with: .color(p.accentBlue.opacity(0.36 * decay)), lineWidth: thickness + 4.4)
+                        ctx.stroke(wavePath, with: .color(p.brass.opacity(0.24 * decay)), lineWidth: thickness + 1.8)
+                        ctx.stroke(wavePath, with: .color(baseColor.opacity(0.92)), lineWidth: thickness)
+                    } else {
+                        ctx.stroke(wavePath, with: .color(p.brass.opacity(0.42 * decay)), lineWidth: thickness + 5.0)
+                        ctx.stroke(wavePath, with: .color(baseColor), lineWidth: thickness + 0.4)
+                    }
                 } else {
                     var restPath = Path()
                     restPath.move(to: CGPoint(x: vNutX, y: yNut))

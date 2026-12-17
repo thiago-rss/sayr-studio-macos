@@ -10,6 +10,8 @@ private struct FretHoverInfo {
 private final class FretPortalUIState: ObservableObject {
     @Published var hoverInfo: FretHoverInfo? = nil
     @Published var hoverPoint: CGPoint = .zero
+    var dragStartPoint: CGPoint? = nil
+    var dragStartTime: TimeInterval = 0
     var workbenchDragStartH: CGFloat? = nil
 }
 
@@ -123,9 +125,21 @@ struct FretLabPortalView: View {
                                 }
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
+                                        .onChanged { val in
+                                            if ui.dragStartPoint == nil {
+                                                ui.dragStartPoint = val.location
+                                                ui.dragStartTime = Date().timeIntervalSinceReferenceDate
+                                            }
+                                        }
                                         .onEnded { val in
+                                            let nowT = Date().timeIntervalSinceReferenceDate
+                                            let dist = ui.dragStartPoint.map { hypot(val.location.x - $0.x, val.location.y - $0.y) } ?? 0
+                                            let dt = max(0.02, nowT - ui.dragStartTime)
+                                            let speed = Double(dist) / dt
+                                            let vel = max(0.56, min(1.0, 0.78 + speed / 1200.0))
+                                            ui.dragStartPoint = nil
                                             let vPt = screenToVirtual(val.location, in: geo.size)
-                                            handleTap(at: vPt, tuning: tuning, formId: activeFormId)
+                                            handleTap(at: vPt, tuning: tuning, formId: activeFormId, velocity: vel)
                                         }
                                 )
                             }
@@ -601,7 +615,7 @@ struct FretLabPortalView: View {
         return FretHoverInfo(note: MicrotonalTheory.noteLabel(forQuarterTone: absQ), fret: chosenFret, hz: hz, role: role)
     }
 
-    private func handleTap(at pt: CGPoint, tuning: InstrumentTuning, formId: String) {
+    private func handleTap(at pt: CGPoint, tuning: InstrumentTuning, formId: String, velocity: Double = 0.88) {
         let count = tuning.openQuarterTones.count
         guard count > 0 else { return }
 
@@ -623,7 +637,7 @@ struct FretLabPortalView: View {
         )
         for node in nodes where node.slotIndex < count {
             if hypot(pt.x - node.nodeCenter.x, pt.y - node.nodeCenter.y) < vNodeRadius * 1.45 {
-                state.triggerGuitarPluck(stringIndex: node.slotIndex, fret: 0, quarterTone: tuning.openQuarterTones[node.slotIndex])
+                state.triggerGuitarPluck(stringIndex: node.slotIndex, fret: 0, quarterTone: tuning.openQuarterTones[node.slotIndex], velocity: velocity)
                 return
             }
         }
@@ -651,8 +665,10 @@ struct FretLabPortalView: View {
             }
         }
 
+        let posBoost = Double(max(0, min(1, (cx - vNutX) / max(1, vNeckEndX - vNutX)))) * 0.08
+        let dynVel = max(0.45, min(1.0, velocity + posBoost - 0.03))
         let pitchQ = tuning.openQuarterTones[bestStr] + chosenFret * 2
-        state.triggerGuitarPluck(stringIndex: bestStr, fret: chosenFret, quarterTone: pitchQ)
+        state.triggerGuitarPluck(stringIndex: bestStr, fret: chosenFret, quarterTone: pitchQ, velocity: dynVel)
     }
 
     // MARK: - Exact 1:1 Web SVG Abstract Guitar Renderer (1120 × 430)
@@ -779,7 +795,7 @@ struct FretLabPortalView: View {
             }
         }
 
-        // Strings with 60fps vibration
+        // Strings with 60fps vibration & sympathetic resonance shimmer
         for i in 0..<count {
             let isWound = i >= 3
             let baseColor = isWound ? luth.bassString : luth.trebleString
@@ -789,8 +805,8 @@ struct FretLabPortalView: View {
 
             if let vib = state.guitarVibrations.first(where: { $0.stringIndex == i && (now - $0.startedAt) < 2.5 }) {
                 let dt = now - vib.startedAt
-                let decay = exp(-dt * 2.3)
-                let xStart = vib.stepIndex == 0 ? vNutX : vFretX(vib.stepIndex)
+                let decay = exp(-dt * (vib.isSympathetic ? 1.65 : 2.3))
+                let xStart = (vib.isSympathetic || vib.stepIndex == 0) ? vNutX : vFretX(vib.stepIndex)
                 let yStart = vStringY(index: i, total: count, atX: xStart)
 
                 if xStart > vNutX + 1 {
@@ -800,7 +816,7 @@ struct FretLabPortalView: View {
                     ctx.stroke(staticSeg, with: .color(baseColor.opacity(0.78)), lineWidth: thick)
                 }
 
-                let visFreq = 28.0 + Double(count - i) * 5.0
+                let visFreq = (vib.isSympathetic ? 20.0 : 28.0) + Double(count - i) * 5.0
                 let maxAmp: CGFloat = (isWound ? 7.8 : 5.4) * CGFloat(decay * vib.amplitude)
                 let phase = sin(2.0 * .pi * visFreq * dt)
 
@@ -809,12 +825,21 @@ struct FretLabPortalView: View {
                     let u = CGFloat(s) / 36.0
                     let px = xStart + (vPickupX - xStart) * u
                     let baseY = yStart + (yEnd - yStart) * u
-                    let dy = CGFloat(sin(.pi * Double(u)) * phase) * maxAmp
+                    let modeShape = vib.isSympathetic
+                        ? (sin(.pi * Double(u)) + 0.30 * sin(2.0 * .pi * Double(u)))
+                        : sin(.pi * Double(u))
+                    let dy = CGFloat(modeShape * phase) * maxAmp
                     let pt = CGPoint(x: px, y: baseY + dy)
                     if s == 0 { wave.move(to: pt) } else { wave.addLine(to: pt) }
                 }
-                ctx.stroke(wave, with: .color(p.brass.opacity(0.42 * decay)), lineWidth: thick + 4.8)
-                ctx.stroke(wave, with: .color(baseColor), lineWidth: thick + 0.4)
+                if vib.isSympathetic {
+                    ctx.stroke(wave, with: .color(p.accentBlue.opacity(0.34 * decay)), lineWidth: thick + 4.2)
+                    ctx.stroke(wave, with: .color(p.brass.opacity(0.22 * decay)), lineWidth: thick + 1.6)
+                    ctx.stroke(wave, with: .color(baseColor.opacity(0.92)), lineWidth: thick)
+                } else {
+                    ctx.stroke(wave, with: .color(p.brass.opacity(0.42 * decay)), lineWidth: thick + 4.8)
+                    ctx.stroke(wave, with: .color(baseColor), lineWidth: thick + 0.4)
+                }
             } else {
                 var rest = Path()
                 rest.move(to: CGPoint(x: vNutX, y: yNut))

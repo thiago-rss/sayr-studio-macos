@@ -37,6 +37,13 @@ struct MelographPortalView: View {
         let avgAbsCents = samplesCount > 0
             ? activeSamples.reduce(0.0) { $0 + abs($1.centsDeviation) } / Double(samplesCount)
             : 0.0
+        let vibratoSigmaCents: Double? = {
+            let recent = activeSamples.suffix(18)
+            guard recent.count >= 4 else { return nil }
+            let mean = recent.reduce(0.0) { $0 + $1.centsDeviation } / Double(recent.count)
+            let variance = recent.reduce(0.0) { $0 + pow($1.centsDeviation - mean, 2.0) } / Double(recent.count)
+            return sqrt(variance)
+        }()
         let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !isOffline && ui.dockMode == 0
 
         let targetAbsQ = 96 + state.rootQ + ui.targetStepQ
@@ -167,6 +174,7 @@ struct MelographPortalView: View {
                         komas: komas,
                         accuracyPct: accuracyPct,
                         samplesCount: samplesCount,
+                        vibratoSigmaCents: vibratoSigmaCents,
                         palette: p,
                         arch: arch
                     )
@@ -453,6 +461,7 @@ struct MelographPortalView: View {
         komas: Double,
         accuracyPct: Int,
         samplesCount: Int,
+        vibratoSigmaCents: Double?,
         palette p: SayrPalette,
         arch: SayrArchitecture
     ) -> some View {
@@ -505,7 +514,7 @@ struct MelographPortalView: View {
                         }
                     }
 
-                    let tolW = trackRect.width * (30.0 / 100.0)
+                    let tolW = trackRect.width * (24.0 / 100.0)
                     let tolRect = CGRect(x: midX - tolW / 2, y: trackRect.minY, width: tolW, height: trackRect.height)
                     ctx.fill(Path(roundedRect: tolRect, cornerRadius: 4), with: .color(p.statusOk.opacity(inTune ? 0.30 : 0.14)))
 
@@ -528,13 +537,15 @@ struct MelographPortalView: View {
                 }
             }
             .drawingGroup()
-            .frame(maxWidth: 340)
+            .frame(maxWidth: 320)
             .frame(height: 36)
 
             HStack(spacing: 8) {
                 hudMetricPill(kicker: "CENTS", value: active ? String(format: "%+.1f¢", cents) : "—", color: inTune ? p.statusOk : p.micro, palette: p)
                 hudMetricPill(kicker: "KOMAS", value: active ? String(format: "%+.2fk", komas) : "—", color: p.accentBlue, palette: p)
                 hudMetricPill(kicker: "PRECISÃO", value: samplesCount > 0 ? "\(accuracyPct)%" : "—", color: accuracyPct >= 75 ? p.statusOk : p.brass, palette: p)
+                let sigmaColor: Color = { guard let s = vibratoSigmaCents else { return p.muted }; return s <= 8.0 ? p.statusOk : (s <= 16.0 ? p.brass : p.micro) }()
+                hudMetricPill(kicker: "VIBRATO σ", value: vibratoSigmaCents != nil ? String(format: "±%.1f¢", vibratoSigmaCents!) : "—", color: sigmaColor, palette: p)
             }
         }
         .padding(.horizontal, 18)
@@ -822,13 +833,47 @@ struct MelographPortalView: View {
             Canvas { ctx, size in
                 let minQ = 96.0 + Double(state.rootQ)
                 let maxQ = minQ + 36.0
+                let showHistogram = activeSamples.count >= 4
+                let histW: CGFloat = showHistogram ? 82 : 0
                 let padL: CGFloat = 58
-                let padR: CGFloat = 20
+                let padR: CGFloat = 20 + histW
                 let padTop: CGFloat = 122
                 let padBot: CGFloat = 72
                 let plotW = max(10, size.width - padL - padR)
                 let plotH = max(10, size.height - padTop - padBot)
-                let bandH = max(4, plotH * CGFloat(0.6 / (maxQ - minQ)))
+                let bandH = max(4, plotH * CGFloat(0.60 / (maxQ - minQ))) // ±15¢ corridor
+                let tightBandH = max(2.5, plotH * CGFloat(0.48 / (maxQ - minQ))) // ±12¢ precision zone
+
+                // Pre-bucket samples by nearest quarter-tone for the live intonation histogram
+                var degreeCounts: [Int: Int] = [:]
+                var degreeAvgAbs: [Int: Double] = [:]
+                if showHistogram {
+                    var sumAbs: [Int: Double] = [:]
+                    for s in activeSamples {
+                        let qKey = Int(round(s.quarterTone))
+                        degreeCounts[qKey, default: 0] += 1
+                        sumAbs[qKey, default: 0.0] += abs(s.centsDeviation)
+                    }
+                    for (k, cnt) in degreeCounts where cnt > 0 {
+                        degreeAvgAbs[k] = (sumAbs[k] ?? 0.0) / Double(cnt)
+                    }
+                }
+                let maxHistCount = max(1, degreeCounts.values.max() ?? 1)
+
+                // Right-margin live intonation histogram divider & header
+                if showHistogram {
+                    let histX = padL + plotW + 10
+                    var div = Path()
+                    div.move(to: CGPoint(x: histX - 4, y: padTop))
+                    div.addLine(to: CGPoint(x: histX - 4, y: padTop + plotH))
+                    ctx.stroke(div, with: .color(p.line.opacity(0.32)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 4]))
+                    ctx.draw(
+                        Text("HIST.")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted.opacity(0.85)),
+                        at: CGPoint(x: histX + (histW - 14) * 0.5, y: padTop - 10)
+                    )
+                }
 
                 for qInt in Int(minQ)...Int(maxQ) {
                     let rel = ((qInt - state.rootQ) % 24 + 24) % 24
@@ -841,14 +886,18 @@ struct MelographPortalView: View {
 
                     let corridorColor = isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.accentBlue))
                     let corridor = Path(CGRect(x: padL, y: y - bandH / 2, width: plotW, height: bandH))
-                    ctx.fill(corridor, with: .color(corridorColor.opacity(isTarget ? 0.24 : (p.isLight ? 0.12 : 0.08))))
+                    ctx.fill(corridor, with: .color(corridorColor.opacity(isTarget ? 0.24 : (p.isLight ? 0.11 : 0.075))))
+
+                    // Inner ±12¢ microtonal sweet-spot zone
+                    let innerZone = Path(CGRect(x: padL, y: y - tightBandH / 2, width: plotW, height: tightBandH))
+                    ctx.fill(innerZone, with: .color(p.statusOk.opacity(isTarget ? 0.18 : (p.isLight ? 0.07 : 0.05))))
 
                     var line = Path()
                     line.move(to: CGPoint(x: padL, y: y))
                     line.addLine(to: CGPoint(x: padL + plotW, y: y))
                     ctx.stroke(
                         line,
-                        with: .color(isTarget ? p.statusOk : (isRoot ? p.brass.opacity(0.68) : (isMicro ? p.micro.opacity(0.44) : p.ink.opacity(0.16)))),
+                        with: .color(isTarget ? p.statusOk : (isRoot ? p.brass.opacity(0.72) : (isMicro ? p.micro.opacity(0.46) : p.ink.opacity(0.18)))),
                         style: StrokeStyle(lineWidth: (isTarget || isRoot) ? 1.5 : 0.9, dash: isMicro ? [4, 4] : [])
                     )
 
@@ -858,6 +907,24 @@ struct MelographPortalView: View {
                             .foregroundStyle(isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.muted))),
                         at: CGPoint(x: 28, y: y)
                     )
+
+                    // Live intonation distribution bar aligned to this degree corridor
+                    if showHistogram, let cnt = degreeCounts[qInt], cnt > 0 {
+                        let histX = padL + plotW + 10
+                        let maxBarW = max(16, histW - 34)
+                        let barW = max(4, maxBarW * CGFloat(cnt) / CGFloat(maxHistCount))
+                        let barH = max(5.0, min(11.0, bandH * 0.72))
+                        let avgErr = degreeAvgAbs[qInt] ?? 0.0
+                        let barColor = intonationColor(forCents: avgErr, palette: p)
+                        let barRect = CGRect(x: histX, y: y - barH / 2, width: barW, height: barH)
+                        ctx.fill(Path(roundedRect: barRect, cornerRadius: barH / 2), with: .color(barColor.opacity(0.82)))
+                        ctx.draw(
+                            Text("\(cnt)")
+                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.muted),
+                            at: CGPoint(x: histX + barW + 11, y: y)
+                        )
+                    }
                 }
 
                 let totalCount = activeSamples.count
@@ -893,12 +960,12 @@ struct MelographPortalView: View {
                 area.closeSubpath()
 
                 ctx.fill(area, with: .linearGradient(
-                    Gradient(colors: [p.brass.opacity(0.22), Color.clear]),
+                    Gradient(colors: [p.brass.opacity(0.24), Color.clear]),
                     startPoint: CGPoint(x: 0, y: padTop),
                     endPoint: CGPoint(x: 0, y: padTop + plotH)
                 ))
 
-                // Per-segment smooth intonation-colored ribbon + halo glow
+                // Per-segment smooth intonation-colored ribbon + 3-layer Metal GPU harmonic glow
                 if coords.count > 1 {
                     for i in 1..<coords.count {
                         let p0 = coords[i - 1]
@@ -912,9 +979,14 @@ struct MelographPortalView: View {
                         } else {
                             seg.addLine(to: p1)
                         }
-                        let segColor = intonationColor(forCents: pts[i].centsDeviation, palette: p)
-                        ctx.stroke(seg, with: .color(segColor.opacity(0.28)), style: StrokeStyle(lineWidth: 7.0, lineCap: .round, lineJoin: .round))
-                        ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                        let centsDev = pts[i].centsDeviation
+                        let segColor = intonationColor(forCents: centsDev, palette: p)
+                        ctx.stroke(seg, with: .color(segColor.opacity(0.14)), style: StrokeStyle(lineWidth: 11.5, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(seg, with: .color(segColor.opacity(0.32)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+                        if abs(centsDev) <= 12.0 {
+                            ctx.stroke(seg, with: .color(Color(hex: 0xFFFDF8).opacity(0.55)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
+                        }
                     }
                 }
 
@@ -930,14 +1002,14 @@ struct MelographPortalView: View {
                             Text(String(format: "%.2fs", state.melographCursorSec))
                                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(p.micro),
-                            at: CGPoint(x: min(size.width - 28, max(padL + 24, cx)), y: padTop - 10)
+                            at: CGPoint(x: min(size.width - padR - 20, max(padL + 24, cx)), y: padTop - 10)
                         )
                     }
                 } else if let last = pts.last, let lastPt = coords.last {
                     let headColor = intonationColor(forCents: last.centsDeviation, palette: p)
                     ctx.fill(
-                        Path(ellipseIn: CGRect(x: lastPt.x - 14, y: lastPt.y - 14, width: 28, height: 28)),
-                        with: .radialGradient(Gradient(colors: [headColor.opacity(0.45), Color.clear]), center: lastPt, startRadius: 2, endRadius: 14)
+                        Path(ellipseIn: CGRect(x: lastPt.x - 16, y: lastPt.y - 16, width: 32, height: 32)),
+                        with: .radialGradient(Gradient(colors: [headColor.opacity(0.48), Color.clear]), center: lastPt, startRadius: 2, endRadius: 16)
                     )
                     let head = Path(ellipseIn: CGRect(x: lastPt.x - 5.5, y: lastPt.y - 5.5, width: 11, height: 11))
                     ctx.fill(head, with: .color(Color(hex: 0xFFFDF8)))
