@@ -7,41 +7,29 @@ struct StudioWorkbenchView: View {
     var body: some View {
         let p = state.palette
         let arch = state.architecture
-        let contentHeight = max(145, state.workbenchHeight - 40)
+        let contentHeight = max(165, state.workbenchHeight - 40)
 
         VStack(spacing: 0) {
-            // Workbench Tab Bar
-            HStack(spacing: 6) {
-                ForEach(WorkbenchTab.allCases) { tab in
-                    let active = state.activeWorkbenchTab == tab
-                    Button {
-                        state.activeWorkbenchTab = tab
-                        if tab == .earTrainer && state.earQuestion == nil {
-                            state.nextEarQuestion()
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 11))
-                            Text(tab.title)
-                                .font(.system(size: 11, weight: active ? .bold : .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
-                                .fill(active ? p.brass : p.elevated.opacity(0.8))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
-                                .stroke(active ? p.brass : p.line, lineWidth: 1)
-                        )
-                        .foregroundStyle(active ? p.ground : p.ink)
-                    }
-                    .buttonStyle(.plain)
+            // Deck Tab Bar (Core Web Theory Tabs + Secondary Studio Tools)
+            HStack(spacing: 5) {
+                ForEach(WorkbenchTab.allCases.filter(\.isCoreTheory)) { tab in
+                    tabButton(tab, palette: p, arch: arch)
                 }
 
-                Spacer()
+                Rectangle()
+                    .fill(p.lineStrong.opacity(0.65))
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 4)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(WorkbenchTab.allCases.filter { !$0.isCoreTheory }) { tab in
+                            tabButton(tab, palette: p, arch: arch)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
 
                 if state.highlightedChordId != nil {
                     Button("Limpar Acorde") {
@@ -62,7 +50,7 @@ struct StudioWorkbenchView: View {
                         .padding(5)
                 }
                 .buttonStyle(.plain)
-                .help("Recolher bancada")
+                .help("Recolher bloco teórico")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
@@ -77,8 +65,12 @@ struct StudioWorkbenchView: View {
             // Tab Content Body (Resizable via Workbench Handle)
             Group {
                 switch state.activeWorkbenchTab {
-                case .staff:
-                    MusicalStaffView(state: state)
+                case .about:
+                    aboutScalePanel(palette: p, arch: arch)
+                case .neighbors:
+                    neighborScalesPanel(palette: p, arch: arch)
+                case .guide:
+                    studyGuidePanel(palette: p, arch: arch)
                 case .chords:
                     chordsPanel(palette: p, arch: arch)
                 case .earTrainer:
@@ -98,7 +90,382 @@ struct StudioWorkbenchView: View {
         }
     }
 
-    // MARK: - Tab 2: Modal Chord Builder & Harmony
+    private func tabButton(_ tab: WorkbenchTab, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let active = state.activeWorkbenchTab == tab
+        return Button {
+            state.activeWorkbenchTab = tab
+            if tab == .earTrainer && state.earQuestion == nil {
+                state.nextEarQuestion()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 10.5))
+                Text(tab.title)
+                    .font(.system(size: 11, weight: active ? .bold : .medium))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
+                    .fill(active ? (tab.isCoreTheory ? p.brass : p.accentBlue) : p.elevated.opacity(0.80))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
+                    .stroke(active ? (tab.isCoreTheory ? p.brass : p.accentBlue) : p.line, lineWidth: 1)
+            )
+            .foregroundStyle(active ? p.ground : p.ink)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Core Tab 1: Sobre a Escala (Web .studio-deck parity)
+
+    private func aboutScalePanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let m = state.currentMaqam
+        let ghammazLabel = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + m.ghammazQ)
+        let linkedCadence = m.linkedCadenceId.flatMap { cid in MicrotonalTheory.cadencesCatalog.first { $0.id == cid } }
+        let descDiffers = m.intervalsDesc24 != m.steps24
+
+        return HStack(spacing: 14) {
+            // Left: Character & Identity
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Maqam \(m.name)")
+                        .font(.system(size: 16, weight: .bold, design: arch.headingDesign))
+                        .foregroundStyle(p.ink)
+                    Text("· \(state.currentRoot.label)")
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.brass)
+                    Spacer()
+                    Button {
+                        state.playSayrPreview()
+                    } label: {
+                        Label("Ouvir", systemImage: "play.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.brass))
+                            .foregroundStyle(p.ground)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Text(m.character)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(p.muted)
+                    .lineSpacing(2)
+
+                HStack(spacing: 6) {
+                    metaPill(kicker: "Tônica", value: state.currentRoot.label, color: p.luthier.rootGem, palette: p)
+                    metaPill(kicker: "Dominante", value: ghammazLabel, color: p.luthier.ghammazGem, palette: p)
+                    metaPill(kicker: "Temperamento", value: state.temperament.name, color: p.brass, palette: p)
+                }
+
+                if let cad = linkedCadence {
+                    HStack(spacing: 6) {
+                        Text("Cadência sugerida:")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(p.muted)
+                        Text(cad.steps.map(\.roman).joined(separator: " → "))
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.accentBlue)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Divider().overlay(p.line)
+
+            // Center: Tetrachords / Structural Blocks
+            VStack(alignment: .leading, spacing: 7) {
+                Text("ARQUITETURA DE BLOCOS (AJNAS)")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(p.brass)
+
+                blockCard(tag: "Inferior", text: m.lowerJins, palette: p, arch: arch)
+                if !m.upperJinsAsc.isEmpty {
+                    blockCard(tag: "Superior (Subida)", text: m.upperJinsAsc, palette: p, arch: arch)
+                }
+                if descDiffers && !m.upperJinsDesc.isEmpty {
+                    blockCard(tag: "Superior (Descida)", text: m.upperJinsDesc, palette: p, arch: arch)
+                }
+            }
+            .frame(width: 270, alignment: .leading)
+
+            Divider().overlay(p.line)
+
+            // Right: Exact Pitch Degrees & Microtonal Cents Deviations
+            VStack(alignment: .leading, spacing: 7) {
+                Text("GRAUS & DESVIOS EM CENTS (24-TET)")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(p.micro)
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 5)], spacing: 5) {
+                    ForEach(Array(m.steps24.enumerated()), id: \.offset) { idx, q in
+                        let note = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + q)
+                        let deg = idx < m.degreesAsc.count ? m.degreesAsc[idx] : "\(idx + 1)"
+                        let dev = m.centsDev[q] ?? 0
+                        let isMicro = q % 2 != 0
+                        Button {
+                            state.playNote(quarterTone: 120 + state.rootQ + q, velocity: 0.85, recordToMotif: false)
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text(deg)
+                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.muted)
+                                Text(note)
+                                    .font(.system(size: 12, weight: .bold, design: arch.headingDesign))
+                                    .foregroundStyle(isMicro ? p.micro : p.ink)
+                                Text(dev == 0 ? "\(q * 50)¢" : String(format: "%+.0f¢", dev))
+                                    .font(.system(size: 8.5, design: .monospaced))
+                                    .foregroundStyle(dev == 0 ? p.muted : p.brass)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(isMicro ? p.micro.opacity(0.6) : p.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(width: 255, alignment: .leading)
+        }
+    }
+
+    private func metaPill(kicker: String, value: String, color: Color, palette p: SayrPalette) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text("\(kicker):")
+                .font(.system(size: 9.5))
+                .foregroundStyle(p.muted)
+            Text(value)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(p.ink)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3.5)
+        .background(Capsule().fill(p.elevated))
+        .overlay(Capsule().stroke(p.line, lineWidth: 0.8))
+    }
+
+    private func blockCard(tag: String, text: String, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(tag.uppercased())
+                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(p.accentBlue)
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(p.ink)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
+    }
+
+    // MARK: - Core Tab 2: Escalas Vizinhas (Modulation Bridges)
+
+    private func neighborScalesPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let current = state.currentMaqam
+        let currentSet = Set(current.steps24)
+        let ranked = state.allMaqamat
+            .filter { $0.id != current.id }
+            .map { candidate -> (maqam: MaqamDefinition, shared: [Int], diffCount: Int) in
+                let candSet = Set(candidate.steps24)
+                let shared = Array(currentSet.intersection(candSet)).sorted()
+                let diff = candSet.symmetricDifference(currentSet).count
+                return (candidate, shared, diff)
+            }
+            .sorted {
+                if $0.shared.count != $1.shared.count { return $0.shared.count > $1.shared.count }
+                return $0.diffCount < $1.diffCount
+            }
+            .prefix(10)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("ESCALAS VIZINHAS & PONTES DE MODULAÇÃO · A PARTIR DE \(current.name.uppercased())")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.3)
+                    .foregroundStyle(p.brass)
+                Spacer()
+                Text("Clique para modular imediatamente ou ative 'Comparar' para ver as notas pivô no braço")
+                    .font(.system(size: 10))
+                    .foregroundStyle(p.muted)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 9) {
+                    ForEach(Array(ranked), id: \.maqam.id) { item in
+                        let isOverlay = state.showIntiqalOverlay && state.intiqalTargetMaqamId == item.maqam.id
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(item.maqam.name)
+                                    .font(.system(size: 13.5, weight: .bold, design: arch.headingDesign))
+                                    .foregroundStyle(p.ink)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(item.shared.count)/\(current.steps24.count)")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.statusOk)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(p.statusOk.opacity(0.16)))
+                            }
+
+                            Text(item.maqam.ajnas)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+
+                            Text("Pivôs: " + item.shared.map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · "))
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 2)
+
+                            HStack(spacing: 6) {
+                                Button("Modular") {
+                                    state.modulateTo(item.maqam.id)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(p.brass)
+                                .controlSize(.mini)
+
+                                Button(isOverlay ? "Comparando" : "Comparar") {
+                                    if isOverlay {
+                                        state.showIntiqalOverlay = false
+                                    } else {
+                                        state.intiqalTargetMaqamId = item.maqam.id
+                                        state.showIntiqalOverlay = true
+                                    }
+                                    state.persistPrefs()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            }
+                        }
+                        .padding(11)
+                        .frame(width: 210, height: 118, alignment: .leading)
+                        .sayrCardSurface(palette: p, arch: arch, highlighted: isOverlay, showPurfling: !isOverlay)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    // MARK: - Core Tab 3: Guia de Estudos (Interactive Playable Sayr Phrases)
+
+    private func studyGuidePanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let m = state.currentMaqam
+        let phrases = m.sayrPhrases
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("GUIA DE ESTUDOS & FRASEADO · \(m.name.uppercased()) (\(state.currentRoot.label))")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.3)
+                    .foregroundStyle(p.brass)
+                Spacer()
+                Button {
+                    state.studyDrawerOpen = true
+                } label: {
+                    Label("Abrir 14 Dossiês Completos", systemImage: "book.closed")
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if phrases.isEmpty {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Estudo guiado de \(m.name)")
+                            .font(.system(size: 14, weight: .bold, design: arch.headingDesign))
+                            .foregroundStyle(p.ink)
+                        Text("Explore a estrutura \(m.lowerJins). Comece ouvindo a escala completa e depois pratique a improvisação em torno do grau dominante (\(MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + m.ghammazQ))).")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(p.muted)
+                    }
+                    Spacer()
+                    Button {
+                        state.playSayrPreview()
+                    } label: {
+                        Label("Ouvir Escala Completa", systemImage: "play.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                            .foregroundStyle(p.ground)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(phrases) { phrase in
+                            let isPlaying = state.playingPhraseId == phrase.id
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(phrase.title)
+                                        .font(.system(size: 12.5, weight: .bold, design: arch.headingDesign))
+                                        .foregroundStyle(isPlaying ? p.ground : p.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: isPlaying ? "waveform" : "play.circle.fill")
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(isPlaying ? p.ground : p.brass)
+                                }
+
+                                Text(phrase.summary)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(isPlaying ? p.ground.opacity(0.92) : p.muted)
+                                    .lineLimit(2)
+
+                                Spacer(minLength: 0)
+
+                                HStack(spacing: 4) {
+                                    ForEach(Array(phrase.steps.prefix(8).enumerated()), id: \.offset) { sIdx, step in
+                                        let isStepNow = isPlaying && state.activePhraseStepIndex == sIdx
+                                        let lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step.intervalQ)
+                                        Text(lbl)
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(RoundedRectangle(cornerRadius: 4).fill(isStepNow ? p.ink : (isPlaying ? p.ground.opacity(0.24) : p.elevated)))
+                                            .foregroundStyle(isStepNow ? p.brass : (isPlaying ? p.ground : (step.accent ? p.brass : p.muted)))
+                                    }
+                                }
+                            }
+                            .padding(12)
+                            .frame(width: 280, height: 118, alignment: .leading)
+                            .background(isPlaying ? AnyView(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.brass)) : AnyView(Color.clear))
+                            .sayrCardSurface(palette: p, arch: arch, highlighted: isPlaying, showPurfling: !isPlaying)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                state.playSayrPhrase(phrase)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
+    // MARK: - Secondary Tab: Modal Chord Builder & Harmony
 
     private func chordsPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let chords = MicrotonalTheory.modalChords(for: state.currentMaqam, rootQ: state.rootQ)
@@ -152,7 +519,7 @@ struct StudioWorkbenchView: View {
         }
     }
 
-    // MARK: - Tab 3: Interactive 24-TET Ear Trainer
+    // MARK: - Secondary Tab: Interactive 24-TET Ear Trainer
 
     private func earTrainerPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         HStack(spacing: 16) {
@@ -243,7 +610,7 @@ struct StudioWorkbenchView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Tab 4: SayrDSP Core Phase 3 Physical Modeling, External IR & HAL Buffer
+    // MARK: - Secondary Tab: Tuner, Temperament & SayrDSP Core
 
     private func tunerAndTemperamentPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let tuning = instrumentKind == .fretlab ? state.currentGuitarTuning : state.currentOudTuning
@@ -252,7 +619,6 @@ struct StudioWorkbenchView: View {
         let hw = state.audioHardware
 
         return HStack(spacing: 14) {
-            // Column 1: Open Strings Tuner & Regional Temperament
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     Text("AFINADOR · \(tuning.name.uppercased())")
@@ -334,7 +700,6 @@ struct StudioWorkbenchView: View {
 
             Divider().overlay(p.line)
 
-            // Column 2: SayrDSP Core Physical Modeling
             VStack(alignment: .leading, spacing: 7) {
                 Text("MOTOR SAYRDSP CORE · MODELAGEM FÍSICA")
                     .font(.system(size: 9.5, weight: .bold))
@@ -407,7 +772,6 @@ struct StudioWorkbenchView: View {
 
             Divider().overlay(p.line)
 
-            // Column 3: CoreAudio HAL + External IR Loader + Buffer Selector
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("COREAUDIO HAL · C++20 vDSP")
@@ -486,7 +850,7 @@ struct StudioWorkbenchView: View {
         }
     }
 
-    // MARK: - Tab 5: Playable Dulab Repertoire & 4-Act Taqsim Coach
+    // MARK: - Secondary Tab: Repertoire & 4-Act Improvisation Coach
 
     private func repertoireAndTaqsimPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let acts = [
@@ -576,7 +940,7 @@ struct StudioWorkbenchView: View {
         }
     }
 
-    // MARK: - Tab 6: Motif Studio + MIDI 14-bit + MusicXML 4.0 + Vector PDF / PNG
+    // MARK: - Secondary Tab: Motif Studio + MIDI 14-bit + MusicXML 4.0
 
     private func motifStudioPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let durations: [(val: Double, glyph: String)] = [(0.5, "♪"), (1.0, "♩"), (1.5, "♩."), (2.0, "𝅗𝅥")]

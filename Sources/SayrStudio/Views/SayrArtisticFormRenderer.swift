@@ -1,14 +1,14 @@
 import Foundation
 import SwiftUI
 
-// MARK: - 16 Post-Skeuomorphic Abstract Instrument Forms Catalog
+// MARK: - 16 Post-Skeuomorphic Abstract Instrument Forms Catalog (1:1 Web SVG Port)
 
 public struct SayrArtisticFormOption: Identifiable, Hashable {
-    public let id: String          // canonical oud / unified id
-    public let guitarId: String    // canonical guitar id
-    public let label: String       // contemporary Portuguese label
-    public let family: String      // short architectural family tag
-    public let headstockTopology: Int // 0 = Harpa, 1 = Orbital, 2 = Chevron, 3 = Espiral
+    public let id: String
+    public let guitarId: String
+    public let label: String
+    public let family: String
+    public let headstockTopology: Int
 
     public init(id: String, guitarId: String, label: String, family: String, headstockTopology: Int) {
         self.id = id
@@ -21,22 +21,22 @@ public struct SayrArtisticFormOption: Identifiable, Hashable {
 
 public enum SayrArtisticFormCatalog {
     public static let forms: [SayrArtisticFormOption] = [
-        SayrArtisticFormOption(id: "arabesque",   guitarId: "orbital",         label: "Arabesco Orbital",     family: "Curvas & Roseta",       headstockTopology: 1),
-        SayrArtisticFormOption(id: "iznik",       guitarId: "lyre_wing",       label: "Asa de Lira",          family: "Arcos Flutuantes",      headstockTopology: 0),
-        SayrArtisticFormOption(id: "african",     guitarId: "botanical_crown", label: "Coroa Botânica",       family: "Orgânico Esculpido",    headstockTopology: 3),
-        SayrArtisticFormOption(id: "mesopotamia", guitarId: "terraces",        label: "Terraços Escalonados", family: "Arquitetura em Degraus",headstockTopology: 2),
-        SayrArtisticFormOption(id: "safavid",     guitarId: "ogival",          label: "Arco Ogival",          family: "Cúpula & Geodesia",     headstockTopology: 1),
-        SayrArtisticFormOption(id: "khatam",      guitarId: "faceted_prism",   label: "Prisma Facetado",      family: "Poliedros & Facetas",   headstockTopology: 2),
-        SayrArtisticFormOption(id: "baroque",     guitarId: "artdeco",         label: "Chiaroscuro",          family: "Leque & Contraste",     headstockTopology: 3),
-        SayrArtisticFormOption(id: "artdeco",     guitarId: "totem",           label: "Art Déco",             family: "Raios & Simetria",      headstockTopology: 2),
-        SayrArtisticFormOption(id: "zellij",      guitarId: "solar_horizon",   label: "Horizonte Mosaico",    family: "Estrela & Planos",      headstockTopology: 1),
-        SayrArtisticFormOption(id: "tezhip",      guitarId: "sumie_wave",      label: "Traço Caligráfico",    family: "Pincelada & Onda",      headstockTopology: 3),
-        SayrArtisticFormOption(id: "kufic",       guitarId: "bauhaus",         label: "Portal Ortogonal",     family: "Grade & Minimalismo",   headstockTopology: 2),
-        SayrArtisticFormOption(id: "artnouveau",  guitarId: "stained_glass",   label: "Vitral Orgânico",      family: "Linhas Fluidas",        headstockTopology: 0),
-        SayrArtisticFormOption(id: "ukiyoe",      guitarId: "baroque",         label: "Onda Esculpida",       family: "Volutas & Movimento",   headstockTopology: 3),
-        SayrArtisticFormOption(id: "egyptian",    guitarId: "mosaic_star",     label: "Estrela Solar",        family: "Lótus & Disco",         headstockTopology: 1),
-        SayrArtisticFormOption(id: "bauhaus",     guitarId: "monolith_portal", label: "Monolito Bauhaus",     family: "Geometria Pura",        headstockTopology: 2),
-        SayrArtisticFormOption(id: "vanguarda",   guitarId: "neoconcrete",     label: "Neoconcreto",          family: "Planos Suspensos",      headstockTopology: 0)
+        SayrArtisticFormOption(id: "arabesque",   guitarId: "orbital",         label: "Astrolábio Orbital",   family: "Anéis & Crescente",      headstockTopology: 1),
+        SayrArtisticFormOption(id: "iznik",       guitarId: "lyre_wing",       label: "Lira & Folhas Saz",    family: "Asas Botânicas",         headstockTopology: 3),
+        SayrArtisticFormOption(id: "mesopotamia", guitarId: "terraces",        label: "Terraços Astrais",     family: "Arcos Escalonados",      headstockTopology: 1),
+        SayrArtisticFormOption(id: "artdeco",     guitarId: "artdeco",         label: "Art Déco Streamline",  family: "Lâminas em Leque",       headstockTopology: 2),
+        SayrArtisticFormOption(id: "african",     guitarId: "totem",           label: "Crescentes Totêmicos", family: "Contraponto Esculpido",  headstockTopology: 2),
+        SayrArtisticFormOption(id: "egyptian",    guitarId: "solar_horizon",   label: "Horizonte Solar",      family: "Asas & Colar Usekh",     headstockTopology: 1),
+        SayrArtisticFormOption(id: "artnouveau",  guitarId: "stained_glass",   label: "Vitral Assimétrico",   family: "Asa & Espiral em S",     headstockTopology: 3),
+        SayrArtisticFormOption(id: "vanguarda",   guitarId: "neoconcrete",     label: "Neoconcreto",          family: "Planos Suspensos",       headstockTopology: 0),
+        SayrArtisticFormOption(id: "ukiyoe",      guitarId: "sumie_wave",      label: "Onda Sumi-e & Ouro",   family: "Espaço Negativo",        headstockTopology: 0),
+        SayrArtisticFormOption(id: "bauhaus",     guitarId: "bauhaus",         label: "Bauhaus Construtivo",  family: "Formas Primárias",       headstockTopology: 0),
+        SayrArtisticFormOption(id: "safavid",     guitarId: "ogival",          label: "Arco Ogival",          family: "Cúpula & Shamsa",        headstockTopology: 1),
+        SayrArtisticFormOption(id: "khatam",      guitarId: "faceted_prism",   label: "Prisma Facetado",      family: "Losangos & Estrela",     headstockTopology: 2),
+        SayrArtisticFormOption(id: "baroque",     guitarId: "baroque",         label: "Alaúde Barroco",       family: "Bojo & Voluta",          headstockTopology: 3),
+        SayrArtisticFormOption(id: "zellij",      guitarId: "mosaic_star",     label: "Mosaico Geométrico",   family: "Arco & Estrela 8p",      headstockTopology: 1),
+        SayrArtisticFormOption(id: "tezhip",      guitarId: "botanical_crown", label: "Coroa Botânica",       family: "Tulipa & Rumi",          headstockTopology: 3),
+        SayrArtisticFormOption(id: "kufic",       guitarId: "monolith_portal", label: "Pórtico Monolítico",   family: "Chanfro Ortogonal",      headstockTopology: 0)
     ]
 
     public static func option(for id: String) -> SayrArtisticFormOption {
@@ -53,599 +53,1181 @@ public enum SayrArtisticFormCatalog {
     }
 }
 
-// MARK: - Sculptural Headstock Geometry & Hit Testing
+// MARK: - Coordinate Frame Helpers (Exact Web SVG mapBodyPt / mapHeadPt)
 
-public struct SculpturalHeadstockLayout {
-    public let tuningNodes: [CGPoint] // 6 clickable sculptural tuning jewels
+public struct SculpturalBodyFrame {
+    public let dir: CGFloat       // +1 normal (right), -1 left-handed
+    public let axisOrigin: CGFloat
+    public let farAxis: CGFloat
+    public let centerPerp: CGFloat
+    public let neckHalfEnd: CGFloat
+    public let maxHalfPerp: CGFloat
+    public let rosetteU: CGFloat
+
+    public init(dir: CGFloat = 1.0, axisOrigin: CGFloat, farAxis: CGFloat, centerPerp: CGFloat, neckHalfEnd: CGFloat, maxHalfPerp: CGFloat, rosetteU: CGFloat) {
+        self.dir = dir
+        self.axisOrigin = axisOrigin
+        self.farAxis = farAxis
+        self.centerPerp = centerPerp
+        self.neckHalfEnd = neckHalfEnd
+        self.maxHalfPerp = maxHalfPerp
+        self.rosetteU = rosetteU
+    }
+
+    public func pt(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
+        CGPoint(x: axisOrigin + dir * u, y: centerPerp + v)
+    }
+
+    public var farU: CGFloat { abs(farAxis - axisOrigin) }
+}
+
+public struct SculpturalHeadFrame {
+    public let nutAxis: CGFloat
+    public let openAxis: CGFloat
+    public let awayDir: CGFloat   // -1 normal (left), +1 left-handed
+    public let availAxis: CGFloat
+    public let centerPerp: CGFloat
+    public let nutHalfW: CGFloat
+
+    public init(nutAxis: CGFloat, openAxis: CGFloat, awayDir: CGFloat = -1.0, availAxis: CGFloat, centerPerp: CGFloat, nutHalfW: CGFloat) {
+        self.nutAxis = nutAxis
+        self.openAxis = openAxis
+        self.awayDir = awayDir
+        self.availAxis = availAxis
+        self.centerPerp = centerPerp
+        self.nutHalfW = nutHalfW
+    }
+
+    public func pt(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
+        CGPoint(x: openAxis + awayDir * u, y: centerPerp + v)
+    }
+}
+
+public struct SculpturalCourseNode {
+    public let slotIndex: Int
+    public let nodeCenter: CGPoint
+    public let anchorPoint: CGPoint
+    public let u: CGFloat
+    public let v: CGFloat
+    public let straight: Bool
 }
 
 public enum SayrArtisticFormRenderer {
 
-    /// Computes the 6 clickable sculptural tuning jewel positions for the open headstock.
-    public static func headstockLayout(
-        formId: String,
-        nutX: CGFloat,
-        headLeftX: CGFloat,
-        neckTop: CGFloat,
-        neckBottom: CGFloat,
-        stringCount: Int,
-        isLeftHanded: Bool
-    ) -> SculpturalHeadstockLayout {
+    // MARK: - 1. Exact Web evalCourseTunerUV (artisticFormRenderer.js)
+
+    public static func evalCourseTunerUV(formId: String, slotIndex: Int, total: Int, openRel: CGFloat, availAxis: CGFloat) -> (u: CGFloat, v: CGFloat, straight: Bool) {
+        let count = max(1, total)
+        let half = max(0.5, CGFloat(count - 1) / 2.0)
+        let norm = (CGFloat(slotIndex) - half) / half // -1.0 .. +1.0
+        let tier = min(slotIndex, count - 1 - slotIndex) // 0=outer, 1=mid, 2=inner
         let opt = SayrArtisticFormCatalog.option(for: formId)
-        let span = max(24, abs(nutX - headLeftX))
-        let dir: CGFloat = isLeftHanded ? 1.0 : -1.0 // direction away from nut
-        let midY = (neckTop + neckBottom) * 0.5
-        let halfH = (neckBottom - neckTop) * 0.5
-        let count = max(1, stringCount)
 
-        var pts: [CGPoint] = []
-        for i in 0..<count {
-            let t = count > 1 ? CGFloat(i) / CGFloat(count - 1) : 0.5
-            let y: CGFloat
-            let x: CGFloat
-
-            switch opt.headstockTopology {
-            case 0:
-                // Cascata Diagonal de Harpa
-                x = nutX + dir * (span * (0.24 + t * 0.66))
-                y = neckTop - 10 + t * ((neckBottom - neckTop) + 20)
-            case 1:
-                // Arco Solar / Orbital
-                let angle = -0.95 + t * 1.90
-                let radiusX = span * 0.78
-                let radiusY = halfH + 22
-                x = nutX + dir * (span * 0.14 + cos(angle) * radiusX * 0.78)
-                y = midY + sin(angle) * radiusY
-            case 2:
-                // Chevron Vazado (3 superiores + 3 inferiores em V)
-                let side = i < (count / 2) ? -1.0 : 1.0
-                let localIdx = i < (count / 2) ? i : (i - count / 2)
-                let lt = CGFloat(localIdx) / CGFloat(max(1, (count / 2) - 1))
-                x = nutX + dir * (span * (0.26 + lt * 0.56))
-                y = midY + CGFloat(side) * (halfH * 0.45 + 14 + lt * 12)
-            default:
-                // Espiral Assimétrica em S
-                let sCurve = sin((t - 0.5) * .pi * 1.35)
-                x = nutX + dir * (span * (0.48 + sCurve * 0.34))
-                y = neckTop - 8 + t * ((neckBottom - neckTop) + 16)
-            }
-            pts.append(CGPoint(x: x, y: y))
-        }
-        return SculpturalHeadstockLayout(tuningNodes: pts)
-    }
-
-    /// Draws the open sculptural headstock (4 topologies) + filaments + 6 tuning jewels.
-    public static func drawOpenHeadstock(
-        ctx: inout GraphicsContext,
-        formId: String,
-        palette: SayrPalette,
-        nutX: CGFloat,
-        headLeftX: CGFloat,
-        neckTop: CGFloat,
-        neckBottom: CGFloat,
-        stringYs: [CGFloat],
-        activeStringIndex: Int,
-        isLeftHanded: Bool
-    ) -> SculpturalHeadstockLayout {
-        let opt = SayrArtisticFormCatalog.option(for: formId)
-        let layout = headstockLayout(
-            formId: formId,
-            nutX: nutX,
-            headLeftX: headLeftX,
-            neckTop: neckTop,
-            neckBottom: neckBottom,
-            stringCount: stringYs.count,
-            isLeftHanded: isLeftHanded
-        )
-        let dir: CGFloat = isLeftHanded ? 1.0 : -1.0
-        let span = max(24, abs(nutX - headLeftX))
-        let midY = (neckTop + neckBottom) * 0.5
-        let halfH = (neckBottom - neckTop) * 0.5
-        let luthier = palette.luthier
-
-        // 1. Open architectural headstock armature (negative space, no closed wooden box)
-        var frame = Path()
-        switch opt.headstockTopology {
-        case 0:
-            // Cascata Diagonal de Harpa: sweeping diagonal spine + counter-rib
-            let p0 = CGPoint(x: nutX + dir * span * 0.16, y: neckTop - 16)
-            let p1 = CGPoint(x: nutX + dir * span * 0.94, y: neckBottom + 16)
-            frame.move(to: p0)
-            frame.addQuadCurve(to: p1, control: CGPoint(x: nutX + dir * span * 0.72, y: midY - 14))
-            var rib = Path()
-            rib.move(to: CGPoint(x: nutX, y: neckTop))
-            rib.addLine(to: CGPoint(x: nutX + dir * span * 0.88, y: neckBottom + 6))
-            ctx.stroke(rib, with: .color(palette.brass.opacity(0.28)), lineWidth: 1.0)
-        case 1:
-            // Arco Solar / Orbital: double floating open crescent
-            let arcCenter = CGPoint(x: nutX + dir * span * 0.10, y: midY)
-            let rOuter = min(span * 0.86, halfH + 34)
-            let startAngle = Angle.degrees(isLeftHanded ? -74 : 106)
-            let endAngle = Angle.degrees(isLeftHanded ? 74 : 254)
-            frame.addArc(center: arcCenter, radius: rOuter, startAngle: startAngle, endAngle: endAngle, clockwise: false)
-            var innerArc = Path()
-            innerArc.addArc(center: arcCenter, radius: rOuter * 0.74, startAngle: startAngle, endAngle: endAngle, clockwise: false)
-            ctx.stroke(innerArc, with: .color(palette.accentBlue.opacity(0.32)), lineWidth: 1.1)
-        case 2:
-            // Chevron Vazado: open faceted V-truss
-            let tipX = nutX + dir * span * 0.92
-            frame.move(to: CGPoint(x: nutX, y: neckTop - 4))
-            frame.addLine(to: CGPoint(x: tipX, y: midY - 12))
-            frame.move(to: CGPoint(x: nutX, y: neckBottom + 4))
-            frame.addLine(to: CGPoint(x: tipX, y: midY + 12))
-            var cross = Path()
-            cross.move(to: CGPoint(x: nutX + dir * span * 0.48, y: neckTop - 10))
-            cross.addLine(to: CGPoint(x: nutX + dir * span * 0.48, y: neckBottom + 10))
-            ctx.stroke(cross, with: .color(palette.brass.opacity(0.25)), lineWidth: 1.0)
-        default:
-            // Espiral Assimétrica em S
-            frame.move(to: CGPoint(x: nutX + dir * span * 0.18, y: neckTop - 16))
-            frame.addCurve(
-                to: CGPoint(x: nutX + dir * span * 0.78, y: neckBottom + 16),
-                control1: CGPoint(x: nutX + dir * span * 0.98, y: midY - halfH * 0.55),
-                control2: CGPoint(x: nutX + dir * span * 0.08, y: midY + halfH * 0.55)
-            )
-        }
-
-        // Translucent backing glow along the open armature
-        ctx.stroke(frame, with: .color(palette.brass.opacity(0.16)), style: StrokeStyle(lineWidth: 7.0, lineCap: .round))
-        ctx.stroke(frame, with: .color(palette.brass.opacity(0.75)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-
-        // 2. String tension filaments from nut to each sculptural tuning jewel
-        for (idx, nodePt) in layout.tuningNodes.enumerated() {
-            let sy = idx < stringYs.count ? stringYs[idx] : midY
-            var filament = Path()
-            filament.move(to: CGPoint(x: nutX, y: sy))
-            filament.addLine(to: nodePt)
-            let isHot = idx == activeStringIndex
-            ctx.stroke(
-                filament,
-                with: .color(isHot ? palette.brass : luthier.trebleString.opacity(0.42)),
-                lineWidth: isHot ? 1.5 : 0.85
-            )
-
-            // 3. Clickable Sculptural Tuning Jewel
-            let r: CGFloat = isHot ? 6.8 : 5.2
-            let jewelRect = CGRect(x: nodePt.x - r, y: nodePt.y - r, width: r * 2, height: r * 2)
-            let jewelPath: Path = (opt.headstockTopology == 2)
-                ? diamondPath(center: nodePt, radius: r * 1.15)
-                : Path(ellipseIn: jewelRect)
-
-            if isHot {
-                ctx.fill(
-                    Path(ellipseIn: jewelRect.insetBy(dx: -5, dy: -5)),
-                    with: .color(palette.brass.opacity(0.26))
-                )
-            }
-            ctx.fill(
-                jewelPath,
-                with: .radialGradient(
-                    Gradient(colors: [isHot ? palette.brass : luthier.pegCollar, luthier.ebonyDark]),
-                    center: CGPoint(x: nodePt.x - 1.5, y: nodePt.y - 1.5),
-                    startRadius: 0.5,
-                    endRadius: r * 1.3
-                )
-            )
-            ctx.stroke(jewelPath, with: .color(palette.brass.opacity(isHot ? 1.0 : 0.72)), lineWidth: isHot ? 1.4 : 0.9)
-        }
-
-        return layout
-    }
-
-    // MARK: - 16 Post-Skeuomorphic Abstract Soundboards (Oud & Guitar)
-
-    public static func drawAbstractInstrumentBody(
-        ctx: inout GraphicsContext,
-        formId: String,
-        isGuitar: Bool,
-        palette: SayrPalette,
-        center: CGPoint,
-        radiusX: CGFloat,
-        radiusY: CGFloat,
-        neckJoinX: CGFloat,
-        neckTop: CGFloat,
-        neckBottom: CGFloat,
-        pulseEnergy: Double,
-        isLeftHanded: Bool
-    ) {
-        let opt = SayrArtisticFormCatalog.option(for: formId)
-        let dir: CGFloat = isLeftHanded ? -1.0 : 1.0 // direction of body relative to neck join
-        let p = palette
-        let luthier = palette.luthier
-        let planeFillA = luthier.soundboard.opacity(p.isLight ? 0.24 : 0.19)
-        let planeFillB = p.brass.opacity(p.isLight ? 0.13 : 0.12)
-        let planeFillC = p.accentBlue.opacity(p.isLight ? 0.11 : 0.10)
-        let linePrimary = p.brass.opacity(p.isLight ? 0.72 : 0.66)
-        let lineSecondary = p.accentBlue.opacity(p.isLight ? 0.48 : 0.44)
-        let lineMicro = p.micro.opacity(p.isLight ? 0.42 : 0.38)
-        let pulse = CGFloat(min(1.0, max(0.0, pulseEnergy)))
-
-        // Subtle atmospheric resonance halo behind the floating sculptural planes
-        let haloRect = CGRect(
-            x: center.x - radiusX * (1.08 + pulse * 0.08),
-            y: center.y - radiusY * (1.08 + pulse * 0.08),
-            width: radiusX * 2 * (1.08 + pulse * 0.08),
-            height: radiusY * 2 * (1.08 + pulse * 0.08)
-        )
-        ctx.fill(
-            Path(ellipseIn: haloRect),
-            with: .radialGradient(
-                Gradient(colors: [
-                    p.brass.opacity((p.isLight ? 0.10 : 0.14) + Double(pulse) * 0.12),
-                    luthier.soundboard.opacity(0.04),
-                    .clear
-                ]),
-                center: center,
-                startRadius: 8,
-                endRadius: max(radiusX, radiusY) * 1.15
-            )
-        )
-
-        // Dispatch across all 16 sculptural negative-space forms
         switch opt.id {
+        case "vanguarda", "bauhaus", "ukiyoe":
+            let tDiag = opt.id == "bauhaus" ? (1.0 - CGFloat(slotIndex) / CGFloat(max(1, count - 1))) : (CGFloat(slotIndex) / CGFloat(max(1, count - 1)))
+            return (availAxis * (0.34 + 0.62 * (1.0 - tDiag)), openRel * 1.08, true)
+
+        case "egyptian":
+            return (availAxis * (0.42 + 0.50 * pow(abs(norm), 1.35)), openRel * 1.24, false)
+
         case "arabesque":
-            let outer = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.96, y: center.y - radiusY * 0.90, width: radiusX * 1.92, height: radiusY * 1.80))
-            ctx.fill(outer, with: .color(planeFillA))
-            ctx.stroke(outer, with: .color(linePrimary), lineWidth: 1.4)
-
-            let inner = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.72 + dir * 10, y: center.y - radiusY * 0.78, width: radiusX * 1.44, height: radiusY * 1.56))
-            ctx.fill(inner, with: .color(planeFillB))
-            ctx.stroke(inner, with: .color(lineSecondary), style: StrokeStyle(lineWidth: 1.1, dash: [6, 5]))
-
-            var wing = Path()
-            wing.move(to: CGPoint(x: center.x - dir * radiusX * 0.9, y: center.y - radiusY * 0.55))
-            wing.addCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.98, y: center.y + radiusY * 0.35),
-                control1: CGPoint(x: center.x - dir * radiusX * 0.1, y: center.y - radiusY * 1.15),
-                control2: CGPoint(x: center.x + dir * radiusX * 0.45, y: center.y + radiusY * 0.95)
-            )
-            ctx.stroke(wing, with: .color(linePrimary), lineWidth: 1.6)
-
-        case "iznik":
-            var upperWing = Path()
-            upperWing.move(to: CGPoint(x: center.x - dir * radiusX * 0.85, y: center.y - radiusY * 0.12))
-            upperWing.addQuadCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.95, y: center.y - radiusY * 0.20),
-                control: CGPoint(x: center.x + dir * radiusX * 0.08, y: center.y - radiusY * 1.18)
-            )
-            upperWing.addQuadCurve(
-                to: CGPoint(x: center.x - dir * radiusX * 0.85, y: center.y - radiusY * 0.12),
-                control: CGPoint(x: center.x + dir * radiusX * 0.08, y: center.y - radiusY * 0.62)
-            )
-            ctx.fill(upperWing, with: .color(planeFillA))
-            ctx.stroke(upperWing, with: .color(linePrimary), lineWidth: 1.35)
-
-            var lowerWing = Path()
-            lowerWing.move(to: CGPoint(x: center.x - dir * radiusX * 0.85, y: center.y + radiusY * 0.12))
-            lowerWing.addQuadCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.95, y: center.y + radiusY * 0.20),
-                control: CGPoint(x: center.x + dir * radiusX * 0.08, y: center.y + radiusY * 1.18)
-            )
-            lowerWing.addQuadCurve(
-                to: CGPoint(x: center.x - dir * radiusX * 0.85, y: center.y + radiusY * 0.12),
-                control: CGPoint(x: center.x + dir * radiusX * 0.08, y: center.y + radiusY * 0.62)
-            )
-            ctx.fill(lowerWing, with: .color(planeFillC))
-            ctx.stroke(lowerWing, with: .color(lineSecondary), lineWidth: 1.35)
+            return (availAxis * (0.64 + 0.24 * sin(norm * 1.48) + 0.12 * abs(norm)), openRel * 1.22, false)
 
         case "mesopotamia":
-            for tier in 0..<3 {
-                let scale = 1.0 - CGFloat(tier) * 0.22
-                let w = radiusX * 1.84 * scale
-                let h = radiusY * 1.72 * scale
-                let rect = CGRect(x: center.x - w * 0.5 + dir * CGFloat(tier) * 6, y: center.y - h * 0.5, width: w, height: h)
-                let pth = chamferedRectPath(rect: rect, chamfer: 14 - CGFloat(tier) * 3)
-                ctx.fill(pth, with: .color(tier == 0 ? planeFillA : (tier == 1 ? planeFillB : planeFillC)))
-                ctx.stroke(pth, with: .color(tier == 0 ? linePrimary : lineSecondary), lineWidth: tier == 0 ? 1.4 : 1.0)
+            let tierU: CGFloat = tier == 0 ? 0.92 : (tier == 1 ? 0.68 : 0.44)
+            return (availAxis * tierU, openRel * 1.24, false)
+
+        case "artdeco", "african":
+            let tierU: CGFloat = tier == 0 ? 0.92 : (tier == 1 ? 0.66 : 0.42)
+            return (availAxis * tierU, openRel * (opt.id == "artdeco" ? 1.26 : 1.28), false)
+
+        case "artnouveau":
+            return (availAxis * (0.64 - 0.28 * sin(norm * .pi * 0.88) - 0.06 * norm), openRel * 1.20, false)
+
+        case "safavid":
+            return (availAxis * (0.46 + 0.46 * (1.0 - pow(abs(norm), 1.45))), openRel * 1.24, false)
+
+        case "khatam":
+            let zig: CGFloat = (slotIndex % 2 == 0) ? 0.10 : -0.06
+            let tierU: CGFloat = tier == 0 ? 0.86 : (tier == 1 ? 0.64 : 0.44)
+            return (availAxis * min(0.95, max(0.36, tierU + zig)), openRel * 1.25, false)
+
+        case "baroque":
+            return (availAxis * (0.60 + 0.26 * cos(norm * .pi * 0.72) - 0.08 * norm), openRel * 1.18, false)
+
+        case "zellij":
+            return (availAxis * (0.44 + 0.48 * pow(abs(norm), 0.85)), openRel * 1.30, false)
+
+        case "tezhip":
+            let petal: CGFloat = tier == 0 ? 0.88 : (tier == 1 ? 0.56 : 0.78)
+            return (availAxis * petal, openRel * 1.22, false)
+
+        case "kufic":
+            let stepU: CGFloat = slotIndex < 3
+                ? (0.40 + CGFloat(slotIndex) * 0.24)
+                : (0.88 - CGFloat(slotIndex - 3) * 0.24)
+            return (availAxis * max(0.34, min(0.94, stepU)), openRel * 1.12, true)
+
+        default: // iznik
+            let tierU: CGFloat = tier == 0 ? 0.90 : (tier == 1 ? 0.64 : 0.40)
+            return (availAxis * tierU, openRel * 1.26, false)
+        }
+    }
+
+    public static func computeCourseTuners(
+        formId: String,
+        head: SculpturalHeadFrame,
+        stringNutYs: [CGFloat],
+        nodeRadius: CGFloat = 15.2
+    ) -> [SculpturalCourseNode] {
+        var result: [SculpturalCourseNode] = []
+        let total = stringNutYs.count
+        for i in 0..<total {
+            let openRel = stringNutYs[i] - head.centerPerp
+            let uv = evalCourseTunerUV(formId: formId, slotIndex: i, total: total, openRel: openRel, availAxis: head.availAxis)
+            let nodePt = head.pt(uv.u, uv.v)
+            let anchorU = max(8.0, uv.u - nodeRadius * 0.76)
+            let anchorV = openRel + (uv.v - openRel) * (uv.straight ? 0.88 : 0.86)
+            let anchorPt = head.pt(anchorU, anchorV)
+            result.append(SculpturalCourseNode(slotIndex: i, nodeCenter: nodePt, anchorPoint: anchorPt, u: uv.u, v: uv.v, straight: uv.straight))
+        }
+        return result
+    }
+
+    // MARK: - 2. Exact Web renderArtisticPegboxBody (All 16 Open Headstocks)
+
+    public static func drawArtisticPegbox(
+        ctx: inout GraphicsContext,
+        formId: String,
+        palette p: SayrPalette,
+        head: SculpturalHeadFrame,
+        stringNutYs: [CGFloat],
+        stringLabels: [String],
+        isDoubleCourse: Bool,
+        activeIndex: Int,
+        nodeRadius: CGFloat = 15.2
+    ) -> [SculpturalCourseNode] {
+        let opt = SayrArtisticFormCatalog.option(for: formId)
+        let luth = p.luthier
+        let A = head.availAxis
+        let H = head.nutHalfW
+        let accent = luth.rosetteRing
+        let eye = luth.inlayStripe
+        let collar = luth.pegCollar
+        let pt: (CGFloat, CGFloat) -> CGPoint = { head.pt($0, $1) }
+
+        var mainD = Path()
+        var fillOpacity: Double = 0.72
+        var accentLayers: [(Path, Color, Double, Bool)] = [] // (path, color, lineWidth, dashed)
+        var extraFills: [(Path, Color, Double)] = []
+        var extraCircles: [(CGPoint, CGFloat, Color?, Color?, Double)] = [] // (center, r, fill, stroke, lw)
+
+        switch opt.id {
+        case "vanguarda":
+            mainD.move(to: pt(-4, -(H * 0.92)))
+            mainD.addLine(to: pt(A * 1.04, -(H * 1.14)))
+            mainD.addQuadCurve(to: pt(A * 0.34, H * 1.12), control: pt(A * 0.72, 0))
+            mainD.addLine(to: pt(-4, H * 0.88))
+            mainD.addQuadCurve(to: pt(-4, -(H * 0.92)), control: pt(A * 0.24, 0))
+            mainD.closeSubpath()
+            fillOpacity = 0.56
+            var planeB = Path()
+            planeB.move(to: pt(A * 0.14, -(H * 1.08)))
+            planeB.addLine(to: pt(A * 0.96, -(H * 0.82)))
+            planeB.addLine(to: pt(A * 0.56, H * 0.96))
+            planeB.addLine(to: pt(A * 0.08, H * 0.42))
+            planeB.closeSubpath()
+            extraFills.append((planeB, eye.opacity(0.24), 0.52))
+            accentLayers.append((planeB, accent.opacity(0.55), 0.9, false))
+            var beam = Path()
+            beam.move(to: pt(A * 1.02, -(H * 1.18)))
+            beam.addLine(to: pt(A * 0.30, H * 1.18))
+            accentLayers.append((beam, collar.opacity(0.92), 2.2, false))
+
+        case "safavid":
+            mainD.move(to: pt(A * 0.14, -(H * 0.88)))
+            mainD.addCurve(to: pt(A * 1.06, 0), control1: pt(A * 0.56, -(H * 1.22)), control2: pt(A * 0.86, -(H * 0.62)))
+            mainD.addCurve(to: pt(A * 0.14, H * 0.88), control1: pt(A * 0.86, H * 0.62), control2: pt(A * 0.56, H * 1.22))
+            mainD.addCurve(to: pt(A * 0.62, 0), control1: pt(A * 0.44, H * 0.66), control2: pt(A * 0.54, H * 0.28))
+            mainD.addCurve(to: pt(A * 0.14, -(H * 0.88)), control1: pt(A * 0.54, -(H * 0.28)), control2: pt(A * 0.44, -(H * 0.66)))
+            mainD.closeSubpath()
+            fillOpacity = 0.70
+            var innerQ = Path()
+            innerQ.move(to: pt(A * 0.24, -(H * 0.72)))
+            innerQ.addQuadCurve(to: pt(A * 0.24, H * 0.72), control: pt(A * 0.78, 0))
+            accentLayers.append((innerQ, eye.opacity(0.68), 1.2, false))
+            var outerQ = Path()
+            outerQ.move(to: pt(A * 0.36, -(H * 0.96)))
+            outerQ.addQuadCurve(to: pt(A * 0.36, H * 0.96), control: pt(A * 0.94, 0))
+            accentLayers.append((outerQ, accent.opacity(0.62), 1.0, false))
+
+        case "khatam":
+            mainD.move(to: pt(A * 0.16, -(H * 0.94)))
+            mainD.addLine(to: pt(A * 0.64, -(H * 1.24)))
+            mainD.addLine(to: pt(A * 1.04, -(H * 0.52)))
+            mainD.addLine(to: pt(A * 0.84, 0))
+            mainD.addLine(to: pt(A * 1.04, H * 0.52))
+            mainD.addLine(to: pt(A * 0.64, H * 1.24))
+            mainD.addLine(to: pt(A * 0.16, H * 0.94))
+            mainD.addLine(to: pt(A * 0.46, H * 0.46))
+            mainD.addLine(to: pt(A * 0.32, 0))
+            mainD.addLine(to: pt(A * 0.46, -(H * 0.46)))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var dPath = Path()
+            dPath.move(to: pt(A * 0.52, -(H * 0.88)))
+            dPath.addLine(to: pt(A * 0.82, 0))
+            dPath.addLine(to: pt(A * 0.52, H * 0.88))
+            dPath.addLine(to: pt(A * 0.38, 0))
+            dPath.closeSubpath()
+            accentLayers.append((dPath, eye.opacity(0.78), 1.25, false))
+
+        case "baroque":
+            mainD.move(to: pt(A * 0.12, -(H * 0.82)))
+            mainD.addCurve(to: pt(A * 1.02, -(H * 0.24)), control1: pt(A * 0.44, -(H * 1.26)), control2: pt(A * 0.98, -(H * 1.04)))
+            mainD.addCurve(to: pt(A * 0.24, H * 1.04), control1: pt(A * 1.06, H * 0.46), control2: pt(A * 0.82, H * 1.24))
+            mainD.addCurve(to: pt(A * 0.56, -(H * 0.18)), control1: pt(A * 0.52, H * 0.78), control2: pt(A * 0.66, H * 0.24))
+            mainD.addCurve(to: pt(A * 0.12, -(H * 0.82)), control1: pt(A * 0.48, -(H * 0.54)), control2: pt(A * 0.30, -(H * 0.72)))
+            mainD.closeSubpath()
+            fillOpacity = 0.74
+            var rib = Path()
+            rib.move(to: pt(A * 0.26, -(H * 0.86)))
+            rib.addCurve(to: pt(A * 0.36, H * 0.86), control1: pt(A * 0.74, -(H * 0.76)), control2: pt(A * 0.88, H * 0.58))
+            accentLayers.append((rib, accent.opacity(0.76), 1.35, false))
+
+        case "zellij":
+            mainD.move(to: pt(A * 0.96, -(H * 1.28)))
+            mainD.addCurve(to: pt(A * 0.28, 0), control1: pt(A * 0.36, -(H * 1.26)), control2: pt(A * 0.12, -(H * 0.58)))
+            mainD.addCurve(to: pt(A * 0.96, H * 1.28), control1: pt(A * 0.12, H * 0.58), control2: pt(A * 0.36, H * 1.26))
+            mainD.addLine(to: pt(A * 0.78, H * 0.94))
+            mainD.addCurve(to: pt(A * 0.52, 0), control1: pt(A * 0.48, H * 0.86), control2: pt(A * 0.42, H * 0.34))
+            mainD.addCurve(to: pt(A * 0.78, -(H * 0.94)), control1: pt(A * 0.42, -(H * 0.34)), control2: pt(A * 0.48, -(H * 0.86)))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var zLine = Path()
+            zLine.move(to: pt(A * 0.86, -(H * 1.12)))
+            zLine.addLine(to: pt(A * 0.46, -(H * 0.54)))
+            zLine.addLine(to: pt(A * 0.46, H * 0.54))
+            zLine.addLine(to: pt(A * 0.86, H * 1.12))
+            accentLayers.append((zLine, eye.opacity(0.72), 1.15, false))
+
+        case "tezhip":
+            mainD.move(to: pt(A * 0.16, -(H * 0.96)))
+            mainD.addCurve(to: pt(A * 0.92, -(H * 0.38)), control1: pt(A * 0.58, -(H * 1.28)), control2: pt(A * 0.98, -(H * 0.92)))
+            mainD.addLine(to: pt(A * 1.08, 0))
+            mainD.addLine(to: pt(A * 0.92, H * 0.38))
+            mainD.addCurve(to: pt(A * 0.16, H * 0.96), control1: pt(A * 0.98, H * 0.92), control2: pt(A * 0.58, H * 1.28))
+            mainD.addCurve(to: pt(A * 0.42, 0), control1: pt(A * 0.48, H * 0.70), control2: pt(A * 0.58, H * 0.24))
+            mainD.addCurve(to: pt(A * 0.16, -(H * 0.96)), control1: pt(A * 0.58, -(H * 0.24)), control2: pt(A * 0.48, -(H * 0.70)))
+            mainD.closeSubpath()
+            fillOpacity = 0.70
+            var tLine = Path()
+            tLine.move(to: pt(A * 0.28, -(H * 0.78)))
+            tLine.addQuadCurve(to: pt(A * 0.98, 0), control: pt(A * 0.84, -(H * 0.48)))
+            tLine.addQuadCurve(to: pt(A * 0.28, H * 0.78), control: pt(A * 0.84, H * 0.48))
+            accentLayers.append((tLine, accent.opacity(0.76), 1.3, false))
+
+        case "kufic":
+            mainD.move(to: pt(A * 0.14, -(H * 1.10)))
+            mainD.addLine(to: pt(A * 0.96, -(H * 1.10)))
+            mainD.addLine(to: pt(A * 0.96, -(H * 0.78)))
+            mainD.addLine(to: pt(A * 0.42, -(H * 0.78)))
+            mainD.addLine(to: pt(A * 0.42, H * 0.78))
+            mainD.addLine(to: pt(A * 0.96, H * 0.78))
+            mainD.addLine(to: pt(A * 0.96, H * 1.10))
+            mainD.addLine(to: pt(A * 0.14, H * 1.10))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var kLine = Path()
+            kLine.move(to: pt(A * 0.62, -(H * 0.56)))
+            kLine.addLine(to: pt(A * 0.88, -(H * 0.56)))
+            kLine.addLine(to: pt(A * 0.88, H * 0.56))
+            kLine.addLine(to: pt(A * 0.62, H * 0.56))
+            accentLayers.append((kLine, eye.opacity(0.74), 1.4, false))
+
+        case "bauhaus":
+            mainD.move(to: pt(A * 0.28, -(H * 1.14)))
+            mainD.addLine(to: pt(A * 1.02, H * 1.14))
+            mainD.addLine(to: pt(A * 0.72, H * 1.14))
+            mainD.addLine(to: pt(A * 0.06, -(H * 1.14)))
+            mainD.closeSubpath()
+            fillOpacity = 0.62
+            extraCircles.append((pt(A * 0.58, -(H * 0.24)), H * 0.56, nil, accent.opacity(0.66), 1.3))
+            var bLine = Path()
+            bLine.move(to: pt(A * 0.26, -(H * 1.16)))
+            bLine.addLine(to: pt(A * 1.02, H * 1.16))
+            accentLayers.append((bLine, eye.opacity(0.75), 1.6, false))
+
+        case "ukiyoe":
+            mainD.move(to: pt(A * 1.06, -(H * 1.16)))
+            mainD.addCurve(to: pt(A * 0.34, H * 1.14), control1: pt(A * 0.92, -(H * 0.36)), control2: pt(A * 0.68, H * 0.42))
+            mainD.addCurve(to: pt(A * 0.76, -(H * 0.44)), control1: pt(A * 0.18, H * 1.04), control2: pt(A * 0.44, H * 0.30))
+            mainD.addCurve(to: pt(A * 1.06, -(H * 1.16)), control1: pt(A * 0.88, -(H * 0.78)), control2: pt(A * 0.86, -(H * 1.08)))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var goldLine = Path()
+            goldLine.move(to: pt(A * 1.02, -(H * 1.18)))
+            goldLine.addCurve(to: pt(A * 0.30, H * 1.16), control1: pt(A * 0.78, -(H * 0.30)), control2: pt(A * 0.62, H * 0.36))
+            accentLayers.append((goldLine, Color(hex: 0xEAB949, alpha: 0.86), 1.8, false))
+            var faintArc = Path()
+            faintArc.move(to: pt(A * 0.12, -(H * 0.82)))
+            faintArc.addQuadCurve(to: pt(A * 0.18, H * 0.86), control: pt(A * 0.48, -(H * 0.20)))
+            accentLayers.append((faintArc, accent.opacity(0.42), 0.95, false))
+
+        case "egyptian":
+            mainD.move(to: pt(A * 1.02, -(H * 1.24)))
+            mainD.addCurve(to: pt(A * 1.02, H * 1.24), control1: pt(A * 0.56, -(H * 0.78)), control2: pt(A * 0.56, H * 0.78))
+            mainD.addCurve(to: pt(A * 0.24, 0), control1: pt(A * 0.80, H * 1.26), control2: pt(A * 0.24, H * 0.72))
+            mainD.addCurve(to: pt(A * 1.02, -(H * 1.24)), control1: pt(A * 0.24, -(H * 0.72)), control2: pt(A * 0.80, -(H * 1.26)))
+            mainD.closeSubpath()
+            fillOpacity = 0.66
+            for k: CGFloat in [0.54, 0.72] {
+                var arc = Path()
+                arc.move(to: pt(A * (k + 0.28), -(H * 1.16)))
+                arc.addQuadCurve(to: pt(A * (k + 0.28), H * 1.16), control: pt(A * (k - 0.24), 0))
+                accentLayers.append((arc, accent.opacity(0.58), 1.05, false))
+            }
+            extraCircles.append((pt(A * 0.84, 0), 10.5, accent.opacity(0.28), eye, 1.1))
+
+        case "arabesque":
+            mainD.move(to: pt(A * 0.86, -(H * 1.22)))
+            mainD.addCurve(to: pt(A * 0.98, H * 1.18), control1: pt(A * 0.42, -(H * 0.64)), control2: pt(A * 0.96, H * 0.36))
+            mainD.addCurve(to: pt(A * 0.22, -(H * 0.52)), control1: pt(A * 0.74, H * 1.22), control2: pt(A * 0.66, H * 0.34))
+            mainD.addCurve(to: pt(A * 0.86, -(H * 1.22)), control1: pt(A * 0.36, -(H * 0.96)), control2: pt(A * 0.64, -(H * 1.22)))
+            mainD.closeSubpath()
+            fillOpacity = 0.66
+            extraCircles.append((pt(A * 0.62, 0), H * 0.88, nil, accent.opacity(0.52), 1.05))
+            extraCircles.append((pt(A * 0.62, 0), H * 0.48, nil, eye.opacity(0.42), 0.85))
+
+        case "mesopotamia":
+            mainD.move(to: pt(A * 1.00, -(H * 1.22)))
+            mainD.addCurve(to: pt(A * 0.36, 0), control1: pt(A * 0.62, -(H * 0.88)), control2: pt(A * 0.36, -(H * 0.36)))
+            mainD.addCurve(to: pt(A * 1.00, H * 1.22), control1: pt(A * 0.36, H * 0.36), control2: pt(A * 0.62, H * 0.88))
+            mainD.addLine(to: pt(A * 0.78, H * 1.22))
+            mainD.addCurve(to: pt(A * 0.20, 0), control1: pt(A * 0.42, H * 0.86), control2: pt(A * 0.20, H * 0.34))
+            mainD.addCurve(to: pt(A * 0.78, -(H * 1.22)), control1: pt(A * 0.20, -(H * 0.34)), control2: pt(A * 0.42, -(H * 0.86)))
+            mainD.closeSubpath()
+            fillOpacity = 0.70
+            var mLine = Path()
+            mLine.move(to: pt(A * 0.94, -(H * 0.96)))
+            mLine.addQuadCurve(to: pt(A * 0.94, H * 0.96), control: pt(A * 0.48, 0))
+            accentLayers.append((mLine, collar.opacity(0.9), 1.4, false))
+
+        case "artdeco":
+            mainD.move(to: pt(A * 1.02, -(H * 1.26)))
+            mainD.addLine(to: pt(A * 0.34, -(H * 0.14)))
+            mainD.addLine(to: pt(A * 1.02, H * 1.26))
+            mainD.addLine(to: pt(A * 0.74, H * 1.26))
+            mainD.addLine(to: pt(A * 0.16, H * 0.14))
+            mainD.addLine(to: pt(A * 0.16, -(H * 0.14)))
+            mainD.addLine(to: pt(A * 0.74, -(H * 1.26)))
+            mainD.closeSubpath()
+            fillOpacity = 0.74
+            for off: CGFloat in [0.14, 0.28] {
+                var chev = Path()
+                chev.move(to: pt(A * (1.00 - off), -(H * 1.20)))
+                chev.addLine(to: pt(A * (0.34 - off * 0.5), 0))
+                chev.addLine(to: pt(A * (1.00 - off), H * 1.20))
+                accentLayers.append((chev, accent.opacity(0.62), 1.05, false))
+            }
+
+        case "african":
+            mainD.move(to: pt(A * 1.00, -(H * 1.28)))
+            mainD.addCurve(to: pt(A * 0.30, 0), control1: pt(A * 0.62, -(H * 1.02)), control2: pt(A * 0.32, -(H * 0.56)))
+            mainD.addCurve(to: pt(A * 1.00, H * 1.28), control1: pt(A * 0.32, H * 0.56), control2: pt(A * 0.62, H * 1.02))
+            mainD.addCurve(to: pt(A * 0.12, 0), control1: pt(A * 0.72, H * 1.32), control2: pt(A * 0.12, H * 0.72))
+            mainD.addCurve(to: pt(A * 1.00, -(H * 1.28)), control1: pt(A * 0.12, -(H * 0.72)), control2: pt(A * 0.72, -(H * 1.32)))
+            mainD.closeSubpath()
+            fillOpacity = 0.74
+            var inc = Path()
+            inc.move(to: pt(A * 0.88, -(H * 1.12)))
+            inc.addQuadCurve(to: pt(A * 0.88, H * 1.12), control: pt(A * 0.44, 0))
+            accentLayers.append((inc, eye.opacity(0.56), 1.2, true))
+
+        case "artnouveau":
+            mainD.move(to: pt(A * 0.94, -(H * 1.20)))
+            mainD.addCurve(to: pt(A * 0.46, H * 1.16), control1: pt(A * 0.34, -(H * 0.76)), control2: pt(A * 0.98, H * 0.08))
+            mainD.addCurve(to: pt(A * 0.18, -(H * 0.74)), control1: pt(A * 0.24, H * 1.12), control2: pt(A * 0.72, H * 0.10))
+            mainD.addCurve(to: pt(A * 0.94, -(H * 1.20)), control1: pt(A * 0.42, -(H * 1.16)), control2: pt(A * 0.76, -(H * 1.24)))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var sCurve = Path()
+            sCurve.move(to: pt(A * 0.88, -(H * 1.18)))
+            sCurve.addCurve(to: pt(A * 0.40, H * 1.16), control1: pt(A * 0.28, -(H * 0.72)), control2: pt(A * 0.94, H * 0.10))
+            accentLayers.append((sCurve, collar.opacity(0.92), 1.65, false))
+
+        default: // iznik
+            mainD.move(to: pt(A * 0.98, -(H * 1.26)))
+            mainD.addCurve(to: pt(A * 0.34, 0), control1: pt(A * 0.56, -(H * 0.86)), control2: pt(A * 0.30, -(H * 0.38)))
+            mainD.addCurve(to: pt(A * 0.98, H * 1.26), control1: pt(A * 0.30, H * 0.38), control2: pt(A * 0.56, H * 0.86))
+            mainD.addCurve(to: pt(A * 0.18, 0), control1: pt(A * 0.70, H * 1.18), control2: pt(A * 0.16, H * 0.64))
+            mainD.addCurve(to: pt(A * 0.98, -(H * 1.26)), control1: pt(A * 0.16, -(H * 0.64)), control2: pt(A * 0.70, -(H * 1.18)))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var iLine = Path()
+            iLine.move(to: pt(A * 0.92, -(H * 1.16)))
+            iLine.addQuadCurve(to: pt(A * 0.92, H * 1.16), control: pt(A * 0.28, 0))
+            accentLayers.append((iLine, eye.opacity(0.62), 1.1, false))
+        }
+
+        // Fill main sculptural pegbox piece (matches artHeadSculptGrad)
+        let gradStart = head.pt(0, -H)
+        let gradEnd = head.pt(A, H)
+        ctx.fill(
+            mainD,
+            with: .linearGradient(
+                Gradient(colors: [
+                    luth.ebonyLight.opacity(0.88 * fillOpacity + 0.10),
+                    luth.ebony.opacity(0.76 * fillOpacity + 0.10),
+                    luth.ebonyDark.opacity(0.64 * fillOpacity + 0.08)
+                ]),
+                startPoint: gradStart,
+                endPoint: gradEnd
+            )
+        )
+        ctx.stroke(mainD, with: .color(accent.opacity(0.80)), lineWidth: 1.2)
+
+        for (fp, fc, fo) in extraFills {
+            ctx.fill(fp, with: .color(fc.opacity(fo)))
+        }
+        for (ap, ac, aw, dashed) in accentLayers {
+            if dashed {
+                ctx.stroke(ap, with: .color(ac), style: StrokeStyle(lineWidth: aw, dash: [6, 4]))
+            } else {
+                ctx.stroke(ap, with: .color(ac), lineWidth: aw)
+            }
+        }
+        for (cc, cr, cf, cs, lw) in extraCircles {
+            let rect = CGRect(x: cc.x - cr, y: cc.y - cr, width: cr * 2, height: cr * 2)
+            if let cf { ctx.fill(Path(ellipseIn: rect), with: .color(cf)) }
+            if let cs { ctx.stroke(Path(ellipseIn: rect), with: .color(cs), lineWidth: lw) }
+        }
+
+        // Compute exact web tuning nodes and draw converging double-course / single strings
+        let nodes = computeCourseTuners(formId: opt.id, head: head, stringNutYs: stringNutYs, nodeRadius: nodeRadius)
+        let courses = stringNutYs.count
+
+        for (idx, tuner) in nodes.enumerated() {
+            let isBass = idx >= max(1, courses - 2)
+            let sColor = isBass ? luth.bassString : luth.trebleString
+            let isHot = idx == activeIndex
+            let offsets: [CGFloat] = isDoubleCourse ? [-1.5, 1.5] : [0.0]
+
+            for off in offsets {
+                let startP = stringNutYs[idx] + off
+                let endP = tuner.anchorPoint.y + off * 0.42
+                let axNut = head.nutAxis
+                let axOpen = head.openAxis
+                let axEnd = tuner.anchorPoint.x
+
+                var strPath = Path()
+                strPath.move(to: CGPoint(x: axNut, y: startP))
+                strPath.addLine(to: CGPoint(x: axOpen, y: startP))
+                if tuner.straight {
+                    let midAx = (axOpen + axEnd) * 0.5
+                    strPath.addCurve(to: CGPoint(x: axEnd, y: endP), control1: CGPoint(x: midAx, y: startP), control2: CGPoint(x: midAx, y: endP))
+                } else {
+                    let c1Ax = axOpen + head.awayDir * (tuner.u * 0.48)
+                    let c2Ax = axOpen + head.awayDir * (tuner.u * 0.72)
+                    strPath.addCurve(to: CGPoint(x: axEnd, y: endP), control1: CGPoint(x: c1Ax, y: startP), control2: CGPoint(x: c2Ax, y: endP))
+                }
+                ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.86)), lineWidth: isBass ? 1.5 : 1.05)
+            }
+
+            // Metal spindle connector + anchor capstan
+            var conn = Path()
+            conn.move(to: tuner.anchorPoint)
+            conn.addLine(to: tuner.nodeCenter)
+            ctx.stroke(conn, with: .color(collar.opacity(0.78)), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+            let capR: CGFloat = 3.1
+            let capRect = CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)
+            ctx.fill(Path(ellipseIn: capRect), with: .color(luth.ebonyDark))
+            ctx.stroke(Path(ellipseIn: capRect), with: .color(isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2)), lineWidth: 1.25)
+
+            // Draw exact sculptural tuning jewel (r = 15.2 horizontal!)
+            let ordLabel = "\(idx + 1)ª"
+            let noteLabel = idx < stringLabels.count ? stringLabels[idx] : ""
+            drawArtisticTuningNode(
+                ctx: &ctx,
+                center: tuner.nodeCenter,
+                radius: nodeRadius,
+                formId: opt.id,
+                palette: p,
+                ordLabel: ordLabel,
+                noteLabel: noteLabel,
+                isHot: isHot
+            )
+        }
+
+        return nodes
+    }
+
+    // MARK: - 3. Exact Web renderArtisticTuningNode (16 Distinct Jewel Silhouettes)
+
+    public static func drawArtisticTuningNode(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        radius r: CGFloat,
+        formId: String,
+        palette p: SayrPalette,
+        ordLabel: String,
+        noteLabel: String,
+        isHot: Bool
+    ) {
+        let luth = p.luthier
+        let accent = isHot ? Color(hex: 0xFFF3C8) : luth.rosetteRing
+        let collar = luth.pegCollar
+        let eye = luth.inlayStripe
+
+        if isHot {
+            let glow = CGRect(x: center.x - r * 1.45, y: center.y - r * 1.45, width: r * 2.9, height: r * 2.9)
+            ctx.fill(Path(ellipseIn: glow), with: .color(p.brass.opacity(0.30)))
+        }
+
+        let outerGrad = Gradient(colors: [luth.ebonyLight, luth.ebony, luth.ebonyDark])
+        let coreGrad = Gradient(colors: [luth.ebony, luth.ebonyDark, Color(hex: 0x060403)])
+
+        func fillCoreCircle(_ cr: CGFloat, strokeColor: Color, lw: CGFloat = 0.65) {
+            let rect = CGRect(x: center.x - cr, y: center.y - cr, width: cr * 2, height: cr * 2)
+            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - cr * 0.25, y: center.y - cr * 0.25), startRadius: 1, endRadius: cr * 1.25))
+            ctx.stroke(Path(ellipseIn: rect), with: .color(strokeColor), lineWidth: lw)
+        }
+
+        switch formId {
+        case "arabesque":
+            let st = starPath(center: center, points: 8, outerR: r * 1.14, innerR: r * 0.88)
+            ctx.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(st, with: .color(accent), lineWidth: 1.1)
+            fillCoreCircle(r * 0.78, strokeColor: eye.opacity(0.45))
+
+        case "artdeco":
+            let d = r * 1.06
+            let c = d * 0.48
+            var oct = Path()
+            oct.move(to: CGPoint(x: center.x - c, y: center.y - d))
+            oct.addLine(to: CGPoint(x: center.x + c, y: center.y - d))
+            oct.addLine(to: CGPoint(x: center.x + d, y: center.y - c))
+            oct.addLine(to: CGPoint(x: center.x + d, y: center.y + c))
+            oct.addLine(to: CGPoint(x: center.x + c, y: center.y + d))
+            oct.addLine(to: CGPoint(x: center.x - c, y: center.y + d))
+            oct.addLine(to: CGPoint(x: center.x - d, y: center.y + c))
+            oct.addLine(to: CGPoint(x: center.x - d, y: center.y - c))
+            oct.closeSubpath()
+            ctx.fill(oct, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(oct, with: .color(accent), lineWidth: 1.25)
+            fillCoreCircle(r * 0.76, strokeColor: collar.opacity(0.55))
+
+        case "ukiyoe":
+            let s = r * 1.92
+            let rect = CGRect(x: center.x - s * 0.5, y: center.y - s * 0.5, width: s, height: s)
+            ctx.fill(Path(roundedRect: rect, cornerRadius: 6.5), with: .linearGradient(outerGrad, startPoint: rect.origin, endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
+            ctx.stroke(Path(roundedRect: rect, cornerRadius: 6.5), with: .color(Color(hex: 0xEAB949)), lineWidth: 1.25)
+            let inner = rect.insetBy(dx: s * 0.10, dy: s * 0.10)
+            ctx.fill(Path(roundedRect: inner, cornerRadius: 4.5), with: .color(luth.ebonyDark))
+            ctx.stroke(Path(roundedRect: inner, cornerRadius: 4.5), with: .color(eye.opacity(0.35)), lineWidth: 0.55)
+
+        case "vanguarda":
+            var arc = Path()
+            arc.addArc(center: center, radius: r * 1.18, startAngle: .degrees(192), endAngle: .degrees(-36), clockwise: false)
+            ctx.stroke(arc, with: .color(accent), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
+            fillCoreCircle(r * 0.98, strokeColor: accent, lw: 1.2)
+
+        case "safavid":
+            let st = starPath(center: center, points: 6, outerR: r * 1.18, innerR: r * 0.88)
+            ctx.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(st, with: .color(accent), lineWidth: 1.2)
+            fillCoreCircle(r * 0.74, strokeColor: eye.opacity(0.58))
+
+        case "khatam":
+            let st = starPath(center: center, points: 8, outerR: r * 1.16, innerR: r * 0.86, rotation: .pi / 8.0)
+            ctx.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(st, with: .color(eye), lineWidth: 1.15)
+            fillCoreCircle(r * 0.72, strokeColor: accent, lw: 0.75)
+
+        case "baroque", "egyptian":
+            let outer = Path(ellipseIn: CGRect(x: center.x - r * 1.12, y: center.y - r * 0.95, width: r * 2.24, height: r * 1.90))
+            ctx.fill(outer, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(outer, with: .color(accent), lineWidth: 1.35)
+            let inner = Path(ellipseIn: CGRect(x: center.x - r * 0.84, y: center.y - r * 0.72, width: r * 1.68, height: r * 1.44))
+            ctx.fill(inner, with: .color(luth.ebonyDark))
+            ctx.stroke(inner, with: .color(formId == "baroque" ? collar : eye.opacity(0.45)), lineWidth: 0.75)
+
+        case "zellij":
+            let sq = r * 1.72
+            let sqPath1 = Path(roundedRect: CGRect(x: center.x - sq * 0.5, y: center.y - sq * 0.5, width: sq, height: sq), cornerRadius: 1.6)
+            let sqPath2 = rotatedRectPath(center: center, size: sq, angle: .pi / 4.0)
+            ctx.fill(sqPath1, with: .color(luth.ebony))
+            ctx.stroke(sqPath1, with: .color(accent), lineWidth: 1.15)
+            ctx.fill(sqPath2, with: .color(luth.ebonyDark))
+            ctx.stroke(sqPath2, with: .color(eye), lineWidth: 0.95)
+
+        case "tezhip":
+            var tulip = Path()
+            tulip.move(to: CGPoint(x: center.x, y: center.y - r * 1.18))
+            tulip.addCurve(to: CGPoint(x: center.x, y: center.y + r * 1.12), control1: CGPoint(x: center.x + r * 0.95, y: center.y - r * 0.75), control2: CGPoint(x: center.x + r * 1.05, y: center.y + r * 0.55))
+            tulip.addCurve(to: CGPoint(x: center.x, y: center.y - r * 1.18), control1: CGPoint(x: center.x - r * 1.05, y: center.y + r * 0.55), control2: CGPoint(x: center.x - r * 0.95, y: center.y - r * 0.75))
+            ctx.fill(tulip, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(tulip, with: .color(accent), lineWidth: 1.2)
+            fillCoreCircle(r * 0.72, strokeColor: collar, lw: 0.75)
+
+        case "kufic":
+            let s = r * 1.92
+            let outer = CGRect(x: center.x - s * 0.5, y: center.y - s * 0.5, width: s, height: s)
+            ctx.fill(Path(roundedRect: outer, cornerRadius: 2.2), with: .linearGradient(outerGrad, startPoint: outer.origin, endPoint: CGPoint(x: outer.maxX, y: outer.maxY)))
+            ctx.stroke(Path(roundedRect: outer, cornerRadius: 2.2), with: .color(accent), lineWidth: 1.25)
+            let inner = outer.insetBy(dx: r * 0.22, dy: r * 0.22)
+            ctx.fill(Path(roundedRect: inner, cornerRadius: 1.2), with: .color(luth.ebonyDark))
+            ctx.stroke(Path(roundedRect: inner, cornerRadius: 1.2), with: .color(eye.opacity(0.65)), lineWidth: 0.75)
+
+        case "bauhaus":
+            let ringR = r * 1.06
+            ctx.stroke(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(accent.opacity(0.75)), lineWidth: 1.1)
+            fillCoreCircle(r * 0.88, strokeColor: eye, lw: 0.95)
+            let dotC = CGPoint(x: center.x - r * 0.82, y: center.y - r * 0.62)
+            ctx.fill(Path(ellipseIn: CGRect(x: dotC.x - 2.3, y: dotC.y - 2.3, width: 4.6, height: 4.6)), with: .color(accent))
+
+        default:
+            let ringR = r * 1.06
+            ctx.fill(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(accent), lineWidth: 1.2)
+            fillCoreCircle(r * 0.80, strokeColor: eye.opacity(0.50))
+        }
+
+        // Crisp high-contrast course ordinal + note label inside jewel
+        ctx.draw(
+            Text(ordLabel).font(.system(size: 7.2, weight: .bold)).foregroundStyle(collar),
+            at: CGPoint(x: center.x, y: center.y - r * 0.30)
+        )
+        ctx.draw(
+            Text(noteLabel).font(.system(size: 10.6, weight: .heavy)).foregroundStyle(Color(hex: 0xFBF6EC)),
+            at: CGPoint(x: center.x, y: center.y + r * 0.28)
+        )
+    }
+
+    // MARK: - 4. Exact Web renderArtisticSoundboard (All 16 Post-Skeuomorphic Bodies)
+
+    public static func drawArtisticSoundboard(
+        ctx: inout GraphicsContext,
+        formId: String,
+        palette p: SayrPalette,
+        body: SculpturalBodyFrame,
+        focalRadius: CGFloat,
+        pulseEnergy: Double
+    ) {
+        let opt = SayrArtisticFormCatalog.option(for: formId)
+        let luth = p.luthier
+        let farU = body.farU
+        let hE = body.neckHalfEnd
+        let W = body.maxHalfPerp
+        let accent = luth.rosetteRing
+        let inlay = luth.inlayStripe
+        let pt: (CGFloat, CGFloat) -> CGPoint = { body.pt($0, $1) }
+        let sbGrad = Gradient(colors: [luth.soundboard, luth.soundboard, luth.soundboardEdge])
+        let glassBGrad = Gradient(colors: [inlay.opacity(0.34), accent.opacity(0.22), luth.ebony.opacity(0.44)])
+
+        var primaryD = Path()
+        var primaryOpacity: Double = 0.84
+        var planes: [(Path, Bool, Color?)] = [] // (path, useSoundboardGrad, strokeColor)
+        var lines: [(Path, Color, Double, Bool)] = []
+        var extraCircles: [(CGPoint, CGFloat, Color, Double, Bool)] = []
+
+        switch opt.id {
+        case "vanguarda":
+            primaryD.move(to: pt(-6, -(hE * 0.96)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.42)), control1: pt(34, -(W * 1.04)), control2: pt(108, -(W * 0.92)))
+            primaryD.addLine(to: pt(farU, -(W * 0.06)))
+            primaryD.addCurve(to: pt(-6, -(hE * 0.32)), control1: pt(98, -(W * 0.24)), control2: pt(42, -(W * 0.36)))
+            primaryD.closeSubpath()
+            primaryOpacity = 0.86
+            var p2 = Path()
+            p2.move(to: pt(18, W * 0.26)); p2.addLine(to: pt(farU, W * 0.14)); p2.addLine(to: pt(farU, W * 0.94)); p2.addLine(to: pt(46, W * 0.88)); p2.closeSubpath()
+            planes.append((p2, false, accent))
+            var l1 = Path()
+            l1.move(to: pt(4, -(hE * 0.92))); l1.addCurve(to: pt(farU - 2, -(W * 0.38)), control1: pt(46, -(W * 1.00)), control2: pt(112, -(W * 0.86)))
+            lines.append((l1, accent.opacity(0.78), 1.6, false))
+            var l2 = Path()
+            l2.move(to: pt(12, W * 0.24)); l2.addLine(to: pt(farU - 2, W * 0.12))
+            lines.append((l2, inlay.opacity(0.62), 1.1, false))
+
+        case "safavid":
+            primaryD.move(to: pt(-4, -(hE * 0.92)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.42)), control1: pt(24, -(W * 1.02)), control2: pt(88, -(W * 1.04)))
+            primaryD.addLine(to: pt(farU, W * 0.42))
+            primaryD.addCurve(to: pt(-4, hE * 0.92), control1: pt(88, W * 1.04), control2: pt(24, W * 1.02))
+            primaryD.addCurve(to: pt(-4, -(hE * 0.92)), control1: pt(20, W * 0.44), control2: pt(20, -(W * 0.44)))
+            primaryD.closeSubpath()
+            for sgn: CGFloat in [-1, 1] {
+                var pl = Path()
+                pl.move(to: pt(22, sgn * W * 0.78))
+                pl.addCurve(to: pt(farU, sgn * W * 0.24), control1: pt(64, sgn * W * 0.96), control2: pt(112, sgn * W * 0.76))
+                pl.addLine(to: pt(farU, sgn * W * 0.56))
+                pl.addCurve(to: pt(22, sgn * W * 0.78), control1: pt(108, sgn * W * 0.94), control2: pt(58, sgn * W * 1.06))
+                pl.closeSubpath()
+                planes.append((pl, false, accent))
+            }
+
+        case "khatam":
+            primaryD.move(to: pt(-2, -(hE * 0.94)))
+            primaryD.addLine(to: pt(38, -(W * 0.94))); primaryD.addLine(to: pt(98, -(W * 1.02))); primaryD.addLine(to: pt(farU, -(W * 0.54)))
+            primaryD.addLine(to: pt(farU, W * 0.54)); primaryD.addLine(to: pt(98, W * 1.02)); primaryD.addLine(to: pt(38, W * 0.94)); primaryD.addLine(to: pt(-2, hE * 0.94))
+            primaryD.closeSubpath()
+            for sgn: CGFloat in [-1, 1] {
+                var pl = Path()
+                pl.move(to: pt(42, sgn * W * 0.86)); pl.addLine(to: pt(96, sgn * W * 0.94)); pl.addLine(to: pt(132, sgn * W * 0.62)); pl.addLine(to: pt(80, sgn * W * 0.54)); pl.closeSubpath()
+                planes.append((pl, false, inlay))
+            }
+
+        case "baroque":
+            primaryD.move(to: pt(-6, -(hE * 0.86)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.72)), control1: pt(28, -(W * 0.82)), control2: pt(74, -(W * 1.08)))
+            primaryD.addLine(to: pt(farU, W * 0.72))
+            primaryD.addCurve(to: pt(-6, hE * 0.86), control1: pt(74, W * 1.08), control2: pt(28, W * 0.82))
+            primaryD.closeSubpath()
+            primaryOpacity = 0.86
+            for sgn: CGFloat in [-1, 1] {
+                var l = Path()
+                l.move(to: pt(6, sgn * hE * 0.64))
+                l.addCurve(to: pt(farU - 4, sgn * W * 0.56), control1: pt(52, sgn * W * 0.78), control2: pt(104, sgn * W * 0.84))
+                lines.append((l, inlay.opacity(0.52), 1.0, false))
+            }
+
+        case "zellij":
+            primaryD.move(to: pt(-2, -(hE * 0.88)))
+            primaryD.addCurve(to: pt(118, -(W * 0.76)), control1: pt(16, -(W * 1.08)), control2: pt(78, -(W * 1.06)))
+            primaryD.addLine(to: pt(farU, -(W * 0.66))); primaryD.addLine(to: pt(farU, W * 0.66)); primaryD.addLine(to: pt(118, W * 0.76))
+            primaryD.addCurve(to: pt(-2, hE * 0.88), control1: pt(78, W * 1.06), control2: pt(16, W * 1.08))
+            primaryD.closeSubpath()
+            for sgn: CGFloat in [-1, 1] {
+                var pl = Path()
+                pl.move(to: pt(24, sgn * W * 0.92)); pl.addLine(to: pt(72, sgn * W * 0.98)); pl.addLine(to: pt(102, sgn * W * 0.78)); pl.addLine(to: pt(54, sgn * W * 0.72)); pl.closeSubpath()
+                planes.append((pl, false, accent))
+            }
+
+        case "tezhip":
+            primaryD.move(to: pt(-4, -(hE * 0.90)))
+            primaryD.addCurve(to: pt(126, -(W * 0.98)), control1: pt(34, -(W * 1.04)), control2: pt(86, -(W * 0.90)))
+            primaryD.addLine(to: pt(farU, -(W * 0.48))); primaryD.addLine(to: pt(farU, W * 0.48)); primaryD.addLine(to: pt(126, W * 0.98))
+            primaryD.addCurve(to: pt(-4, hE * 0.90), control1: pt(86, W * 0.90), control2: pt(34, W * 1.04))
+            primaryD.closeSubpath()
+            for sgn: CGFloat in [-1, 1] {
+                var l = Path()
+                l.move(to: pt(14, sgn * W * 0.74))
+                l.addCurve(to: pt(farU - 4, sgn * W * 0.52), control1: pt(58, sgn * W * 0.92), control2: pt(98, sgn * W * 0.68))
+                lines.append((l, accent.opacity(0.64), 1.2, false))
+            }
+
+        case "kufic":
+            primaryD.move(to: pt(2, -(W * 0.88))); primaryD.addLine(to: pt(farU, -(W * 0.88))); primaryD.addLine(to: pt(farU, W * 0.88))
+            primaryD.addLine(to: pt(2, W * 0.88)); primaryD.addLine(to: pt(2, W * 0.54)); primaryD.addLine(to: pt(28, W * 0.54))
+            primaryD.addLine(to: pt(28, -(W * 0.54))); primaryD.addLine(to: pt(2, -(W * 0.54))); primaryD.closeSubpath()
+            primaryOpacity = 0.78
+            for sgn: CGFloat in [-1, 1] {
+                var pl = Path()
+                pl.move(to: pt(38, sgn * W * 0.78)); pl.addLine(to: pt(farU - 8, sgn * W * 0.78)); pl.addLine(to: pt(farU - 8, sgn * W * 0.56)); pl.addLine(to: pt(38, sgn * W * 0.56)); pl.closeSubpath()
+                planes.append((pl, false, accent))
+            }
+
+        case "bauhaus":
+            primaryD.move(to: pt(10, -(W * 0.92)))
+            primaryD.addQuadCurve(to: pt(farU, W * 0.20), control: pt(45, W * 0.05))
+            primaryD.addLine(to: pt(farU, -(W * 0.92))); primaryD.closeSubpath()
+            primaryOpacity = 0.74
+            var p2 = Path()
+            p2.move(to: pt(26, W * 0.34))
+            p2.addCurve(to: pt(farU, W * 0.88), control1: pt(68, W * 0.16), control2: pt(122, W * 0.38))
+            p2.addLine(to: pt(48, W * 0.96))
+            p2.addCurve(to: pt(26, W * 0.34), control1: pt(18, W * 0.84), control2: pt(10, W * 0.52))
+            p2.closeSubpath()
+            planes.append((p2, false, accent))
+            extraCircles.append((pt(52, -(W * 0.56)), 22, accent.opacity(0.68), 1.4, false))
+
+        case "ukiyoe":
+            primaryD.move(to: pt(4, -(W * 0.78)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.54)), control1: pt(44, -(W * 1.04)), control2: pt(102, -(W * 0.90)))
+            primaryD.addLine(to: pt(farU, -(W * 0.12)))
+            primaryD.addCurve(to: pt(4, -(W * 0.78)), control1: pt(98, -(W * 0.42)), control2: pt(46, -(W * 0.52)))
+            primaryD.closeSubpath()
+            var p2 = Path()
+            p2.move(to: pt(22, W * 0.84))
+            p2.addCurve(to: pt(farU, W * 0.56), control1: pt(58, W * 0.46), control2: pt(106, W * 0.36))
+            p2.addLine(to: pt(farU, W * 0.96))
+            p2.addCurve(to: pt(22, W * 0.84), control1: pt(104, W * 0.94), control2: pt(60, W * 0.96))
+            p2.closeSubpath()
+            planes.append((p2, false, accent))
+            var kintsugi = Path()
+            kintsugi.move(to: pt(12, -(W * 0.72)))
+            kintsugi.addCurve(to: pt(96, W * 0.24), control1: pt(48, -(W * 0.46)), control2: pt(68, -10))
+            kintsugi.addQuadCurve(to: pt(farU - 4, W * 0.74), control: pt(132, W * 0.58))
+            lines.append((kintsugi, Color(hex: 0xEAB949, alpha: 0.86), 1.8, false))
+
+        case "artnouveau":
+            primaryD.move(to: pt(-4, -(hE * 0.88)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.46)), control1: pt(22, -(W * 1.06)), control2: pt(92, -(W * 1.00)))
+            primaryD.addCurve(to: pt(28, -(W * 0.16)), control1: pt(112, -(W * 0.08)), control2: pt(68, W * 0.14))
+            primaryD.addCurve(to: pt(-4, -(hE * 0.88)), control1: pt(8, -(W * 0.32)), control2: pt(0, -(hE * 0.58)))
+            primaryD.closeSubpath()
+            var p2 = Path()
+            p2.move(to: pt(26, W * 0.58))
+            p2.addCurve(to: pt(farU, W * 0.64), control1: pt(64, W * 0.94), control2: pt(114, W * 0.92))
+            p2.addCurve(to: pt(26, W * 0.58), control1: pt(112, W * 0.72), control2: pt(66, W * 0.64))
+            p2.closeSubpath()
+            planes.append((p2, false, accent))
+
+        case "egyptian":
+            primaryD.move(to: pt(4, -(hE * 0.78)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.78)), control1: pt(38, -(W * 1.04)), control2: pt(104, -(W * 0.98)))
+            primaryD.addLine(to: pt(farU, -(W * 0.32)))
+            primaryD.addCurve(to: pt(4, -(hE * 0.78)), control1: pt(96, -(W * 0.44)), control2: pt(44, -(W * 0.50)))
+            primaryD.closeSubpath()
+            var wingB = Path()
+            wingB.move(to: pt(4, hE * 0.78))
+            wingB.addCurve(to: pt(farU, W * 0.78), control1: pt(38, W * 1.04), control2: pt(104, W * 0.98))
+            wingB.addLine(to: pt(farU, W * 0.32))
+            wingB.addCurve(to: pt(4, hE * 0.78), control1: pt(96, W * 0.44), control2: pt(44, W * 0.50))
+            wingB.closeSubpath()
+            planes.append((wingB, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                for r: CGFloat in [0.54, 0.72, 0.88] {
+                    var pl = Path()
+                    pl.move(to: pt(18, sgn * hE * 0.82))
+                    pl.addCurve(to: pt(farU - 2, sgn * W * (r - 0.14)), control1: pt(54, sgn * W * r), control2: pt(104, sgn * W * (r - 0.04)))
+                    lines.append((pl, accent.opacity(0.52), 0.95, false))
+                }
             }
 
         case "artdeco":
-            let fanPoly = polygonPath(center: center, rx: radiusX * 0.96, ry: radiusY * 0.90, sides: 8, rotation: .pi / 8)
-            ctx.fill(fanPoly, with: .color(planeFillA))
-            ctx.stroke(fanPoly, with: .color(linePrimary), lineWidth: 1.45)
-
-            for ray in -3...3 {
-                let ang = CGFloat(ray) * 0.22
-                var rPath = Path()
-                rPath.move(to: center)
-                rPath.addLine(to: CGPoint(x: center.x + dir * cos(ang) * radiusX * 1.02, y: center.y + sin(ang) * radiusY * 0.96))
-                ctx.stroke(rPath, with: .color(p.brass.opacity(0.32)), lineWidth: 1.0)
-            }
-            let innerOct = polygonPath(center: center, rx: radiusX * 0.64, ry: radiusY * 0.64, sides: 8, rotation: 0)
-            ctx.stroke(innerOct, with: .color(lineSecondary), lineWidth: 1.1)
+            primaryD.move(to: pt(12, -(W * 0.84)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.82)), control1: pt(64, -(W * 1.02)), control2: pt(118, -(W * 0.96)))
+            primaryD.addLine(to: pt(farU, -(W * 0.44)))
+            primaryD.addCurve(to: pt(12, -(W * 0.84)), control1: pt(112, -(W * 0.58)), control2: pt(64, -(W * 0.62)))
+            primaryD.closeSubpath()
+            var pBot = Path()
+            pBot.move(to: pt(12, W * 0.84))
+            pBot.addCurve(to: pt(farU, W * 0.82), control1: pt(64, W * 1.02), control2: pt(118, W * 0.96))
+            pBot.addLine(to: pt(farU, W * 0.44))
+            pBot.addCurve(to: pt(12, W * 0.84), control1: pt(112, W * 0.58), control2: pt(64, W * 0.62))
+            pBot.closeSubpath()
+            planes.append((pBot, true, accent))
+            var pMid = Path()
+            pMid.move(to: pt(34, -(W * 0.42)))
+            pMid.addCurve(to: pt(farU, -(W * 0.32)), control1: pt(84, -(W * 0.54)), control2: pt(124, -(W * 0.46)))
+            pMid.addLine(to: pt(farU, W * 0.32))
+            pMid.addCurve(to: pt(34, W * 0.42), control1: pt(124, W * 0.46), control2: pt(84, W * 0.54))
+            pMid.addCurve(to: pt(34, -(W * 0.42)), control1: pt(54, 0), control2: pt(54, 0))
+            pMid.closeSubpath()
+            planes.append((pMid, false, inlay))
 
         case "african":
-            let petalA = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.85, y: center.y - radiusY * 0.92, width: radiusX * 1.55, height: radiusY * 1.24))
-            let petalB = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.65, y: center.y - radiusY * 0.30, width: radiusX * 1.58, height: radiusY * 1.24))
-            ctx.fill(petalA, with: .color(planeFillA))
-            ctx.fill(petalB, with: .color(planeFillB))
-            ctx.stroke(petalA, with: .color(linePrimary), lineWidth: 1.35)
-            ctx.stroke(petalB, with: .color(lineMicro), lineWidth: 1.2)
-            for k in -2...2 {
-                let y = center.y + CGFloat(k) * (radiusY * 0.30)
-                var rib = Path()
-                rib.move(to: CGPoint(x: center.x + dir * radiusX * 0.52, y: y))
-                rib.addLine(to: CGPoint(x: center.x + dir * radiusX * 0.90, y: y))
-                ctx.stroke(rib, with: .color(linePrimary.opacity(0.65)), lineWidth: 1.3)
+            primaryD.move(to: pt(8, -(W * 0.72)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.64)), control1: pt(46, -(W * 1.04)), control2: pt(108, -(W * 0.96)))
+            primaryD.addCurve(to: pt(24, -(W * 0.28)), control1: pt(106, -(W * 0.66)), control2: pt(58, -(W * 0.64)))
+            primaryD.addCurve(to: pt(8, -(W * 0.72)), control1: pt(12, -(W * 0.44)), control2: pt(8, -(W * 0.58)))
+            primaryD.closeSubpath()
+            primaryOpacity = 0.86
+            var pBot = Path()
+            pBot.move(to: pt(8, W * 0.72))
+            pBot.addCurve(to: pt(farU, W * 0.64), control1: pt(46, W * 1.04), control2: pt(108, W * 0.96))
+            pBot.addCurve(to: pt(24, W * 0.28), control1: pt(106, W * 0.66), control2: pt(58, W * 0.64))
+            pBot.addCurve(to: pt(8, W * 0.72), control1: pt(12, W * 0.44), control2: pt(8, W * 0.58))
+            pBot.closeSubpath()
+            planes.append((pBot, true, accent))
+
+        case "iznik":
+            primaryD.move(to: pt(6, -(hE * 0.76)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.44)), control1: pt(42, -(W * 1.02)), control2: pt(108, -(W * 0.94)))
+            primaryD.addCurve(to: pt(6, -(hE * 0.76)), control1: pt(106, -(W * 0.56)), control2: pt(52, -(W * 0.48)))
+            primaryD.closeSubpath()
+            var pBot = Path()
+            pBot.move(to: pt(6, hE * 0.76))
+            pBot.addCurve(to: pt(farU, W * 0.44), control1: pt(42, W * 1.02), control2: pt(108, W * 0.94))
+            pBot.addCurve(to: pt(6, hE * 0.76), control1: pt(106, W * 0.56), control2: pt(52, W * 0.48))
+            pBot.closeSubpath()
+            planes.append((pBot, true, accent))
+
+        case "mesopotamia":
+            primaryD.move(to: pt(16, -(W * 0.94)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.34)), control1: pt(78, -(W * 1.00)), control2: pt(126, -(W * 0.70)))
+            primaryD.addLine(to: pt(farU, -(W * 0.08)))
+            primaryD.addCurve(to: pt(16, -(W * 0.58)), control1: pt(118, -(W * 0.40)), control2: pt(72, -(W * 0.64)))
+            primaryD.closeSubpath()
+            var pBot = Path()
+            pBot.move(to: pt(16, W * 0.94))
+            pBot.addCurve(to: pt(farU, W * 0.34), control1: pt(78, W * 1.00), control2: pt(126, W * 0.70))
+            pBot.addLine(to: pt(farU, W * 0.08))
+            pBot.addCurve(to: pt(16, W * 0.58), control1: pt(118, W * 0.40), control2: pt(72, W * 0.64))
+            pBot.closeSubpath()
+            planes.append((pBot, true, accent))
+
+        default: // arabesque
+            primaryD.move(to: pt(6, -(W * 0.88)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.24)), control1: pt(56, -(W * 1.04)), control2: pt(118, -(W * 0.78)))
+            primaryD.addCurve(to: pt(18, -(W * 0.36)), control1: pt(112, -(W * 0.46)), control2: pt(64, -(W * 0.56)))
+            primaryD.addCurve(to: pt(6, -(W * 0.88)), control1: pt(10, -(W * 0.56)), control2: pt(6, -(W * 0.72)))
+            primaryD.closeSubpath()
+            primaryOpacity = 0.86
+            var pBot = Path()
+            pBot.move(to: pt(22, W * 0.86))
+            pBot.addCurve(to: pt(farU, W * 0.36), control1: pt(68, W * 1.02), control2: pt(122, W * 0.84))
+            pBot.addCurve(to: pt(30, W * 0.38), control1: pt(114, W * 0.54), control2: pt(70, W * 0.58))
+            pBot.addCurve(to: pt(22, W * 0.86), control1: pt(24, W * 0.56), control2: pt(22, W * 0.72))
+            pBot.closeSubpath()
+            planes.append((pBot, false, accent))
+            extraCircles.append((pt(body.rosetteU, 0), W * 0.68, accent.opacity(0.42), 0.95, true))
+        }
+
+        // Fill primary sculptural body
+        ctx.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+        ctx.stroke(primaryD, with: .color(accent.opacity(0.82 * primaryOpacity)), lineWidth: 1.25)
+
+        // Floating negative-space planes
+        for (pl, useSB, strokeColor) in planes {
+            if useSB {
+                ctx.fill(pl, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+            } else {
+                ctx.fill(pl, with: .linearGradient(glassBGrad, startPoint: pt(farU, -W), endPoint: pt(0, W)))
             }
-
-        case "egyptian":
-            let disk = Path(ellipseIn: CGRect(x: center.x - radiusY * 0.78, y: center.y - radiusY * 0.78, width: radiusY * 1.56, height: radiusY * 1.56))
-            ctx.fill(disk, with: .color(planeFillB))
-            ctx.stroke(disk, with: .color(linePrimary), lineWidth: 1.5)
-
-            for sign in [-1.0, 1.0] {
-                var lotus = Path()
-                lotus.move(to: CGPoint(x: center.x - dir * radiusX * 0.88, y: center.y))
-                lotus.addCurve(
-                    to: CGPoint(x: center.x + dir * radiusX * 0.96, y: center.y),
-                    control1: CGPoint(x: center.x - dir * radiusX * 0.25, y: center.y + CGFloat(sign) * radiusY * 1.15),
-                    control2: CGPoint(x: center.x + dir * radiusX * 0.55, y: center.y + CGFloat(sign) * radiusY * 0.85)
-                )
-                ctx.fill(lotus, with: .color(planeFillA))
-                ctx.stroke(lotus, with: .color(sign < 0 ? linePrimary : lineSecondary), lineWidth: 1.25)
-            }
-
-        case "artnouveau":
-            var glass = Path()
-            glass.move(to: CGPoint(x: center.x - dir * radiusX * 0.92, y: center.y - radiusY * 0.36))
-            glass.addCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.96, y: center.y),
-                control1: CGPoint(x: center.x - dir * radiusX * 0.12, y: center.y - radiusY * 1.18),
-                control2: CGPoint(x: center.x + dir * radiusX * 0.88, y: center.y - radiusY * 0.78)
-            )
-            glass.addCurve(
-                to: CGPoint(x: center.x - dir * radiusX * 0.92, y: center.y + radiusY * 0.36),
-                control1: CGPoint(x: center.x + dir * radiusX * 0.88, y: center.y + radiusY * 0.78),
-                control2: CGPoint(x: center.x - dir * radiusX * 0.12, y: center.y + radiusY * 1.18)
-            )
-            ctx.fill(glass, with: .color(planeFillA))
-            ctx.stroke(glass, with: .color(linePrimary), lineWidth: 1.45)
-
-            var stem = Path()
-            stem.move(to: CGPoint(x: center.x - dir * radiusX * 0.80, y: center.y + radiusY * 0.62))
-            stem.addCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.86, y: center.y - radiusY * 0.48),
-                control1: CGPoint(x: center.x, y: center.y + radiusY * 0.40),
-                control2: CGPoint(x: center.x + dir * radiusX * 0.15, y: center.y - radiusY * 0.88)
-            )
-            ctx.stroke(stem, with: .color(lineMicro), lineWidth: 1.3)
-
-        case "vanguarda":
-            let p1 = CGRect(x: center.x - radiusX * 0.88, y: center.y - radiusY * 0.86, width: radiusX * 1.18, height: radiusY * 1.14)
-            let p2 = CGRect(x: center.x - radiusX * 0.18, y: center.y - radiusY * 0.34, width: radiusX * 1.12, height: radiusY * 1.22)
-            ctx.fill(Path(roundedRect: p1, cornerRadius: 4), with: .color(planeFillA))
-            ctx.fill(Path(roundedRect: p2, cornerRadius: 4), with: .color(planeFillC))
-            ctx.stroke(Path(roundedRect: p1, cornerRadius: 4), with: .color(linePrimary), lineWidth: 1.35)
-            ctx.stroke(Path(roundedRect: p2, cornerRadius: 4), with: .color(lineSecondary), lineWidth: 1.25)
-
-            var diag = Path()
-            diag.move(to: CGPoint(x: p1.minX, y: p1.maxY))
-            diag.addLine(to: CGPoint(x: p2.maxX, y: p1.minY))
-            ctx.stroke(diag, with: .color(linePrimary.opacity(0.6)), lineWidth: 1.1)
-
-        case "ukiyoe":
-            for layer in 0..<3 {
-                let offset = CGFloat(layer) * 14
-                var wave = Path()
-                wave.move(to: CGPoint(x: center.x - dir * radiusX * 0.92, y: center.y + radiusY * 0.55 - offset))
-                wave.addCurve(
-                    to: CGPoint(x: center.x + dir * radiusX * 0.94, y: center.y - radiusY * 0.45 + offset * 0.6),
-                    control1: CGPoint(x: center.x - dir * radiusX * 0.25, y: center.y - radiusY * 1.05 + offset),
-                    control2: CGPoint(x: center.x + dir * radiusX * 0.35, y: center.y + radiusY * 0.95 - offset)
-                )
-                ctx.stroke(wave, with: .color(layer == 0 ? linePrimary : lineSecondary), lineWidth: layer == 0 ? 2.0 : 1.15)
-            }
-            let crest = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.76, y: center.y - radiusY * 0.76, width: radiusX * 1.52, height: radiusY * 1.52))
-            ctx.fill(crest, with: .color(planeFillA))
-
-        case "bauhaus":
-            let circle = Path(ellipseIn: CGRect(x: center.x - radiusY * 0.88, y: center.y - radiusY * 0.88, width: radiusY * 1.76, height: radiusY * 1.76))
-            let sq = Path(CGRect(x: center.x - radiusX * 0.78, y: center.y - radiusY * 0.62, width: radiusX * 1.56, height: radiusY * 1.24))
-            ctx.fill(circle, with: .color(planeFillB))
-            ctx.fill(sq, with: .color(planeFillA))
-            ctx.stroke(circle, with: .color(linePrimary), lineWidth: 1.5)
-            ctx.stroke(sq, with: .color(lineSecondary), lineWidth: 1.2)
-            var axis = Path()
-            axis.move(to: CGPoint(x: center.x, y: center.y - radiusY * 0.96))
-            axis.addLine(to: CGPoint(x: center.x, y: center.y + radiusY * 0.96))
-            ctx.stroke(axis, with: .color(linePrimary.opacity(0.55)), lineWidth: 1.0)
-
-        case "safavid":
-            var ogive = Path()
-            ogive.move(to: CGPoint(x: center.x - dir * radiusX * 0.94, y: center.y))
-            ogive.addQuadCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 1.00, y: center.y),
-                control: CGPoint(x: center.x + dir * radiusX * 0.08, y: center.y - radiusY * 1.22)
-            )
-            ogive.addQuadCurve(
-                to: CGPoint(x: center.x - dir * radiusX * 0.94, y: center.y),
-                control: CGPoint(x: center.x + dir * radiusX * 0.08, y: center.y + radiusY * 1.22)
-            )
-            ctx.fill(ogive, with: .color(planeFillA))
-            ctx.stroke(ogive, with: .color(linePrimary), lineWidth: 1.5)
-
-            var innerOgive = Path()
-            innerOgive.move(to: CGPoint(x: center.x - dir * radiusX * 0.68, y: center.y))
-            innerOgive.addQuadCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.74, y: center.y),
-                control: CGPoint(x: center.x + dir * radiusX * 0.06, y: center.y - radiusY * 0.84)
-            )
-            innerOgive.addQuadCurve(
-                to: CGPoint(x: center.x - dir * radiusX * 0.68, y: center.y),
-                control: CGPoint(x: center.x + dir * radiusX * 0.06, y: center.y + radiusY * 0.84)
-            )
-            ctx.fill(innerOgive, with: .color(planeFillC))
-            ctx.stroke(innerOgive, with: .color(lineSecondary), lineWidth: 1.1)
-
-        case "khatam":
-            let hexOuter = polygonPath(center: center, rx: radiusX * 0.96, ry: radiusY * 0.92, sides: 6, rotation: 0)
-            let hexInner = polygonPath(center: center, rx: radiusX * 0.72, ry: radiusY * 0.70, sides: 6, rotation: .pi / 6)
-            ctx.fill(hexOuter, with: .color(planeFillA))
-            ctx.fill(hexInner, with: .color(planeFillB))
-            ctx.stroke(hexOuter, with: .color(linePrimary), lineWidth: 1.45)
-            ctx.stroke(hexInner, with: .color(lineSecondary), lineWidth: 1.15)
-
-        case "baroque":
-            let outer = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.94, y: center.y - radiusY * 0.88, width: radiusX * 1.88, height: radiusY * 1.76))
-            ctx.fill(outer, with: .color(planeFillA))
-            ctx.stroke(outer, with: .color(linePrimary), lineWidth: 1.8)
-            let ring = Path(ellipseIn: CGRect(x: center.x - radiusX * 0.82, y: center.y - radiusY * 0.76, width: radiusX * 1.64, height: radiusY * 1.52))
-            ctx.stroke(ring, with: .color(linePrimary.opacity(0.45)), lineWidth: 0.9)
-
-            var volute = Path()
-            volute.move(to: CGPoint(x: center.x - dir * radiusX * 0.82, y: center.y - radiusY * 0.62))
-            volute.addCurve(
-                to: CGPoint(x: center.x + dir * radiusX * 0.86, y: center.y + radiusY * 0.62),
-                control1: CGPoint(x: center.x + dir * radiusX * 0.55, y: center.y - radiusY * 0.95),
-                control2: CGPoint(x: center.x - dir * radiusX * 0.55, y: center.y + radiusY * 0.95)
-            )
-            ctx.stroke(volute, with: .color(p.brass.opacity(0.75)), lineWidth: 1.4)
-
-        case "zellij":
-            let starA = polygonPath(center: center, rx: radiusX * 0.88, ry: radiusY * 0.84, sides: 4, rotation: 0)
-            let starB = polygonPath(center: center, rx: radiusX * 0.88, ry: radiusY * 0.84, sides: 4, rotation: .pi / 4)
-            ctx.fill(starA, with: .color(planeFillA))
-            ctx.fill(starB, with: .color(planeFillC))
-            ctx.stroke(starA, with: .color(linePrimary), lineWidth: 1.35)
-            ctx.stroke(starB, with: .color(lineSecondary), lineWidth: 1.35)
-
-        case "tezhip":
-            let cartouche = Path(roundedRect: CGRect(x: center.x - radiusX * 0.92, y: center.y - radiusY * 0.84, width: radiusX * 1.84, height: radiusY * 1.68), cornerRadius: radiusY * 0.45)
-            let innerC = Path(roundedRect: CGRect(x: center.x - radiusX * 0.82, y: center.y - radiusY * 0.74, width: radiusX * 1.64, height: radiusY * 1.48), cornerRadius: radiusY * 0.38)
-            ctx.fill(cartouche, with: .color(planeFillA))
-            ctx.stroke(cartouche, with: .color(linePrimary), lineWidth: 1.45)
-            ctx.stroke(innerC, with: .color(lineMicro), style: StrokeStyle(lineWidth: 1.0, dash: [4, 4]))
-
-        default: // "kufic" / Monolith Portal
-            let outerRect = CGRect(x: center.x - radiusX * 0.90, y: center.y - radiusY * 0.84, width: radiusX * 1.80, height: radiusY * 1.68)
-            let innerRect = CGRect(x: center.x - radiusX * 0.66, y: center.y - radiusY * 0.58, width: radiusX * 1.32, height: radiusY * 1.16)
-            ctx.fill(Path(outerRect), with: .color(planeFillA))
-            ctx.stroke(Path(outerRect), with: .color(linePrimary), lineWidth: 1.5)
-            ctx.fill(Path(innerRect), with: .color(planeFillB))
-            ctx.stroke(Path(innerRect), with: .color(lineSecondary), lineWidth: 1.1)
-            for sx in [-1.0, 1.0] {
-                for sy in [-1.0, 1.0] {
-                    let cx = center.x + CGFloat(sx) * radiusX * 0.78
-                    let cy = center.y + CGFloat(sy) * radiusY * 0.70
-                    ctx.fill(Path(CGRect(x: cx - 3, y: cy - 3, width: 6, height: 6)), with: .color(linePrimary))
-                }
+            if let strokeColor {
+                ctx.stroke(pl, with: .color(strokeColor.opacity(0.76)), lineWidth: 1.05)
             }
         }
 
-        // Liquid Neck Dissolution at the body junction
-        let dissolveW: CGFloat = 34
-        let dissolveRect = CGRect(
-            x: isLeftHanded ? (neckJoinX - dissolveW) : neckJoinX,
-            y: neckTop - 10,
-            width: dissolveW,
-            height: (neckBottom - neckTop) + 20
-        )
-        ctx.fill(
-            Path(dissolveRect),
-            with: .linearGradient(
-                Gradient(colors: [
-                    luthier.ebony.opacity(isLeftHanded ? 0.0 : 0.45),
-                    luthier.ebony.opacity(isLeftHanded ? 0.45 : 0.0)
-                ]),
-                startPoint: CGPoint(x: dissolveRect.minX, y: dissolveRect.midY),
-                endPoint: CGPoint(x: dissolveRect.maxX, y: dissolveRect.midY)
-            )
-        )
+        for (lp, lc, lw, dashed) in lines {
+            if dashed {
+                ctx.stroke(lp, with: .color(lc), style: StrokeStyle(lineWidth: lw, dash: [5, 4]))
+            } else {
+                ctx.stroke(lp, with: .color(lc), lineWidth: lw)
+            }
+        }
 
-        // Clickable Abstract Acoustic Focal Aperture
-        drawAcousticFocalAperture(
+        for (cc, cr, cs, lw, dashed) in extraCircles {
+            let rect = CGRect(x: cc.x - cr, y: cc.y - cr, width: cr * 2, height: cr * 2)
+            if dashed {
+                ctx.stroke(Path(ellipseIn: rect), with: .color(cs), style: StrokeStyle(lineWidth: lw, dash: [5, 4]))
+            } else {
+                ctx.stroke(Path(ellipseIn: rect), with: .color(cs), lineWidth: lw)
+            }
+        }
+
+        // Render clickable acoustic focal aperture
+        drawArtisticAcousticFocal(
             ctx: &ctx,
             formId: opt.id,
-            isGuitar: isGuitar,
-            palette: palette,
-            center: center,
-            baseRadius: min(radiusX, radiusY) * (isGuitar ? 0.34 : 0.42),
-            pulse: pulse
+            palette: p,
+            body: body,
+            focalRadius: focalRadius,
+            pulseEnergy: pulseEnergy
         )
     }
 
-    // MARK: - 16 Clickable Acoustic Focal Apertures
+    // MARK: - 5. Exact Web renderArtisticAcousticFocal
 
-    private static func drawAcousticFocalAperture(
+    public static func drawArtisticAcousticFocal(
         ctx: inout GraphicsContext,
         formId: String,
-        isGuitar: Bool,
-        palette: SayrPalette,
-        center: CGPoint,
-        baseRadius: CGFloat,
-        pulse: CGFloat
+        palette p: SayrPalette,
+        body: SculpturalBodyFrame,
+        focalRadius R: CGFloat,
+        pulseEnergy: Double
     ) {
-        let r = baseRadius * (1.0 + pulse * 0.07)
-        let p = palette
+        let luth = p.luthier
+        let accent = luth.rosetteRing
+        let inlay = luth.inlayStripe
+        let fU = body.rosetteU
+        let focalPt = body.pt(fU, 0)
+        let W = body.maxHalfPerp
+        let pt: (CGFloat, CGFloat) -> CGPoint = { body.pt($0, $1) }
+        let pulse = CGFloat(min(1.0, max(0.0, pulseEnergy)))
+        let cavityGrad = Gradient(colors: [Color(hex: 0x050302, alpha: 0.94), Color(hex: 0x110B08, alpha: 0.88), luth.ebony.opacity(0.72)])
 
         if pulse > 0.05 {
-            let rippleR = r * (1.2 + (1.0 - pulse) * 0.75)
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: center.x - rippleR, y: center.y - rippleR, width: rippleR * 2, height: rippleR * 2)),
-                with: .color(p.brass.opacity(Double(pulse) * 0.55)),
-                lineWidth: 1.5
-            )
+            let rippleR = R * (1.22 + (1.0 - pulse) * 0.65)
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - rippleR, y: focalPt.y - rippleR, width: rippleR * 2, height: rippleR * 2)), with: .color(accent.opacity(Double(pulse) * 0.55)), lineWidth: 1.5)
         }
 
-        let wellRect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-        ctx.fill(
-            Path(ellipseIn: wellRect),
-            with: .radialGradient(
-                Gradient(colors: [
-                    p.isLight ? p.ink.opacity(0.14) : Color.black.opacity(0.68),
-                    p.isLight ? p.brass.opacity(0.08) : p.elevated.opacity(0.45),
-                    .clear
-                ]),
-                center: center,
-                startRadius: 2,
-                endRadius: r
-            )
-        )
-
-        let outerPath: Path
         switch formId {
-        case "khatam", "mesopotamia":
-            outerPath = polygonPath(center: center, rx: r, ry: r, sides: 6, rotation: 0)
-        case "kufic", "bauhaus", "vanguarda":
-            outerPath = Path(roundedRect: wellRect, cornerRadius: formId == "bauhaus" ? r : 5)
-        case "zellij", "artdeco":
-            outerPath = polygonPath(center: center, rx: r, ry: r, sides: 8, rotation: .pi / 8)
+        case "arabesque":
+            let r1 = R * 1.08
+            ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - r1, y: focalPt.y - r1, width: r1 * 2, height: r1 * 2)), with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: r1))
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r1, y: focalPt.y - r1, width: r1 * 2, height: r1 * 2)), with: .color(accent), lineWidth: 1.5)
+            let ex = body.pt(fU - 6, 7)
+            let r2 = R * 0.70
+            ctx.stroke(Path(ellipseIn: CGRect(x: ex.x - r2, y: ex.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(inlay.opacity(0.78)), lineWidth: 1.05)
+            let st = starPath(center: focalPt, points: 8, outerR: R * 0.90, innerR: R * 0.40)
+            ctx.fill(st, with: .color(accent.opacity(0.14)))
+            ctx.stroke(st, with: .color(accent), lineWidth: 0.95)
+
+        case "safavid":
+            let st = starPath(center: focalPt, points: 12, outerR: R * 1.16, innerR: R * 0.86)
+            ctx.fill(st, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: R * 1.16))
+            ctx.stroke(st, with: .color(accent), lineWidth: 1.5)
+            let st2 = starPath(center: focalPt, points: 12, outerR: R * 0.72, innerR: R * 0.44, rotation: .pi / 12.0)
+            ctx.stroke(st2, with: .color(inlay.opacity(0.82)), lineWidth: 1.05)
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - R * 0.34, y: focalPt.y - R * 0.34, width: R * 0.68, height: R * 0.68)), with: .color(accent), lineWidth: 0.95)
+
+        case "khatam":
+            let st = starPath(center: focalPt, points: 16, outerR: R * 1.18, innerR: R * 0.82)
+            ctx.fill(st, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: R * 1.18))
+            ctx.stroke(st, with: .color(inlay), lineWidth: 1.35)
+            ctx.stroke(starPath(center: focalPt, points: 8, outerR: R * 0.78, innerR: R * 0.46), with: .color(accent), lineWidth: 1.15)
+            ctx.stroke(starPath(center: focalPt, points: 8, outerR: R * 0.78, innerR: R * 0.46, rotation: .pi / 8.0), with: .color(inlay.opacity(0.75)), lineWidth: 0.9)
+
+        case "baroque":
+            let r1 = R * 1.14
+            ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - r1, y: focalPt.y - r1, width: r1 * 2, height: r1 * 2)), with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: r1))
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r1, y: focalPt.y - r1, width: r1 * 2, height: r1 * 2)), with: .color(accent), lineWidth: 1.65)
+            let r2 = R * 0.92
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r2, y: focalPt.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(inlay), style: StrokeStyle(lineWidth: 1.0, dash: [4, 3]))
+            ctx.stroke(starPath(center: focalPt, points: 6, outerR: R * 0.78, innerR: R * 0.36), with: .color(accent), lineWidth: 1.1)
+            ctx.stroke(starPath(center: focalPt, points: 6, outerR: R * 0.78, innerR: R * 0.36, rotation: .pi / 6.0), with: .color(inlay.opacity(0.78)), lineWidth: 0.9)
+
+        case "zellij":
+            let sq = R * 1.44
+            let s1 = Path(roundedRect: CGRect(x: focalPt.x - sq * 0.5, y: focalPt.y - sq * 0.5, width: sq, height: sq), cornerRadius: 2.5)
+            let s2 = rotatedRectPath(center: focalPt, size: sq, angle: .pi / 4.0)
+            ctx.fill(s1, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: sq))
+            ctx.stroke(s1, with: .color(accent), lineWidth: 1.45)
+            ctx.fill(s2, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: sq))
+            ctx.stroke(s2, with: .color(accent), lineWidth: 1.45)
+            ctx.stroke(starPath(center: focalPt, points: 8, outerR: R * 0.62, innerR: R * 0.38), with: .color(inlay), lineWidth: 1.05)
+
+        case "kufic":
+            for (scale, color, lw) in [(1.88, accent, 1.55), (1.32, inlay, 1.2), (0.76, accent, 1.1)] {
+                let s = R * scale
+                let rect = CGRect(x: focalPt.x - s * 0.5, y: focalPt.y - s * 0.5, width: s, height: s)
+                if scale > 1.8 {
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: s))
+                }
+                ctx.stroke(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(color), lineWidth: lw)
+            }
+
+        case "vanguarda":
+            var tri = Path()
+            tri.move(to: pt(fU - 18, -54))
+            tri.addCurve(to: pt(fU - 12, 32), control1: pt(fU + 38, -52), control2: pt(fU + 38, 22))
+            tri.closeSubpath()
+            ctx.fill(tri, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: R * 1.4))
+            ctx.stroke(tri, with: .color(accent), lineWidth: 1.45)
+            var quad = Path()
+            quad.move(to: pt(fU - 28, -4)); quad.addLine(to: pt(fU + 22, -34)); quad.addLine(to: pt(fU + 26, 22)); quad.addLine(to: pt(fU - 22, 46)); quad.closeSubpath()
+            ctx.fill(quad, with: .color(accent.opacity(0.18)))
+            ctx.stroke(quad, with: .color(accent), lineWidth: 1.05)
+            let dot = pt(fU + 6, -12)
+            ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 4.5, y: dot.y - 4.5, width: 9, height: 9)), with: .color(inlay.opacity(0.86)))
+
+        case "ukiyoe":
+            var moon = Path()
+            moon.move(to: pt(fU - 14, -62))
+            moon.addCurve(to: pt(fU - 12, 22), control1: pt(fU + 32, -50), control2: pt(fU + 34, 8))
+            moon.addCurve(to: pt(fU - 14, -62), control1: pt(fU + 12, 0), control2: pt(fU + 10, -38))
+            moon.closeSubpath()
+            ctx.fill(moon, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: R * 1.5))
+            ctx.stroke(moon, with: .color(Color(hex: 0xEAB949)), lineWidth: 1.45)
+
+        case "artdeco":
+            var fan = Path()
+            fan.move(to: pt(fU - 28, -52))
+            fan.addCurve(to: pt(fU + 42, 0), control1: pt(fU + 22, -56), control2: pt(fU + 42, -24))
+            fan.addCurve(to: pt(fU - 28, 52), control1: pt(fU + 42, 24), control2: pt(fU + 22, 56))
+            fan.addCurve(to: pt(fU - 28, -52), control1: pt(fU - 12, 22), control2: pt(fU - 12, -22))
+            fan.closeSubpath()
+            ctx.fill(fan, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: R * 1.5))
+            ctx.stroke(fan, with: .color(accent), lineWidth: 1.45)
+            for (idx, vOff) in [-36, -24, -12, 0, 12, 24, 36].enumerated() {
+                let reach = sqrt(max(120.0, 52.0 * 52.0 - Double(vOff * vOff))) * 0.56
+                var l = Path()
+                l.move(to: pt(fU - CGFloat(reach) * 0.48, CGFloat(vOff)))
+                l.addLine(to: pt(fU + CGFloat(reach) * 0.86, CGFloat(vOff)))
+                ctx.stroke(l, with: .color(idx % 2 == 0 ? accent : inlay), lineWidth: idx % 2 == 0 ? 1.6 : 0.9)
+            }
+
+        case "african":
+            var eye = Path()
+            eye.move(to: pt(fU, -(W * 0.54)))
+            eye.addCurve(to: pt(fU, W * 0.54), control1: pt(fU + 28, -(W * 0.22)), control2: pt(fU + 28, W * 0.22))
+            eye.addCurve(to: pt(fU, -(W * 0.54)), control1: pt(fU - 22, W * 0.22), control2: pt(fU - 22, -(W * 0.22)))
+            eye.closeSubpath()
+            ctx.fill(eye, with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: R * 1.6))
+            ctx.stroke(eye, with: .color(accent), lineWidth: 1.5)
+
         default:
-            outerPath = Path(ellipseIn: wellRect)
+            let r1 = R * 0.98
+            ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - r1, y: focalPt.y - r1, width: r1 * 2, height: r1 * 2)), with: .radialGradient(cavityGrad, center: focalPt, startRadius: 2, endRadius: r1))
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r1, y: focalPt.y - r1, width: r1 * 2, height: r1 * 2)), with: .color(accent), lineWidth: 1.6)
+            let r2 = R * 0.60
+            ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - r2, y: focalPt.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(accent.opacity(0.22)))
+            ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r2, y: focalPt.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(inlay), lineWidth: 1.0)
         }
-        ctx.stroke(outerPath, with: .color(p.brass.opacity(0.86)), lineWidth: 1.5)
 
-        if isGuitar {
-            for dx in [-r * 0.28, r * 0.28] {
-                let bar = CGRect(x: center.x + dx - 3.5, y: center.y - r * 0.72, width: 7, height: r * 1.44)
-                ctx.fill(Path(roundedRect: bar, cornerRadius: 3.5), with: .color(p.elevated.opacity(0.85)))
-                ctx.stroke(Path(roundedRect: bar, cornerRadius: 3.5), with: .color(p.brass.opacity(0.75)), lineWidth: 1.0)
-            }
+        // Warm core glow bead
+        ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - 4.5, y: focalPt.y - 4.5, width: 9, height: 9)), with: .color(accent.opacity(0.75)))
+    }
+
+    // MARK: - 6. Exact Web renderArtisticNeckDress (Inlay Filetes & Smooth 10q Dissolution)
+
+    public static func drawArtisticNeckDress(
+        ctx: inout GraphicsContext,
+        formId: String,
+        palette p: SayrPalette,
+        nutX: CGFloat,
+        endX: CGFloat,
+        nutTop: CGFloat,
+        nutBot: CGFloat,
+        endTop: CGFloat,
+        endBot: CGFloat,
+        dir: CGFloat = 1.0
+    ) {
+        let luth = p.luthier
+        let accent = luth.rosetteRing
+        let inlay = luth.inlayStripe
+        let inset: CGFloat = 3.0
+        let a1 = nutTop + inset
+        let a2 = endTop + inset
+        let b1 = nutBot - inset
+        let b2 = endBot - inset
+        let midAx = (nutX + endX) * 0.52
+
+        if ["artnouveau", "vanguarda", "ukiyoe", "bauhaus", "tezhip", "baroque"].contains(formId) {
+            var topF = Path()
+            topF.move(to: CGPoint(x: nutX, y: a1))
+            topF.addQuadCurve(to: CGPoint(x: endX, y: a2), control: CGPoint(x: midAx, y: (a1 + a2) * 0.5 - 2.2))
+            ctx.stroke(topF, with: .color(accent.opacity(0.68)), lineWidth: 1.25)
+            var botF = Path()
+            botF.move(to: CGPoint(x: nutX, y: b1))
+            botF.addQuadCurve(to: CGPoint(x: endX, y: b2), control: CGPoint(x: midAx, y: (b1 + b2) * 0.5 + 1.0))
+            ctx.stroke(botF, with: .color(inlay.opacity(0.42)), lineWidth: 0.80)
         } else {
-            let spokes = (formId == "khatam" || formId == "mesopotamia") ? 6 : 8
-            for i in 0..<spokes {
-                let a = (Double(i) / Double(spokes)) * .pi * 2.0
-                var spoke = Path()
-                spoke.move(to: CGPoint(x: center.x + cos(a) * Double(r * 0.28), y: center.y + sin(a) * Double(r * 0.28)))
-                spoke.addLine(to: CGPoint(x: center.x + cos(a) * Double(r * 0.92), y: center.y + sin(a) * Double(r * 0.92)))
-                ctx.stroke(spoke, with: .color(p.brass.opacity(0.44)), lineWidth: 0.9)
-            }
-            let innerR = r * 0.48
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: center.x - innerR, y: center.y - innerR, width: innerR * 2, height: innerR * 2)),
-                with: .color(p.accentBlue.opacity(0.60)),
-                lineWidth: 1.0
-            )
+            var topF = Path(); topF.move(to: CGPoint(x: nutX, y: a1)); topF.addLine(to: CGPoint(x: endX, y: a2))
+            ctx.stroke(topF, with: .color(inlay.opacity(0.44)), lineWidth: 0.90)
+            var botF = Path(); botF.move(to: CGPoint(x: nutX, y: b1)); botF.addLine(to: CGPoint(x: endX, y: b2))
+            ctx.stroke(botF, with: .color(inlay.opacity(0.44)), lineWidth: 0.90)
         }
 
+        // Smooth liquid neck dissolution at 10q
+        let centerY = (endTop + endBot) * 0.5
+        let endHalf = abs(endBot - endTop) * 0.5
+        let waveOut: CGFloat = 24
+        let asym: CGFloat = ["vanguarda", "artnouveau", "ukiyoe", "bauhaus"].contains(formId) ? 12 : 0
+        var dissolve = Path()
+        dissolve.move(to: CGPoint(x: endX - dir * 2, y: endTop))
+        dissolve.addCurve(
+            to: CGPoint(x: endX + dir * (waveOut * 0.65), y: endBot),
+            control1: CGPoint(x: endX + dir * (waveOut + asym), y: centerY - endHalf * 0.54),
+            control2: CGPoint(x: endX + dir * (waveOut * 0.25), y: centerY + endHalf * 0.16)
+        )
+        dissolve.addLine(to: CGPoint(x: endX - dir * 2, y: endBot))
+        dissolve.closeSubpath()
         ctx.fill(
-            Path(ellipseIn: CGRect(x: center.x - 3.5, y: center.y - 3.5, width: 7, height: 7)),
-            with: .color(p.brass)
+            dissolve,
+            with: .linearGradient(
+                Gradient(colors: [luth.ebony.opacity(0.86), luth.ebony.opacity(0.32), luth.ebony.opacity(0)]),
+                startPoint: CGPoint(x: endX, y: centerY),
+                endPoint: CGPoint(x: endX + dir * (waveOut + asym), y: centerY)
+            )
         )
     }
 
-    // MARK: - 16 Sculptural Iqa' Wheel Auras
+    // MARK: - 7. Iqa' Wheel Aura (Preserved for IqaPortalView)
 
     public static func drawAbstractIqaAura(
         ctx: inout GraphicsContext,
@@ -679,6 +1261,32 @@ public enum SayrArtisticFormRenderer {
 
     // MARK: - Geometric Path Helpers
 
+    private static func starPath(center: CGPoint, points pts: Int, outerR: CGFloat, innerR: CGFloat, rotation: Double = -.pi / 2.0) -> Path {
+        var path = Path()
+        for i in 0..<(pts * 2) {
+            let r = (i % 2 == 0) ? outerR : innerR
+            let a = rotation + (Double(i) * .pi) / Double(pts)
+            let pt = CGPoint(x: center.x + CGFloat(cos(a)) * r, y: center.y + CGFloat(sin(a)) * r)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    private static func rotatedRectPath(center: CGPoint, size: CGFloat, angle: Double) -> Path {
+        let h = size * 0.5
+        let corners = [CGPoint(x: -h, y: -h), CGPoint(x: h, y: -h), CGPoint(x: h, y: h), CGPoint(x: -h, y: h)]
+        let c = CGFloat(cos(angle))
+        let s = CGFloat(sin(angle))
+        var path = Path()
+        for (idx, p) in corners.enumerated() {
+            let rot = CGPoint(x: center.x + p.x * c - p.y * s, y: center.y + p.x * s + p.y * c)
+            if idx == 0 { path.move(to: rot) } else { path.addLine(to: rot) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
     private static func polygonPath(center: CGPoint, rx: CGFloat, ry: CGFloat, sides: Int, rotation: Double) -> Path {
         var path = Path()
         for i in 0..<sides {
@@ -688,24 +1296,5 @@ public enum SayrArtisticFormRenderer {
         }
         path.closeSubpath()
         return path
-    }
-
-    private static func diamondPath(center: CGPoint, radius: CGFloat) -> Path {
-        polygonPath(center: center, rx: radius, ry: radius, sides: 4, rotation: 0)
-    }
-
-    private static func chamferedRectPath(rect: CGRect, chamfer: CGFloat) -> Path {
-        let c = max(2, min(chamfer, min(rect.width, rect.height) * 0.25))
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + c, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - c, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + c))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - c))
-        p.addLine(to: CGPoint(x: rect.maxX - c, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + c, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - c))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + c))
-        p.closeSubpath()
-        return p
     }
 }

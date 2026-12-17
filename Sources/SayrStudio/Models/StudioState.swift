@@ -64,7 +64,9 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 }
 
 public enum WorkbenchTab: String, CaseIterable, Identifiable {
-    case staff
+    case about
+    case neighbors
+    case guide
     case chords
     case earTrainer
     case tuner
@@ -73,24 +75,35 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
+    public var isCoreTheory: Bool {
+        switch self {
+        case .about, .neighbors, .guide: return true
+        default: return false
+        }
+    }
+
     public var title: String {
         switch self {
-        case .staff: return "Pentagrama & Fraseado"
-        case .chords: return "Acordes Modais"
+        case .about: return "Sobre a Escala"
+        case .neighbors: return "Escalas Vizinhas"
+        case .guide: return "Guia de Estudos"
+        case .chords: return "Acordes"
         case .earTrainer: return "Ouvido 24-TET"
-        case .tuner: return "CoreAudio & Afinador"
-        case .repertoire: return "Repertório & Improvisação"
-        case .motif: return "Motif & MIDI/XML"
+        case .tuner: return "Afinador & DSP"
+        case .repertoire: return "Repertório"
+        case .motif: return "Motif & MIDI"
         }
     }
 
     public var icon: String {
         switch self {
-        case .staff: return "music.quarternote.3"
+        case .about: return "info.circle"
+        case .neighbors: return "arrow.triangle.branch"
+        case .guide: return "text.book.closed"
         case .chords: return "square.grid.3x3.fill"
         case .earTrainer: return "ear"
         case .tuner: return "tuningfork"
-        case .repertoire: return "text.book.closed"
+        case .repertoire: return "music.note.list"
         case .motif: return "square.and.arrow.up"
         }
     }
@@ -218,12 +231,18 @@ public final class StudioState: ObservableObject {
     @Published public var mirrorRatio: CGFloat = 0.54
     @Published public var railExpanded: Bool = true
 
+    @Published public var entityMode: EntityMode = .maqam
     @Published public var maqamId: String = "rast"
+    @Published public var selectedJinsId: String = "jins_rast"
+    @Published public var selectedScaleId: String = "scale_ionian"
+    @Published public var selectedChordId: String = "chord_neutral"
+    @Published public var selectedCadenceId: String = "cad_rast_classic"
     @Published public var customScalaMaqam: MaqamDefinition? = nil
     @Published public var rootQ: Int = 0
     @Published public var bpm: Int = 108
     @Published public var a4Hz: Double = 440.0
     @Published public var iqaId: String = "maqsum"
+    @Published public var rhythmRegionFilter: String = "all"
     @Published public var activeIqaBeats: [IqaBeatKind] = MicrotonalTheory.iqaPatterns[0].beats
     @Published public var paletteId: String = "damascus_oud"
     @Published public var architecture: SayrArchitecture = .fluid
@@ -232,7 +251,8 @@ public final class StudioState: ObservableObject {
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
 
-    // Instrument Stage & Workbench Controls (Web Parity + Onda A/B)
+    // Instrument Stage, Separate Staff & Bottom Deck Controls (v9.0 Web Parity)
+    @Published public var showStaffAboveNeck: Bool = true
     @Published public var neckLabelMode: NeckLabelMode = .notes
     @Published public var showNeckGuides: Bool = true
     @Published public var leftHandedMode: Bool = false
@@ -241,8 +261,8 @@ public final class StudioState: ObservableObject {
     @Published public var showOudFingering: Bool = false
     @Published public var fretPositionFilter: Int = 0
     @Published public var workbenchOpen: Bool = true
-    @Published public var workbenchHeight: CGFloat = 268
-    @Published public var activeWorkbenchTab: WorkbenchTab = .staff
+    @Published public var workbenchHeight: CGFloat = 248
+    @Published public var activeWorkbenchTab: WorkbenchTab = .about
     @Published public var highlightedChordId: String? = nil
     @Published public var highlightedChordSteps: Set<Int> = []
     @Published public var activeStaffPitchQ: Int? = nil
@@ -556,6 +576,11 @@ public final class StudioState: ObservableObject {
         MicrotonalTheory.iqaPatterns.first { $0.id == iqaId } ?? MicrotonalTheory.iqaPatterns[0]
     }
 
+    public var filteredIqaPatterns: [IqaPattern] {
+        if rhythmRegionFilter == "all" { return MicrotonalTheory.iqaPatterns }
+        return MicrotonalTheory.iqaPatterns.filter { $0.region == rhythmRegionFilter }
+    }
+
     public var secondaryIqa: IqaPattern {
         MicrotonalTheory.iqaPatterns.first { $0.id == iqaSecondaryId } ?? MicrotonalTheory.iqaPatterns[1]
     }
@@ -768,6 +793,35 @@ public final class StudioState: ObservableObject {
                 try? await Task.sleep(nanoseconds: delayNs)
             }
             await MainActor.run { self.activeStaffPitchQ = nil }
+        }
+    }
+
+    public func playSayrPhrase(_ phrase: SayrPhrase) {
+        previewTask?.cancel()
+        playingPhraseId = phrase.id
+        activePhraseStepIndex = 0
+        let baseQ = 120 + rootQ
+        whisper("Fraseado: \(phrase.title)")
+        previewTask = Task {
+            for (idx, step) in phrase.steps.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + step.intervalQ
+                await MainActor.run {
+                    self.activePhraseStepIndex = idx
+                    self.playNote(quarterTone: q, velocity: step.accent ? 0.92 : 0.74, recordToMotif: false)
+                    self.activeStaffPitchQ = q
+                    let pc = ((q % 24) + 24) % 24
+                    self.oudLastPluckedPitchClassQ = pc
+                    self.fretLastPluckedPitchClass = (pc / 2) % 12
+                }
+                let ns = UInt64(max(120, step.durMs)) * 1_000_000
+                try? await Task.sleep(nanoseconds: ns)
+            }
+            await MainActor.run {
+                self.playingPhraseId = nil
+                self.activePhraseStepIndex = -1
+                self.activeStaffPitchQ = nil
+            }
         }
     }
 

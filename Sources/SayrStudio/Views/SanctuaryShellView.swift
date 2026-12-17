@@ -23,7 +23,7 @@ struct SanctuaryShellView: View {
                         .frame(width: showRailLabels ? 204 : (isNarrow ? 58 : 68))
 
                     VStack(spacing: 0) {
-                        resonanceHeader(palette: p, arch: arch, isCompact: isCompact)
+                        studioHeader(palette: p, arch: arch, isCompact: isCompact)
 
                         // Central Unobstructed Stage
                         Group {
@@ -249,7 +249,6 @@ struct SanctuaryShellView: View {
 
             Divider().overlay(p.line)
 
-            // Master Mini-Mixer & EQ Button (⌘⇧X)
             Button {
                 state.mixerSheetOpen = true
             } label: {
@@ -277,7 +276,6 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Mini-Mixer Master, EQ 3 Bandas & IR Externo (⌘⇧X)")
 
-            // Interactive Study Dossiers Button (⌘J)
             Button {
                 state.studyDrawerOpen = true
             } label: {
@@ -299,7 +297,6 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Dossiês de Estudo Interativos (⌘J)")
 
-            // 16-Theme & 4-Architecture Gallery Button (⌘⇧T)
             Button {
                 state.themeGalleryOpen = true
             } label: {
@@ -340,192 +337,242 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - Top Living Resonance Header
+    // MARK: - Refined Minimalist Editorial Top Bar (Web studio-header parity)
 
-    private func resonanceHeader(palette p: SayrPalette, arch: SayrArchitecture, isCompact: Bool) -> some View {
-        let btnR: CGFloat = arch.controlRadius == 999 ? 16 : arch.controlRadius
+    private func studioHeader(palette p: SayrPalette, arch: SayrArchitecture, isCompact: Bool) -> some View {
+        let capRadius: CGFloat = arch.controlRadius == 999 ? 18 : min(10, arch.controlRadius + 2)
+        let headerTitle = state.inSanctuary ? "Sayr Studio" : state.activePortal.title
+        let headerSubtitle = state.inSanctuary
+            ? "Laboratório acústico e microtonal · \(state.currentMaqam.name) em \(state.currentRoot.label)"
+            : "\(state.currentMaqam.name) · \(state.currentRoot.label) · \(state.currentIqa.name) (\(state.bpm) BPM)"
 
-        return VStack(spacing: 6) {
-            HStack(spacing: 7) {
-                Picker("Maqam", selection: $state.maqamId) {
-                    ForEach(state.allMaqamat) { m in
-                        Text(m.name).tag(m.id)
+        return HStack(spacing: 14) {
+            // Left: Brand Medallion + Editorial Title / Subtitle + v9.0 Badge
+            HStack(spacing: 10) {
+                SayrBrandMedallionView(palette: p, size: 28)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 7) {
+                        Text(headerTitle)
+                            .font(.system(size: 16, weight: .semibold, design: arch.headingDesign))
+                            .tracking(arch.titleTracking * 0.6)
+                            .foregroundStyle(p.ink)
+                            .lineLimit(1)
+
+                        Text("v9.0")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(p.brass.opacity(0.14)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.42), lineWidth: 0.8))
+                    }
+
+                    if !isCompact {
+                        Text(headerSubtitle)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(p.muted)
+                            .lineLimit(1)
                     }
                 }
-                .labelsHidden()
-                .frame(width: 118)
-                .onChange(of: state.maqamId) { _, _ in state.persistPrefs() }
-
-                Picker("Tônica", selection: $state.rootQ) {
-                    ForEach(MicrotonalTheory.roots) { r in
-                        Text(r.label).tag(r.id)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 58)
-                .onChange(of: state.rootQ) { _, _ in state.syncDrone() }
-
-                HStack(spacing: 3) {
-                    Text("\(state.bpm) BPM")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.ink)
-                        .frame(width: 56, alignment: .trailing)
-                    Stepper("", value: $state.bpm, in: 40...220)
-                        .labelsHidden()
-                        .onChange(of: state.bpm) { _, _ in state.rescheduleTransportIfRunning() }
-                    Button("Tap") { state.tapTempo() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-
-                HStack(spacing: 3) {
-                    Text(String(format: "A4 %.0f", state.a4Hz))
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                    Stepper("", value: $state.a4Hz, in: 415...446, step: 1)
-                        .labelsHidden()
-                        .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
-                }
-
-                Button {
-                    state.toggleTransport()
-                } label: {
-                    Label(state.transportRunning ? "Pausar" : "Play Sync", systemImage: state.transportRunning ? "stop.fill" : "play.fill")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: btnR).fill(state.transportRunning ? p.micro : p.brass))
-                        .foregroundStyle(p.ground)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    state.toggleDrone()
-                } label: {
-                    Text("Drone")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: btnR).fill(state.droneEnabled ? p.brass.opacity(0.28) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: btnR).stroke(state.droneEnabled ? p.brass : p.line, lineWidth: 1))
-                        .foregroundStyle(p.ink)
-                }
-                .buttonStyle(.plain)
-
-                if !isCompact {
-                    Slider(value: $state.droneVolume, in: 0...1)
-                        .frame(width: 54)
-                        .tint(p.brass)
-                        .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
-                    headerSecondaryControls(palette: p, btnR: btnR)
-                }
-
-                Spacer(minLength: 4)
-
-                Button {
-                    state.toggleMirror()
-                } label: {
-                    Label("Dividir", systemImage: "rectangle.split.2x1")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: btnR).fill(state.mirrorOpen ? p.brass.opacity(0.25) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: btnR).stroke(state.mirrorOpen ? p.brass : p.line, lineWidth: 1))
-                        .foregroundStyle(p.ink)
-                }
-                .buttonStyle(.plain)
-
-                Button("⌘K") {
-                    state.commandMirrorOpen = true
-                }
-                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: btnR).fill(p.brass))
-                .foregroundStyle(p.ground)
-                .buttonStyle(.plain)
             }
 
-            if isCompact {
-                HStack(spacing: 8) {
-                    Slider(value: $state.droneVolume, in: 0...1)
-                        .frame(width: 68)
-                        .tint(p.brass)
-                        .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
-                    headerSecondaryControls(palette: p, btnR: btnR)
-                    Spacer()
+            Spacer(minLength: 8)
+
+            // Right: Clean Minimalist Controls (Split Audio Capsule + Mic + Theme + Unified Menu)
+            HStack(spacing: 8) {
+                // Split Audio Capsule: [▶ Tocar Escala | ▾]
+                HStack(spacing: 0) {
+                    Button {
+                        state.playSayrPreview()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("Tocar Escala")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(p.ground)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ouvir escala ativa subindo e descendo")
+
+                    Rectangle()
+                        .fill(p.ground.opacity(0.22))
+                        .frame(width: 1, height: 18)
+
+                    Menu {
+                        Button {
+                            state.toggleDrone()
+                        } label: {
+                            Label(state.droneEnabled ? "Desativar Drone 3:2" : "Ativar Drone 3:2", systemImage: state.droneEnabled ? "waveform.circle.fill" : "waveform.circle")
+                        }
+                        Button {
+                            state.toggleTransport()
+                        } label: {
+                            Label(state.transportRunning ? "Pausar Ritmo (\(state.currentIqa.name))" : "Iniciar Ritmo (\(state.currentIqa.name))", systemImage: state.transportRunning ? "stop.fill" : "metronome")
+                        }
+                        Menu("Andamento (\(state.bpm) BPM)") {
+                            Button("Lento · 72 BPM") { state.bpm = 72; state.rescheduleTransportIfRunning() }
+                            Button("Moderado · 96 BPM") { state.bpm = 96; state.rescheduleTransportIfRunning() }
+                            Button("Estudo · 108 BPM") { state.bpm = 108; state.rescheduleTransportIfRunning() }
+                            Button("Ágil · 128 BPM") { state.bpm = 128; state.rescheduleTransportIfRunning() }
+                            Button("Vigoroso · 148 BPM") { state.bpm = 148; state.rescheduleTransportIfRunning() }
+                            Divider()
+                            Button("− 4 BPM") { state.bpm = max(40, state.bpm - 4); state.rescheduleTransportIfRunning() }
+                            Button("+ 4 BPM") { state.bpm = min(220, state.bpm + 4); state.rescheduleTransportIfRunning() }
+                            Button("Tap Tempo") { state.tapTempo() }
+                        }
+                        Menu("Referência A4 (\(Int(state.a4Hz)) Hz)") {
+                            ForEach([415, 432, 440, 442, 444], id: \.self) { hz in
+                                Button("A4 = \(hz) Hz") { state.a4Hz = Double(hz); state.syncDrone() }
+                            }
+                        }
+                        Divider()
+                        Button {
+                            state.toggleRecording()
+                        } label: {
+                            Label(state.isRecording ? "Parar Gravação (\(state.formattedRecordingTime))" : "Gravar Áudio (.WAV)", systemImage: state.isRecording ? "stop.circle.fill" : "record.circle")
+                        }
+                        if state.isRecording {
+                            Button("Adicionar Marca (\(state.recordingMarkerCount))") {
+                                state.addRecordingMarker()
+                            }
+                        }
+                        if state.lastTake != nil && !state.isRecording {
+                            Button("Exportar Último Take (.WAV)...") {
+                                state.exportWavPanel()
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(p.ground)
+                            .frame(width: 28, height: 30)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
                 }
+                .background(RoundedRectangle(cornerRadius: capRadius).fill(p.brass))
+                .overlay(RoundedRectangle(cornerRadius: capRadius).stroke(p.brass.opacity(0.9), lineWidth: 1))
+                .shadow(color: p.brass.opacity(0.22), radius: 8, y: 2)
+
+                // Direct Live Recording Indicator (only visible while recording)
+                if state.isRecording {
+                    Button {
+                        state.toggleRecording()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Circle().fill(p.statusDanger).frame(width: 7, height: 7)
+                            Text(state.formattedRecordingTime)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: capRadius).fill(p.statusDanger.opacity(0.18)))
+                        .overlay(RoundedRectangle(cornerRadius: capRadius).stroke(p.statusDanger.opacity(0.65), lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clique para encerrar a gravação")
+                }
+
+                // Direct Mic Toggle Button
+                Button {
+                    state.toggleMic()
+                } label: {
+                    Image(systemName: state.micListening ? "mic.fill" : "mic")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(state.micListening ? p.statusDanger : p.ink)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: capRadius).fill(state.micListening ? p.statusDanger.opacity(0.18) : p.elevated.opacity(0.85)))
+                        .overlay(RoundedRectangle(cornerRadius: capRadius).stroke(state.micListening ? p.statusDanger.opacity(0.65) : p.lineStrong.opacity(0.7), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help(state.micListening ? "Desativar microfone (análise YIN)" : "Ativar microfone (análise YIN)")
+
+                // Theme Gallery Icon Button
+                Button {
+                    state.themeGalleryOpen = true
+                } label: {
+                    Image(systemName: "paintpalette")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(p.brass)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: capRadius).fill(p.elevated.opacity(0.85)))
+                        .overlay(RoundedRectangle(cornerRadius: capRadius).stroke(p.lineStrong.opacity(0.7), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Galeria de 16 Temas & 4 Arquiteturas (⌘⇧T)")
+
+                // Unified Overflow Menu (⋯)
+                Menu {
+                    Button {
+                        state.toggleMirror()
+                    } label: {
+                        Label(state.mirrorOpen ? "Fechar Tela Dividida" : "Dividir Tela", systemImage: "rectangle.split.2x1")
+                    }
+                    Button {
+                        state.mixerSheetOpen = true
+                    } label: {
+                        Label("Mixer Master, EQ & IR Externo", systemImage: "slider.vertical.3")
+                    }
+                    Button {
+                        state.studyDrawerOpen = true
+                    } label: {
+                        Label("Dossiês de Estudo (14)", systemImage: "book.closed")
+                    }
+                    Divider()
+                    Menu("Exportar") {
+                        Button("Folha de Estudo (PDF Vetorial)...") { state.exportVectorPDFPanel() }
+                        Button("Captura PNG (Alta Resolução)...") { state.exportSnapshotPNGPanel() }
+                        Divider()
+                        Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
+                        Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
+                        Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
+                    }
+                    Button {
+                        state.commandMirrorOpen = true
+                    } label: {
+                        Label("Paleta de Comandos (⌘K)", systemImage: "magnifyingglass")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        state.panicStopAll()
+                    } label: {
+                        Label("Silenciar Tudo", systemImage: "speaker.slash.fill")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: capRadius).fill(p.elevated.opacity(0.85)))
+                        .overlay(RoundedRectangle(cornerRadius: capRadius).stroke(p.lineStrong.opacity(0.7), lineWidth: 1))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Mais ações, exportação e mixer")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
         .background(
             ZStack {
-                p.panel.opacity(0.92)
+                p.panel.opacity(0.86)
                 SayrMaterialSheenOverlay(palette: p)
             }
         )
         .overlay(alignment: .bottom) {
             ZStack {
-                Rectangle().fill(p.brass.opacity(0.24)).frame(height: 1)
+                Rectangle().fill(p.brass.opacity(0.20)).frame(height: 1)
                 SayrTopbarGildedRule(palette: p)
             }
         }
-    }
-
-    @ViewBuilder
-    private func headerSecondaryControls(palette p: SayrPalette, btnR: CGFloat) -> some View {
-        Button {
-            state.toggleRecording()
-        } label: {
-            HStack(spacing: 4) {
-                Circle().fill(state.isRecording ? p.statusDanger : p.muted).frame(width: 7, height: 7)
-                Text(state.isRecording ? state.formattedRecordingTime : "Gravar")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: btnR).fill(state.isRecording ? p.statusDanger.opacity(0.22) : p.elevated))
-            .overlay(RoundedRectangle(cornerRadius: btnR).stroke(state.isRecording ? p.statusDanger : p.line, lineWidth: 1))
-            .foregroundStyle(p.ink)
-        }
-        .buttonStyle(.plain)
-
-        if state.isRecording {
-            Button("+ Marca (\(state.recordingMarkerCount))") {
-                state.addRecordingMarker()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-
-        if state.lastTake != nil && !state.isRecording {
-            Button(".WAV") {
-                state.exportWavPanel()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(.green)
-        }
-
-        Menu("Exportar") {
-            Button("Folha de Estudo (PDF Vetorial)...") { state.exportVectorPDFPanel() }
-            Button("Captura PNG (Alta Resolução)...") { state.exportSnapshotPNGPanel() }
-            Divider()
-            Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
-            Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
-            Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
-        }
-        .menuStyle(.borderlessButton)
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(p.ink)
-
-        Button("Silenciar") {
-            state.panicStopAll()
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .tint(.red)
     }
 
     // MARK: - Stage View
@@ -713,7 +760,6 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            // Live dBFS Peak / RMS Level Meter (click opens Master Mini-Mixer)
             Button {
                 state.mixerSheetOpen = true
             } label: {
@@ -722,7 +768,7 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v8.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v9.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -738,7 +784,7 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - Master Mini-Mixer, 3-Band EQ & Custom IR Overlay (Onda A + Onda C)
+    // MARK: - Master Mini-Mixer, 3-Band EQ & Custom IR Overlay
 
     private func masterMixerOverlay(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         ZStack {
@@ -764,7 +810,6 @@ struct SanctuaryShellView: View {
                         .controlSize(.small)
                 }
 
-                // 3-Bus Master Mini-Mixer
                 HStack(spacing: 12) {
                     mixerSliderCard(title: "Instrumento", value: $state.instrumentGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
                         state.syncMixerAndEQ()
@@ -777,7 +822,6 @@ struct SanctuaryShellView: View {
                     }
                 }
 
-                // 3-Band Master EQ
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("EQUALIZADOR MASTER 3 BANDAS (C++20 BIQUAD)")
@@ -805,7 +849,6 @@ struct SanctuaryShellView: View {
                     }
                 }
 
-                // External .wav IR Convolution Loader (up to 4096 taps via Accelerate vDSP_conv)
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("CONVOLUÇÃO DE CORPO ACÚSTICO (ACCELERATE vDSP)")

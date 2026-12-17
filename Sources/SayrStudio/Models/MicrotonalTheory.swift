@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - 24-TET Quarter-Tone, 30 Maqamat/Modes, 5 Temperaments, 10 Iqa'at, Tunings & Dulab Repertoire (SSOT)
+// MARK: - 24-TET Quarter-Tone, 18+ Maqamat, 9 Ajnas, 15 Scales, 26 Chords, 6 Cadences, 19 Rhythms (SSOT)
 
 public enum NeckLabelMode: String, CaseIterable, Identifiable, Codable {
     case notes
@@ -16,6 +16,36 @@ public enum NeckLabelMode: String, CaseIterable, Identifiable, Codable {
         case .degrees: return "Graus"
         case .cents: return "Cents"
         case .intervals: return "Intervalos"
+        }
+    }
+}
+
+public enum EntityMode: String, CaseIterable, Identifiable, Codable {
+    case maqam
+    case jins
+    case scale
+    case chord
+    case cadence
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .maqam: return "Maqamat"
+        case .jins: return "Blocos (Ajnas)"
+        case .scale: return "Escalas & Modos"
+        case .chord: return "Acordes"
+        case .cadence: return "Cadências"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .maqam: return "Maqam"
+        case .jins: return "Bloco"
+        case .scale: return "Escala"
+        case .chord: return "Acorde"
+        case .cadence: return "Cadência"
         }
     }
 }
@@ -49,46 +79,79 @@ public enum TemperamentProfile: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Micro-intonation offset in cents relative to 24-TET for a given relative quarter-tone step (0..23)
     public func centsOffset(forRelativeQ relQ: Int) -> Double {
         let r = ((relQ % 24) + 24) % 24
         switch self {
-        case .tet24:
-            return 0.0
+        case .tet24: return 0.0
         case .cairo:
             switch r {
-            case 3: return -10.0  // Bayati E- slightly lower
-            case 7: return +10.0  // Rast E- brighter
-            case 21: return +8.0  // Awj B- brighter
+            case 3: return -10.0
+            case 7: return +10.0
+            case 21: return +8.0
             default: return 0.0
             }
         case .levant:
             switch r {
-            case 2: return +12.0  // Hijaz b2 slightly raised
-            case 8: return -12.0  // Hijaz 3 slightly lowered (compressed aug2)
-            case 3: return -12.0  // Bayati gravity
+            case 2: return +12.0
+            case 8: return -12.0
+            case 3: return -12.0
             default: return 0.0
             }
         case .istanbul53:
             switch r {
             case 3: return +8.0
-            case 7: return -10.0  // Segah ~340c
-            case 14: return +2.0  // 53-TET 5th = 701.9c
+            case 7: return -10.0
+            case 14: return +2.0
             case 21: return -9.0
             default: return 0.0
             }
         case .just5:
             switch r {
-            case 4: return +4.0   // 9:8 = 204c
-            case 6: return +16.0  // 6:5 = 316c
-            case 8: return -14.0  // 5:4 = 386c
-            case 10: return -2.0  // 4:3 = 498c
-            case 14: return +2.0  // 3:2 = 702c
-            case 18: return -16.0 // 5:3 = 884c
-            case 22: return -12.0 // 15:8 = 1088c
+            case 4: return +4.0
+            case 6: return +16.0
+            case 8: return -14.0
+            case 10: return -2.0
+            case 14: return +2.0
+            case 18: return -16.0
+            case 22: return -12.0
             default: return 0.0
             }
         }
+    }
+}
+
+public struct PitchClass24: Identifiable, Hashable {
+    public let q: Int
+    public let flat: String
+    public let traditionalName: String
+    public let micro: Bool
+
+    public var id: Int { q }
+}
+
+public struct SayrPhraseStep: Hashable {
+    public let intervalQ: Int
+    public let durMs: Int
+    public let accent: Bool
+
+    public init(intervalQ: Int, durMs: Int, accent: Bool = false) {
+        self.intervalQ = intervalQ
+        self.durMs = durMs
+        self.accent = accent
+    }
+}
+
+public struct SayrPhrase: Identifiable, Hashable {
+    public let id: String
+    public let title: String
+    public let summary: String
+    public let steps: [SayrPhraseStep]
+
+    public init(id: String, title: String, summary: String, steps: [SayrPhraseStep]) {
+        self.id = id
+        self.title = title
+        self.summary = summary
+        self.steps = steps
     }
 }
 
@@ -100,6 +163,58 @@ public struct MaqamDefinition: Identifiable, Hashable {
     public let character: String
     public let steps24: [Int]
     public let emphasisSteps: Set<Int>
+    // Expanded v9.0 Web-Parity fields
+    public let traditionalRootQ: Int
+    public let ghammazQ: Int
+    public let lowerJins: String
+    public let upperJinsAsc: String
+    public let upperJinsDesc: String
+    public let intervalsDesc24: [Int]
+    public let degreesAsc: [String]
+    public let degreesDesc: [String]
+    public let centsDev: [Int: Double]
+    public let linkedCadenceId: String?
+    public let sayrPhrases: [SayrPhrase]
+
+    public init(
+        id: String,
+        name: String,
+        arabicName: String = "",
+        ajnas: String,
+        character: String,
+        steps24: [Int],
+        emphasisSteps: Set<Int>,
+        traditionalRootQ: Int = 0,
+        ghammazQ: Int = 14,
+        lowerJins: String = "",
+        upperJinsAsc: String = "",
+        upperJinsDesc: String = "",
+        intervalsDesc24: [Int]? = nil,
+        degreesAsc: [String] = [],
+        degreesDesc: [String] = [],
+        centsDev: [Int: Double] = [:],
+        linkedCadenceId: String? = nil,
+        sayrPhrases: [SayrPhrase] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.arabicName = arabicName
+        self.ajnas = ajnas
+        self.character = character
+        self.steps24 = steps24
+        self.emphasisSteps = emphasisSteps
+        self.traditionalRootQ = traditionalRootQ
+        self.ghammazQ = ghammazQ
+        self.lowerJins = lowerJins.isEmpty ? ajnas : lowerJins
+        self.upperJinsAsc = upperJinsAsc
+        self.upperJinsDesc = upperJinsDesc.isEmpty ? upperJinsAsc : upperJinsDesc
+        self.intervalsDesc24 = intervalsDesc24 ?? steps24
+        self.degreesAsc = degreesAsc
+        self.degreesDesc = degreesDesc.isEmpty ? degreesAsc : degreesDesc
+        self.centsDev = centsDev
+        self.linkedCadenceId = linkedCadenceId
+        self.sayrPhrases = sayrPhrases
+    }
 
     public func contains(quarterToneFromRoot q: Int) -> Bool {
         let mod = ((q % 24) + 24) % 24
@@ -115,6 +230,59 @@ public struct MaqamDefinition: Identifiable, Hashable {
         let mod = ((relQ % 24) + 24) % 24
         return steps24.firstIndex(of: mod)
     }
+}
+
+public struct JinsDefinition: Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let description: String
+    public let traditionalRootQ: Int
+    public let ghammazQ: Int
+    public let intervalsQ: [Int]
+    public let degrees: [String]
+    public let centsDev: [Double]
+}
+
+public struct ScaleModeDefinition: Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let description: String
+    public let traditionalRootQ: Int
+    public let intervalsQ: [Int]
+    public let degrees: [String]
+    public let ghammazQ: [Int]
+    public let bridgeMaqamId: String
+    public let bridgeText: String
+}
+
+public struct ChordDefinition: Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let shortSymbol: String
+    public let description: String
+    public let traditionalRootQ: Int
+    public let intervalsQ: [Int]
+    public let degrees: [String]
+    public let centsDev: [Int: Double]
+    public let bridgeMaqamId: String
+    public let bridgeText: String
+}
+
+public struct CadenceStep: Hashable {
+    public let roman: String
+    public let chordId: String
+    public let offsetQ: Int
+    public let role: String
+}
+
+public struct CadenceDefinition: Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let description: String
+    public let traditionalRootQ: Int
+    public let bridgeMaqamId: String
+    public let bridgeText: String
+    public let steps: [CadenceStep]
 }
 
 public struct RootNote: Identifiable, Hashable {
@@ -148,11 +316,40 @@ public enum IqaBeatKind: String, Codable, CaseIterable {
     }
 }
 
+public struct CulturalRegionOption: Identifiable, Hashable {
+    public let id: String
+    public let label: String
+}
+
 public struct IqaPattern: Identifiable, Hashable {
     public let id: String
     public let name: String
     public let meterLabel: String
     public let beats: [IqaBeatKind]
+    public let region: String
+    public let subdiv: String
+    public let defaultBpm: Int
+    public let notePt: String
+
+    public init(
+        id: String,
+        name: String,
+        meterLabel: String,
+        beats: [IqaBeatKind],
+        region: String = "arabic_levant",
+        subdiv: String = "",
+        defaultBpm: Int = 96,
+        notePt: String = ""
+    ) {
+        self.id = id
+        self.name = name
+        self.meterLabel = meterLabel
+        self.beats = beats
+        self.region = region
+        self.subdiv = subdiv
+        self.defaultBpm = defaultBpm
+        self.notePt = notePt
+    }
 }
 
 public struct StringCourse: Identifiable, Hashable {
@@ -164,7 +361,15 @@ public struct StringCourse: Identifiable, Hashable {
 public struct InstrumentTuning: Identifiable, Hashable {
     public let id: String
     public let name: String
+    public let description: String
     public let courses: [StringCourse]
+
+    public init(id: String, name: String, description: String = "", courses: [StringCourse]) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.courses = courses
+    }
 
     public var openQuarterTones: [Int] {
         courses.map { $0.openQ }
@@ -176,9 +381,7 @@ public struct ModalChord: Identifiable, Hashable {
     public let degreeRoman: String
     public let name: String
     public let quality: String
-    /// Relative quarter-tone steps (mod 24) from maqam root
     public let relSteps24: [Int]
-    /// Concrete quarter-tone offsets from base octave for playback
     public let voicingOffsets: [Int]
 }
 
@@ -191,7 +394,6 @@ public struct RepertoirePhrase: Identifiable, Hashable {
     public let iqaId: String
     public let bpm: Int
     public let description: String
-    /// Sequence of (quarterToneOffsetFromRoot, beatDurationUnits)
     public let notes: [(offsetQ: Int, beats: Double)]
 
     public static func == (lhs: RepertoirePhrase, rhs: RepertoirePhrase) -> Bool {
@@ -204,11 +406,40 @@ public struct RepertoirePhrase: Identifiable, Hashable {
 }
 
 public enum MicrotonalTheory {
+    // All 24 Pitch Classes (exact from App-Oud-Visualizer/js/core/database.js)
+    public static let pitchClasses24: [PitchClass24] = [
+        PitchClass24(q: 0, flat: "C", traditionalName: "Rast", micro: false),
+        PitchClass24(q: 1, flat: "C+", traditionalName: "Nim Zirkulah", micro: true),
+        PitchClass24(q: 2, flat: "Db", traditionalName: "Zirkulah", micro: false),
+        PitchClass24(q: 3, flat: "D-", traditionalName: "Tik Zirkulah", micro: true),
+        PitchClass24(q: 4, flat: "D", traditionalName: "Dukah", micro: false),
+        PitchClass24(q: 5, flat: "D+", traditionalName: "Nim Kurdi", micro: true),
+        PitchClass24(q: 6, flat: "Eb", traditionalName: "Kurd", micro: false),
+        PitchClass24(q: 7, flat: "E-", traditionalName: "Sikah", micro: true),
+        PitchClass24(q: 8, flat: "E", traditionalName: "Buselik", micro: false),
+        PitchClass24(q: 9, flat: "F-", traditionalName: "Tik Buselik", micro: true),
+        PitchClass24(q: 10, flat: "F", traditionalName: "Jaharkah", micro: false),
+        PitchClass24(q: 11, flat: "F+", traditionalName: "Nim Hijaz", micro: true),
+        PitchClass24(q: 12, flat: "F#", traditionalName: "Hijaz", micro: false),
+        PitchClass24(q: 13, flat: "G-", traditionalName: "Tik Hijaz", micro: true),
+        PitchClass24(q: 14, flat: "G", traditionalName: "Nawa", micro: false),
+        PitchClass24(q: 15, flat: "G+", traditionalName: "Nim Hisar", micro: true),
+        PitchClass24(q: 16, flat: "Ab", traditionalName: "Hisar", micro: false),
+        PitchClass24(q: 17, flat: "A-", traditionalName: "Tik Hisar", micro: true),
+        PitchClass24(q: 18, flat: "A", traditionalName: "Husayni", micro: false),
+        PitchClass24(q: 19, flat: "A+", traditionalName: "Nim Ajam", micro: true),
+        PitchClass24(q: 20, flat: "Bb", traditionalName: "Ajam", micro: false),
+        PitchClass24(q: 21, flat: "B-", traditionalName: "Awj", micro: true),
+        PitchClass24(q: 22, flat: "B", traditionalName: "Mahur", micro: false),
+        PitchClass24(q: 23, flat: "B+", traditionalName: "Tik Mahur", micro: true)
+    ]
+
     public static let roots: [RootNote] = [
         RootNote(id: 0, label: "C", arabic: "Rast"),
-        RootNote(id: 2, label: "C#", arabic: "Zirgulah"),
+        RootNote(id: 2, label: "Db", arabic: "Zirkulah"),
         RootNote(id: 4, label: "D", arabic: "Dukah"),
         RootNote(id: 6, label: "Eb", arabic: "Kurd"),
+        RootNote(id: 7, label: "E-", arabic: "Sikah"),
         RootNote(id: 8, label: "E", arabic: "Buselik"),
         RootNote(id: 10, label: "F", arabic: "Jaharkah"),
         RootNote(id: 12, label: "F#", arabic: "Hijaz"),
@@ -216,188 +447,679 @@ public enum MicrotonalTheory {
         RootNote(id: 16, label: "Ab", arabic: "Hisar"),
         RootNote(id: 18, label: "A", arabic: "Husayni"),
         RootNote(id: 20, label: "Bb", arabic: "Ajam"),
+        RootNote(id: 21, label: "B-", arabic: "Awj"),
         RootNote(id: 22, label: "B", arabic: "Mahur")
     ]
 
+    public static let culturalRegions: [CulturalRegionOption] = [
+        CulturalRegionOption(id: "all", label: "Todos"),
+        CulturalRegionOption(id: "arabic_levant", label: "Árabe & Levante"),
+        CulturalRegionOption(id: "ottoman_balkan", label: "Otomano & Balcãs"),
+        CulturalRegionOption(id: "afro_maghreb", label: "África & Magrebe"),
+        CulturalRegionOption(id: "afro_latin", label: "Afro-Cubano & Latino"),
+        CulturalRegionOption(id: "brazilian", label: "Brasil & Nordeste"),
+        CulturalRegionOption(id: "indian_global", label: "Indiano & Global")
+    ]
+
+    // 18+ Maqamat from database.js + preserved fusion modes
     public static let maqamat: [MaqamDefinition] = [
-        MaqamDefinition(id: "rast", name: "Rast", arabicName: "راست", ajnas: "Jins Rast + Upper Rast", character: "Nobre, luminoso · 3ª e 7ª neutras (-50¢)", steps24: [0, 4, 7, 10, 14, 18, 21], emphasisSteps: [7, 14, 21]),
-        MaqamDefinition(id: "bayati", name: "Bayati", arabicName: "بياتي", ajnas: "Jins Bayati + Nahawand", character: "Íntimo, lírico · 2ª neutra (-50¢)", steps24: [0, 3, 6, 10, 14, 16, 20], emphasisSteps: [3, 10]),
-        MaqamDefinition(id: "hijaz", name: "Hijaz", arabicName: "حجاز", ajnas: "Jins Hijaz + Nahawand/Rast", character: "Dramático, desértico · 2ª aumentada", steps24: [0, 2, 8, 10, 14, 16, 20], emphasisSteps: [2, 8, 10]),
-        MaqamDefinition(id: "nahawand", name: "Nahawand", arabicName: "نهاوند", ajnas: "Jins Nahawand + Hijaz/Kurd", character: "Expressivo, menor harmônico/melódico", steps24: [0, 4, 6, 10, 14, 16, 22], emphasisSteps: [6, 14]),
-        MaqamDefinition(id: "kurd", name: "Kurd", arabicName: "كرد", ajnas: "Jins Kurd + Nahawand", character: "Urbano, frígio contemporâneo", steps24: [0, 2, 6, 10, 14, 16, 20], emphasisSteps: [2, 10]),
-        MaqamDefinition(id: "saba", name: "Saba", arabicName: "صبا", ajnas: "Jins Saba + Hijaz em 3", character: "Nostálgico · 4ª diminuta sobre Bayati", steps24: [0, 3, 6, 8, 12, 16, 20], emphasisSteps: [3, 8]),
-        MaqamDefinition(id: "sikah", name: "Sikah", arabicName: "سيكاه", ajnas: "Jins Sikah + Upper Rast", character: "Suspenso · tônica em quarto de tom", steps24: [0, 3, 7, 11, 14, 17, 21], emphasisSteps: [7, 14]),
-        MaqamDefinition(id: "ajam", name: "Ajam", arabicName: "عجم", ajnas: "Jins Ajam + Upper Ajam", character: "Aberto, majestoso · modo maior", steps24: [0, 4, 8, 10, 14, 18, 22], emphasisSteps: [8, 14]),
-        MaqamDefinition(id: "suznak", name: "Suznak", arabicName: "سوزناك", ajnas: "Jins Rast + Hijaz na 5ª", character: "Luminoso com tensão oriental na 5ª", steps24: [0, 4, 7, 10, 14, 16, 22], emphasisSteps: [7, 14, 16]),
-        MaqamDefinition(id: "hijaz_kar", name: "Hijaz Kar", arabicName: "حجاز كار", ajnas: "Jins Hijaz + Hijaz na 5ª", character: "Suntuoso · dupla 2ª aumentada simétrica", steps24: [0, 2, 8, 10, 14, 16, 22], emphasisSteps: [2, 8, 16]),
-        MaqamDefinition(id: "nikriz", name: "Nikriz", arabicName: "نكريز", ajnas: "Jins Nikriz + Nahawand", character: "Misterioso · 4ª aumentada sobre menor", steps24: [0, 4, 6, 12, 14, 18, 20], emphasisSteps: [6, 12, 14]),
-        MaqamDefinition(id: "nawa_athar", name: "Nawa Athar", arabicName: "نوى أثر", ajnas: "Jins Nikriz + Hijaz Kar", character: "Intenso, cigano oriental · duas 2ªs aumentadas", steps24: [0, 4, 6, 12, 14, 16, 22], emphasisSteps: [6, 12, 22]),
-        MaqamDefinition(id: "huzam", name: "Huzam", arabicName: "هزام", ajnas: "Jins Sikah + Hijaz na 3ª", character: "Elegante, melancólico · família Sikah", steps24: [0, 3, 7, 9, 15, 17, 21], emphasisSteps: [3, 7, 15]),
-        MaqamDefinition(id: "bastanikar", name: "Bastanikar", arabicName: "بسته نكار", ajnas: "Jins Sikah + Saba", character: "Profundo, contemplativo · Sikah + Saba", steps24: [0, 3, 7, 10, 13, 15, 20], emphasisSteps: [3, 7, 13]),
-        MaqamDefinition(id: "farahfaza", name: "Farahfaza", arabicName: "فرحفزا", ajnas: "Jins Nahawand + Kurd", character: "Aveludado · Nahawand com cadência lírica", steps24: [0, 4, 6, 10, 14, 16, 20], emphasisSteps: [6, 14]),
-        MaqamDefinition(id: "athar_kurd", name: "Athar Kurd", arabicName: "أثر كرد", ajnas: "Jins Athar Kurd + Hijaz", character: "Moderno · Kurd com 4ª aumentada", steps24: [0, 2, 6, 12, 14, 16, 22], emphasisSteps: [2, 12, 14]),
-        // 14 Additional Canonical Maqamat & Fusion Modes (30 total)
-        MaqamDefinition(id: "bayati_shuri", name: "Bayati Shuri", arabicName: "بياتي شوري", ajnas: "Jins Bayati + Hijaz na 4ª", character: "Lírico com clímax ardente em Hijaz", steps24: [0, 3, 6, 10, 12, 18, 20], emphasisSteps: [3, 10, 18]),
-        MaqamDefinition(id: "saba_zamzam", name: "Saba Zamzam", arabicName: "صبا زمزم", ajnas: "Jins Saba Zamzam + Hijaz", character: "Saba sem quartos de tom · 2ª menor + 4ª dim", steps24: [0, 2, 6, 8, 12, 16, 20], emphasisSteps: [2, 8]),
-        MaqamDefinition(id: "hijaz_kar_kurd", name: "Hijaz Kar Kurd", arabicName: "حجاز كار كرد", ajnas: "Jins Kurd + Hijaz na 5ª", character: "Clássico otomano · Kurd base + brilho na 5ª", steps24: [0, 2, 6, 10, 14, 16, 22], emphasisSteps: [2, 14, 22]),
-        MaqamDefinition(id: "nairuz", name: "Nairuz", arabicName: "نيروز", ajnas: "Jins Rast + Bayati na 5ª", character: "Festivo · Rast com 6ª neutra na subida", steps24: [0, 4, 7, 10, 14, 17, 20], emphasisSteps: [7, 14, 17]),
-        MaqamDefinition(id: "mahur", name: "Mahur", arabicName: "ماهور", ajnas: "Jins Rast + Ajam na 5ª", character: "Regal · Rast luminoso com 7ª maior", steps24: [0, 4, 7, 10, 14, 18, 22], emphasisSteps: [7, 14, 22]),
-        MaqamDefinition(id: "lami", name: "Lami", arabicName: "لامي", ajnas: "Jins Kurd + Kurd na 4ª", character: "Iraquiano contemporâneo · b2 e b5 melancólicos", steps24: [0, 2, 6, 10, 12, 16, 20], emphasisSteps: [2, 10, 12]),
-        MaqamDefinition(id: "jiharkah", name: "Jiharkah", arabicName: "جهاركاه", ajnas: "Jins Jiharkah + Upper Rast", character: "Radiante · Ajam base com 7ª neutra", steps24: [0, 4, 8, 10, 14, 18, 21], emphasisSteps: [8, 14, 21]),
-        MaqamDefinition(id: "shawq_afza", name: "Shawq Afza", arabicName: "شوق أفزا", ajnas: "Jins Ajam + Saba na 5ª", character: "Alegre e nostálgico · Ajam + cor de Hijaz", steps24: [0, 4, 8, 10, 14, 16, 22], emphasisSteps: [8, 14, 16]),
-        MaqamDefinition(id: "mustaar", name: "Musta'ar", arabicName: "مستعار", ajnas: "Jins Musta'ar + Nahawand", character: "Raro e delicado · Sikah com 2ª aumentada", steps24: [0, 5, 7, 10, 14, 17, 21], emphasisSteps: [5, 7]),
-        MaqamDefinition(id: "yakah", name: "Yakah", arabicName: "يكاه", ajnas: "Jins Rast em G grave", character: "Profundo e solene · registro grave do Oud", steps24: [0, 4, 7, 10, 14, 18, 21], emphasisSteps: [7, 14]),
-        MaqamDefinition(id: "lydian_b7", name: "Lídio b7 (Nordestino)", arabicName: "ليديان", ajnas: "Modo Acústico / Baião", character: "Fusão brasileira e jazz modal · #4 + b7", steps24: [0, 4, 8, 12, 14, 18, 20], emphasisSteps: [12, 20]),
-        MaqamDefinition(id: "dorian_fusion", name: "Dórico Modal", arabicName: "دوري", ajnas: "Jazz Modal / Celta", character: "Sofisticado · menor com 6ª maior", steps24: [0, 4, 6, 10, 14, 18, 20], emphasisSteps: [6, 18]),
-        MaqamDefinition(id: "phrygian_dom", name: "Frígio Dominante", arabicName: "فلامنكو", ajnas: "Flamenco / Al-Andalus", character: "Vigoroso · 12-TET espanhol de Ziryab", steps24: [0, 2, 8, 10, 14, 16, 20], emphasisSteps: [2, 8]),
-        MaqamDefinition(id: "melodic_minor", name: "Menor Melódica", arabicName: "صغير", ajnas: "Jazz Contemporâneo", character: "Cristalino · b3 com 6ª e 7ª maiores", steps24: [0, 4, 6, 10, 14, 18, 22], emphasisSteps: [6, 22])
+        MaqamDefinition(
+            id: "rast", name: "Rast", arabicName: "Rast",
+            ajnas: "Jins Rast (1–2–3-–4–5) + Rast Superior",
+            character: "Matriz fundamental do sistema modal. Caráter nobre e equilibrado, definido pela terça neutra (3-) na subida e pelo 7º grau menor (b7) na descida.",
+            steps24: [0, 4, 7, 10, 14, 18, 21], emphasisSteps: [7, 14, 21],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Rast (1 – 2 – 3- – 4 – 5)",
+            upperJinsAsc: "Bloco Rast Superior (5 – 6 – 7- – 8)",
+            upperJinsDesc: "Bloco Nahawand (5 – 6 – b7 – 8)",
+            intervalsDesc24: [0, 4, 7, 10, 14, 18, 20],
+            degreesAsc: ["1", "2", "3-", "4", "5", "6", "7-", "8"],
+            degreesDesc: ["1", "2", "3-", "4", "5", "6", "b7", "8"],
+            centsDev: [7: -8, 21: -8],
+            linkedCadenceId: "cad_rast_classic",
+            sayrPhrases: [
+                SayrPhrase(id: "rast_1", title: "1. Abertura — Afirmação do Bloco Rast", summary: "Apresenta a tônica tocando a subtônica b7 inferior e repousando sobre a terça neutra (3-).", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 480, accent: true), SayrPhraseStep(intervalQ: 4, durMs: 340),
+                    SayrPhraseStep(intervalQ: 7, durMs: 440, accent: true), SayrPhraseStep(intervalQ: 10, durMs: 320),
+                    SayrPhraseStep(intervalQ: 7, durMs: 360), SayrPhraseStep(intervalQ: 4, durMs: 340),
+                    SayrPhraseStep(intervalQ: 0, durMs: 620, accent: true)
+                ]),
+                SayrPhrase(id: "rast_2", title: "2. Desenvolvimento — Ascensão à Dominante (5)", summary: "Estabelece o 5º grau como novo centro de gravidade e insinua o 7º grau neutro (7-) rumo à oitava.", steps: [
+                    SayrPhraseStep(intervalQ: 14, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 18, durMs: 320),
+                    SayrPhraseStep(intervalQ: 21, durMs: 420), SayrPhraseStep(intervalQ: 24, durMs: 520, accent: true),
+                    SayrPhraseStep(intervalQ: 21, durMs: 320), SayrPhraseStep(intervalQ: 18, durMs: 320),
+                    SayrPhraseStep(intervalQ: 14, durMs: 580, accent: true)
+                ]),
+                SayrPhrase(id: "rast_3", title: "3. Fechamento — Descida com b7 à Tônica", summary: "Usa o 7º grau abaixado (b7) na descida clássica, atravessando o 3- até a resolução definitiva.", steps: [
+                    SayrPhraseStep(intervalQ: 24, durMs: 420, accent: true), SayrPhraseStep(intervalQ: 20, durMs: 360),
+                    SayrPhraseStep(intervalQ: 18, durMs: 320), SayrPhraseStep(intervalQ: 14, durMs: 420, accent: true),
+                    SayrPhraseStep(intervalQ: 10, durMs: 320), SayrPhraseStep(intervalQ: 7, durMs: 400),
+                    SayrPhraseStep(intervalQ: 4, durMs: 320), SayrPhraseStep(intervalQ: 0, durMs: 720, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "bayati", name: "Bayati", arabicName: "Bayati",
+            ajnas: "Bloco Bayati (1–2-–b3–4) + Nahawand",
+            character: "Um dos modos mais populares e líricos do repertório. Sua assinatura é o 2º grau neutro (2-), criando uma abertura íntima e expressiva.",
+            steps24: [0, 3, 6, 10, 14, 16, 20], emphasisSteps: [3, 10],
+            traditionalRootQ: 4, ghammazQ: 10,
+            lowerJins: "Bloco Bayati (1 – 2- – b3 – 4)",
+            upperJinsAsc: "Bloco Nahawand / Rast (4 – 5 – b6 – b7 – 8)",
+            upperJinsDesc: "Bloco Nahawand (4 – 5 – b6 – b7 – 8)",
+            degreesAsc: ["1", "2-", "b3", "4", "5", "b6", "b7", "8"],
+            centsDev: [3: -12],
+            linkedCadenceId: "cad_bayati_classic",
+            sayrPhrases: [
+                SayrPhrase(id: "bay_1", title: "1. Abertura no Tetracorde Bayati", summary: "Expõe o intervalo característico 1 – 2- – b3 com apoio suave no 4º grau.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 360),
+                    SayrPhraseStep(intervalQ: 6, durMs: 380), SayrPhraseStep(intervalQ: 10, durMs: 520, accent: true),
+                    SayrPhraseStep(intervalQ: 6, durMs: 340), SayrPhraseStep(intervalQ: 3, durMs: 360),
+                    SayrPhraseStep(intervalQ: 0, durMs: 620, accent: true)
+                ]),
+                SayrPhrase(id: "bay_2", title: "2. Desenvolvimento no 4º Grau", summary: "Pivota sobre a 4ª justa (G) abrindo o bloco menor rumo ao 5º e b6º graus.", steps: [
+                    SayrPhraseStep(intervalQ: 10, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 14, durMs: 360),
+                    SayrPhraseStep(intervalQ: 16, durMs: 420), SayrPhraseStep(intervalQ: 20, durMs: 400),
+                    SayrPhraseStep(intervalQ: 16, durMs: 320), SayrPhraseStep(intervalQ: 14, durMs: 340),
+                    SayrPhraseStep(intervalQ: 10, durMs: 560, accent: true)
+                ]),
+                SayrPhrase(id: "bay_3", title: "3. Cadência Lírica pelo b3 e 2-", summary: "Resolve do 5º grau descendo com calma sobre o 2º grau neutro até a tônica.", steps: [
+                    SayrPhraseStep(intervalQ: 14, durMs: 420, accent: true), SayrPhraseStep(intervalQ: 10, durMs: 360),
+                    SayrPhraseStep(intervalQ: 6, durMs: 360), SayrPhraseStep(intervalQ: 3, durMs: 440),
+                    SayrPhraseStep(intervalQ: 6, durMs: 280), SayrPhraseStep(intervalQ: 3, durMs: 340),
+                    SayrPhraseStep(intervalQ: 0, durMs: 720, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "hijaz", name: "Hijaz", arabicName: "Hijaz",
+            ajnas: "Bloco Hijaz (1–b2–3–4) + Rast/Nahawand",
+            character: "Imediatamente reconhecível pelo salto de segunda aumentada entre o b2 e a terça maior (3), combinando tensão e dramatismo.",
+            steps24: [0, 2, 8, 10, 14, 17, 20], emphasisSteps: [2, 8, 10],
+            traditionalRootQ: 4, ghammazQ: 10,
+            lowerJins: "Bloco Hijaz (1 – b2 – 3 – 4)",
+            upperJinsAsc: "Bloco Rast (4 – 5 – 6- – b7 – 8)",
+            upperJinsDesc: "Bloco Nahawand (4 – 5 – b6 – b7 – 8)",
+            intervalsDesc24: [0, 2, 8, 10, 14, 16, 20],
+            degreesAsc: ["1", "b2", "3", "4", "5", "6-", "b7", "8"],
+            degreesDesc: ["1", "b2", "3", "4", "5", "b6", "b7", "8"],
+            centsDev: [2: 10, 8: -10, 17: -8],
+            linkedCadenceId: "cad_hijaz_classic",
+            sayrPhrases: [
+                SayrPhrase(id: "hij_1", title: "1. Salto Característico b2–3", summary: "Destaca o coração do bloco Hijaz entre o 4º grau (dominante) e a tônica.", steps: [
+                    SayrPhraseStep(intervalQ: 10, durMs: 480, accent: true), SayrPhraseStep(intervalQ: 8, durMs: 420),
+                    SayrPhraseStep(intervalQ: 2, durMs: 440), SayrPhraseStep(intervalQ: 0, durMs: 560, accent: true),
+                    SayrPhraseStep(intervalQ: 2, durMs: 320), SayrPhraseStep(intervalQ: 8, durMs: 360),
+                    SayrPhraseStep(intervalQ: 10, durMs: 540, accent: true)
+                ]),
+                SayrPhrase(id: "hij_2", title: "2. Extensão Rast sobre o 4º Grau", summary: "Sobe além da dominante revelando a sexta neutra (6-) até a oitava.", steps: [
+                    SayrPhraseStep(intervalQ: 10, durMs: 420, accent: true), SayrPhraseStep(intervalQ: 14, durMs: 360),
+                    SayrPhraseStep(intervalQ: 17, durMs: 420), SayrPhraseStep(intervalQ: 20, durMs: 380),
+                    SayrPhraseStep(intervalQ: 24, durMs: 520, accent: true), SayrPhraseStep(intervalQ: 20, durMs: 340),
+                    SayrPhraseStep(intervalQ: 14, durMs: 480)
+                ]),
+                SayrPhrase(id: "hij_3", title: "3. Resolução Descendente (b6 → 3 → b2 → 1)", summary: "Fecha com o b6 menor na descida, recaindo sobre o salto b2–3 até o repouso final.", steps: [
+                    SayrPhraseStep(intervalQ: 16, durMs: 400), SayrPhraseStep(intervalQ: 14, durMs: 360),
+                    SayrPhraseStep(intervalQ: 10, durMs: 420, accent: true), SayrPhraseStep(intervalQ: 8, durMs: 400),
+                    SayrPhraseStep(intervalQ: 2, durMs: 420), SayrPhraseStep(intervalQ: 0, durMs: 720, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "nahawand", name: "Nahawand", arabicName: "Nahawand",
+            ajnas: "Bloco Nahawand (1–2–b3–4–5) + Hijaz/Kurd",
+            character: "Correspondente modal do universo menor harmônico/natural (12-TET). Combina lirismo ocidental com fraseado cadencial sobre a 5ª justa.",
+            steps24: [0, 4, 6, 10, 14, 16, 22], emphasisSteps: [6, 14],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Nahawand (1 – 2 – b3 – 4 – 5)",
+            upperJinsAsc: "Bloco Hijaz (5 – b6 – 7 – 8)",
+            upperJinsDesc: "Bloco Kurd (5 – b6 – b7 – 8)",
+            intervalsDesc24: [0, 4, 6, 10, 14, 16, 20],
+            degreesAsc: ["1", "2", "b3", "4", "5", "b6", "7", "8"],
+            degreesDesc: ["1", "2", "b3", "4", "5", "b6", "b7", "8"],
+            linkedCadenceId: "cad_nahawand_classic",
+            sayrPhrases: [
+                SayrPhrase(id: "nah_1", title: "1. Pentacorde Menor", summary: "Desenha a base 1 – 2 – b3 – 4 – 5 afirmando a doçura melancólica do Nahawand.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 4, durMs: 320),
+                    SayrPhraseStep(intervalQ: 6, durMs: 420, accent: true), SayrPhraseStep(intervalQ: 10, durMs: 340),
+                    SayrPhraseStep(intervalQ: 14, durMs: 520, accent: true), SayrPhraseStep(intervalQ: 10, durMs: 320),
+                    SayrPhraseStep(intervalQ: 6, durMs: 380), SayrPhraseStep(intervalQ: 0, durMs: 600, accent: true)
+                ]),
+                SayrPhrase(id: "nah_2", title: "2. Tensão Hijaz no 5º Grau", summary: "Introduz a sensível (7º grau maior) no tetracorde superior rumo à oitava.", steps: [
+                    SayrPhraseStep(intervalQ: 14, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 16, durMs: 380),
+                    SayrPhraseStep(intervalQ: 22, durMs: 440), SayrPhraseStep(intervalQ: 24, durMs: 540, accent: true),
+                    SayrPhraseStep(intervalQ: 22, durMs: 320), SayrPhraseStep(intervalQ: 16, durMs: 360),
+                    SayrPhraseStep(intervalQ: 14, durMs: 540, accent: true)
+                ]),
+                SayrPhrase(id: "nah_3", title: "3. Descida Natural pelo b7", summary: "Retorna de forma fluida usando o 7º grau menor (b7) até o repouso na tônica.", steps: [
+                    SayrPhraseStep(intervalQ: 24, durMs: 400, accent: true), SayrPhraseStep(intervalQ: 20, durMs: 360),
+                    SayrPhraseStep(intervalQ: 16, durMs: 340), SayrPhraseStep(intervalQ: 14, durMs: 420, accent: true),
+                    SayrPhraseStep(intervalQ: 10, durMs: 320), SayrPhraseStep(intervalQ: 6, durMs: 360),
+                    SayrPhraseStep(intervalQ: 4, durMs: 320), SayrPhraseStep(intervalQ: 0, durMs: 720, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "kurd", name: "Kurd", arabicName: "Kurd",
+            ajnas: "Bloco Kurd (1–b2–b3–4) + Nahawand",
+            character: "Escala sem quartos de tom (equivalente ao modo Frígio), muito presente na música contemporânea e em canções líricas.",
+            steps24: [0, 2, 6, 10, 14, 16, 20], emphasisSteps: [2, 10],
+            traditionalRootQ: 4, ghammazQ: 10,
+            lowerJins: "Bloco Kurd (1 – b2 – b3 – 4)",
+            upperJinsAsc: "Bloco Nahawand (4 – 5 – b6 – b7 – 8)",
+            degreesAsc: ["1", "b2", "b3", "4", "5", "b6", "b7", "8"],
+            linkedCadenceId: "cad_kurd_classic",
+            sayrPhrases: [
+                SayrPhrase(id: "kur_1", title: "1. Gravidade do Semitom b2", summary: "Expõe o contraste entre o 4º grau e o b2 que puxa para a tônica.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 440, accent: true), SayrPhraseStep(intervalQ: 2, durMs: 340),
+                    SayrPhraseStep(intervalQ: 6, durMs: 420), SayrPhraseStep(intervalQ: 10, durMs: 520, accent: true),
+                    SayrPhraseStep(intervalQ: 6, durMs: 340), SayrPhraseStep(intervalQ: 2, durMs: 380),
+                    SayrPhraseStep(intervalQ: 0, durMs: 620, accent: true)
+                ]),
+                SayrPhrase(id: "kur_2", title: "2. Extensão no 4º e 5º Graus", summary: "Constrói um arco lírico no registro superior através do bloco menor.", steps: [
+                    SayrPhraseStep(intervalQ: 10, durMs: 440, accent: true), SayrPhraseStep(intervalQ: 14, durMs: 380),
+                    SayrPhraseStep(intervalQ: 16, durMs: 420), SayrPhraseStep(intervalQ: 20, durMs: 380),
+                    SayrPhraseStep(intervalQ: 16, durMs: 320), SayrPhraseStep(intervalQ: 14, durMs: 480, accent: true)
+                ]),
+                SayrPhrase(id: "kur_3", title: "3. Fechamento Frígio", summary: "Desce do b6 até repousar na resolução típica b2 → 1.", steps: [
+                    SayrPhraseStep(intervalQ: 14, durMs: 400, accent: true), SayrPhraseStep(intervalQ: 10, durMs: 360),
+                    SayrPhraseStep(intervalQ: 6, durMs: 380), SayrPhraseStep(intervalQ: 2, durMs: 440),
+                    SayrPhraseStep(intervalQ: 0, durMs: 720, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "saba", name: "Saba", arabicName: "Saba",
+            ajnas: "Bloco Saba (1–2-–b3–b4) + Hijaz no b3",
+            character: "Expressão máxima de saudade e intensidade emocional. Sua quarta diminuta (b4) gera uma escala assimétrica.",
+            steps24: [0, 3, 6, 8, 14, 16, 20], emphasisSteps: [3, 8],
+            traditionalRootQ: 4, ghammazQ: 6,
+            lowerJins: "Bloco Saba (1 – 2- – b3 – b4)",
+            upperJinsAsc: "Bloco Hijaz no b3 (b3 – b4 – 5 – b6)",
+            degreesAsc: ["1", "2-", "b3", "b4", "5", "b6", "b7", "b8"],
+            centsDev: [3: -12, 8: -6],
+            sayrPhrases: [
+                SayrPhrase(id: "sab_1", title: "1. Tensão da Quarta Diminuta (b4)", summary: "Apresenta a célula central do Saba apoiada no b3 e na nota b4.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 360),
+                    SayrPhraseStep(intervalQ: 6, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 8, durMs: 480),
+                    SayrPhraseStep(intervalQ: 6, durMs: 360), SayrPhraseStep(intervalQ: 3, durMs: 380),
+                    SayrPhraseStep(intervalQ: 0, durMs: 640, accent: true)
+                ]),
+                SayrPhrase(id: "sab_2", title: "2. Clímax Hijaz sobre o b3", summary: "Expande o bloco Hijaz superposto entre b3, b4, 5 e b6.", steps: [
+                    SayrPhraseStep(intervalQ: 6, durMs: 440, accent: true), SayrPhraseStep(intervalQ: 8, durMs: 380),
+                    SayrPhraseStep(intervalQ: 14, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 16, durMs: 420),
+                    SayrPhraseStep(intervalQ: 14, durMs: 360), SayrPhraseStep(intervalQ: 8, durMs: 380),
+                    SayrPhraseStep(intervalQ: 6, durMs: 560, accent: true)
+                ]),
+                SayrPhrase(id: "sab_3", title: "3. Recolhimento à Tônica", summary: "Retorna do b4 suspirando sobre b3 e 2- até repousar no 1º grau.", steps: [
+                    SayrPhraseStep(intervalQ: 14, durMs: 400), SayrPhraseStep(intervalQ: 8, durMs: 420),
+                    SayrPhraseStep(intervalQ: 6, durMs: 400, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 440),
+                    SayrPhraseStep(intervalQ: 0, durMs: 740, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "sikah", name: "Sikah", arabicName: "Sikah",
+            ajnas: "Tricorde Sikah (1–2–3) + Rast Superior",
+            character: "Baseado diretamente em uma tônica microtonal (E-). Seu primeiro bloco é um tricorde luminoso de caráter contemplativo.",
+            steps24: [0, 3, 7, 11, 14, 17, 21], emphasisSteps: [7, 14],
+            traditionalRootQ: 7, ghammazQ: 7,
+            lowerJins: "Bloco Sikah (1 – 2 – 3)",
+            upperJinsAsc: "Bloco Rast Superior (3 – 4 – 5 – 6 – 7)",
+            degreesAsc: ["1", "2", "3", "4", "5", "6", "7", "8"],
+            centsDev: [0: -8, 14: -8],
+            sayrPhrases: [
+                SayrPhrase(id: "sik_1", title: "1. Tricorde Sikah", summary: "Estabelece a nota microtonal E- como centro estável com apoio no 3º grau (G).", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 520, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 360),
+                    SayrPhraseStep(intervalQ: 7, durMs: 480, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 360),
+                    SayrPhraseStep(intervalQ: 0, durMs: 620, accent: true)
+                ]),
+                SayrPhrase(id: "sik_2", title: "2. Abertura Rast no 3º Grau", summary: "Sobe pelo 4º e 5º graus explorando o brilho do registro superior.", steps: [
+                    SayrPhraseStep(intervalQ: 7, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 11, durMs: 360),
+                    SayrPhraseStep(intervalQ: 14, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 17, durMs: 380),
+                    SayrPhraseStep(intervalQ: 14, durMs: 360), SayrPhraseStep(intervalQ: 7, durMs: 540, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "huzam", name: "Huzam", arabicName: "Huzam",
+            ajnas: "Tricorde Sikah + Hijaz no 3º Grau",
+            character: "Representante célebre da família Sikah: une o tricorde inicial microtonal ao bloco Hijaz no 3º grau.",
+            steps24: [0, 3, 7, 9, 15, 17, 21], emphasisSteps: [3, 7, 15],
+            traditionalRootQ: 7, ghammazQ: 7,
+            lowerJins: "Bloco Sikah (1 – 2 – 3)",
+            upperJinsAsc: "Bloco Hijaz (3 – b4 – 5 – 6)",
+            degreesAsc: ["1", "2", "3", "b4", "5", "6", "7", "8"],
+            centsDev: [0: -8],
+            sayrPhrases: [
+                SayrPhrase(id: "huz_1", title: "1. Base Sikah", summary: "Ancora o tricorde inicial antes de revelar o colorido Hijaz.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 480, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 360),
+                    SayrPhraseStep(intervalQ: 7, durMs: 500, accent: true), SayrPhraseStep(intervalQ: 3, durMs: 340),
+                    SayrPhraseStep(intervalQ: 0, durMs: 580, accent: true)
+                ]),
+                SayrPhrase(id: "huz_2", title: "2. Brilho Hijaz no 3º Grau", summary: "Expõe o salto de segunda aumentada entre o 4º grau bemol e o 5º grau.", steps: [
+                    SayrPhraseStep(intervalQ: 7, durMs: 440, accent: true), SayrPhraseStep(intervalQ: 9, durMs: 400),
+                    SayrPhraseStep(intervalQ: 15, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 17, durMs: 480),
+                    SayrPhraseStep(intervalQ: 15, durMs: 360), SayrPhraseStep(intervalQ: 9, durMs: 360),
+                    SayrPhraseStep(intervalQ: 7, durMs: 540, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "nikriz", name: "Nikriz", arabicName: "Nikriz",
+            ajnas: "Bloco Nikriz (1–2–b3–#4–5) + Nahawand",
+            character: "Combina pentacorde menor com quarta aumentada (#4), gerando um salto de segunda aumentada entre b3 e #4.",
+            steps24: [0, 4, 6, 12, 14, 18, 20], emphasisSteps: [6, 12, 14],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Nikriz (1 – 2 – b3 – #4 – 5)",
+            upperJinsAsc: "Bloco Nahawand (5 – 6 – b7 – 8)",
+            degreesAsc: ["1", "2", "b3", "#4", "5", "6", "b7", "8"],
+            sayrPhrases: [
+                SayrPhrase(id: "nik_1", title: "1. Salto b3–#4 do Nikriz", summary: "Destaca a tensão cromática entre a terça menor e a quarta aumentada.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 4, durMs: 340),
+                    SayrPhraseStep(intervalQ: 6, durMs: 420), SayrPhraseStep(intervalQ: 12, durMs: 440),
+                    SayrPhraseStep(intervalQ: 14, durMs: 540, accent: true), SayrPhraseStep(intervalQ: 12, durMs: 340),
+                    SayrPhraseStep(intervalQ: 6, durMs: 380), SayrPhraseStep(intervalQ: 0, durMs: 600, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "nawa_athar", name: "Nawa Athar", arabicName: "Nawa Athar",
+            ajnas: "Bloco Nikriz + Hijaz Superior",
+            character: "Modo dramático e simétrico com dois saltos de segunda aumentada (b3–#4 e b6–7), célebre em obras instrumentais.",
+            steps24: [0, 4, 6, 12, 14, 16, 22], emphasisSteps: [6, 12, 22],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Nikriz (1 – 2 – b3 – #4 – 5)",
+            upperJinsAsc: "Bloco Hijaz (5 – b6 – 7 – 8)",
+            degreesAsc: ["1", "2", "b3", "#4", "5", "b6", "7", "8"],
+            sayrPhrases: [
+                SayrPhrase(id: "naw_1", title: "1. Pentacorde Nikriz + Hijaz", summary: "Encadeia os dois saltos característicos na subida e descida.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 4, durMs: 320),
+                    SayrPhraseStep(intervalQ: 6, durMs: 400), SayrPhraseStep(intervalQ: 12, durMs: 420),
+                    SayrPhraseStep(intervalQ: 14, durMs: 540, accent: true), SayrPhraseStep(intervalQ: 16, durMs: 380),
+                    SayrPhraseStep(intervalQ: 22, durMs: 460), SayrPhraseStep(intervalQ: 24, durMs: 540, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "ajam", name: "Ajam", arabicName: "Ajam",
+            ajnas: "Bloco Ajam (1–2–3–4–5) + Ajam Superior",
+            character: "Correspondente do modo Maior (12-TET), luminoso e festivo, tradicionalmente estruturado sobre Bb ou C.",
+            steps24: [0, 4, 8, 10, 14, 18, 22], emphasisSteps: [8, 14],
+            traditionalRootQ: 20, ghammazQ: 14,
+            lowerJins: "Bloco Ajam (1 – 2 – 3 – 4 – 5)",
+            upperJinsAsc: "Bloco Ajam Superior (5 – 6 – 7 – 8)",
+            upperJinsDesc: "Bloco Nahawand (5 – 6 – b7 – 8)",
+            intervalsDesc24: [0, 4, 8, 10, 14, 18, 20],
+            degreesAsc: ["1", "2", "3", "4", "5", "6", "7", "8"],
+            degreesDesc: ["1", "2", "3", "4", "5", "6", "b7", "8"],
+            linkedCadenceId: "cad_ajam_classic",
+            sayrPhrases: [
+                SayrPhrase(id: "aja_1", title: "1. Clareza do Pentacorde Ajam", summary: "Afirma a terça maior (3) e a quinta justa (5) com caráter solar e direto.", steps: [
+                    SayrPhraseStep(intervalQ: 0, durMs: 460, accent: true), SayrPhraseStep(intervalQ: 4, durMs: 320),
+                    SayrPhraseStep(intervalQ: 8, durMs: 420, accent: true), SayrPhraseStep(intervalQ: 10, durMs: 320),
+                    SayrPhraseStep(intervalQ: 14, durMs: 520, accent: true), SayrPhraseStep(intervalQ: 8, durMs: 360),
+                    SayrPhraseStep(intervalQ: 0, durMs: 580, accent: true)
+                ])
+            ]
+        ),
+        MaqamDefinition(
+            id: "hijaz_kar", name: "Hijaz Kar", arabicName: "Hijaz Kar",
+            ajnas: "Bloco Hijaz (1–b2–3–4) + Hijaz Superior",
+            character: "Modo simétrico que espelha o bloco Hijaz na base (C) e na dominante (G), com dois saltos de 2ª aumentada.",
+            steps24: [0, 2, 8, 10, 14, 16, 22], emphasisSteps: [2, 8, 16],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Hijaz (1 – b2 – 3 – 4)",
+            upperJinsAsc: "Bloco Hijaz Superior (5 – b6 – 7 – 8)",
+            degreesAsc: ["1", "b2", "3", "4", "5", "b6", "7", "8"],
+            centsDev: [2: 10, 8: -8, 16: 10, 22: -8]
+        ),
+        MaqamDefinition(
+            id: "bayati_shuri", name: "Bayati Shuri", arabicName: "Bayati Shuri",
+            ajnas: "Bloco Bayati + Hijaz na 4ª",
+            character: "Variação apaixonada do Bayati que combina base Bayati (D) com Hijaz sobre o 4º grau (G).",
+            steps24: [0, 3, 6, 10, 12, 18, 20], emphasisSteps: [3, 10, 18],
+            traditionalRootQ: 4, ghammazQ: 10,
+            lowerJins: "Bloco Bayati (1 – 2- – b3 – 4)",
+            upperJinsAsc: "Bloco Hijaz na 4ª (4 – b5 – 6 – b7)",
+            degreesAsc: ["1", "2-", "b3", "4", "b5", "6", "b7", "8"],
+            centsDev: [3: -12, 12: 10, 18: -8]
+        ),
+        MaqamDefinition(
+            id: "suznak", name: "Suznak", arabicName: "Suznak",
+            ajnas: "Bloco Rast + Hijaz na 5ª",
+            character: "Membro nobre da família Rast: combina pentacorde Rast (C) com brilho Hijaz a partir da quinta (G).",
+            steps24: [0, 4, 7, 10, 14, 16, 22], emphasisSteps: [7, 14, 16],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Rast (1 – 2 – 3- – 4 – 5)",
+            upperJinsAsc: "Bloco Hijaz na 5ª (5 – b6 – 7 – 8)",
+            degreesAsc: ["1", "2", "3-", "4", "5", "b6", "7", "8"],
+            centsDev: [7: -8, 16: 10, 22: -8]
+        ),
+        MaqamDefinition(
+            id: "jiharkah", name: "Jiharkah", arabicName: "Jiharkah",
+            ajnas: "Bloco Jiharkah + Rast Superior",
+            character: "Modo alegre centrado em Fá, com base diatônica maior e 7º grau neutro (7-) na subida.",
+            steps24: [0, 4, 8, 10, 14, 18, 21], emphasisSteps: [8, 14, 21],
+            traditionalRootQ: 10, ghammazQ: 14,
+            lowerJins: "Bloco Jiharkah (1 – 2 – 3 – 4 – 5)",
+            upperJinsAsc: "Bloco Rast Superior (5 – 6 – 7- – 8)",
+            upperJinsDesc: "Bloco Nahawand (5 – 6 – b7 – 8)",
+            intervalsDesc24: [0, 4, 8, 10, 14, 18, 20],
+            degreesAsc: ["1", "2", "3", "4", "5", "6", "7-", "8"],
+            degreesDesc: ["1", "2", "3", "4", "5", "6", "b7", "8"],
+            centsDev: [21: -8]
+        ),
+        MaqamDefinition(
+            id: "athar_kurd", name: "Athar Kurd", arabicName: "Athar Kurd",
+            ajnas: "Bloco Athar Kurd + Hijaz Superior",
+            character: "Modo moderno cinematográfico que une base Kurd com 4ª aumentada (#4) e Hijaz superior.",
+            steps24: [0, 2, 6, 12, 14, 16, 22], emphasisSteps: [2, 12, 14],
+            traditionalRootQ: 0, ghammazQ: 14,
+            lowerJins: "Bloco Athar Kurd (1 – b2 – b3 – #4 – 5)",
+            upperJinsAsc: "Bloco Hijaz Superior (5 – b6 – 7 – 8)",
+            degreesAsc: ["1", "b2", "b3", "#4", "5", "b6", "7", "8"],
+            centsDev: [16: 8, 22: -6]
+        ),
+        MaqamDefinition(
+            id: "nahawand_murassah", name: "Nahawand Murassah", arabicName: "Murassah",
+            ajnas: "Bloco Nahawand + Hijaz na 4ª (b5)",
+            character: "Nahawand com 5ª diminuta (Gb): base menor clássica + bloco Hijaz sobre o 4º grau.",
+            steps24: [0, 4, 6, 10, 12, 18, 20], emphasisSteps: [6, 10, 12, 18],
+            traditionalRootQ: 0, ghammazQ: 10,
+            lowerJins: "Bloco Nahawand (1 – 2 – b3 – 4)",
+            upperJinsAsc: "Bloco Hijaz na 4ª (4 – b5 – 6 – b7)",
+            degreesAsc: ["1", "2", "b3", "4", "b5", "6", "b7", "8"],
+            centsDev: [12: 8, 18: -6]
+        ),
+        MaqamDefinition(
+            id: "saba_zamzam", name: "Saba Zamzam", arabicName: "Saba Zamzam",
+            ajnas: "Bloco Saba Zamzam + Hijaz no b3",
+            character: "Versão 12-TET do Saba: substitui a 2ª neutra por b2 mantendo o caráter íntimo da quarta diminuta (b4).",
+            steps24: [0, 2, 6, 8, 14, 16, 20], emphasisSteps: [2, 6, 8],
+            traditionalRootQ: 4, ghammazQ: 6,
+            lowerJins: "Bloco Saba Zamzam (1 – b2 – b3 – b4)",
+            upperJinsAsc: "Bloco Hijaz no b3 (b3 – b4 – 5 – b6)",
+            degreesAsc: ["1", "b2", "b3", "b4", "5", "b6", "b7", "8"]
+        ),
+        // Additional preserved canonical & fusion modes
+        MaqamDefinition(id: "bastanikar", name: "Bastanikar", ajnas: "Bloco Sikah + Saba", character: "Profundo e contemplativo · Sikah + Saba", steps24: [0, 3, 7, 10, 13, 15, 20], emphasisSteps: [3, 7, 13]),
+        MaqamDefinition(id: "farahfaza", name: "Farahfaza", ajnas: "Bloco Nahawand + Kurd", character: "Aveludado · Nahawand com cadência lírica", steps24: [0, 4, 6, 10, 14, 16, 20], emphasisSteps: [6, 14]),
+        MaqamDefinition(id: "nairuz", name: "Nairuz", ajnas: "Bloco Rast + Bayati na 5ª", character: "Festivo · Rast com 6ª neutra na subida", steps24: [0, 4, 7, 10, 14, 17, 20], emphasisSteps: [7, 14, 17]),
+        MaqamDefinition(id: "mahur", name: "Mahur", ajnas: "Bloco Rast + Ajam na 5ª", character: "Regal · Rast luminoso com 7ª maior", steps24: [0, 4, 7, 10, 14, 18, 22], emphasisSteps: [7, 14, 22]),
+        MaqamDefinition(id: "lami", name: "Lami", ajnas: "Bloco Kurd + Kurd na 4ª", character: "Iraquiano contemporâneo · b2 e b5 melancólicos", steps24: [0, 2, 6, 10, 12, 16, 20], emphasisSteps: [2, 10, 12]),
+        MaqamDefinition(id: "lydian_b7", name: "Lídio b7 (Nordestino)", ajnas: "Modo Acústico / Baião", character: "Fusão brasileira e jazz modal · #4 + b7", steps24: [0, 4, 8, 12, 14, 18, 20], emphasisSteps: [12, 20]),
+        MaqamDefinition(id: "dorian_fusion", name: "Dórico Modal", ajnas: "Jazz Modal / Celta", character: "Sofisticado · menor com 6ª maior", steps24: [0, 4, 6, 10, 14, 18, 20], emphasisSteps: [6, 18]),
+        MaqamDefinition(id: "phrygian_dom", name: "Frígio Dominante", ajnas: "Flamenco / Al-Andalus", character: "Vigoroso · 12-TET ibérico", steps24: [0, 2, 8, 10, 14, 16, 20], emphasisSteps: [2, 8]),
+        MaqamDefinition(id: "melodic_minor", name: "Menor Melódica", ajnas: "Jazz Contemporâneo", character: "Cristalino · b3 com 6ª e 7ª maiores", steps24: [0, 4, 6, 10, 14, 18, 22], emphasisSteps: [6, 22])
     ]
 
-    public static let iqaPatterns: [IqaPattern] = [
-        IqaPattern(id: "maqsum", name: "Maqsum", meterLabel: "4/4", beats: [.dum, .tak, .rest, .tak, .dum, .rest, .tak, .rest]),
-        IqaPattern(id: "baladi", name: "Baladi", meterLabel: "4/4", beats: [.dum, .dum, .rest, .tak, .dum, .rest, .tak, .rest]),
-        IqaPattern(id: "samai", name: "Sama'i Thaqil", meterLabel: "10/8", beats: [.dum, .rest, .rest, .tak, .rest, .dum, .dum, .tak, .rest, .rest]),
-        IqaPattern(id: "jurjina", name: "Jurjina", meterLabel: "10/8", beats: [.dum, .rest, .tak, .dum, .rest, .tak, .rest, .tak, .ka, .rest]),
-        IqaPattern(id: "dawr_hindi", name: "Dawr Hindi", meterLabel: "7/8", beats: [.dum, .rest, .tak, .tak, .dum, .tak, .rest]),
-        IqaPattern(id: "wahda", name: "Wahda", meterLabel: "4/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest]),
-        IqaPattern(id: "malfuf", name: "Malfuf", meterLabel: "2/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest]),
-        IqaPattern(id: "ayyub", name: "Ayyub (Zar)", meterLabel: "2/4", beats: [.dum, .rest, .rest, .ka, .dum, .rest, .tak, .rest]),
-        IqaPattern(id: "fox", name: "Fox", meterLabel: "2/4", beats: [.dum, .rest, .tak, .rest, .tak, .rest, .tak, .rest]),
-        IqaPattern(id: "chiftetelli", name: "Chiftetelli", meterLabel: "8/4", beats: [.dum, .rest, .tak, .rest, .tak, .rest, .tak, .rest, .dum, .rest, .dum, .rest, .tak, .rest, .rest, .rest])
+    // 9 Ajnas / Blocos (exact from database.js)
+    public static let ajnasList: [JinsDefinition] = [
+        JinsDefinition(id: "jins_rast", name: "Bloco Rast (Pentacorde)", description: "Bloco fundamental de 5 notas com terça neutra microtonal (1 – 2 – 3- – 4 – 5).", traditionalRootQ: 0, ghammazQ: 14, intervalsQ: [0, 4, 7, 10, 14], degrees: ["1", "2", "3-", "4", "5"], centsDev: [0, 0, -8, 0, 0]),
+        JinsDefinition(id: "jins_bayati", name: "Bloco Bayati (Tetracorde)", description: "Tetracorde lírico definido pela segunda neutra (1 – 2- – b3 – 4).", traditionalRootQ: 4, ghammazQ: 10, intervalsQ: [0, 3, 6, 10], degrees: ["1", "2-", "b3", "4"], centsDev: [0, -12, 0, 0]),
+        JinsDefinition(id: "jins_hijaz", name: "Bloco Hijaz (Tetracorde)", description: "Tetracorde com salto de segunda aumentada entre o 2º e o 3º graus (1 – b2 – 3 – 4).", traditionalRootQ: 4, ghammazQ: 10, intervalsQ: [0, 2, 8, 10], degrees: ["1", "b2", "3", "4"], centsDev: [0, 10, -10, 0]),
+        JinsDefinition(id: "jins_nahawand", name: "Bloco Nahawand (Pentacorde)", description: "Pentacorde menor puro (1 – 2 – b3 – 4 – 5), base para modulações suaves.", traditionalRootQ: 0, ghammazQ: 14, intervalsQ: [0, 4, 6, 10, 14], degrees: ["1", "2", "b3", "4", "5"], centsDev: [0, 0, 0, 0, 0]),
+        JinsDefinition(id: "jins_kurd", name: "Bloco Kurd (Tetracorde)", description: "Tetracorde frígio em 12-TET (1 – b2 – b3 – 4).", traditionalRootQ: 4, ghammazQ: 10, intervalsQ: [0, 2, 6, 10], degrees: ["1", "b2", "b3", "4"], centsDev: [0, 0, 0, 0]),
+        JinsDefinition(id: "jins_ajam", name: "Bloco Ajam (Pentacorde)", description: "Pentacorde maior luminoso (1 – 2 – 3 – 4 – 5).", traditionalRootQ: 20, ghammazQ: 14, intervalsQ: [0, 4, 8, 10, 14], degrees: ["1", "2", "3", "4", "5"], centsDev: [0, 0, 0, 0, 0]),
+        JinsDefinition(id: "jins_sikah", name: "Bloco Sikah (Tricorde)", description: "Tricorde ancorado em nota microtonal de 3 quartos de tom (1 – 2 – 3).", traditionalRootQ: 7, ghammazQ: 7, intervalsQ: [0, 3, 7], degrees: ["1", "2", "3"], centsDev: [-8, 0, 0]),
+        JinsDefinition(id: "jins_saba", name: "Bloco Saba (Tetracorde Dim.)", description: "Tetracorde expressivo com segunda neutra e quarta diminuta (1 – 2- – b3 – b4).", traditionalRootQ: 4, ghammazQ: 6, intervalsQ: [0, 3, 6, 8], degrees: ["1", "2-", "b3", "b4"], centsDev: [0, -12, 0, -6]),
+        JinsDefinition(id: "jins_nikriz", name: "Bloco Nikriz (Pentacorde)", description: "Pentacorde menor com quarta aumentada (1 – 2 – b3 – #4 – 5).", traditionalRootQ: 0, ghammazQ: 14, intervalsQ: [0, 4, 6, 12, 14], degrees: ["1", "2", "b3", "#4", "5"], centsDev: [0, 0, 0, 0, 0])
     ]
 
-    public static let oudTunings: [InstrumentTuning] = [
-        InstrumentTuning(id: "arabic_cc", name: "Árabe Padrão (C–C)", courses: [
-            StringCourse(id: 0, name: "C4", openQ: 120),
-            StringCourse(id: 1, name: "G3", openQ: 110),
-            StringCourse(id: 2, name: "D3", openQ: 100),
-            StringCourse(id: 3, name: "A2", openQ: 90),
-            StringCourse(id: 4, name: "F2", openQ: 82),
-            StringCourse(id: 5, name: "C2", openQ: 72)
+    // 15 Scales / Modes (exact from database.js)
+    public static let scalesCatalog: [ScaleModeDefinition] = [
+        ScaleModeDefinition(id: "scale_ionian", name: "Modo Jônio (Maior)", description: "Escala maior diatônica (12-TET), correspondente estrutural ao Maqam Ajam.", traditionalRootQ: 0, intervalsQ: [0, 4, 8, 10, 14, 18, 22, 24], degrees: ["1", "2", "3", "4", "5", "6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ScaleModeDefinition(id: "scale_dorian", name: "Modo Dórico", description: "Modo menor com 6ª maior natural, muito usado na fusão com jazz modal.", traditionalRootQ: 4, intervalsQ: [0, 4, 6, 10, 14, 18, 20, 24], degrees: ["1", "2", "b3", "4", "5", "6", "b7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ScaleModeDefinition(id: "scale_phrygian", name: "Modo Frígio", description: "Escala menor com 2ª menor (b2), idêntica em alturas ao Maqam Kurd.", traditionalRootQ: 4, intervalsQ: [0, 2, 6, 10, 14, 16, 20, 24], degrees: ["1", "b2", "b3", "4", "5", "b6", "b7", "8"], ghammazQ: [10], bridgeMaqamId: "kurd", bridgeText: "Maqam Kurd"),
+        ScaleModeDefinition(id: "scale_phrygian_dom", name: "Frígio Dominante", description: "Equivalente temperado do Maqam Hijaz (1 – b2 – 3 – 4 – 5 – b6 – b7).", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 10, 14, 16, 20, 24], degrees: ["1", "b2", "3", "4", "5", "b6", "b7", "8"], ghammazQ: [10], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz"),
+        ScaleModeDefinition(id: "scale_aeolian", name: "Modo Eólio (Menor Natural)", description: "Corresponde à descida do Maqam Nahawand (1 – 2 – b3 – 4 – 5 – b6 – b7).", traditionalRootQ: 0, intervalsQ: [0, 4, 6, 10, 14, 16, 20, 24], degrees: ["1", "2", "b3", "4", "5", "b6", "b7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ScaleModeDefinition(id: "scale_harmonic_minor", name: "Menor Harmônica", description: "Corresponde à subida clássica do Maqam Nahawand com sensível maior (7).", traditionalRootQ: 0, intervalsQ: [0, 4, 6, 10, 14, 16, 22, 24], degrees: ["1", "2", "b3", "4", "5", "b6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ScaleModeDefinition(id: "scale_pentatonic_minor", name: "Pentatônica Menor", description: "Escala universal de 5 notas sem semitons; base do Blues, Folk e improvisação aberta.", traditionalRootQ: 4, intervalsQ: [0, 6, 10, 14, 20, 24], degrees: ["1", "b3", "4", "5", "b7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ScaleModeDefinition(id: "scale_pentatonic_major", name: "Pentatônica Maior", description: "Escala luminosa de 5 notas presente na música folk global, celta e brasileira.", traditionalRootQ: 0, intervalsQ: [0, 4, 8, 14, 18, 24], degrees: ["1", "2", "3", "5", "6", "8"], ghammazQ: [14], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ScaleModeDefinition(id: "scale_blues", name: "Escala Blues", description: "Pentatônica menor acrescida da blue note b5 (trítono).", traditionalRootQ: 4, intervalsQ: [0, 6, 10, 12, 14, 20, 24], degrees: ["1", "b3", "4", "b5", "5", "b7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ScaleModeDefinition(id: "scale_blues_micro", name: "Blues Microtonal 24-TET", description: "Explora o braço sem trastes para tocar terça e sétima neutras reais (3- & 7-).", traditionalRootQ: 0, intervalsQ: [0, 7, 10, 12, 14, 21, 24], degrees: ["1", "3-", "4", "b5", "5", "7-", "8"], ghammazQ: [14], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
+        ScaleModeDefinition(id: "scale_lydian_b7", name: "Lídio b7 (Nordestino)", description: "Escala com #4 e b7, assinatura da rabeca nordestina, Baião e Jazz moderno.", traditionalRootQ: 0, intervalsQ: [0, 4, 8, 12, 14, 18, 20, 24], degrees: ["1", "2", "3", "#4", "5", "6", "b7", "8"], ghammazQ: [14], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ScaleModeDefinition(id: "scale_melodic_minor", name: "Menor Melódica (Jazz Minor)", description: "Modo menor com 6ª e 7ª maiores, base da harmonia moderna e do Jazz contemporâneo.", traditionalRootQ: 0, intervalsQ: [0, 4, 6, 10, 14, 18, 22, 24], degrees: ["1", "2", "b3", "4", "5", "6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ScaleModeDefinition(id: "scale_flamenco", name: "Flamenco / Hijaz 12-TET", description: "5º modo da menor harmônica, ponte direta entre Hijaz, Flamenco e Rebetiko.", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 10, 14, 16, 20, 24], degrees: ["1", "b2", "3", "4", "5", "b6", "b7", "8"], ghammazQ: [10], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz"),
+        ScaleModeDefinition(id: "scale_persian_shur", name: "Dastgah Shur (Persa)", description: "Matriz modal persa com 2º grau neutro (2-) e caráter meditativo.", traditionalRootQ: 4, intervalsQ: [0, 3, 6, 10, 14, 16, 20, 24], degrees: ["1", "2-", "b3", "4", "5", "b6", "b7", "8"], ghammazQ: [10], bridgeMaqamId: "bayati", bridgeText: "Maqam Bayati"),
+        ScaleModeDefinition(id: "scale_raga_bhairav", name: "Raga Bhairav / Chahargah", description: "Escala dupla harmônica devocional (1 – b2 – 3 – 4 – 5 – b6 – 7).", traditionalRootQ: 0, intervalsQ: [0, 2, 8, 10, 14, 16, 22, 24], degrees: ["1", "b2", "3", "4", "5", "b6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "hijaz_kar", bridgeText: "Maqam Hijaz Kar")
+    ]
+
+    // 26 Chords (exact from database.js)
+    public static let chordsCatalog: [ChordDefinition] = [
+        ChordDefinition(id: "chord_maj", name: "Tríade Maior", shortSymbol: "", description: "Tríade maior estável (1 – 3 – 5).", traditionalRootQ: 0, intervalsQ: [0, 8, 14], degrees: ["1", "3", "5"], centsDev: [:], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ChordDefinition(id: "chord_min", name: "Tríade Menor", shortSymbol: "m", description: "Tríade menor (1 – b3 – 5).", traditionalRootQ: 0, intervalsQ: [0, 6, 14], degrees: ["1", "b3", "5"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ChordDefinition(id: "chord_neutral", name: "Tríade Neutra (Rast)", shortSymbol: "n", description: "Tríade microtonal com terça neutra (1 – 3- – 5).", traditionalRootQ: 0, intervalsQ: [0, 7, 14], degrees: ["1", "3-", "5"], centsDev: [7: -8], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
+        ChordDefinition(id: "chord_power5", name: "Quinta Aberta (Power 5)", shortSymbol: "5", description: "Intervalo puro de tônica e quinta (1 – 5).", traditionalRootQ: 0, intervalsQ: [0, 14], degrees: ["1", "5"], centsDev: [:], bridgeMaqamId: "bayati", bridgeText: "Maqam Bayati"),
+        ChordDefinition(id: "chord_sus4", name: "Acorde Suspenso (sus4)", shortSymbol: "sus4", description: "Suspensão modal (1 – 4 – 5).", traditionalRootQ: 0, intervalsQ: [0, 10, 14], degrees: ["1", "4", "5"], centsDev: [:], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
+        ChordDefinition(id: "chord_dom7", name: "Dominante (7)", shortSymbol: "7", description: "Tétrade dominante (1 – 3 – 5 – b7).", traditionalRootQ: 14, intervalsQ: [0, 8, 14, 20], degrees: ["1", "3", "5", "b7"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ChordDefinition(id: "chord_min7", name: "Menor com Sétima (m7)", shortSymbol: "m7", description: "Tétrade menor suave (1 – b3 – 5 – b7).", traditionalRootQ: 4, intervalsQ: [0, 6, 14, 20], degrees: ["1", "b3", "5", "b7"], centsDev: [:], bridgeMaqamId: "kurd", bridgeText: "Maqam Kurd"),
+        ChordDefinition(id: "chord_maj7", name: "Maior com 7ª (Maj7)", shortSymbol: "maj7", description: "Acorde maior com 7ª maior (1 – 3 – 5 – 7).", traditionalRootQ: 0, intervalsQ: [0, 8, 14, 22], degrees: ["1", "3", "5", "7"], centsDev: [:], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ChordDefinition(id: "chord_dim", name: "Tríade Diminuta", shortSymbol: "dim", description: "Tríade diminuta tensa (1 – b3 – b5).", traditionalRootQ: 0, intervalsQ: [0, 6, 12], degrees: ["1", "b3", "b5"], centsDev: [:], bridgeMaqamId: "nikriz", bridgeText: "Maqam Nikriz"),
+        ChordDefinition(id: "chord_aug", name: "Tríade Aumentada", shortSymbol: "aug", description: "Tríade simétrica com 5ª aumentada (1 – 3 – #5).", traditionalRootQ: 0, intervalsQ: [0, 8, 16], degrees: ["1", "3", "#5"], centsDev: [:], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ChordDefinition(id: "chord_sus2", name: "Acorde Suspenso (sus2)", shortSymbol: "sus2", description: "Sonoridade aberta sem terça (1 – 2 – 5).", traditionalRootQ: 0, intervalsQ: [0, 4, 14], degrees: ["1", "2", "5"], centsDev: [:], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
+        ChordDefinition(id: "chord_quartal", name: "Acorde Quartal Modal", shortSymbol: "4th", description: "Empilhamento de quartas justas (1 – 4 – b7).", traditionalRootQ: 4, intervalsQ: [0, 10, 20], degrees: ["1", "4", "b7"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Modo Dórico"),
+        ChordDefinition(id: "chord_m7b5", name: "Meio-Diminuto (m7b5)", shortSymbol: "ø7", description: "Tétrade menor com quinta diminuta (1 – b3 – b5 – b7).", traditionalRootQ: 4, intervalsQ: [0, 6, 12, 20], degrees: ["1", "b3", "b5", "b7"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ChordDefinition(id: "chord_dim7", name: "Diminuto com 7ª", shortSymbol: "°7", description: "Tétrade simétrica de terças menores.", traditionalRootQ: 0, intervalsQ: [0, 6, 12, 18], degrees: ["1", "b3", "b5", "bb7"], centsDev: [:], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz"),
+        ChordDefinition(id: "chord_mmaj7", name: "Menor com 7ª Maior", shortSymbol: "m(Maj7)", description: "Tétrade dramática (1 – b3 – 5 – 7).", traditionalRootQ: 0, intervalsQ: [0, 6, 14, 22], degrees: ["1", "b3", "5", "7"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ChordDefinition(id: "chord_6", name: "Maior com 6ª", shortSymbol: "6", description: "Acorde maior cálido (1 – 3 – 5 – 6).", traditionalRootQ: 0, intervalsQ: [0, 8, 14, 18], degrees: ["1", "3", "5", "6"], centsDev: [:], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ChordDefinition(id: "chord_min6", name: "Menor com 6ª", shortSymbol: "m6", description: "Acorde menor dórico (1 – b3 – 5 – 6).", traditionalRootQ: 4, intervalsQ: [0, 6, 14, 18], degrees: ["1", "b3", "5", "6"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Modo Dórico"),
+        ChordDefinition(id: "chord_7sus4", name: "Dominante Suspenso", shortSymbol: "7sus4", description: "Dominante modal aberta (1 – 4 – 5 – b7).", traditionalRootQ: 14, intervalsQ: [0, 10, 14, 20], degrees: ["1", "4", "5", "b7"], centsDev: [:], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
+        ChordDefinition(id: "chord_add9", name: "Maior com 9ª (add9)", shortSymbol: "add9", description: "Tríade maior colorida pela 9ª (1 – 2 – 3 – 5).", traditionalRootQ: 0, intervalsQ: [0, 4, 8, 14], degrees: ["1", "2", "3", "5"], centsDev: [:], bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam"),
+        ChordDefinition(id: "chord_madd9", name: "Menor com 9ª", shortSymbol: "m(add9)", description: "Tríade menor lírica com 9ª (1 – 2 – b3 – 5).", traditionalRootQ: 0, intervalsQ: [0, 4, 6, 14], degrees: ["1", "2", "b3", "5"], centsDev: [:], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
+        ChordDefinition(id: "chord_7b9", name: "Dominante 7(b9)", shortSymbol: "7(b9)", description: "Acorde dominante com 9ª menor (1 – b2 – 3 – 5 – b7).", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 14, 20], degrees: ["1", "b2", "3", "5", "b7"], centsDev: [:], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz"),
+        ChordDefinition(id: "chord_maj7_sharp11", name: "Lídio Maj7(#11)", shortSymbol: "Maj7(#11)", description: "Tétrade luminosa com 4ª aumentada (#11).", traditionalRootQ: 0, intervalsQ: [0, 8, 12, 14, 22], degrees: ["1", "3", "#4", "5", "7"], centsDev: [:], bridgeMaqamId: "ajam", bridgeText: "Modo Lídio"),
+        ChordDefinition(id: "chord_rast7", name: "Tétrade Neutra Rast7", shortSymbol: "Rast7", description: "Terça e sétima neutras 24-TET (1 – 3- – 5 – 7-).", traditionalRootQ: 0, intervalsQ: [0, 7, 14, 21], degrees: ["1", "3-", "5", "7-"], centsDev: [7: -8, 21: -8], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
+        ChordDefinition(id: "chord_sikah", name: "Acorde Sikah 24-TET", shortSymbol: "Sikah", description: "Tríade microtonal de repouso (1 – 3- – 5-).", traditionalRootQ: 7, intervalsQ: [0, 7, 13], degrees: ["1", "3-", "5-"], centsDev: [7: -6, 13: -6], bridgeMaqamId: "sikah", bridgeText: "Maqam Sikah"),
+        ChordDefinition(id: "chord_bayati", name: "Acorde Modal Bayati", shortSymbol: "Bayati", description: "Voicing suspenso com 2ª neutra (1 – 2- – 4 – 5).", traditionalRootQ: 4, intervalsQ: [0, 3, 10, 14], degrees: ["1", "2-", "4", "5"], centsDev: [3: -12], bridgeMaqamId: "bayati", bridgeText: "Maqam Bayati"),
+        ChordDefinition(id: "chord_hijaz", name: "Acorde Modal Hijaz", shortSymbol: "Hijaz", description: "Voicing destacando a tensão b2–3 (1 – b2 – 3 – 5).", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 14], degrees: ["1", "b2", "3", "5"], centsDev: [:], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz")
+    ]
+
+    // 6 Cadences (exact from database.js)
+    public static let cadencesCatalog: [CadenceDefinition] = [
+        CadenceDefinition(id: "cad_rast_classic", name: "Cadência em Maqam Rast", description: "Progressão modal que respeita a terça neutra (3-) e utiliza a subtônica b7.", traditionalRootQ: 0, bridgeMaqamId: "rast", bridgeText: "Maqam Rast", steps: [
+            CadenceStep(roman: "I (n)", chordId: "chord_neutral", offsetQ: 0, role: "Abertura na tônica com terça neutra (3-)"),
+            CadenceStep(roman: "IV", chordId: "chord_maj", offsetQ: 10, role: "Afastamento luminoso no 4º grau"),
+            CadenceStep(roman: "v (5)", chordId: "chord_power5", offsetQ: 14, role: "Apoio aberto na dominante (5º grau)"),
+            CadenceStep(roman: "bVII", chordId: "chord_maj", offsetQ: 20, role: "Subtônica descendente"),
+            CadenceStep(roman: "I (n)", chordId: "chord_neutral", offsetQ: 0, role: "Repouso definitivo na tônica")
         ]),
-        InstrumentTuning(id: "arabic_dd", name: "Árabe Agudo (D–D)", courses: [
-            StringCourse(id: 0, name: "D4", openQ: 124),
-            StringCourse(id: 1, name: "A3", openQ: 114),
-            StringCourse(id: 2, name: "E3", openQ: 104),
-            StringCourse(id: 3, name: "B2", openQ: 94),
-            StringCourse(id: 4, name: "G2", openQ: 86),
-            StringCourse(id: 5, name: "D2", openQ: 76)
+        CadenceDefinition(id: "cad_bayati_classic", name: "Cadência em Maqam Bayati", description: "Acompanhamento aberto evitando choques com o 2º grau neutro (2-).", traditionalRootQ: 4, bridgeMaqamId: "bayati", bridgeText: "Maqam Bayati", steps: [
+            CadenceStep(roman: "i (5)", chordId: "chord_power5", offsetQ: 0, role: "Base aberta sem terça sobre a tônica"),
+            CadenceStep(roman: "iv", chordId: "chord_min", offsetQ: 10, role: "Repouso expressivo no 4º grau"),
+            CadenceStep(roman: "bVII", chordId: "chord_maj", offsetQ: 20, role: "Preparação cadencial pela subtônica"),
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Fechamento lírico na tônica")
         ]),
-        InstrumentTuning(id: "iraqi_cf", name: "Iraquiano (F–C)", courses: [
-            StringCourse(id: 0, name: "F4", openQ: 130),
-            StringCourse(id: 1, name: "C4", openQ: 120),
-            StringCourse(id: 2, name: "G3", openQ: 110),
-            StringCourse(id: 3, name: "D3", openQ: 100),
-            StringCourse(id: 4, name: "A2", openQ: 90),
-            StringCourse(id: 5, name: "C2", openQ: 72)
+        CadenceDefinition(id: "cad_hijaz_classic", name: "Cadência em Maqam Hijaz", description: "Alternância magnética entre a tônica maior (I) e o acorde sobre b2 (bII).", traditionalRootQ: 4, bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz", steps: [
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Afirmação da terça maior do Hijaz"),
+            CadenceStep(roman: "bII", chordId: "chord_maj", offsetQ: 2, role: "Tensão característica do 2º grau bemol"),
+            CadenceStep(roman: "iv", chordId: "chord_min", offsetQ: 10, role: "Desenvolvimento sobre o 4º grau"),
+            CadenceStep(roman: "bII", chordId: "chord_maj", offsetQ: 2, role: "Retorno tenso preparando a resolução"),
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Resolução na tônica")
         ]),
-        InstrumentTuning(id: "turkish", name: "Turco (D–E)", courses: [
-            StringCourse(id: 0, name: "D4", openQ: 124),
-            StringCourse(id: 1, name: "A3", openQ: 114),
-            StringCourse(id: 2, name: "E3", openQ: 104),
-            StringCourse(id: 3, name: "B2", openQ: 94),
-            StringCourse(id: 4, name: "F#2", openQ: 84),
-            StringCourse(id: 5, name: "C#2", openQ: 74)
+        CadenceDefinition(id: "cad_nahawand_classic", name: "Cadência em Maqam Nahawand", description: "Cadência menor clássica com dominante V7 ativando a sensível maior.", traditionalRootQ: 0, bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand", steps: [
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Tônica menor"),
+            CadenceStep(roman: "iv", chordId: "chord_min", offsetQ: 10, role: "Subdominante menor"),
+            CadenceStep(roman: "V7", chordId: "chord_dom7", offsetQ: 14, role: "Dominante com sensível (7)"),
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Resolução definitiva")
         ]),
-        InstrumentTuning(id: "syrian_cf", name: "Sírio Clássico (C–F)", courses: [
-            StringCourse(id: 0, name: "C4", openQ: 120),
-            StringCourse(id: 1, name: "G3", openQ: 110),
-            StringCourse(id: 2, name: "D3", openQ: 100),
-            StringCourse(id: 3, name: "A2", openQ: 90),
-            StringCourse(id: 4, name: "G2", openQ: 86),
-            StringCourse(id: 5, name: "F2", openQ: 82)
+        CadenceDefinition(id: "cad_kurd_classic", name: "Cadência Andaluza / Kurd", description: "Descida modal clássica i – bVII – bVI – bII – i.", traditionalRootQ: 4, bridgeMaqamId: "kurd", bridgeText: "Maqam Kurd", steps: [
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Tônica Kurd"),
+            CadenceStep(roman: "bVII", chordId: "chord_maj", offsetQ: 20, role: "Passagem pelo 7º grau menor"),
+            CadenceStep(roman: "bVI", chordId: "chord_maj", offsetQ: 16, role: "Expansão no b6"),
+            CadenceStep(roman: "bII", chordId: "chord_maj", offsetQ: 2, role: "Tensão frígia no b2"),
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Resolução na tônica")
+        ]),
+        CadenceDefinition(id: "cad_ajam_classic", name: "Cadência em Maqam Ajam", description: "Progressão solar no modo maior (I – IV – V7 – I).", traditionalRootQ: 20, bridgeMaqamId: "ajam", bridgeText: "Maqam Ajam", steps: [
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Tônica maior Ajam"),
+            CadenceStep(roman: "IV", chordId: "chord_maj", offsetQ: 10, role: "Subdominante"),
+            CadenceStep(roman: "V7", chordId: "chord_dom7", offsetQ: 14, role: "Dominante"),
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Resolução na tônica")
         ])
     ]
 
+    // 19 Rhythms (exact from app-sayr-iqa/js/core/rhythmCatalog.js)
+    public static let iqaPatterns: [IqaPattern] = [
+        IqaPattern(id: "maqsum", name: "Maqsum", meterLabel: "4/4", beats: [.dum, .tak, .rest, .tak, .dum, .rest, .tak, .rest], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 96, notePt: "D T · T D · T · — Base clássica do repertório árabe."),
+        IqaPattern(id: "baladi", name: "Baladi", meterLabel: "4/4", beats: [.dum, .dum, .rest, .tak, .dum, .rest, .tak, .rest], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 92, notePt: "D D · T D · T · — Dois Dums graves na abertura."),
+        IqaPattern(id: "saidi", name: "Sa'idi", meterLabel: "4/4", beats: [.dum, .tak, .rest, .dum, .dum, .rest, .tak, .rest], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 100, notePt: "D T · D D · T · — Dois Dums centrais pulsantes."),
+        IqaPattern(id: "wahda", name: "Wahda", meterLabel: "4/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest], region: "arabic_levant", subdiv: "4+4", defaultBpm: 84, notePt: "Espaçoso, ideal para entrada de improvisação e canto."),
+        IqaPattern(id: "malfuf", name: "Malfuf", meterLabel: "2/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest], region: "arabic_levant", subdiv: "3+3+2", defaultBpm: 118, notePt: "Acento 3+3+2 de alta energia para aberturas."),
+        IqaPattern(id: "ayyub", name: "Ayyub (Zar)", meterLabel: "2/4", beats: [.dum, .rest, .rest, .ka, .dum, .rest, .tak, .rest], region: "arabic_levant", subdiv: "3+1+2+2", defaultBpm: 112, notePt: "Ciclo hipnótico para passagens rápidas."),
+        IqaPattern(id: "masmudi_kabir", name: "Masmudi Kabir", meterLabel: "8/4", beats: [.dum, .rest, .dum, .rest, .rest, .rest, .tak, .rest, .dum, .rest, .rest, .rest, .tak, .rest, .tak, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 94, notePt: "Ciclo amplo de 16 subdivisões para peças majestosas."),
+        IqaPattern(id: "jurjina", name: "Jurjina", meterLabel: "10/8", beats: [.dum, .rest, .tak, .dum, .rest, .tak, .rest, .tak, .rest, .rest], region: "arabic_levant", subdiv: "3+2+2+3", defaultBpm: 112, notePt: "Ciclo iraquiano com respiro característico no final."),
+        IqaPattern(id: "samai", name: "Sama'i Thaqil", meterLabel: "10/8", beats: [.dum, .rest, .rest, .tak, .rest, .dum, .dum, .tak, .ka, .rest], region: "ottoman_balkan", subdiv: "3+2+2+3", defaultBpm: 88, notePt: "Ciclo nobre assimétrico das composições clássicas."),
+        IqaPattern(id: "aqsaq", name: "Aqsaq / Aksak", meterLabel: "9/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .tak], region: "ottoman_balkan", subdiv: "2+2+2+3", defaultBpm: 118, notePt: "Passo assimétrico otomano e balcânico com final alongado."),
+        IqaPattern(id: "chaabi_68", name: "Chaabi / Gnawa", meterLabel: "6/8", beats: [.dum, .rest, .tak, .dum, .tak, .rest], region: "afro_maghreb", subdiv: "3+3", defaultBpm: 114, notePt: "Pulso ternário norte-africano compartilhado entre Chaabi e Gnawa."),
+        IqaPattern(id: "bembe_12_8", name: "Sino Bembe", meterLabel: "12/8", beats: [.dum, .rest, .tak, .rest, .tak, .dum, .rest, .tak, .rest, .tak, .rest, .ka], region: "afro_maghreb", subdiv: "2+2+1+2+2+2+1", defaultBpm: 116, notePt: "Matriz ternária assimétrica do Oeste Africano (polirritmia 3:2)."),
+        IqaPattern(id: "son_clave_32", name: "Clave de Son 3:2", meterLabel: "4/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest, .rest, .rest, .dum, .rest, .tak, .rest, .rest, .rest], region: "afro_latin", subdiv: "3+3+4+2+4", defaultBpm: 104, notePt: "Matriz sincopada afro-cubana em 16 subdivisões."),
+        IqaPattern(id: "rumba_clave", name: "Clave de Rumba 3:2", meterLabel: "4/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .rest, .tak, .rest, .rest, .dum, .rest, .tak, .rest, .rest, .rest], region: "afro_latin", subdiv: "3+4+3+2+4", defaultBpm: 106, notePt: "Desloca o 3º golpe da clave de Son para maior tensão."),
+        IqaPattern(id: "baiao", name: "Baião / Zabumba", meterLabel: "2/4", beats: [.dum, .rest, .ka, .dum, .rest, .tak, .dum, .rest], region: "brazilian", subdiv: "3+3+2", defaultBpm: 102, notePt: "Diálogo entre pele grave da zabumba e bacalhau agudo."),
+        IqaPattern(id: "bossa_nova", name: "Bossa Nova", meterLabel: "4/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest, .rest, .rest, .dum, .rest, .rest, .tak, .rest, .rest], region: "brazilian", subdiv: "3+3+4+3+3", defaultBpm: 116, notePt: "Pulso leve em 4/4 com síncope assimétrica brasileira."),
+        IqaPattern(id: "maracatu", name: "Maracatu Nação", meterLabel: "4/4", beats: [.dum, .rest, .ka, .tak, .dum, .dum, .tak, .rest], region: "brazilian", subdiv: "4+4", defaultBpm: 98, notePt: "Marcação grave das alfaias em diálogo com o gonguê."),
+        IqaPattern(id: "tintal_16", name: "Tintal (16 Tempos)", meterLabel: "16/4", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .ka, .rest, .tak, .rest, .dum, .rest, .tak, .rest], region: "indian_global", subdiv: "4+4+4+4", defaultBpm: 108, notePt: "Ciclo clássico indiano com respiro aberto no 3º quadrante."),
+        IqaPattern(id: "rupak_7", name: "Rupak Tala (7)", meterLabel: "7/4", beats: [.tak, .tak, .ka, .dum, .tak, .dum, .tak], region: "indian_global", subdiv: "3+2+2", defaultBpm: 104, notePt: "Ciclo indiano de 7 tempos que abre no tempo leve.")
+    ]
+
+    // 5 Oud Tunings (exact from database.js)
+    public static let oudTunings: [InstrumentTuning] = [
+        InstrumentTuning(
+            id: "arabic_cc", name: "Síria / Árabe Moderna (C–c)",
+            description: "Afinação padrão contemporânea do Levante: quartas justas nas ordens agudas e terça maior F–A entre a 5ª e a 4ª ordens.",
+            courses: [
+                StringCourse(id: 0, name: "1ª c", openQ: 120),
+                StringCourse(id: 1, name: "2ª g", openQ: 110),
+                StringCourse(id: 2, name: "3ª d", openQ: 100),
+                StringCourse(id: 3, name: "4ª A", openQ: 90),
+                StringCourse(id: 4, name: "5ª F", openQ: 82),
+                StringCourse(id: 5, name: "6ª C", openQ: 72)
+            ]
+        ),
+        InstrumentTuning(
+            id: "arabic_classic_ff", name: "Árabe Clássica (F–f)",
+            description: "Afinação clássica com ordem aguda extra em f4, privilegiando o registro brilhante na improvisação.",
+            courses: [
+                StringCourse(id: 0, name: "1ª f", openQ: 130),
+                StringCourse(id: 1, name: "2ª c", openQ: 120),
+                StringCourse(id: 2, name: "3ª g", openQ: 110),
+                StringCourse(id: 3, name: "4ª d", openQ: 100),
+                StringCourse(id: 4, name: "5ª A", openQ: 90),
+                StringCourse(id: 5, name: "6ª F", openQ: 82)
+            ]
+        ),
+        InstrumentTuning(
+            id: "egyptian_dc", name: "Egípcia Tradicional (D–c)",
+            description: "Substitui o F grave por G (segunda maior G–A) e usa bordão em D, ideal para ressonância direta em Bayati e Hijaz.",
+            courses: [
+                StringCourse(id: 0, name: "1ª c", openQ: 120),
+                StringCourse(id: 1, name: "2ª g", openQ: 110),
+                StringCourse(id: 2, name: "3ª d", openQ: 100),
+                StringCourse(id: 3, name: "4ª A", openQ: 90),
+                StringCourse(id: 4, name: "5ª G", openQ: 86),
+                StringCourse(id: 5, name: "6ª D", openQ: 76)
+            ]
+        ),
+        InstrumentTuning(
+            id: "turkish", name: "Turca / Grega (D–a)",
+            description: "Afinação de Istambul (escala mais curta e tensão brilhante), centrada em A e D para repertório otomano e grego.",
+            courses: [
+                StringCourse(id: 0, name: "1ª a", openQ: 114),
+                StringCourse(id: 1, name: "2ª e", openQ: 104),
+                StringCourse(id: 2, name: "3ª B", openQ: 94),
+                StringCourse(id: 3, name: "4ª A", openQ: 90),
+                StringCourse(id: 4, name: "5ª E", openQ: 80),
+                StringCourse(id: 5, name: "6ª D", openQ: 76)
+            ]
+        ),
+        InstrumentTuning(
+            id: "iraqi_cf", name: "Iraquiana / Mounir Bashir (F–f)",
+            description: "Afinação da escola de Bagdá com salto de oitava/quinta nos graves, favorecendo pedais meditativos e contraponto solo.",
+            courses: [
+                StringCourse(id: 0, name: "1ª f", openQ: 130),
+                StringCourse(id: 1, name: "2ª c", openQ: 120),
+                StringCourse(id: 2, name: "3ª g", openQ: 110),
+                StringCourse(id: 3, name: "4ª d", openQ: 100),
+                StringCourse(id: 4, name: "5ª C", openQ: 96),
+                StringCourse(id: 5, name: "6ª F", openQ: 82)
+            ]
+        )
+    ]
+
     public static let guitarTunings: [InstrumentTuning] = [
-        InstrumentTuning(id: "std_e", name: "Standard (E–E)", courses: [
-            StringCourse(id: 0, name: "E4", openQ: 128),
-            StringCourse(id: 1, name: "B3", openQ: 118),
-            StringCourse(id: 2, name: "G3", openQ: 110),
-            StringCourse(id: 3, name: "D3", openQ: 100),
-            StringCourse(id: 4, name: "A2", openQ: 90),
-            StringCourse(id: 5, name: "E2", openQ: 80)
+        InstrumentTuning(id: "std_e", name: "Standard (E–E)", description: "Afinação padrão de guitarra 6 cordas.", courses: [
+            StringCourse(id: 0, name: "1ª e", openQ: 128), StringCourse(id: 1, name: "2ª B", openQ: 118),
+            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
+            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª E", openQ: 80)
         ]),
-        InstrumentTuning(id: "dadgad", name: "DADGAD Modal", courses: [
-            StringCourse(id: 0, name: "D4", openQ: 124),
-            StringCourse(id: 1, name: "A3", openQ: 114),
-            StringCourse(id: 2, name: "G3", openQ: 110),
-            StringCourse(id: 3, name: "D3", openQ: 100),
-            StringCourse(id: 4, name: "A2", openQ: 90),
-            StringCourse(id: 5, name: "D2", openQ: 76)
+        InstrumentTuning(id: "dadgad", name: "DADGAD Modal", description: "Afinação modal aberta em quartas e quintas.", courses: [
+            StringCourse(id: 0, name: "1ª d", openQ: 124), StringCourse(id: 1, name: "2ª A", openQ: 114),
+            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
+            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª D", openQ: 76)
         ]),
-        InstrumentTuning(id: "drop_d", name: "Drop D", courses: [
-            StringCourse(id: 0, name: "E4", openQ: 128),
-            StringCourse(id: 1, name: "B3", openQ: 118),
-            StringCourse(id: 2, name: "G3", openQ: 110),
-            StringCourse(id: 3, name: "D3", openQ: 100),
-            StringCourse(id: 4, name: "A2", openQ: 90),
-            StringCourse(id: 5, name: "D2", openQ: 76)
+        InstrumentTuning(id: "drop_d", name: "Drop D", description: "6ª corda abaixada em um tom para bordões graves.", courses: [
+            StringCourse(id: 0, name: "1ª e", openQ: 128), StringCourse(id: 1, name: "2ª B", openQ: 118),
+            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
+            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª D", openQ: 76)
         ]),
-        InstrumentTuning(id: "open_d", name: "Open D (DADF#AD)", courses: [
-            StringCourse(id: 0, name: "D4", openQ: 124),
-            StringCourse(id: 1, name: "A3", openQ: 114),
-            StringCourse(id: 2, name: "F#3", openQ: 108),
-            StringCourse(id: 3, name: "D3", openQ: 100),
-            StringCourse(id: 4, name: "A2", openQ: 90),
-            StringCourse(id: 5, name: "D2", openQ: 76)
+        InstrumentTuning(id: "open_d", name: "Open D (DADF#AD)", description: "Afinação aberta em Ré maior.", courses: [
+            StringCourse(id: 0, name: "1ª d", openQ: 124), StringCourse(id: 1, name: "2ª A", openQ: 114),
+            StringCourse(id: 2, name: "3ª F#", openQ: 108), StringCourse(id: 3, name: "4ª D", openQ: 100),
+            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª D", openQ: 76)
         ]),
-        InstrumentTuning(id: "all_fourths", name: "Quartas (EADGCF)", courses: [
-            StringCourse(id: 0, name: "F4", openQ: 130),
-            StringCourse(id: 1, name: "C4", openQ: 120),
-            StringCourse(id: 2, name: "G3", openQ: 110),
-            StringCourse(id: 3, name: "D3", openQ: 100),
-            StringCourse(id: 4, name: "A2", openQ: 90),
-            StringCourse(id: 5, name: "E2", openQ: 80)
+        InstrumentTuning(id: "all_fourths", name: "Quartas (EADGCF)", description: "Simetria contínua de quartas justas entre todas as cordas.", courses: [
+            StringCourse(id: 0, name: "1ª f", openQ: 130), StringCourse(id: 1, name: "2ª C", openQ: 120),
+            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
+            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª E", openQ: 80)
         ])
     ]
 
     public static let repertoirePhrases: [RepertoirePhrase] = [
         RepertoirePhrase(
-            id: "dulab_rast", title: "Dulab Rast Clássico", category: "Dulab",
+            id: "dulab_rast", title: "Abertura Rast Clássica", category: "Estudo",
             maqamId: "rast", rootQ: 0, iqaId: "maqsum", bpm: 96,
-            description: "Abertura tradicional que apresenta o Jins Rast (C–D–E-–F–G) e a descida cadencial via Bb.",
+            description: "Frase tradicional que apresenta o bloco Rast (C–D–E-–F–G) e a descida cadencial via Bb.",
             notes: [(0, 1.0), (4, 0.5), (7, 0.5), (10, 0.5), (14, 1.5), (18, 0.5), (21, 0.5), (24, 1.0), (20, 0.5), (18, 0.5), (14, 1.0), (10, 0.5), (7, 0.5), (4, 0.5), (0, 2.0)]
         ),
         RepertoirePhrase(
-            id: "dulab_bayati", title: "Dulab Bayati em D", category: "Dulab",
+            id: "dulab_bayati", title: "Tema Bayati em D", category: "Estudo",
             maqamId: "bayati", rootQ: 4, iqaId: "samai", bpm: 90,
-            description: "Frase lírica centrada no 2º grau neutro E- com atração descendente para o Qarar D.",
+            description: "Frase lírica centrada no 2º grau neutro E- com atração descendente para D.",
             notes: [(10, 1.0), (6, 0.5), (3, 0.5), (0, 1.0), (3, 0.5), (6, 0.5), (10, 1.0), (14, 1.0), (16, 0.5), (14, 0.5), (10, 1.0), (6, 0.5), (3, 0.5), (0, 2.0)]
         ),
         RepertoirePhrase(
-            id: "dulab_hijaz", title: "Dulab Hijaz (Levante)", category: "Dulab",
+            id: "dulab_hijaz", title: "Entrada Hijaz (Levante)", category: "Estudo",
             maqamId: "hijaz", rootQ: 4, iqaId: "maqsum", bpm: 104,
-            description: "Entrada clássica descendo do Ghammaz (G) através da 2ª aumentada (F# → Eb → D).",
+            description: "Descida clássica da dominante (G) através da 2ª aumentada (F# → Eb → D).",
             notes: [(10, 1.0), (8, 0.5), (2, 0.5), (0, 1.0), (2, 0.5), (8, 0.5), (10, 1.0), (14, 1.0), (16, 0.5), (14, 0.5), (10, 0.5), (8, 0.5), (2, 0.5), (0, 2.0)]
         ),
         RepertoirePhrase(
-            id: "taqsim_saba", title: "Istihlal Maqam Saba", category: "Taqsim",
+            id: "taqsim_saba", title: "Improviso Maqam Saba", category: "Improviso",
             maqamId: "saba", rootQ: 4, iqaId: "wahda", bpm: 76,
-            description: "Ato 1 contemplativo destacando a 4ª diminuta (Gb → F) e o lamento do Huzn.",
+            description: "Abertura contemplativa destacando a 4ª diminuta (Gb → F) e a tensão lírica.",
             notes: [(0, 1.5), (3, 0.75), (6, 1.0), (8, 0.75), (6, 1.5), (12, 0.75), (8, 0.75), (6, 1.0), (3, 0.75), (0, 2.0)]
         ),
         RepertoirePhrase(
-            id: "longa_nahawand", title: "Motivo Longa Nahawand", category: "Longa",
+            id: "longa_nahawand", title: "Motivo Nahawand em 2/4", category: "Rápido",
             maqamId: "nahawand", rootQ: 0, iqaId: "malfuf", bpm: 122,
-            description: "Agilidade rítmica em 2/4 explorando a sensível B natural e o salto dramático Ab–B.",
+            description: "Agilidade rítmica em 2/4 explorando a sensível B natural e o salto Ab–B.",
             notes: [(0, 0.5), (4, 0.5), (6, 0.5), (10, 0.5), (14, 1.0), (16, 0.5), (14, 0.5), (22, 0.5), (24, 1.0), (22, 0.5), (16, 0.5), (14, 0.5), (10, 0.5), (6, 0.5), (4, 0.5), (0, 1.5)]
         ),
         RepertoirePhrase(
-            id: "cadencia_andaluza", title: "Cadência Andaluza (Ziryab)", category: "Fusão",
+            id: "cadencia_andaluza", title: "Cadência Andaluza", category: "Fusão",
             maqamId: "phrygian_dom", rootQ: 4, iqaId: "maqsum", bpm: 112,
-            description: "Descida harmônica iv–bIII–bII–I ligando Córdoba ao violão flamenco.",
+            description: "Descida harmônica iv–bIII–bII–I ligando o modal mediterrâneo ao violão flamenco.",
             notes: [(10, 1.0), (14, 0.5), (10, 0.5), (8, 1.0), (10, 0.5), (8, 0.5), (2, 1.0), (8, 0.5), (2, 0.5), (0, 2.0)]
         ),
         RepertoirePhrase(
             id: "blue_maqam_riff", title: "Blue Maqam & Terça Neutra", category: "Fusão",
             maqamId: "rast", rootQ: 4, iqaId: "ayyub", bpm: 100,
-            description: "Diálogo entre a blue note real de 350¢ e o groove hipnótico do Iqa' Ayyub.",
+            description: "Diálogo entre a blue note real de 350¢ e o pulso hipnótico em 2/4.",
             notes: [(0, 0.75), (7, 0.75), (10, 0.5), (14, 1.0), (21, 0.5), (14, 0.5), (10, 0.5), (7, 0.75), (4, 0.5), (0, 1.5)]
         ),
         RepertoirePhrase(
             id: "baiao_lidio", title: "Frase Lídio b7 (Nordeste)", category: "Fusão",
-            maqamId: "lydian_b7", rootQ: 0, iqaId: "fox", bpm: 114,
+            maqamId: "lydian_b7", rootQ: 0, iqaId: "baiao", bpm: 104,
             description: "Modo acústico brasileiro (#4 + b7) idiomático em quartas no Oud e DADGAD.",
             notes: [(0, 0.5), (4, 0.5), (8, 0.5), (12, 0.5), (14, 1.0), (20, 0.5), (18, 0.5), (14, 0.5), (12, 0.5), (8, 0.5), (4, 0.5), (0, 1.5)]
         )
@@ -435,7 +1157,6 @@ public enum MicrotonalTheory {
             ))
         }
 
-        // Add Signature Quartal Voicing (I - IV - VII/bVII) — iconic for Oud & DADGAD
         if steps.count >= 7 {
             let q0 = steps[0]
             let q3 = steps[3]
@@ -468,7 +1189,6 @@ public enum MicrotonalTheory {
     public static var oudCourses: [StringCourse] { oudTunings[0].courses }
     public static var guitarStrings: [StringCourse] { guitarTunings[0].courses }
 
-    /// Converts a 24-TET quarter-tone index (A4 = 138) to Hz with optional regional temperament offset
     public static func frequencyHz(
         forQuarterTone q: Double,
         rootQ: Int = 0,
@@ -487,23 +1207,14 @@ public enum MicrotonalTheory {
     }
 
     public static func noteLabel(forQuarterTone qInt: Int) -> String {
-        let names = [
-            "C", "C+", "C#", "Db-", "D", "D+", "Eb", "E-", "E", "E+",
-            "F", "F+", "F#", "Gb-", "G", "G+", "Ab", "A-", "A", "A+",
-            "Bb", "B-", "B", "B+"
-        ]
+        let names = pitchClasses24.map { $0.flat }
         let idx = ((qInt % 24) + 24) % 24
         let octave = (qInt / 24) - 1
         return "\(names[idx])\(octave)"
     }
 
     public static func pitchClassLabel(forQuarterTone qInt: Int) -> String {
-        let names = [
-            "C", "C+", "C#", "D-", "D", "D+", "Eb", "E-", "E", "E+",
-            "F", "F+", "F#", "G-", "G", "G+", "Ab", "A-", "A", "A+",
-            "Bb", "B-", "B", "B+"
-        ]
         let idx = ((qInt % 24) + 24) % 24
-        return names[idx]
+        return pitchClasses24[idx].flat
     }
 }
