@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT_DIR="$(cd "$MACOS_DIR/.." && pwd)"
+
+APP_NAME="Sayr Studio"
+BUNDLE_ID="labs.sayraudio.studio.macos"
+VERSION="1.0.0"
+BUILD_DIR="$MACOS_DIR/build"
+APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
+
+echo "==> Compilando Sayr Studio nativo para macOS (swiftc Release)..."
+mkdir -p "$BUILD_DIR"
+SDK="$(xcrun --show-sdk-path)"
+ARCH="$(uname -m)"
+BIN_PATH="$BUILD_DIR/SayrStudio"
+
+# shellcheck disable=SC2046
+swiftc -O -parse-as-library \
+  -target "${ARCH}-apple-macosx14.0" \
+  -sdk "$SDK" \
+  -framework AppKit \
+  -framework SwiftUI \
+  -framework AVFoundation \
+  -framework CoreAudio \
+  -framework CoreMIDI \
+  $(find "$MACOS_DIR/Sources/SayrStudio" -name '*.swift' | sort) \
+  -o "$BIN_PATH"
+
+if [[ ! -f "$BIN_PATH" ]]; then
+  echo "Erro: binário SayrStudio não encontrado em $BIN_PATH"
+  exit 1
+fi
+
+echo "==> Montando bundle nativo: $APP_BUNDLE"
+rm -rf "$APP_BUNDLE"
+mkdir -p "$APP_BUNDLE/Contents/MacOS"
+mkdir -p "$APP_BUNDLE/Contents/Resources"
+
+cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/SayrStudio"
+chmod +x "$APP_BUNDLE/Contents/MacOS/SayrStudio"
+
+ICON_SRC="$ROOT_DIR/desktop-tauri/src-tauri/icons/icon.icns"
+if [[ -f "$ICON_SRC" ]]; then
+  cp "$ICON_SRC" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
+
+cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>$APP_NAME</string>
+  <key>CFBundleDisplayName</key>
+  <string>$APP_NAME</string>
+  <key>CFBundleIdentifier</key>
+  <string>$BUNDLE_ID</string>
+  <key>CFBundleVersion</key>
+  <string>$VERSION</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$VERSION</string>
+  <key>CFBundleExecutable</key>
+  <string>SayrStudio</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>O Sayr Studio usa o microfone para análise microtonal de entonação em tempo real no Melograph.</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>sayrpack</string>
+      </array>
+      <key>CFBundleTypeName</key>
+      <string>Sayr Session Pack</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>scl</string>
+      </array>
+      <key>CFBundleTypeName</key>
+      <string>Scala Microtonal Scale</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+    </dict>
+  </array>
+</dict>
+</plist>
+EOF
+
+echo "✓ Bundle macOS nativo gerado com sucesso em:"
+echo "  $APP_BUNDLE"

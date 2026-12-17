@@ -1,0 +1,642 @@
+import SwiftUI
+
+struct SanctuaryShellView: View {
+    @ObservedObject var state: StudioState
+
+    var body: some View {
+        let p = state.palette
+
+        GeometryReader { rootGeo in
+            let winW = rootGeo.size.width
+            let isCompact = winW < 1040
+            let isNarrow = winW < 820
+            let showRailLabels = state.railExpanded && !isCompact
+
+            ZStack {
+                // 1. Smoke & Mirrors Atmospheric Backdrop (always behind UI)
+                smokeAndMirrorsBackground(palette: p)
+
+                // 2. Zero-Overlap 2D Native Shell
+                HStack(spacing: 0) {
+                    portalRail(palette: p, expanded: showRailLabels, isNarrow: isNarrow)
+                        .frame(width: showRailLabels ? 196 : (isNarrow ? 58 : 68))
+
+                    VStack(spacing: 0) {
+                        resonanceHeader(palette: p, isCompact: isCompact)
+
+                        // Central Unobstructed Stage
+                        Group {
+                            if state.inSanctuary {
+                                SanctuaryHomeView(state: state)
+                            } else {
+                                stageView(palette: p)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        telemetryFooter(palette: p, isNarrow: isNarrow)
+                    }
+                }
+
+                // 3. Whisper Toast
+                if let msg = state.whisperMessage {
+                    VStack {
+                        Text(msg)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(p.panel.opacity(0.95)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.65), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                            .padding(.top, 58)
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+
+                // 4. Command Mirror Overlay (⌘K)
+                if state.commandMirrorOpen {
+                    commandMirrorOverlay(palette: p)
+                }
+            }
+            .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
+            .animation(.easeInOut(duration: 0.18), value: showRailLabels)
+        }
+        .background(p.ground)
+    }
+
+    // MARK: - Smoke & Mirrors Atmospheric Backdrop
+
+    private func smokeAndMirrorsBackground(palette p: SayrPalette) -> some View {
+        ZStack {
+            p.ground.ignoresSafeArea()
+            Circle()
+                .fill(p.brass.opacity(state.droneEnabled ? 0.20 : 0.11))
+                .frame(width: 560, height: 560)
+                .blur(radius: 120)
+                .offset(x: -180, y: -240)
+            Circle()
+                .fill(p.micro.opacity(state.droneEnabled ? 0.18 : 0.09))
+                .frame(width: 480, height: 480)
+                .blur(radius: 110)
+                .offset(x: 280, y: 220)
+            Circle()
+                .fill(p.accentBlue.opacity(0.07))
+                .frame(width: 420, height: 420)
+                .blur(radius: 100)
+                .offset(x: -260, y: 180)
+        }
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Mystical Portal Rail (Left)
+
+    private func portalRail(palette p: SayrPalette, expanded: Bool, isNarrow: Bool) -> some View {
+        VStack(spacing: 6) {
+            // Traffic-light breathing room for hiddenTitleBar
+            Spacer().frame(height: 26)
+
+            HStack {
+                Button {
+                    state.showSanctuary()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(p.brass)
+                        if expanded {
+                            Text("Santuário")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(p.ink)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, expanded ? 10 : 4)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(state.inSanctuary ? p.brass.opacity(0.20) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(state.inSanctuary ? p.brass.opacity(0.6) : Color.clear, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Santuário dos Portais (⌘0)")
+
+                if expanded {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            state.railExpanded.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                            .font(.system(size: 12))
+                            .foregroundStyle(p.muted)
+                            .padding(6)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Recolher trilho (⌘\\)")
+                }
+            }
+
+            if !expanded {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        state.railExpanded.toggle()
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12))
+                        .foregroundStyle(p.muted)
+                        .padding(5)
+                }
+                .buttonStyle(.plain)
+                .help("Expandir trilho (⌘\\)")
+            }
+
+            Divider().overlay(p.line).padding(.vertical, 2)
+
+            if expanded {
+                Text("PORTAIS")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.6)
+                    .foregroundStyle(p.brass.opacity(0.85))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
+
+            ForEach(PortalKind.allCases) { portal in
+                let active = !state.inSanctuary && state.activePortal == portal
+                Button {
+                    state.enterPortal(portal)
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: portal.sfSymbol)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(active ? p.brass : p.muted)
+                            .frame(width: 24, height: 24)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(p.brass.opacity(active ? 0.18 : 0.08)))
+                        if expanded {
+                            Text("\(portal.numeral) · \(portal.shortTitle)")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(active ? p.ink : p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, expanded ? 8 : 4)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(active ? p.brass.opacity(0.20) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? p.brass.opacity(0.62) : Color.clear, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help(portal.title)
+            }
+
+            Divider().overlay(p.line).padding(.vertical, 4)
+
+            if expanded {
+                Text("ESPELHOS")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.6)
+                    .foregroundStyle(p.micro.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
+
+            ForEach(MirrorRitual.presets) { ritual in
+                Button {
+                    state.launchRitual(ritual)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(ritual.code)
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.micro)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 5).stroke(p.micro.opacity(0.45), lineWidth: 1))
+                        if expanded {
+                            Text(ritual.title)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, expanded ? 8 : 2)
+                }
+                .buttonStyle(.plain)
+                .help("Ritual \(ritual.title)")
+            }
+
+            Spacer()
+
+            Divider().overlay(p.line)
+
+            Button {
+                state.cyclePalette()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "paintpalette")
+                        .font(.system(size: 13))
+                        .foregroundStyle(p.brass)
+                    if expanded {
+                        Text(state.palette.name)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(p.muted)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 7)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Alternar Paleta WCAG (⌘⇧T)")
+        }
+        .padding(.horizontal, isNarrow ? 5 : 8)
+        .padding(.bottom, 10)
+        .background(p.panel.opacity(0.86))
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(p.brass.opacity(0.22)).frame(width: 1)
+        }
+    }
+
+    // MARK: - Top Living Resonance Header (Fluidly wraps when narrow — zero clipping)
+
+    private func resonanceHeader(palette p: SayrPalette, isCompact: Bool) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                // Maqam Picker
+                Picker("Maqam", selection: $state.maqamId) {
+                    ForEach(MicrotonalTheory.maqamat) { m in
+                        Text(m.name).tag(m.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 112)
+
+                // Root Picker
+                Picker("Tônica", selection: $state.rootQ) {
+                    ForEach(MicrotonalTheory.roots) { r in
+                        Text(r.label).tag(r.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 62)
+                .onChange(of: state.rootQ) { _, _ in state.syncDrone() }
+
+                // BPM Stepper + Tap
+                HStack(spacing: 4) {
+                    Text("\(state.bpm) BPM")
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 60, alignment: .trailing)
+                    Stepper("", value: $state.bpm, in: 40...220)
+                        .labelsHidden()
+                        .onChange(of: state.bpm) { _, _ in state.rescheduleTransportIfRunning() }
+                    Button("Tap") { state.tapTempo() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+
+                // Play Sync
+                Button {
+                    state.toggleTransport()
+                } label: {
+                    Label(state.transportRunning ? "Pausar" : "Play Sync", systemImage: state.transportRunning ? "stop.fill" : "play.fill")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(state.transportRunning ? p.micro : p.brass))
+                        .foregroundStyle(p.ground)
+                }
+                .buttonStyle(.plain)
+
+                // Drone 3:2
+                Button {
+                    state.toggleDrone()
+                } label: {
+                    Text("Drone")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(state.droneEnabled ? p.brass.opacity(0.28) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.droneEnabled ? p.brass : p.line, lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                if !isCompact {
+                    Slider(value: $state.droneVolume, in: 0...1)
+                        .frame(width: 64)
+                        .tint(p.brass)
+                        .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
+                }
+
+                // Panic
+                Button("Silenciar") {
+                    state.panicStopAll()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.red)
+
+                Spacer(minLength: 4)
+
+                // Mirror Toggle
+                Button {
+                    state.toggleMirror()
+                } label: {
+                    Label("Espelho", systemImage: "rectangle.split.2x1")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(state.mirrorOpen ? p.brass.opacity(0.25) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.mirrorOpen ? p.brass : p.line, lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                // Command Mirror (⌘K)
+                Button("⌘K") {
+                    state.commandMirrorOpen = true
+                }
+                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                .foregroundStyle(p.ground)
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(p.panel.opacity(0.88))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(p.brass.opacity(0.22)).frame(height: 1)
+        }
+    }
+
+    // MARK: - Stage View (Primary Portal + Adaptive Horizontal/Vertical Mirror Split)
+
+    private func stageView(palette p: SayrPalette) -> some View {
+        GeometryReader { geo in
+            let autoVertical = geo.size.width < 920
+            let isVertical = state.mirrorAxisPref == .vertical || (state.mirrorAxisPref == .auto && autoVertical)
+
+            if !state.mirrorOpen {
+                portalContent(for: state.activePortal)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isVertical {
+                VStack(spacing: 0) {
+                    portalContent(for: state.activePortal)
+                        .frame(height: max(180, geo.size.height * state.mirrorRatio))
+
+                    mirrorResizerHandle(palette: p, vertical: true, totalSpan: geo.size.height)
+
+                    VStack(spacing: 0) {
+                        mirrorBar(palette: p, isVertical: true)
+                        portalContent(for: state.mirrorPortal)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .background(p.ground.opacity(0.5))
+                }
+            } else {
+                HStack(spacing: 0) {
+                    portalContent(for: state.activePortal)
+                        .frame(width: max(260, geo.size.width * state.mirrorRatio))
+
+                    mirrorResizerHandle(palette: p, vertical: false, totalSpan: geo.size.width)
+
+                    VStack(spacing: 0) {
+                        mirrorBar(palette: p, isVertical: false)
+                        portalContent(for: state.mirrorPortal)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .background(p.ground.opacity(0.5))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func portalContent(for portal: PortalKind) -> some View {
+        switch portal {
+        case .oud: OudPortalView(state: state)
+        case .fretlab: FretLabPortalView(state: state)
+        case .microlab: MicroLabPortalView(state: state)
+        case .melograph: MelographPortalView(state: state)
+        case .iqa: IqaPortalView(state: state)
+        }
+    }
+
+    private func mirrorResizerHandle(palette p: SayrPalette, vertical: Bool, totalSpan: CGFloat) -> some View {
+        ZStack {
+            p.ground.opacity(0.95)
+            Capsule()
+                .fill(p.brass.opacity(0.55))
+                .frame(width: vertical ? 64 : 3, height: vertical ? 3 : 64)
+        }
+        .frame(width: vertical ? nil : 9, height: vertical ? 9 : nil)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture()
+                .onChanged { val in
+                    guard totalSpan > 100 else { return }
+                    let delta = vertical ? val.translation.height : val.translation.width
+                    let next = state.mirrorRatio + (delta / totalSpan) * 0.35
+                    state.mirrorRatio = min(0.74, max(0.28, next))
+                }
+        )
+    }
+
+    private func mirrorBar(palette p: SayrPalette, isVertical: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text("ESPELHO")
+                .font(.system(size: 10, weight: .bold))
+                .tracking(1.4)
+                .foregroundStyle(p.brass)
+
+            Picker("Espelho", selection: $state.mirrorPortal) {
+                ForEach(PortalKind.allCases) { portal in
+                    Text("\(portal.numeral) · \(portal.title)").tag(portal)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 165)
+
+            Spacer()
+
+            Button {
+                state.mirrorAxisPref = isVertical ? .horizontal : .vertical
+            } label: {
+                Image(systemName: isVertical ? "rectangle.split.2x1" : "rectangle.split.1x2")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Alternar divisão Horizontal / Vertical")
+
+            Button {
+                let oldPrimary = state.activePortal
+                state.activePortal = state.mirrorPortal
+                state.mirrorPortal = oldPrimary
+            } label: {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Trocar Portal Principal e Espelho")
+
+            Button {
+                state.mirrorOpen = false
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Fechar Espelho")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(p.panel.opacity(0.92))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(p.line).frame(height: 1)
+        }
+    }
+
+    // MARK: - Telemetry & Scenes Footer
+
+    private func telemetryFooter(palette p: SayrPalette, isNarrow: Bool) -> some View {
+        HStack(spacing: 8) {
+            Menu("Cenas (\(state.scenes.count))") {
+                ForEach(state.scenes) { sc in
+                    Button(sc.name) { state.applyScene(sc) }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(p.ink)
+
+            if !isNarrow {
+                TextField("Nova cena...", text: $state.newSceneName)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .frame(width: 130)
+                    .onSubmit {
+                        state.saveCurrentScene(named: state.newSceneName)
+                        state.newSceneName = ""
+                    }
+            }
+
+            Button("+ Cena") {
+                state.saveCurrentScene(named: state.newSceneName)
+                state.newSceneName = ""
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button("Abrir .sayrpack") { state.openSayrPackPanel() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+            Button("Salvar .sayrpack") { state.saveSayrPackPanel() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+            Spacer()
+
+            Text("Nota: \(state.lastPlayedLabel)\(state.lastPlayedHz > 0 ? String(format: " · %.1f Hz", state.lastPlayedHz) : "")")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(p.muted)
+
+            Text("COREAUDIO · MACOS NATIVE")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(p.brass.opacity(0.16)))
+                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 1))
+                .foregroundStyle(p.brass)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(p.panel.opacity(0.92))
+        .overlay(alignment: .top) {
+            Rectangle().fill(p.brass.opacity(0.20)).frame(height: 1)
+        }
+    }
+
+    // MARK: - Command Mirror Overlay (⌘K)
+
+    private func commandMirrorOverlay(palette p: SayrPalette) -> some View {
+        let q = state.cmdQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        return ZStack {
+            Color.black.opacity(0.62)
+                .ignoresSafeArea()
+                .onTapGesture { state.commandMirrorOpen = false }
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("ESPELHO DE COMANDOS")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(1.8)
+                        .foregroundStyle(p.brass)
+                    Spacer()
+                    Button("Fechar") { state.commandMirrorOpen = false }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+
+                TextField("Ir para portal, ritual, maqam ou ação...", text: $state.cmdQuery)
+                    .textFieldStyle(.roundedBorder)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(PortalKind.allCases.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { portal in
+                            cmdRow(title: "\(portal.numeral) · \(portal.title)", tag: "PORTAL", palette: p) {
+                                state.enterPortal(portal)
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        ForEach(MirrorRitual.presets.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { ritual in
+                            cmdRow(title: ritual.title, tag: "ESPELHO", palette: p) {
+                                state.launchRitual(ritual)
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        ForEach(MicrotonalTheory.maqamat.filter { q.isEmpty || $0.name.lowercased().contains(q) }) { m in
+                            cmdRow(title: "Maqam \(m.name) (\(m.arabicName))", tag: "MAQAM", palette: p) {
+                                state.maqamId = m.id
+                                state.commandMirrorOpen = false
+                                state.whisper("Maqam \(m.name)")
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 280)
+            }
+            .padding(18)
+            .frame(width: 480)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.panel))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.55), lineWidth: 1))
+            .shadow(color: .black.opacity(0.6), radius: 30, y: 12)
+        }
+    }
+
+    private func cmdRow(title: String, tag: String, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(p.ink)
+                Spacer()
+                Text(tag).font(.system(size: 9.5, weight: .bold)).foregroundStyle(p.brass)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated.opacity(0.75)))
+        }
+        .buttonStyle(.plain)
+    }
+}
