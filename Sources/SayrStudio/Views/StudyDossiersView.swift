@@ -3,6 +3,7 @@ import SwiftUI
 private enum StudyDetailTab: String, CaseIterable, Identifiable {
     case dossier
     case coach
+    case repertoire
     case notebook
 
     var id: String { rawValue }
@@ -11,6 +12,7 @@ private enum StudyDetailTab: String, CaseIterable, Identifiable {
         switch self {
         case .dossier: return "Dossiê & Teoria"
         case .coach: return "Coach & Prática"
+        case .repertoire: return "Repertório"
         case .notebook: return "Caderno & Revisão"
         }
     }
@@ -19,6 +21,7 @@ private enum StudyDetailTab: String, CaseIterable, Identifiable {
         switch self {
         case .dossier: return "book.pages"
         case .coach: return "metronome.fill"
+        case .repertoire: return "music.quarternote.3"
         case .notebook: return "pencil.and.list.clipboard"
         }
     }
@@ -542,6 +545,8 @@ struct StudyDossiersView: View {
                                     dossierTheoryPane(active, palette: p, arch: arch)
                                 case .coach:
                                     coachPracticePane(active, palette: p, arch: arch)
+                                case .repertoire:
+                                    repertoirePane(palette: p, arch: arch)
                                 case .notebook:
                                     notebookReviewPane(active, palette: p, arch: arch)
                                 }
@@ -752,18 +757,35 @@ struct StudyDossiersView: View {
                 }
             }
 
-            if !active.tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(active.tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                                .foregroundStyle(p.muted)
+            HStack(spacing: 8) {
+                if !active.tags.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(active.tags, id: \.self) { tag in
+                                Text(tag)
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                    .foregroundStyle(p.muted)
+                            }
                         }
                     }
+                }
+                if state.activeLessonValidationId == active.id {
+                    let totalDeg = max(1, state.activeEntity.steps24.count)
+                    let validDeg = state.lessonValidatedDegrees.count
+                    HStack(spacing: 5) {
+                        Image(systemName: validDeg >= totalDeg ? "checkmark.seal.fill" : "waveform.path.ecg")
+                            .font(.system(size: 9.5))
+                        Text("Sayr ao Vivo: \(validDeg)/\(totalDeg) graus")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill((validDeg >= totalDeg ? p.statusOk : p.brass).opacity(0.18)))
+                    .overlay(Capsule().stroke((validDeg >= totalDeg ? p.statusOk : p.brass).opacity(0.55), lineWidth: 0.8))
+                    .foregroundStyle(validDeg >= totalDeg ? p.statusOk : p.brass)
                 }
             }
         }
@@ -1295,7 +1317,184 @@ struct StudyDossiersView: View {
         }
     }
 
-    // MARK: - Tab 3: Caderno & Revisão Espaçada
+    // MARK: - Tab 3: Repertório Tradicional Interativo (v26.0)
+
+    private func repertoirePane(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let piece = state.selectedRepertoirePiece
+        let mCount = max(1, piece.measures.count)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("CADERNO DE REPERTÓRIO TRADICIONAL · LOOP A–B & WAV 24-BIT")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.4)
+                    .foregroundStyle(p.brass)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(TraditionalRepertoireCatalog.pieces) { item in
+                            let sel = item.id == piece.id
+                            Button {
+                                state.loadRepertoirePiece(item)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.system(size: 11.5, weight: sel ? .bold : .semibold, design: .serif))
+                                        .foregroundStyle(sel ? p.brass : p.ink)
+                                    Text("\(item.form) · \(item.bpm) BPM")
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(p.muted)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(RoundedRectangle(cornerRadius: 11).fill(sel ? p.brass.opacity(0.20) : p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 11).stroke(sel ? p.brass.opacity(0.60) : p.ink.opacity(0.10), lineWidth: 0.85))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(piece.title)
+                            .font(.system(size: 18, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+                        Text("\(piece.composer) · \(piece.form) · \(piece.bpm) BPM")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                    }
+                    Spacer()
+                    HStack(spacing: 6) {
+                        Button {
+                            state.loadRepertoirePiece(piece)
+                        } label: {
+                            Label("Carregar no Estúdio", systemImage: "arrow.up.right.square")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(p.ink.opacity(0.07)))
+                                .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                                .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            if state.repertoirePlaying { state.stopRepertoireLoop() } else { state.playRepertoireLoop() }
+                        } label: {
+                            Label(state.repertoirePlaying ? "Parar Loop" : "Tocar Loop A–B", systemImage: state.repertoirePlaying ? "stop.fill" : "play.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(state.repertoirePlaying ? p.statusDanger.opacity(0.22) : p.brass.opacity(0.24)))
+                                .overlay(Capsule().stroke(state.repertoirePlaying ? p.statusDanger.opacity(0.60) : p.brass.opacity(0.60), lineWidth: 0.9))
+                                .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            state.exportRepertoireWav24Panel()
+                        } label: {
+                            Label("WAV 24-bit", systemImage: "waveform.badge.plus")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(p.accentBlue.opacity(0.16)))
+                                .overlay(Capsule().stroke(p.accentBlue.opacity(0.50), lineWidth: 0.85))
+                                .foregroundStyle(p.accentBlue)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Text(piece.summary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(p.muted)
+                    .lineSpacing(2.5)
+
+                HStack(spacing: 12) {
+                    HStack(spacing: 6) {
+                        Text("Loop A:")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Picker("Loop A", selection: $state.repertoireLoopStart) {
+                            ForEach(0..<mCount, id: \.self) { i in
+                                Text("Comp. \(i + 1)").tag(i)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 96)
+                    }
+                    HStack(spacing: 6) {
+                        Text("Loop B:")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Picker("Loop B", selection: $state.repertoireLoopEnd) {
+                            ForEach(0..<mCount, id: \.self) { i in
+                                Text("Comp. \(i + 1)").tag(i)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 96)
+                    }
+                    Spacer()
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 15).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 15).stroke(p.brass.opacity(0.24), lineWidth: 0.85))
+
+            VStack(spacing: 8) {
+                ForEach(Array(piece.measures.enumerated()), id: \.element.id) { idx, measure in
+                    let isCurrent = state.repertoirePlaying && state.repertoireActiveMeasure == idx
+                    let inLoop = idx >= min(state.repertoireLoopStart, state.repertoireLoopEnd) && idx <= max(state.repertoireLoopStart, state.repertoireLoopEnd)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("COMPASSO \(idx + 1) · \(measure.sectionLabel.uppercased())")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(isCurrent ? p.brass : (inLoop ? p.ink : p.muted))
+                            Spacer()
+                            if inLoop {
+                                Text("NO LOOP A–B")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.statusOk)
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            ForEach(measure.notes) { note in
+                                let absQ = 120 + piece.rootQ + note.offsetQ
+                                let lbl = MicrotonalTheory.noteLabel(forQuarterTone: absQ)
+                                Button {
+                                    state.playNote(quarterTone: absQ, velocity: note.velocity, recordToMotif: false)
+                                } label: {
+                                    VStack(spacing: 1) {
+                                        Text(lbl)
+                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(p.ink)
+                                        Text(String(format: "%.1ft", note.durationBeats))
+                                            .font(.system(size: 8.5, design: .monospaced))
+                                            .foregroundStyle(p.muted)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(RoundedRectangle(cornerRadius: 8).fill(p.ground.opacity(p.isLight ? 0.58 : 0.48)))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(isCurrent ? p.brass.opacity(0.65) : p.ink.opacity(0.10), lineWidth: 0.8))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(11)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(isCurrent ? p.brass.opacity(0.14) : p.ink.opacity(p.isLight ? 0.03 : 0.05)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(isCurrent ? p.brass : p.ink.opacity(0.08), lineWidth: isCurrent ? 1.2 : 0.8))
+                }
+            }
+        }
+    }
+
+    // MARK: - Tab 4: Caderno & Revisão Espaçada
 
     private func notebookReviewPane(_ active: StudyDossier, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let rec = analytics.progress(for: active.id)

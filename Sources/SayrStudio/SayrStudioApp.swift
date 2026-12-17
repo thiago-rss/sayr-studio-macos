@@ -15,6 +15,11 @@ private struct SayrWindowMenuCommands: Commands {
                 openWindow(id: "iqa-window")
             }
             .keyboardShortcut("2", modifiers: [.command, .option])
+
+            Button("Abrir Academia / Estudos em Nova Janela") {
+                openWindow(id: "study-window")
+            }
+            .keyboardShortcut("3", modifiers: [.command, .option])
         }
     }
 }
@@ -76,6 +81,18 @@ struct SayrStudioApp: App {
 
                 Button("Transcrever Melograph para MusicXML 4.0...") {
                     state.transcribeMelographToMusicXmlPanel()
+                }
+
+                Button("Exportar Curva Melograph (.csv)...") {
+                    state.exportMelographCSVPanel()
+                }
+
+                Button("Exportar Curva Melograph (.json)...") {
+                    state.exportMelographJSONPanel()
+                }
+
+                Button("Exportar Sequência WAV 24-bit Estéreo...") {
+                    state.exportActiveSequenceWav24Panel()
                 }
 
                 Divider()
@@ -215,6 +232,12 @@ struct SayrStudioApp: App {
                     state.cyclePalette()
                 }
                 .keyboardShortcut("t", modifiers: [.command, .option])
+
+                Button(state.highContrastEnabled ? "Desativar Alto Contraste (WCAG AAA)" : "Ativar Alto Contraste (WCAG AAA)") {
+                    state.highContrastEnabled.toggle()
+                    state.persistPrefs()
+                    state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG AAA ativo" : "Alto Contraste desativado")
+                }
             }
         }
 
@@ -234,5 +257,13 @@ struct SayrStudioApp: App {
                 .preferredColorScheme(state.palette.isLight ? .light : .dark)
         }
         .defaultSize(width: 1080, height: 720)
+
+        Window("Academia Sayr", id: "study-window") {
+            StudyDossiersView(state: state)
+                .frame(minWidth: 960, minHeight: 640)
+                .background(state.palette.ground)
+                .preferredColorScheme(state.palette.isLight ? .light : .dark)
+        }
+        .defaultSize(width: 1120, height: 760)
     }
 }

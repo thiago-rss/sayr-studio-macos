@@ -199,6 +199,16 @@ public struct SayrPackDocument: Codable {
     public var selectedIRPresetId: Int? = nil
     public var selectedDossierId: String? = nil
     public var markdownNote: String? = nil
+    // v23–v28 fields (optional for backward compatibility)
+    public var vibratoRateHz: Double? = nil
+    public var vibratoDepthCents: Double? = nil
+    public var portamentoGlideMs: Double? = nil
+    public var compThresholdDb: Double? = nil
+    public var compRatio: Double? = nil
+    public var compMakeupDb: Double? = nil
+    public var iqaRegionalFeelId: String? = nil
+    public var iqaCountInBars: Int? = nil
+    public var midiMpeRangeSemitones: Int? = nil
 }
 
 private struct PersistedPrefs: Codable {
@@ -376,6 +386,15 @@ public final class StudioState: ObservableObject {
     @Published public var dspRmsLevel: Float = 0.0
     @Published public var dspActiveVoices: Int = 0
     @Published public var dspCpuLoad: Float = 0.0
+    @Published public var dspGainReductionDb: Float = 0.0
+
+    // v23.0 Expressive DSP: LFO Vibrato, Portamento Glide, Soft-Knee Master Compressor
+    @Published public var vibratoRateHz: Double = 5.2
+    @Published public var vibratoDepthCents: Double = 0.0
+    @Published public var portamentoGlideMs: Double = 0.0
+    @Published public var compThresholdDb: Double = -8.0
+    @Published public var compRatio: Double = 2.4
+    @Published public var compMakeupDb: Double = 0.0
     @Published public var dspWaveform: [Float] = [Float](repeating: 0.0, count: 128)
     @Published public var dspSpectrum: [Float] = [Float](repeating: 0.0, count: 32)
     @Published public var dspSpectrumHistory: [[Float]] = []
@@ -417,6 +436,30 @@ public final class StudioState: ObservableObject {
     @Published public var melographScroll: Double = 0.0
     @Published public var melographCursorSec: Double = 0.0
 
+    // v24.0 Melograph Pro: A/B Temperament Overlay & Live Jins Intonation Stability
+    @Published public var melographCompareTemperament: TemperamentProfile? = nil
+    @Published public var degreeIntonationStats: [DegreeIntonationStat] = []
+    @Published public var melographOverallStability: Int = 100
+
+    // v25.0 Iqa' Pro: Regional Humanization, A→B→C→Break Chain, Count-in & Ornaments
+    @Published public var iqaRegionalFeel: IqaRegionalFeel = .neutral
+    @Published public var iqaChainEnabled: Bool = false
+    @Published public var iqaChainSlots: [IqaChainSlot] = IqaChainSlot.defaultChain
+    @Published public var iqaChainSlotIndex: Int = 0
+    @Published public var iqaChainRepeatCounter: Int = 0
+    @Published public var iqaCountInBars: Int = 0
+    @Published public var iqaCountInRemaining: Int = 0
+    @Published public var iqaSubdivisionOrnament: IqaSubdivisionOrnament = .none
+
+    // v26.0 Academia Viva & Traditional Repertoire Notebook
+    @Published public var activeLessonValidationId: String? = nil
+    @Published public var lessonValidatedDegrees: Set<Int> = []
+    @Published public var selectedRepertoireId: String = TraditionalRepertoireCatalog.pieces[0].id
+    @Published public var repertoireLoopStart: Int = 1
+    @Published public var repertoireLoopEnd: Int = 4
+    @Published public var repertoirePlaying: Bool = false
+    @Published public var repertoireActiveMeasure: Int = 1
+
     // Motif Studio (Capture from Neck + 14-bit Microtonal MIDI & MusicXML 4.0)
     @Published public var motifSteps: [MotifStep] = [
         MotifStep(offsetQ: 0, beats: 1.0),
@@ -448,6 +491,7 @@ public final class StudioState: ObservableObject {
     @Published public var midiDevices: [String] = []
     @Published public var midiLiveStatus: String = "MIDI: aguardando"
     @Published public var midiMpeEnabled: Bool = true
+    @Published public var midiMpeRangeSemitones: Int = 48
 
     // Overlays & Drawers
     @Published public var commandMirrorOpen: Bool = false
@@ -567,6 +611,7 @@ public final class StudioState: ObservableObject {
                 self.dspRmsLevel = t.rmsLevel
                 self.dspActiveVoices = Int(t.activeVoices)
                 self.dspCpuLoad = t.cpuLoadEstimate
+                self.dspGainReductionDb = t.gainReductionDb
                 self.customIRTaps = Int(t.irLengthTaps)
                 if self.mixerSheetOpen || t.peakLevel > 0.002 {
                     self.dspWaveform = self.audio.copyWaveform(count: 128)
@@ -1029,6 +1074,7 @@ public final class StudioState: ObservableObject {
 
     public func selectTemperament(_ profile: TemperamentProfile) {
         temperament = profile
+        syncSympatheticScale()
         persistPrefs()
         whisper("Temperamento: \(profile.name)")
     }
@@ -1070,11 +1116,14 @@ public final class StudioState: ObservableObject {
         selectIqa(dossier.iqaId)
         activePortal = PortalKind(rawValue: dossier.portal) ?? .oud
         inSanctuary = false
+        activeLessonValidationId = dossier.id
+        lessonValidatedDegrees.removeAll()
         if !keepDrawerOpen {
             studyDrawerOpen = false
         }
         clearChordHighlight()
         syncDrone()
+        syncSympatheticScale()
         rescheduleTransportIfRunning()
         analytics.recordLessonPractice(dossier.id, avgCents: nil, addMinutes: 2)
         whisper("Lição #\(dossier.number) aplicada: \(dossier.title)")
@@ -1595,7 +1644,21 @@ public final class StudioState: ObservableObject {
         audio.updateDroneTimbre(droneTimbre)
         audio.updateArticulation(courseDetuneCents: courseDetuneCents, exciter: exciterProfile, humanize: rhythmHumanize)
         audio.updateStereoStage(micPosition: stereoMicPosition, stereoWidth: stereoWidth)
+        audio.updateVibrato(rateHz: vibratoRateHz, depthCents: vibratoDepthCents)
+        audio.updatePortamento(glideMs: portamentoGlideMs)
+        audio.updateCompressor(thresholdDb: compThresholdDb, ratio: compRatio, makeupDb: compMakeupDb)
+        syncSympatheticScale()
         persistPrefs()
+    }
+
+    public func syncSympatheticScale() {
+        let steps = activeEntity.steps24
+        let baseQ = 96 + rootQ
+        let picks: [Int] = [0, steps.count > 2 ? steps[2] : 7, activeEntity.ghammazQ, 24, 24 + activeEntity.ghammazQ]
+        let freqs = picks.map { off in
+            MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ + off), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+        }
+        audio.updateSympatheticScale(frequenciesHz: freqs)
     }
 
     public func applyAcousticPreset(_ presetId: String) {
@@ -2311,15 +2374,99 @@ public final class StudioState: ObservableObject {
     public func appendPitchSample(_ sample: PitchSample) {
         lastPlayedLabel = sample.noteLabel
         lastPlayedHz = sample.frequencyHz
+        if activeLessonValidationId != nil {
+            let relQ = ((Int(round(sample.quarterTone)) - rootQ) % 24 + 24) % 24
+            if activeEntity.steps24.contains(relQ) && abs(sample.centsDeviation) <= 22.0 {
+                lessonValidatedDegrees.insert(relQ)
+            }
+        }
         guard !melographFrozen else { return }
         pitchHistory.append(sample)
         if pitchHistory.count > 120 {
             pitchHistory.removeFirst(pitchHistory.count - 120)
         }
+        recomputeIntonationStats()
+    }
+
+    public func recomputeIntonationStats() {
+        let samples = offlineAnalysis?.samples ?? pitchHistory
+        guard !samples.isEmpty else {
+            degreeIntonationStats = []
+            melographOverallStability = 100
+            return
+        }
+        let allowed = Set(activeEntity.steps24)
+        var buckets: [Int: (hits: Int, absSum: Double, signedSum: Double)] = [:]
+        for s in samples {
+            let rel = ((Int(round(s.quarterTone)) - rootQ) % 24 + 24) % 24
+            guard allowed.contains(rel) else { continue }
+            let cur = buckets[rel] ?? (0, 0.0, 0.0)
+            buckets[rel] = (cur.hits + 1, cur.absSum + abs(s.centsDeviation), cur.signedSum + s.centsDeviation)
+        }
+        let stats: [DegreeIntonationStat] = activeEntity.steps24.compactMap { rel in
+            guard let b = buckets[rel], b.hits > 0 else { return nil }
+            let label = MicrotonalTheory.pitchClassLabel(forQuarterTone: rootQ + rel)
+            return DegreeIntonationStat(
+                id: rel,
+                relativeQ: rel,
+                noteLabel: label,
+                hits: b.hits,
+                avgAbsCents: b.absSum / Double(b.hits),
+                signedMeanCents: b.signedSum / Double(b.hits)
+            )
+        }
+        degreeIntonationStats = stats
+        if stats.isEmpty {
+            melographOverallStability = 100
+        } else {
+            let sum = stats.reduce(0) { $0 + $1.accuracyPercent }
+            melographOverallStability = sum / stats.count
+        }
+    }
+
+    public func exportMelographCSVPanel() {
+        let src = offlineAnalysis?.samples ?? pitchHistory
+        guard !src.isEmpty else {
+            whisper("Sem amostras no Melograph para exportar")
+            return
+        }
+        let t0 = src.first?.timestamp ?? 0.0
+        let tuples = src.map { s in
+            (timeSec: max(0.0, s.timestamp - t0), hz: s.frequencyHz, quarterTone: s.quarterTone, cents: s.centsDeviation, note: s.noteLabel)
+        }
+        let csv = MelographPitchExporter.exportCSV(samples: tuples, maqamName: activeEntity.title, temperamentName: temperament.name)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-melograph-\(maqamId).csv"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? csv.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Curva Melograph CSV salva (\(tuples.count) pontos)")
+        }
+    }
+
+    public func exportMelographJSONPanel() {
+        let src = offlineAnalysis?.samples ?? pitchHistory
+        guard !src.isEmpty else {
+            whisper("Sem amostras no Melograph para exportar")
+            return
+        }
+        let t0 = src.first?.timestamp ?? 0.0
+        let tuples = src.map { s in
+            (timeSec: max(0.0, s.timestamp - t0), hz: s.frequencyHz, quarterTone: s.quarterTone, cents: s.centsDeviation, note: s.noteLabel)
+        }
+        let json = MelographPitchExporter.exportJSON(samples: tuples, maqamName: activeEntity.title, temperamentName: temperament.name, overallScore: melographOverallStability)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-melograph-\(maqamId).json"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? json.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Curva Melograph JSON salva (\(tuples.count) pontos)")
+        }
     }
 
     public func syncDrone() {
         audio.setDrone(enabled: droneEnabled, rootQ: rootQ, a4Hz: a4Hz, volume: droneVolume)
+        syncSympatheticScale()
         persistPrefs()
     }
 
@@ -2393,6 +2540,9 @@ public final class StudioState: ObservableObject {
         stopTransport()
         transportRunning = true
         currentIqaStep = 0
+        iqaChainSlotIndex = 0
+        iqaChainRepeatCounter = 0
+        iqaCountInRemaining = iqaCountInBars * 4
         midi.midiClockOutEnabled = midiClockOutEnabled
         if midiClockOutEnabled { midi.startMidiClock(bpm: bpm) }
         scheduleTransportTimer()
@@ -2403,6 +2553,7 @@ public final class StudioState: ObservableObject {
         transportTimer?.invalidate()
         transportTimer = nil
         transportRunning = false
+        iqaCountInRemaining = 0
         midi.stopMidiClock()
     }
 
@@ -2419,15 +2570,59 @@ public final class StudioState: ObservableObject {
         transportTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.transportRunning else { return }
+                if self.iqaCountInRemaining > 0 {
+                    self.iqaCountInRemaining -= 1
+                    self.audio.triggerDrum(self.iqaCountInRemaining % 4 == 3 ? .tak : .ka, velocity: 0.72)
+                    if self.iqaCountInRemaining == 0 {
+                        self.currentIqaStep = 0
+                    }
+                    return
+                }
                 let beatsCount = max(1, self.activeIqaBeats.count)
                 let nextStep = (self.currentIqaStep + 1) % beatsCount
-                let seqMode = max(self.iqaSequencerMode, self.iqaSequencerAB ? 1 : 0)
-                if nextStep == 0 && seqMode > 0 {
-                    let slots = seqMode == 2 ? 3 : 2
-                    self.iqaActiveSlot = (self.iqaActiveSlot + 1) % slots
-                    self.iqaActiveSlotB = (self.iqaActiveSlot == 1)
-                    let target: [IqaBeatKind] = self.iqaActiveSlot == 2 ? self.tertiaryIqa.beats : (self.iqaActiveSlot == 1 ? self.secondaryIqa.beats : self.currentIqa.beats)
-                    self.activeIqaBeats = self.iqaOrnamented ? self.ornamentedBeats(from: target) : target
+                if nextStep == 0 && self.iqaChainEnabled && !self.iqaChainSlots.isEmpty {
+                    let curSlot = self.iqaChainSlots[self.iqaChainSlotIndex % self.iqaChainSlots.count]
+                    self.iqaChainRepeatCounter += 1
+                    if self.iqaChainRepeatCounter >= curSlot.repeats {
+                        self.iqaChainRepeatCounter = 0
+                        self.iqaChainSlotIndex = (self.iqaChainSlotIndex + 1) % self.iqaChainSlots.count
+                    }
+                    let slot = self.iqaChainSlots[self.iqaChainSlotIndex]
+                    let target: [IqaBeatKind]
+                    switch slot.section {
+                    case .a:
+                        self.iqaActiveSlot = 0
+                        target = self.currentIqa.beats
+                    case .b:
+                        self.iqaActiveSlot = 1
+                        target = self.secondaryIqa.beats
+                    case .c:
+                        self.iqaActiveSlot = 2
+                        target = self.tertiaryIqa.beats
+                    case .brk:
+                        self.iqaActiveSlot = 3
+                        target = Array(repeating: IqaBeatKind.rest, count: max(4, self.currentIqa.beats.count))
+                    }
+                    if slot.section == .brk {
+                        var brk = target
+                        if brk.count >= 4 {
+                            brk[0] = .dum
+                            brk[brk.count - 2] = .tak
+                            brk[brk.count - 1] = .ka
+                        }
+                        self.activeIqaBeats = brk
+                    } else {
+                        self.activeIqaBeats = self.iqaOrnamented ? self.ornamentedBeats(from: target) : target
+                    }
+                } else {
+                    let seqMode = max(self.iqaSequencerMode, self.iqaSequencerAB ? 1 : 0)
+                    if nextStep == 0 && seqMode > 0 {
+                        let slots = seqMode == 2 ? 3 : 2
+                        self.iqaActiveSlot = (self.iqaActiveSlot + 1) % slots
+                        self.iqaActiveSlotB = (self.iqaActiveSlot == 1)
+                        let target: [IqaBeatKind] = self.iqaActiveSlot == 2 ? self.tertiaryIqa.beats : (self.iqaActiveSlot == 1 ? self.secondaryIqa.beats : self.currentIqa.beats)
+                        self.activeIqaBeats = self.iqaOrnamented ? self.ornamentedBeats(from: target) : target
+                    }
                 }
                 self.currentIqaStep = nextStep
                 self.triggerCurrentBeat()
@@ -2436,19 +2631,46 @@ public final class StudioState: ObservableObject {
     }
 
     private func triggerCurrentBeat() {
+        if iqaCountInRemaining > 0 {
+            audio.triggerDrum(.tak, velocity: 0.78)
+            iqaCountInRemaining -= 1
+            return
+        }
         guard !activeIqaBeats.isEmpty else { return }
         let idx = currentIqaStep % activeIqaBeats.count
         let seqMode = max(iqaSequencerMode, iqaSequencerAB ? 1 : 0)
-        let isFillStep = iqaAutoFill && seqMode > 0 && activeIqaBeats.count >= 4 && idx >= activeIqaBeats.count - 2
+        let isFillStep = iqaAutoFill && (seqMode > 0 || iqaChainEnabled) && activeIqaBeats.count >= 4 && idx >= activeIqaBeats.count - 2
         let kind: IqaBeatKind = isFillStep ? (idx == activeIqaBeats.count - 2 ? .tak : .ka) : activeIqaBeats[idx]
-        let swingDelaySec = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (60.0 / Double(max(40, bpm)) * 0.5 * iqaSwingAmount) : 0.0
+        let stepDur = 60.0 / Double(max(40, bpm)) * 0.5
+        let swingDelaySec = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (stepDur * iqaSwingAmount) : 0.0
+        let feelFrac = iqaRegionalFeel.timingOffsetFraction(step: idx, totalSteps: activeIqaBeats.count)
+        let feelDelaySec = max(0.0, feelFrac * stepDur)
         let microSec = (idx < iqaStepMicroMs.count ? max(0.0, iqaStepMicroMs[idx] / 1000.0) : 0.0)
-        let totalDelaySec = swingDelaySec + microSec
+        let totalDelaySec = swingDelaySec + feelDelaySec + microSec
+        let velMult = iqaRegionalFeel.velocityMultiplier(step: idx, kind: kind)
+        let ornament = iqaSubdivisionOrnament
         let fireBlock = {
             if kind != .rest {
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                 self.lastDrumHitKind = kind
-                self.audio.triggerDrum(kind)
+                self.audio.triggerDrum(kind, velocity: min(1.0, 0.90 * velMult))
+            }
+            // v25.0 Subdivision Ornaments
+            if ornament == .ghostKa && kind == .rest {
+                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.5) {
+                    self.audio.triggerDrum(.ka, velocity: 0.36)
+                }
+            } else if ornament == .riqqRoll && idx % 2 == 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.35) {
+                    self.audio.triggerRiqq(velocity: 0.48)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.68) {
+                    self.audio.triggerRiqq(velocity: 0.58)
+                }
+            } else if ornament == .doubleTak && kind == .tak {
+                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.45) {
+                    self.audio.triggerDrum(.tak, velocity: 0.62)
+                }
             }
             let playRiqq = (self.iqaPolyrhythmLayer == 1)
                 || (self.iqaPolyrhythmLayer == 2 && idx % 2 == 1)
@@ -2494,7 +2716,134 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    // MARK: - v26.0 Traditional Repertoire Loop A–B & v28.0 MPE / 24-bit WAV
+
+    public var selectedRepertoirePiece: RepertoirePiece {
+        TraditionalRepertoireCatalog.piece(id: selectedRepertoireId)
+    }
+
+    public func loadRepertoirePiece(_ piece: RepertoirePiece) {
+        selectedRepertoireId = piece.id
+        repertoireLoopStart = 1
+        repertoireLoopEnd = max(1, piece.measures.count)
+        repertoireActiveMeasure = 1
+        entityMode = .maqam
+        maqamId = piece.maqamId
+        rootQ = piece.rootQ
+        bpm = piece.bpm
+        selectIqa(piece.iqaId)
+        syncDrone()
+        whisper("Repertório carregado: \(piece.title) (\(piece.form))")
+    }
+
+    public func playRepertoireLoop() {
+        stopRepertoireLoop()
+        let piece = selectedRepertoirePiece
+        let lo = max(1, min(repertoireLoopStart, piece.measures.count))
+        let hi = max(lo, min(repertoireLoopEnd, piece.measures.count))
+        let measures = piece.measures.filter { $0.id >= lo && $0.id <= hi }
+        guard !measures.isEmpty else { return }
+        repertoirePlaying = true
+        let baseQ = 120 + piece.rootQ
+        let beatSec = 60.0 / Double(max(44, bpm))
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled && self.repertoirePlaying {
+                for m in measures {
+                    if Task.isCancelled || !self.repertoirePlaying { break }
+                    self.repertoireActiveMeasure = m.id
+                    for note in m.notes {
+                        if Task.isCancelled || !self.repertoirePlaying { break }
+                        let q = baseQ + note.offsetQ
+                        self.playNote(quarterTone: q, velocity: note.velocity, recordToMotif: false)
+                        self.activeStaffPitchQ = q
+                        let ns = UInt64(max(0.08, note.durationBeats * beatSec) * 1_000_000_000)
+                        try? await Task.sleep(nanoseconds: ns)
+                    }
+                }
+            }
+            self.repertoirePlaying = false
+            self.activeStaffPitchQ = nil
+        }
+    }
+
+    public func stopRepertoireLoop() {
+        repertoirePlaying = false
+        previewTask?.cancel()
+        activeStaffPitchQ = nil
+    }
+
+    public func setMidiMpeRange(_ semitones: Int) {
+        midiMpeRangeSemitones = semitones
+        midi.pitchBendRangeCents = Double(semitones) * 100.0
+        whisper("MIDI MPE Pitch Bend: ±\(semitones) semitons")
+    }
+
+    public func exportRepertoireWav24Panel() {
+        let piece = selectedRepertoirePiece
+        let baseQ = 120 + piece.rootQ
+        let notes: [(quarterTone: Int, durationBeats: Double, velocity: Double)] = piece.measures.flatMap { m in
+            m.notes.map { n in
+                (quarterTone: baseQ + n.offsetQ, durationBeats: n.durationBeats, velocity: n.velocity)
+            }
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(piece.id)-24bit.wav"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            if let data = SayrAudioEngine.renderSequenceWav24Bit(
+                notes: notes,
+                bpm: bpm,
+                rootQ: piece.rootQ,
+                a4Hz: a4Hz,
+                temperament: temperament,
+                timbre: acousticTimbre,
+                includeDrone: droneEnabled
+            ) {
+                try? data.write(to: url, options: .atomic)
+                whisper("WAV 24-bit Estéreo exportado: \(url.lastPathComponent)")
+            } else {
+                whisper("Falha ao renderizar WAV 24-bit")
+            }
+        }
+    }
+
+    public func exportActiveSequenceWav24Panel() {
+        let baseQ = 120 + rootQ
+        let sourceNotes: [(quarterTone: Int, durationBeats: Double, velocity: Double)]
+        if !motifSteps.isEmpty {
+            sourceNotes = motifSteps.map { s in
+                (quarterTone: baseQ + s.offsetQ, durationBeats: s.beats, velocity: s.velocity)
+            }
+        } else {
+            let seq = activeEntity.orderedIntervalsQ
+            sourceNotes = seq.map { off in
+                (quarterTone: baseQ + off, durationBeats: 0.75, velocity: 0.85)
+            }
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(maqamId)-\(bpm)bpm-24bit.wav"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            if let data = SayrAudioEngine.renderSequenceWav24Bit(
+                notes: sourceNotes,
+                bpm: bpm,
+                rootQ: rootQ,
+                a4Hz: a4Hz,
+                temperament: temperament,
+                timbre: acousticTimbre,
+                includeDrone: droneEnabled
+            ) {
+                try? data.write(to: url, options: .atomic)
+                whisper("WAV 24-bit Estéreo salvo: \(url.lastPathComponent)")
+            } else {
+                whisper("Falha ao renderizar WAV 24-bit")
+            }
+        }
+    }
+
     public func panicStopAll() {
+        repertoirePlaying = false
         previewTask?.cancel()
         playingPhraseId = nil
         activePhraseStepIndex = -1
@@ -2568,7 +2917,16 @@ public final class StudioState: ObservableObject {
                 iqaSequencerMode: iqaSequencerMode,
                 selectedIRPresetId: selectedIRPresetId,
                 selectedDossierId: selectedDossierId,
-                markdownNote: studyPackNote.isEmpty ? nil : studyPackNote
+                markdownNote: studyPackNote.isEmpty ? nil : studyPackNote,
+                vibratoRateHz: vibratoRateHz,
+                vibratoDepthCents: vibratoDepthCents,
+                portamentoGlideMs: portamentoGlideMs,
+                compThresholdDb: compThresholdDb,
+                compRatio: compRatio,
+                compMakeupDb: compMakeupDb,
+                iqaRegionalFeelId: iqaRegionalFeel.rawValue,
+                iqaCountInBars: iqaCountInBars,
+                midiMpeRangeSemitones: midiMpeRangeSemitones
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -2641,6 +2999,15 @@ public final class StudioState: ObservableObject {
                 if let md = doc.markdownNote {
                     studyPackNote = md
                 }
+                if let v = doc.vibratoRateHz { vibratoRateHz = v }
+                if let v = doc.vibratoDepthCents { vibratoDepthCents = v }
+                if let v = doc.portamentoGlideMs { portamentoGlideMs = v }
+                if let v = doc.compThresholdDb { compThresholdDb = v }
+                if let v = doc.compRatio { compRatio = v }
+                if let v = doc.compMakeupDb { compMakeupDb = v }
+                if let feelId = doc.iqaRegionalFeelId, let feel = IqaRegionalFeel(rawValue: feelId) { iqaRegionalFeel = feel }
+                if let ci = doc.iqaCountInBars { iqaCountInBars = max(0, min(2, ci)) }
+                if let mpe = doc.midiMpeRangeSemitones { setMidiMpeRange(mpe) }
                 syncDrone()
                 syncAcousticModel()
                 rescheduleTransportIfRunning()

@@ -47,6 +47,7 @@ typedef struct {
     float cpuLoadEstimate;
     int32_t irLengthTaps;
     int32_t isCustomIR;
+    float gainReductionDb;
 } SayrDSPTelemetry;
 
 SayrDSPKernel* sayr_dsp_create(double sampleRate);
@@ -59,9 +60,13 @@ void sayr_dsp_set_acoustic_model(SayrDSPKernel* kernel, int32_t timbreId, double
 void sayr_dsp_set_drone(SayrDSPKernel* kernel, int32_t enabled, double rootHz, double volume);
 void sayr_dsp_set_drone_timbre(SayrDSPKernel* kernel, int32_t droneTimbreId);
 void sayr_dsp_set_sympathetic(SayrDSPKernel* kernel, double amount);
+void sayr_dsp_set_sympathetic_scale(SayrDSPKernel* kernel, const double* freqsHz, int32_t count);
 void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double droneBusGain, double percussionGain);
 void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain, double kaGain, double riqqGain);
 void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, double highDb);
+void sayr_dsp_set_compressor(SayrDSPKernel* kernel, double thresholdDb, double ratio, double makeupDb);
+void sayr_dsp_set_vibrato(SayrDSPKernel* kernel, double rateHz, double depthCents);
+void sayr_dsp_set_portamento(SayrDSPKernel* kernel, double glideMs);
 void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents);
 void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slide);
 void sayr_dsp_set_articulation(SayrDSPKernel* kernel, double courseDetuneCents, int32_t exciterMode, double humanizeAmount);

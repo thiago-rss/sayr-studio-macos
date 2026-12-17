@@ -8,7 +8,6 @@ private final class MelographPortalUI: ObservableObject {
     @Published var targetStepQ: Int = 0
     @Published var targetHits: Int = 0
     @Published var lastCountedTargetQ: Int? = nil
-    @Published var compareTemperament: TemperamentProfile? = nil
 }
 
 struct MelographPortalView: View {
@@ -647,8 +646,8 @@ struct MelographPortalView: View {
 
             HStack(spacing: 8) {
                 drawerKpi(label: "±15¢", value: activeSamples.isEmpty ? "—" : "\(accuracyPct)%", color: accuracyPct >= 75 ? p.statusOk : p.brass, palette: p)
+                drawerKpi(label: "ESTAB. JINS", value: state.melographOverallStability > 0 ? "\(state.melographOverallStability)%" : "—", color: state.melographOverallStability >= 75 ? p.statusOk : p.brass, palette: p)
                 drawerKpi(label: "ERRO MÉDIO", value: activeSamples.isEmpty ? "—" : String(format: "±%.1f¢", avgAbsCents), color: p.ink, palette: p)
-                drawerKpi(label: "AMOSTRAS", value: "\(activeSamples.count)", color: p.accentBlue, palette: p)
             }
 
             HStack(spacing: 8) {
@@ -693,15 +692,29 @@ struct MelographPortalView: View {
                         .foregroundStyle(p.micro)
                     Spacer()
                     if activeSamples.count >= 4 {
-                        Button("MusicXML") {
-                            state.transcribeMelographToMusicXmlPanel()
+                        HStack(spacing: 4) {
+                            Button("CSV") { state.exportMelographCSVPanel() }
+                                .font(.system(size: 8.5, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill(p.brass.opacity(0.18)))
+                                .foregroundStyle(p.brass)
+                                .buttonStyle(.plain)
+                            Button("JSON") { state.exportMelographJSONPanel() }
+                                .font(.system(size: 8.5, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill(p.micro.opacity(0.18)))
+                                .foregroundStyle(p.micro)
+                                .buttonStyle(.plain)
+                            Button("MusicXML") { state.transcribeMelographToMusicXmlPanel() }
+                                .font(.system(size: 8.5, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                                .foregroundStyle(p.accentBlue)
+                                .buttonStyle(.plain)
                         }
-                        .font(.system(size: 9, weight: .bold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(Capsule().fill(p.accentBlue.opacity(0.18)))
-                        .foregroundStyle(p.accentBlue)
-                        .buttonStyle(.plain)
                     }
                 }
                 if detected.isEmpty {
@@ -1040,7 +1053,7 @@ struct MelographPortalView: View {
                         style: StrokeStyle(lineWidth: (isTarget || isRoot) ? 1.5 : 0.9, dash: isMicro ? [4, 4] : [])
                     )
 
-                    if let cmp = ui.compareTemperament {
+                    if let cmp = state.melographCompareTemperament {
                         let deltaCents = cmp.centsOffset(forRelativeQ: rel) - state.temperament.centsOffset(forRelativeQ: rel)
                         if abs(deltaCents) >= 1.0 {
                             let cmpQ = Double(qInt) + deltaCents / 50.0
@@ -1441,8 +1454,8 @@ struct MelographPortalView: View {
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
                 }
-                SayrPopoverField("Comparar com", palette: p) {
-                    Picker("Comparar com", selection: $ui.compareTemperament) {
+                SayrPopoverField("Comparar com (A/B)", palette: p) {
+                    Picker("Comparar com", selection: $state.melographCompareTemperament) {
                         Text("Nenhum").tag(TemperamentProfile?.none)
                         ForEach(TemperamentProfile.allCases) { prof in
                             Text(prof.name).tag(Optional(prof))
@@ -1510,14 +1523,23 @@ struct MelographPortalView: View {
 
                 Spacer()
 
-                Button("Transcrever MusicXML") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
+                Button("CSV Curva") { capsule.close(); state.exportMelographCSVPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("JSON Curva") { capsule.close(); state.exportMelographJSONPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("MusicXML") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
                     .buttonStyle(.borderedProminent)
                     .tint(p.accentBlue)
                     .controlSize(.small)
-                Button("PDF de Estudo") { capsule.close(); state.exportVectorPDFPanel() }
+                Button("WAV 24-bit") { capsule.close(); state.exportActiveSequenceWav24Panel() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                Button("PNG Alta Res.") { capsule.close(); state.exportSnapshotPNGPanel() }
+                Button("PDF") { capsule.close(); state.exportVectorPDFPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("PNG") { capsule.close(); state.exportSnapshotPNGPanel() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 if state.lastTake != nil {

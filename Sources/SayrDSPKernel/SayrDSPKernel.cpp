@@ -35,7 +35,11 @@ enum class EventType : uint8_t {
     PitchBend = 11,
     Expression = 12,
     Articulation = 13,
-    StereoStage = 14
+    StereoStage = 14,
+    Vibrato = 15,
+    Portamento = 16,
+    Compressor = 17,
+    SympatheticScale = 18
 };
 
 struct DSPEvent {
@@ -45,6 +49,7 @@ struct DSPEvent {
     double d2 = 0.0;
     double d3 = 0.0;
     double d4 = 0.0;
+    double d5 = 0.0;
 };
 
 struct KSStringVoice {
@@ -60,7 +65,7 @@ struct KSStringVoice {
     int maxSamples = 96000;
     bool active = false;
 
-    // Expressive modal / bowed voice mode (Ney & Bowed)
+    // Expressive modal / bowed voice mode (Ney & Bowed) + v23.0 Portamento Glide
     int timbreMode = SAYR_TIMBRE_OUD;
     double freqHz = 220.0;
     double sampleRate = 48000.0;
@@ -69,6 +74,8 @@ struct KSStringVoice {
     double vibPhase = 0.0;
     double breathLP = 0.0;
     double rishaBrightness = 0.45;
+    double glideRatio = 1.0;
+    double glideCoeff = 1.0;
     float panL = 0.707f;
     float panR = 0.707f;
 
@@ -79,7 +86,7 @@ struct KSStringVoice {
         panR = static_cast<float>(std::sin(angle));
     }
 
-    void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0) {
+    void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0, double prevFreqHz = 0.0, double glideMs = 0.0) {
         const double clamped = std::clamp(fHz, 45.0, 3600.0);
         freqHz = clamped;
         sampleRate = sr;
@@ -90,6 +97,14 @@ struct KSStringVoice {
         phase = 0.0;
         vibPhase = 0.0;
         breathLP = 0.0;
+        if (glideMs > 1.0 && prevFreqHz > 40.0 && std::abs(prevFreqHz - clamped) > 0.5) {
+            glideRatio = std::clamp(prevFreqHz / clamped, 0.5, 2.0);
+            const double tauSamples = std::max(16.0, (glideMs * 0.001) * sr * 0.35);
+            glideCoeff = 1.0 - std::exp(-1.0 / tauSamples);
+        } else {
+            glideRatio = 1.0;
+            glideCoeff = 1.0;
+        }
         active = true;
 
         const double pitchNorm = std::clamp((std::log2(clamped / 220.0)) * 0.14, -0.28, 0.28);
@@ -184,7 +199,10 @@ struct KSStringVoice {
     inline float nextSample(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide) {
         if (!active) return 0.0f;
         const double invSr = 1.0 / sampleRate;
-        const double clampedRatio = std::clamp(pitchRatio, 0.25, 4.0);
+        if (glideCoeff < 0.9999) {
+            glideRatio += (1.0 - glideRatio) * glideCoeff;
+        }
+        const double clampedRatio = std::clamp(pitchRatio * glideRatio, 0.25, 4.0);
         const double effBright = std::clamp(rishaBrightness * (0.70 + 0.60 * exprSlide), 0.05, 1.0);
         const double exprGain = 1.0 + exprPressure * 0.35;
 
@@ -463,6 +481,14 @@ struct SayrDSPKernel {
     double exprPressure = 0.0;
     double exprSlide = 0.5;
     double compEnv = 0.0;
+    double compThresholdLinear = 0.40;
+    double compRatio = 2.4;
+    double compMakeupGain = 1.0;
+    double vibratoRateHz = 5.2;
+    double vibratoDepthCents = 0.0;
+    double vibratoPhase = 0.0;
+    double portamentoGlideMs = 0.0;
+    double lastTriggeredFreqHz = 0.0;
 
     // Master Mini-Mixer & Per-Drum Mixer
     double instrumentGain = 1.0;
@@ -494,7 +520,7 @@ struct SayrDSPKernel {
     int nextDrumSlot = 0;
 
     BiquadFilter bodyM1, bodyM2, bodyM3;
-    BiquadFilter symp1, symp2, symp3;
+    BiquadFilter symp1, symp2, symp3, symp4, symp5;
     BiquadFilter eqLowL, eqMidL, eqHighL;
     BiquadFilter eqLowR, eqMidR, eqHighR;
     BiquadFilter micWarmth, micAir;
@@ -531,6 +557,7 @@ struct SayrDSPKernel {
     std::atomic<float> telemetryPeak{0.0f};
     std::atomic<float> telemetryRms{0.0f};
     std::atomic<float> telemetryCpu{0.0f};
+    std::atomic<float> telemetryGainReductionDb{0.0f};
 
     explicit SayrDSPKernel(double sr) : sampleRate(sr > 8000.0 ? sr : 48000.0) {
         configureFormants(SAYR_TIMBRE_OUD);
@@ -550,8 +577,18 @@ struct SayrDSPKernel {
     void configureSympatheticBank(double rootHz) {
         const double base = std::clamp(rootHz, 55.0, 440.0);
         symp1.configureBandpass(base * 2.0, 22.0, sampleRate);
-        symp2.configureBandpass(base * 3.0, 26.0, sampleRate);
-        symp3.configureBandpass(base * 4.0, 28.0, sampleRate);
+        symp2.configureBandpass(base * 2.5, 24.0, sampleRate);
+        symp3.configureBandpass(base * 3.0, 26.0, sampleRate);
+        symp4.configureBandpass(base * 3.5, 26.0, sampleRate);
+        symp5.configureBandpass(base * 4.0, 28.0, sampleRate);
+    }
+
+    void configureSympatheticScale(double f1, double f2, double f3, double f4, double f5) {
+        symp1.configureBandpass(std::clamp(f1, 65.0, 2400.0), 22.0, sampleRate);
+        symp2.configureBandpass(std::clamp(f2, 65.0, 2400.0), 24.0, sampleRate);
+        symp3.configureBandpass(std::clamp(f3, 65.0, 2400.0), 26.0, sampleRate);
+        symp4.configureBandpass(std::clamp(f4, 65.0, 2400.0), 26.0, sampleRate);
+        symp5.configureBandpass(std::clamp(f5, 65.0, 2400.0), 28.0, sampleRate);
     }
 
     void configureMasterEQ(double lowDb, double midDb, double highDb) {
@@ -773,12 +810,14 @@ struct SayrDSPKernel {
                         timbreId == SAYR_TIMBRE_TANBUR
                     );
                     const double spread = isDoubleCourse ? -0.09 : 0.0;
-                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng, exciterMode);
+                    const double prevF = lastTriggeredFreqHz;
+                    lastTriggeredFreqHz = ev.d1;
+                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng, exciterMode, prevF, portamentoGlideMs);
                     nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
 
                     if (isDoubleCourse && courseDetuneCents > 0.05) {
                         const double detune = std::pow(2.0, courseDetuneCents / 1200.0);
-                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, vel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode);
+                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, vel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode, prevF > 0.0 ? prevF * detune : 0.0, portamentoGlideMs);
                         nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
                     }
                     break;
@@ -868,9 +907,30 @@ struct SayrDSPKernel {
                     configureStereoStage(ev.d1, ev.d2);
                     break;
                 }
+                case EventType::Vibrato: {
+                    vibratoRateHz = std::clamp(ev.d1, 0.5, 12.0);
+                    vibratoDepthCents = std::clamp(ev.d2, 0.0, 65.0);
+                    break;
+                }
+                case EventType::Portamento: {
+                    portamentoGlideMs = std::clamp(ev.d1, 0.0, 400.0);
+                    break;
+                }
+                case EventType::Compressor: {
+                    const double thrDb = std::clamp(ev.d1, -24.0, -1.0);
+                    compThresholdLinear = std::pow(10.0, thrDb / 20.0);
+                    compRatio = std::clamp(ev.d2, 1.0, 12.0);
+                    compMakeupGain = std::pow(10.0, std::clamp(ev.d3, -6.0, 12.0) / 20.0);
+                    break;
+                }
+                case EventType::SympatheticScale: {
+                    configureSympatheticScale(ev.d1, ev.d2, ev.d3, ev.d4, ev.d5);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
+                    lastTriggeredFreqHz = 0.0;
                     droneEnabled = false;
                     droneGain = 0.0;
                     for (auto& v : voices) v.active = false;
@@ -899,11 +959,18 @@ struct SayrDSPKernel {
         const int histOffset = kMaxIRLength - 1;
         for (int f = 0; f < frames; ++f) {
             smoothPitchRatio += (targetPitchRatio - smoothPitchRatio) * 0.0028;
+            double effPitchRatio = smoothPitchRatio;
+            if (vibratoDepthCents > 0.05 || exprPressure > 0.05) {
+                vibratoPhase = std::fmod(vibratoPhase + kTwoPi * vibratoRateHz * invSr, kTwoPi);
+                const double depth = vibratoDepthCents + exprPressure * 14.0;
+                const double vibCents = std::sin(vibratoPhase) * depth;
+                effPitchRatio *= std::pow(2.0, vibCents / 1200.0);
+            }
             float sMono = 0.0f;
             float sDiff = 0.0f;
             for (int i = 0; i < kMaxVoices; ++i) {
                 if (voices[i].active) {
-                    const float sample = voices[i].nextSample(rng, smoothPitchRatio, exprPressure, exprSlide);
+                    const float sample = voices[i].nextSample(rng, effPitchRatio, exprPressure, exprSlide);
                     const float l = sample * voices[i].panL;
                     const float r = sample * voices[i].panR;
                     sMono += 0.5f * (l + r);
@@ -969,16 +1036,18 @@ struct SayrDSPKernel {
             const double instMono = micAir.process(micWarmth.process(rawInstMono));
             const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * 0.85 * stereoWidth;
 
-            // Sympathetic String Resonance Bank (tuned to root 2x, 3x, 4x)
+            // 5-String Modal Sympathetic String Resonance Bank
             double sympL = 0.0;
             double sympR = 0.0;
             if (sympatheticAmount > 0.005) {
                 const double s1 = symp1.process(instMono);
                 const double s2 = symp2.process(instMono);
                 const double s3 = symp3.process(instMono);
-                const double amt = sympatheticAmount * 0.24;
-                sympL = (s1 * 0.50 + s2 * 0.65 + s3 * 0.32) * amt;
-                sympR = (s1 * 0.50 + s2 * 0.32 + s3 * 0.65) * amt;
+                const double s4 = symp4.process(instMono);
+                const double s5 = symp5.process(instMono);
+                const double amt = sympatheticAmount * 0.22;
+                sympL = (s1 * 0.44 + s2 * 0.56 + s3 * 0.36 + s4 * 0.48 + s5 * 0.28) * amt;
+                sympR = (s1 * 0.44 + s2 * 0.30 + s3 * 0.56 + s4 * 0.32 + s5 * 0.50) * amt;
             }
 
             // 3-Texture Master Drone (Bourdon, Tanpura, Pad)
@@ -1115,20 +1184,21 @@ struct SayrDSPKernel {
             float wetL = 0.0f, wetR = 0.0f;
             reverb.process(static_cast<float>(mixL), static_cast<float>(mixR), wetAmt, wetL, wetR);
 
-            // 3-Band Master EQ + Smooth Optical Compressor + Soft True-Peak Limiter
+            // 3-Band Master EQ + Configurable Soft-Knee Optical Compressor + Soft True-Peak Limiter
             const double eqL = eqHighL.process(eqMidL.process(eqLowL.process(static_cast<double>(wetL))));
             const double eqR = eqHighR.process(eqMidR.process(eqLowR.process(static_cast<double>(wetR))));
             const double det = std::max(std::abs(eqL), std::abs(eqR));
             const double envCoeff = (det > compEnv) ? 0.008 : 0.00065;
             compEnv += (det - compEnv) * envCoeff;
             double compGain = 1.0;
-            if (compEnv > 0.40) {
-                const double over = compEnv - 0.40;
-                const double target = 0.40 + over / 2.4;
+            if (compEnv > compThresholdLinear && compRatio > 1.01) {
+                const double over = compEnv - compThresholdLinear;
+                const double target = compThresholdLinear + over / compRatio;
                 compGain = target / std::max(1e-6, compEnv);
             }
-            const float outL = static_cast<float>(std::tanh(eqL * compGain));
-            const float outR = static_cast<float>(std::tanh(eqR * compGain));
+            const double totalCompGain = compGain * compMakeupGain;
+            const float outL = static_cast<float>(std::tanh(eqL * totalCompGain));
+            const float outR = static_cast<float>(std::tanh(eqR * totalCompGain));
 
             if (outLeft) outLeft[f] = outL;
             if (outRight) outRight[f] = outR;
@@ -1152,9 +1222,15 @@ struct SayrDSPKernel {
         }
 
         const float rms = static_cast<float>(std::sqrt(sumSq / std::max(1, frames)));
+        double lastCompGain = 1.0;
+        if (compEnv > compThresholdLinear && compRatio > 1.01) {
+            lastCompGain = (compThresholdLinear + (compEnv - compThresholdLinear) / compRatio) / std::max(1e-6, compEnv);
+        }
+        const float grDb = static_cast<float>(std::max(0.0, -20.0 * std::log10(std::max(1e-4, lastCompGain))));
         telemetryVoices.store(activeCount, std::memory_order_relaxed);
         telemetryPeak.store(peak, std::memory_order_relaxed);
         telemetryRms.store(rms, std::memory_order_relaxed);
+        telemetryGainReductionDb.store(grDb, std::memory_order_relaxed);
         const float irCost = customActive ? (static_cast<float>(irLen) / 1024.0f) * 2.2f : 1.8f;
         const float estLoad = std::min(99.0f, 1.6f + static_cast<float>(activeCount) * 0.65f + (irBlend > 0.01f ? irCost : 0.0f));
         telemetryCpu.store(estLoad, std::memory_order_relaxed);
@@ -1269,6 +1345,18 @@ void sayr_dsp_set_sympathetic(SayrDSPKernel* kernel, double amount) {
     kernel->pushEvent(ev);
 }
 
+void sayr_dsp_set_sympathetic_scale(SayrDSPKernel* kernel, const double* freqsHz, int32_t count) {
+    if (!kernel || !freqsHz || count <= 0) return;
+    DSPEvent ev;
+    ev.type = EventType::SympatheticScale;
+    ev.d1 = freqsHz[0];
+    ev.d2 = freqsHz[std::min(1, count - 1)];
+    ev.d3 = freqsHz[std::min(2, count - 1)];
+    ev.d4 = freqsHz[std::min(3, count - 1)];
+    ev.d5 = freqsHz[std::min(4, count - 1)];
+    kernel->pushEvent(ev);
+}
+
 void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double droneBusGain, double percussionGain) {
     if (!kernel) return;
     DSPEvent ev;
@@ -1297,6 +1385,33 @@ void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, d
     ev.d1 = lowDb;
     ev.d2 = midDb;
     ev.d3 = highDb;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_compressor(SayrDSPKernel* kernel, double thresholdDb, double ratio, double makeupDb) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Compressor;
+    ev.d1 = thresholdDb;
+    ev.d2 = ratio;
+    ev.d3 = makeupDb;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_vibrato(SayrDSPKernel* kernel, double rateHz, double depthCents) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Vibrato;
+    ev.d1 = rateHz;
+    ev.d2 = depthCents;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_portamento(SayrDSPKernel* kernel, double glideMs) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Portamento;
+    ev.d1 = glideMs;
     kernel->pushEvent(ev);
 }
 
@@ -1373,6 +1488,7 @@ SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel) {
     const bool custom = kernel->useCustomIR.load(std::memory_order_acquire);
     t.irLengthTaps = custom ? kernel->customIRLength.load(std::memory_order_acquire) : kBuiltInIRLength;
     t.isCustomIR = custom ? 1 : 0;
+    t.gainReductionDb = kernel->telemetryGainReductionDb.load(std::memory_order_relaxed);
     return t;
 }
 

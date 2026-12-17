@@ -150,7 +150,7 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.intiqalMapOpen)
         }
         .background(p.ground)
-        .contrast(state.highContrastEnabled ? 1.18 : 1.0)
+        .contrast(state.highContrastEnabled ? 1.24 : 1.0)
         .preferredColorScheme(p.isLight ? .light : .dark)
     }
 
@@ -862,10 +862,11 @@ struct SanctuaryShellView: View {
 
             Button {
                 state.highContrastEnabled.toggle()
-                state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG ativo" : "Contraste padrão")
+                state.persistPrefs()
+                state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG AAA ativo" : "Contraste padrão")
             } label: {
-                Text("AA")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                Text("AAA")
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(state.highContrastEnabled ? p.ground : p.muted)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2.5)
@@ -873,8 +874,8 @@ struct SanctuaryShellView: View {
                     .overlay(Capsule().stroke(state.highContrastEnabled ? p.brass : hairline, lineWidth: 0.8))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Alternar Alto Contraste Adaptativo")
-            .help("Alternar Alto Contraste (WCAG)")
+            .accessibilityLabel("Alternar Alto Contraste WCAG AAA")
+            .help("Alternar Alto Contraste (WCAG AAA)")
 
             Button {
                 state.mixerSheetOpen = true
@@ -885,7 +886,7 @@ struct SanctuaryShellView: View {
             .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v22.2 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v28.0 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -1224,6 +1225,77 @@ struct SanctuaryShellView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.ink.opacity(0.10), lineWidth: 0.75))
                     }
 
+                    // v23.0 Expressividade DSP (Vibrato LFO + Portamento) & Compressor Master Soft-Knee + v28.0 MPE / WAV 24-bit
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("EXPRESSIVIDADE DSP (VIBRATO · PORTAMENTO · COMPRESSOR MASTER)")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.2)
+                                .foregroundStyle(p.brass)
+                            Spacer()
+                            Text(String(format: "GR: -%.1f dB", state.dspGainReductionDb))
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill((state.dspGainReductionDb > 0.5 ? p.micro : p.statusOk).opacity(0.18)))
+                                .foregroundStyle(state.dspGainReductionDb > 0.5 ? p.micro : p.statusOk)
+                        }
+                        HStack(spacing: 10) {
+                            mixerSliderCard(title: "Vibrato Taxa", value: $state.vibratoRateHz, range: 0...10.0, unit: " Hz", scale: 1, palette: p, arch: arch) {
+                                state.syncAcousticModel()
+                            }
+                            mixerSliderCard(title: "Vibrato Prof.", value: $state.vibratoDepthCents, range: 0...60.0, unit: "¢", scale: 1, palette: p, arch: arch) {
+                                state.syncAcousticModel()
+                            }
+                            mixerSliderCard(title: "Portamento Glide", value: $state.portamentoGlideMs, range: 0...300.0, unit: " ms", scale: 1, palette: p, arch: arch) {
+                                state.syncAcousticModel()
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            mixerSliderCard(title: "Comp. Limiar", value: $state.compThresholdDb, range: -36...0, unit: " dB", scale: 1, palette: p, arch: arch) {
+                                state.syncAcousticModel()
+                            }
+                            mixerSliderCard(title: "Comp. Razão", value: $state.compRatio, range: 1...12, unit: ":1", scale: 1, palette: p, arch: arch) {
+                                state.syncAcousticModel()
+                            }
+                            mixerSliderCard(title: "Comp. Makeup", value: $state.compMakeupDb, range: 0...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                                state.syncAcousticModel()
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            Text("MIDI MPE PITCH-BEND:")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.0)
+                                .foregroundStyle(p.muted)
+                            ForEach([2, 12, 24, 48], id: \.self) { st in
+                                let sel = state.midiMpeRangeSemitones == st
+                                Button("±\(st)st") {
+                                    state.setMidiMpeRange(st)
+                                }
+                                .font(.system(size: 9.5, weight: sel ? .bold : .medium, design: .monospaced))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(sel ? p.brass.opacity(0.24) : p.ink.opacity(0.06)))
+                                .overlay(Capsule().stroke(sel ? p.brass.opacity(0.65) : p.ink.opacity(0.12), lineWidth: 0.8))
+                                .foregroundStyle(sel ? p.brass : p.muted)
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                            Button {
+                                state.exportActiveSequenceWav24Panel()
+                            } label: {
+                                Label("Exportar WAV 24-bit Estéreo", systemImage: "waveform.badge.plus")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                                    .overlay(Capsule().stroke(p.accentBlue.opacity(0.55), lineWidth: 0.85))
+                                    .foregroundStyle(p.accentBlue)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
                     // 3-Band EQ + Acoustic Presets
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {
@@ -1443,11 +1515,60 @@ struct SanctuaryShellView: View {
                                 state.commandMirrorOpen = false
                             }
                         }
+                        if q.isEmpty || "alto contraste wcag aaa acessibilidade".contains(q) {
+                            cmdRow(title: state.highContrastEnabled ? "Desativar Alto Contraste (WCAG AAA)" : "Ativar Alto Contraste (WCAG AAA)", tag: "PALCO", palette: p) {
+                                state.highContrastEnabled.toggle()
+                                state.persistPrefs()
+                                state.commandMirrorOpen = false
+                                state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG AAA ativo" : "Contraste padrão")
+                            }
+                        }
+                        if q.isEmpty || "zen palco foco tela cheia".contains(q) {
+                            cmdRow(title: state.zenMode ? "Sair do Modo Palco / Zen" : "Entrar no Modo Palco / Zen", tag: "PALCO", palette: p) {
+                                state.zenMode.toggle()
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        if q.isEmpty || "wav 24 bit audio exportar".contains(q) {
+                            cmdRow(title: "Exportar Sequência em WAV 24-bit Estéreo", tag: "EXPORT", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.exportActiveSequenceWav24Panel()
+                            }
+                        }
+                        ForEach(TraditionalRepertoireCatalog.pieces.filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.form.lowercased().contains(q) }) { piece in
+                            cmdRow(title: "\(piece.title) (\(piece.form))", tag: "REPERTÓRIO", palette: p) {
+                                state.loadRepertoirePiece(piece)
+                                state.studyDrawerOpen = true
+                                state.commandMirrorOpen = false
+                            }
+                        }
                         ForEach(state.allMaqamat.filter { q.isEmpty || $0.name.lowercased().contains(q) }) { m in
                             cmdRow(title: "Maqam \(m.name)", tag: "ESCALA", palette: p) {
                                 state.maqamId = m.id
                                 state.commandMirrorOpen = false
                                 state.whisper("Maqam \(m.name)")
+                            }
+                        }
+                        ForEach(AcousticTimbre.allCases.filter { !q.isEmpty && $0.name.lowercased().contains(q) }) { timbre in
+                            cmdRow(title: "Timbre: \(timbre.name)", tag: "TIMBRE", palette: p) {
+                                state.acousticTimbre = timbre
+                                state.syncAcousticModel()
+                                state.commandMirrorOpen = false
+                                state.whisper("Timbre físico: \(timbre.name)")
+                            }
+                        }
+                        ForEach(TemperamentProfile.allCases.filter { !q.isEmpty && $0.name.lowercased().contains(q) }) { prof in
+                            cmdRow(title: "Temperamento: \(prof.name)", tag: "MICRO", palette: p) {
+                                state.selectTemperament(prof)
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        ForEach(MicrotonalTheory.guitarTunings.filter { !q.isEmpty && $0.name.lowercased().contains(q) }.prefix(8)) { tun in
+                            cmdRow(title: "FretLab: \(tun.name) (\(tun.stringCount) cordas)", tag: "AFINAÇÃO", palette: p) {
+                                state.guitarTuningId = tun.id
+                                state.persistPrefs()
+                                state.enterPortal(.fretlab)
+                                state.commandMirrorOpen = false
                             }
                         }
                         ForEach(SayrPalette.all.filter { !q.isEmpty && $0.fullTitle.lowercased().contains(q) }) { th in

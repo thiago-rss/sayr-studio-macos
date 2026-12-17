@@ -130,7 +130,38 @@ struct IqaPortalView: View {
 
                 Spacer()
 
-                if state.iqaSequencerMode > 0 || state.iqaSequencerAB {
+                if state.iqaCountInRemaining > 0 {
+                    Text("COUNT-IN · \(state.iqaCountInRemaining)")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.statusDanger.opacity(0.22)))
+                        .overlay(Capsule().stroke(p.statusDanger, lineWidth: 0.9))
+                        .foregroundStyle(p.statusDanger)
+                }
+
+                if state.iqaRegionalFeel != .neutral {
+                    Text("FEEL \(state.iqaRegionalFeel.shortLabel.uppercased())")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.60), lineWidth: 0.85))
+                        .foregroundStyle(p.brass)
+                }
+
+                if state.iqaChainEnabled, !state.iqaChainSlots.isEmpty {
+                    let idx = state.iqaChainSlotIndex % state.iqaChainSlots.count
+                    let slot = state.iqaChainSlots[idx]
+                    let slotColor = slot.section == .brk ? p.statusDanger : (slot.section == .c ? p.accentBlue : (slot.section == .b ? p.micro : p.brass))
+                    Text("ARRANJO · \(slot.section.badge.uppercased())")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(slotColor.opacity(0.22)))
+                        .overlay(Capsule().stroke(slotColor, lineWidth: 0.85))
+                        .foregroundStyle(slotColor)
+                } else if state.iqaSequencerMode > 0 || state.iqaSequencerAB {
                     let slotLabel = state.iqaActiveSlot == 2 ? "SEÇÃO C" : (state.iqaActiveSlot == 1 || state.iqaActiveSlotB ? "SEÇÃO B" : "SEÇÃO A")
                     let slotColor = state.iqaActiveSlot == 2 ? p.accentBlue : (state.iqaActiveSlot == 1 || state.iqaActiveSlotB ? p.micro : p.brass)
                     Text(state.iqaAutoFill ? "\(slotLabel) · FILL" : slotLabel)
@@ -1293,32 +1324,63 @@ struct IqaPortalView: View {
                 onSelect: { capsule.close() }
             )
         case 1:
-            HStack(spacing: 14) {
-                SayrPopoverField("Andamento (\(state.bpm) BPM)", palette: p) {
-                    HStack(spacing: 8) {
-                        Slider(value: Binding(get: { Double(state.bpm) }, set: { state.bpm = Int($0); state.rescheduleTransportIfRunning() }), in: 40...220, step: 1)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    SayrPopoverField("Andamento (\(state.bpm) BPM)", palette: p) {
+                        HStack(spacing: 8) {
+                            Slider(value: Binding(get: { Double(state.bpm) }, set: { state.bpm = Int($0); state.rescheduleTransportIfRunning() }), in: 40...220, step: 1)
+                                .tint(p.brass)
+                            Button("Tap") { state.tapTempo() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                    }
+                    SayrPopoverField("Balanço / Swing (\(Int(state.iqaSwingAmount * 100))%)", palette: p) {
+                        Slider(value: $state.iqaSwingAmount, in: 0...0.30)
                             .tint(p.brass)
-                        Button("Tap") { state.tapTempo() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                    }
+                    SayrPopoverField("Polirritmia (Pandeiro)", palette: p) {
+                        Picker("Polirritmia", selection: Binding(
+                            get: { state.iqaPolyrhythmLayer },
+                            set: { state.iqaPolyrhythmLayer = $0; state.persistPrefs() }
+                        )) {
+                            Text("Desligado").tag(0)
+                            Text("Colcheias").tag(1)
+                            Text("Contratempo").tag(2)
+                            Text("Polirritmia 3:2").tag(3)
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
                     }
                 }
-                SayrPopoverField("Balanço / Swing (\(Int(state.iqaSwingAmount * 100))%)", palette: p) {
-                    Slider(value: $state.iqaSwingAmount, in: 0...0.30)
-                        .tint(p.brass)
-                }
-                SayrPopoverField("Polirritmia (Pandeiro)", palette: p) {
-                    Picker("Polirritmia", selection: Binding(
-                        get: { state.iqaPolyrhythmLayer },
-                        set: { state.iqaPolyrhythmLayer = $0; state.persistPrefs() }
-                    )) {
-                        Text("Desligado").tag(0)
-                        Text("Colcheias").tag(1)
-                        Text("Contratempo").tag(2)
-                        Text("Polirritmia 3:2").tag(3)
+                HStack(spacing: 14) {
+                    SayrPopoverField("Feel Regional", palette: p) {
+                        Picker("Feel Regional", selection: $state.iqaRegionalFeel) {
+                            ForEach(IqaRegionalFeel.allCases) { feel in
+                                Text(feel.label).tag(feel)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
+                    SayrPopoverField("Ornamento de Subdivisão", palette: p) {
+                        Picker("Ornamento", selection: $state.iqaSubdivisionOrnament) {
+                            ForEach(IqaSubdivisionOrnament.allCases) { orn in
+                                Text(orn.label).tag(orn)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                    }
+                    SayrPopoverField("Count-in", palette: p) {
+                        Picker("Count-in", selection: $state.iqaCountInBars) {
+                            Text("Off").tag(0)
+                            Text("1 comp.").tag(1)
+                            Text("2 comp.").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
                 }
             }
         case 2:
@@ -1354,8 +1416,28 @@ struct IqaPortalView: View {
                         .labelsHidden()
                     }
                 }
+                HStack(spacing: 12) {
+                    Toggle("Arranjador A → B → C → Break", isOn: $state.iqaChainEnabled)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    if state.iqaChainEnabled {
+                        HStack(spacing: 4) {
+                            ForEach(Array(state.iqaChainSlots.enumerated()), id: \.element.id) { idx, slot in
+                                let isCur = state.transportRunning && (state.iqaChainSlotIndex % max(1, state.iqaChainSlots.count) == idx)
+                                Text("\(slot.section.badge)×\(slot.repeats)")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(isCur ? p.brass.opacity(0.28) : p.ink.opacity(0.07)))
+                                    .overlay(Capsule().stroke(isCur ? p.brass : p.ink.opacity(0.12), lineWidth: 0.8))
+                                    .foregroundStyle(isCur ? p.brass : p.muted)
+                            }
+                        }
+                    }
+                    Spacer()
+                }
                 HStack(spacing: 14) {
-                    if state.iqaSequencerMode == 2 {
+                    if state.iqaSequencerMode == 2 || state.iqaChainEnabled {
                         SayrPopoverField("Seção C (Ponte)", palette: p) {
                             Picker("Seção C", selection: $state.iqaTertiaryId) {
                                 ForEach(MicrotonalTheory.iqaPatterns) { pat in

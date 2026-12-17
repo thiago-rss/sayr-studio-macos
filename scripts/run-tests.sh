@@ -28,7 +28,12 @@ int main() {
     SayrDSPKernel* k = sayr_dsp_create(48000.0);
     require(k != nullptr, "sayr_dsp_create returned null");
 
-    // 1. Test all 14 physical models + 5 curated IR presets + sympathetic resonance + articulation + pitch-bend
+    // 1. Test all 14 physical models + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
+    double modalSymp[5] = { 146.83, 220.0, 293.66, 369.99, 440.0 };
+    sayr_dsp_set_sympathetic_scale(k, modalSymp, 5);
+    sayr_dsp_set_vibrato(k, 5.5, 18.0);
+    sayr_dsp_set_portamento(k, 42.0);
+    sayr_dsp_set_compressor(k, -14.0, 4.0, 3.0);
     for (int model = 0; model < 14; ++model) {
         int taps = sayr_dsp_load_ir_preset(k, model % 5);
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
@@ -69,6 +74,10 @@ int main() {
     }
     require(maxBin > 0.001f, "Expected non-zero spectrum energy");
 
+    // 2b. Verify compressor gainReductionDb telemetry
+    SayrDSPTelemetry tel = sayr_dsp_get_telemetry(k);
+    require(std::isfinite(tel.gainReductionDb) && tel.gainReductionDb >= 0.0f, "Invalid compressor gainReductionDb telemetry");
+
     // 3. Test Panic clears voices cleanly
     sayr_dsp_panic(k);
     sayr_dsp_set_drone(k, 0, 146.83, 0.0);
@@ -79,7 +88,7 @@ int main() {
     }
 
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 5 IR presets, 14 physical models, Bessel percussion, limiter, 32-bin spectrum, zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 5 IR presets, 14 physical models, 5-string modal sympathetic, vibrato/portamento, soft-knee compressor, 32-bin spectrum, zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -209,7 +218,24 @@ MainActor.assumeIsolated {
     store.setLessonNote(firstLes.id, note: prevRec.note)
 }
 
-print("PASS [Swift]: 24-TET math, temperaments, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 26-module/78-lesson curriculum, 5 generative etudes & backup JSON verified.")
+// 8. v22–v28 Parity: 40 FretLab tunings, Iqa Pro, Repertoire Catalog & Melograph Pitch Export
+expect(MicrotonalTheory.guitarTunings.count == 40, "Expected 40 FretLab tunings, got \(MicrotonalTheory.guitarTunings.count)")
+expect(IqaRegionalFeel.allCases.count == 5, "Expected 5 regional Iqa feels")
+expect(IqaSubdivisionOrnament.allCases.count == 4, "Expected 4 subdivision ornaments")
+expect(TraditionalRepertoireCatalog.pieces.count == 6, "Expected 6 traditional repertoire pieces")
+for piece in TraditionalRepertoireCatalog.pieces {
+    expect(piece.measures.count == 4 && piece.measures.allSatisfy { !$0.notes.isEmpty }, "Invalid repertoire piece \(piece.id)")
+}
+let sampleList: [(timeSec: Double, hz: Double, quarterTone: Double, cents: Double, note: String)] = [
+    (timeSec: 0.1, hz: 293.66, quarterTone: 124.0, cents: 2.5, note: "D4"),
+    (timeSec: 0.2, hz: 329.63, quarterTone: 128.0, cents: -4.0, note: "E4")
+]
+let csvOut = MelographPitchExporter.exportCSV(samples: sampleList, maqamName: "Maqam Rast", temperamentName: "24-TET")
+let jsonOut = MelographPitchExporter.exportJSON(samples: sampleList, maqamName: "Maqam Rast", temperamentName: "24-TET", overallScore: 92)
+expect(csvOut.contains("time_sec,frequency_hz") && csvOut.contains("D4"), "Melograph CSV export invalid")
+expect(jsonOut.contains("Maqam Rast") && jsonOut.contains("samples"), "Melograph JSON export invalid")
+
+print("PASS [Swift]: 24-TET math, temperaments, 40 FretLab tunings, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 78-lesson curriculum, Iqa Pro, Repertoire & Melograph CSV/JSON verified.")
 EOF
 
 swiftc -O \
@@ -221,6 +247,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyDossiers.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyEtudeGenerator.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/RepertoireAndIqaPro.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 

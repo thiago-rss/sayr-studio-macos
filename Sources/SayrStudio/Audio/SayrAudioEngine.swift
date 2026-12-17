@@ -157,6 +157,30 @@ public final class SayrAudioEngine {
         sayr_dsp_set_master_eq(k, lowDb, midDb, highDb)
     }
 
+    public func updateSympatheticScale(frequenciesHz: [Double]) {
+        guard let k = dspKernel, !frequenciesHz.isEmpty else { return }
+        frequenciesHz.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                sayr_dsp_set_sympathetic_scale(k, base, Int32(frequenciesHz.count))
+            }
+        }
+    }
+
+    public func updateCompressor(thresholdDb: Double, ratio: Double, makeupDb: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_compressor(k, thresholdDb, ratio, makeupDb)
+    }
+
+    public func updateVibrato(rateHz: Double, depthCents: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_vibrato(k, rateHz, depthCents)
+    }
+
+    public func updatePortamento(glideMs: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_portamento(k, glideMs)
+    }
+
     /// Loads an external .wav/.aiff/.caf impulse response file into the C++20 vDSP convolver (up to 8192 taps)
     public func loadCustomImpulseResponse(from url: URL) -> Int? {
         guard let k = dspKernel else { return nil }
@@ -261,7 +285,7 @@ public final class SayrAudioEngine {
 
     public func dspTelemetry() -> SayrDSPTelemetry {
         guard let k = dspKernel else {
-            return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, rmsLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192, isCustomIR: 0)
+            return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, rmsLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192, isCustomIR: 0, gainReductionDb: 0)
         }
         return sayr_dsp_get_telemetry(k)
     }
@@ -818,5 +842,121 @@ public final class SayrAudioEngine {
             appendLE(r)
         }
         return data
+    }
+
+    /// True 24-bit Stereo PCM WAV Encoder (v28.0 DAW-grade export)
+    public static func encodeStereoWav24Bit(left: [Float], right: [Float], sampleRate: Int = 48000) -> Data {
+        let frames = min(left.count, right.count)
+        let channels: UInt16 = 2
+        let bitsPerSample: UInt16 = 24
+        let bytesPerSample: UInt16 = 3
+        let blockAlign = channels * bytesPerSample
+        let byteRate = UInt32(sampleRate) * UInt32(blockAlign)
+        let dataSize = UInt32(frames) * UInt32(blockAlign)
+        let riffSize = 36 + dataSize
+
+        var data = Data(capacity: Int(44 + dataSize))
+        func appendLE<T: FixedWidthInteger>(_ value: T) {
+            var v = value.littleEndian
+            withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: "RIFF".utf8)
+        appendLE(riffSize)
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8)
+        appendLE(UInt32(16))
+        appendLE(UInt16(1)) // PCM
+        appendLE(channels)
+        appendLE(UInt32(sampleRate))
+        appendLE(byteRate)
+        appendLE(blockAlign)
+        appendLE(bitsPerSample)
+        data.append(contentsOf: "data".utf8)
+        appendLE(dataSize)
+
+        let scale: Double = 8388607.0 // 2^23 - 1
+        for i in 0..<frames {
+            let li = Int32(max(-1.0, min(1.0, Double(left[i]))) * scale)
+            let ri = Int32(max(-1.0, min(1.0, Double(right[i]))) * scale)
+            data.append(UInt8(li & 0xFF))
+            data.append(UInt8((li >> 8) & 0xFF))
+            data.append(UInt8((li >> 16) & 0xFF))
+            data.append(UInt8(ri & 0xFF))
+            data.append(UInt8((ri >> 8) & 0xFF))
+            data.append(UInt8((ri >> 16) & 0xFF))
+        }
+        return data
+    }
+
+    /// Renders any sequence of microtonal notes (etude or repertoire piece) + optional drone offline to 24-bit PCM WAV
+    public static func renderSequenceWav24Bit(
+        notes: [(quarterTone: Int, durationBeats: Double, velocity: Double)],
+        bpm: Int,
+        rootQ: Int,
+        a4Hz: Double,
+        temperament: TemperamentProfile,
+        timbre: AcousticTimbre,
+        includeDrone: Bool = true,
+        sampleRate: Int = 48000
+    ) -> Data? {
+        guard !notes.isEmpty else { return nil }
+        let sr = Double(sampleRate)
+        guard let kernel = sayr_dsp_create(sr) else { return nil }
+        defer { sayr_dsp_destroy(kernel) }
+
+        let tid: Int32
+        switch timbre {
+        case .oud: tid = Int32(SAYR_TIMBRE_OUD.rawValue)
+        case .guitar: tid = Int32(SAYR_TIMBRE_GUITAR.rawValue)
+        case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
+        case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
+        case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
+        case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
+        case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
+        case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
+        case .tar: tid = Int32(SAYR_TIMBRE_TAR.rawValue)
+        case .setar: tid = Int32(SAYR_TIMBRE_SETAR.rawValue)
+        case .sarod: tid = Int32(SAYR_TIMBRE_SAROD.rawValue)
+        case .tanbur: tid = Int32(SAYR_TIMBRE_TANBUR.rawValue)
+        case .duduk: tid = Int32(SAYR_TIMBRE_DUDUK.rawValue)
+        case .persianNey: tid = Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
+        }
+        sayr_dsp_set_acoustic_model(kernel, tid, 0.45, 0.26, 0.55)
+        sayr_dsp_set_mixer(kernel, 1.0, 0.85, 0.90)
+        if includeDrone {
+            let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(96 + rootQ), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+            sayr_dsp_set_drone(kernel, 1, rootHz, 0.24)
+        }
+
+        let beatSec = 60.0 / Double(max(40, min(220, bpm)))
+        var events: [(frame: Int, hz: Double, vel: Double)] = []
+        var cursorSec = 0.0
+        for n in notes {
+            let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(n.quarterTone), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+            events.append((Int(cursorSec * sr), hz, n.velocity))
+            cursorSec += max(0.125, n.durationBeats) * beatSec
+        }
+        let totalFrames = Int((cursorSec + 1.8) * sr)
+        var outL = [Float](repeating: 0, count: totalFrames)
+        var outR = [Float](repeating: 0, count: totalFrames)
+
+        let blockSize = 512
+        var evIdx = 0
+        var frame = 0
+        while frame < totalFrames {
+            let count = min(blockSize, totalFrames - frame)
+            while evIdx < events.count && events[evIdx].frame < frame + count {
+                let ev = events[evIdx]
+                sayr_dsp_enqueue_pluck(kernel, ev.hz, ev.vel)
+                evIdx += 1
+            }
+            outL.withUnsafeMutableBufferPointer { lBuf in
+                outR.withUnsafeMutableBufferPointer { rBuf in
+                    sayr_dsp_render(kernel, lBuf.baseAddress!.advanced(by: frame), rBuf.baseAddress!.advanced(by: frame), Int32(count))
+                }
+            }
+            frame += count
+        }
+        return encodeStereoWav24Bit(left: outL, right: outR, sampleRate: sampleRate)
     }
 }
