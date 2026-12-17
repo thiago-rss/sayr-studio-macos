@@ -7,6 +7,7 @@ private final class IqaPortalUI: ObservableObject {
     @Published var deckTab: Int = 0 // 0 = Catálogo, 1 = Passos, 2 = Criador, 3 = Mixer, 4 = Treino
     @Published var tapCount: Int = 0
     @Published var tapInWindow: Int = 0
+    @Published var sumAbsDeltaMs: Double = 0.0
     @Published var lastTapDeltaMs: Double? = nil
     @Published var lastTapVerdict: String = "Toque no pulso do ciclo"
     @Published var lastTapPulseAt: Double = 0
@@ -14,6 +15,7 @@ private final class IqaPortalUI: ObservableObject {
     func resetTraining() {
         tapCount = 0
         tapInWindow = 0
+        sumAbsDeltaMs = 0.0
         lastTapDeltaMs = nil
         lastTapVerdict = "Toque no pulso do ciclo"
     }
@@ -1053,6 +1055,8 @@ struct IqaPortalView: View {
 
     private func rhythmPrecisionTrainerTab(iqa: IqaPattern, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let accuracy = ui.tapCount > 0 ? Int(round(Double(ui.tapInWindow) / Double(ui.tapCount) * 100.0)) : 0
+        let avgErrMs = ui.tapCount > 0 ? ui.sumAbsDeltaMs / Double(ui.tapCount) : 0.0
+        let hist = state.analytics.rhythmSummary(for: iqa.id)
         let delta = ui.lastTapDeltaMs ?? 0.0
         let inWindow = ui.lastTapDeltaMs != nil && abs(delta) <= 35.0
 
@@ -1101,6 +1105,22 @@ struct IqaPortalView: View {
                         .tracking(1.2)
                         .foregroundStyle(p.brass)
                     Spacer()
+                    if ui.tapCount >= 4 {
+                        Button("Salvar Sessão") {
+                            state.analytics.recordRhythm(
+                                iqaId: iqa.id,
+                                iqaName: iqa.name,
+                                bpm: state.bpm,
+                                accuracyPct: accuracy,
+                                avgErrorMs: avgErrMs,
+                                tapCount: ui.tapCount
+                            )
+                            state.whisper("Treino salvo no histórico (\(accuracy)% em \(iqa.name))")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.brass)
+                        .controlSize(.mini)
+                    }
                     if ui.tapCount > 0 {
                         Button("Zerar") {
                             ui.resetTraining()
@@ -1134,6 +1154,12 @@ struct IqaPortalView: View {
                         color: p.accentBlue,
                         palette: p
                     )
+                }
+
+                if hist.sessions > 0 {
+                    Text("Histórico (\(iqa.name)): \(hist.sessions) sessões · Erro médio \(String(format: "%.0f ms", hist.avgErrorMs)) · Recorde \(hist.bestAccuracy)%")
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(p.muted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1171,6 +1197,7 @@ struct IqaPortalView: View {
         let deltaMs = signedSec * 1000.0
 
         ui.tapCount += 1
+        ui.sumAbsDeltaMs += abs(deltaMs)
         ui.lastTapDeltaMs = deltaMs
         ui.lastTapPulseAt = now
         if abs(deltaMs) <= 35.0 {

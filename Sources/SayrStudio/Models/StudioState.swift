@@ -453,6 +453,7 @@ public final class StudioState: ObservableObject {
 
     public let audio = SayrAudioEngine()
     public let midi = SayrMidiEngine()
+    public let analytics = StudyAnalyticsStore()
     private var transportTimer: Timer?
     private var recordingTimer: Timer?
     private var meterTimer: Timer?
@@ -1653,6 +1654,28 @@ public final class StudioState: ObservableObject {
         offlineAnalysis = nil
         melographZoom = 1.0
         melographScroll = 0.0
+    }
+
+    public func autoCalibrateA4FromOffline() {
+        guard let off = offlineAnalysis, off.samples.count >= 6 else {
+            whisper("Importe ou grave um áudio primeiro para auto-calibrar A4")
+            return
+        }
+        let sorted = off.samples.map(\.centsDeviation).sorted()
+        let medianCents = sorted[sorted.count / 2]
+        let proposed = a4Hz * pow(2.0, medianCents / 1200.0)
+        let newA4 = max(415.0, min(446.0, round(proposed * 10.0) / 10.0))
+        a4Hz = newA4
+        let recalculated: [PitchSample] = off.samples.map { s in
+            let q = 138.0 + 24.0 * log2(max(20.0, s.frequencyHz) / newA4)
+            let nearest = round(q)
+            let cents = (q - nearest) * 50.0
+            let label = MicrotonalTheory.noteLabel(forQuarterTone: Int(nearest))
+            return PitchSample(timestamp: s.timestamp, frequencyHz: s.frequencyHz, quarterTone: q, centsDeviation: cents, noteLabel: label)
+        }
+        offlineAnalysis = OfflinePitchAnalysis(fileName: off.fileName, durationSec: off.durationSec, samples: recalculated)
+        syncDrone()
+        whisper("A4 auto-calibrado para \(String(format: "%.1f Hz", newA4)) (desvio mediano \(String(format: "%+.1f¢", medianCents)))")
     }
 
     // MARK: - Vector PDF Study Sheet & High-Res PNG Snapshot Export (Onda B)

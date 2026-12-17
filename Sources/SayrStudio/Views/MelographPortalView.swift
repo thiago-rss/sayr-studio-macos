@@ -8,6 +8,7 @@ private final class MelographPortalUI: ObservableObject {
     @Published var targetStepQ: Int = 0
     @Published var targetHits: Int = 0
     @Published var lastCountedTargetQ: Int? = nil
+    @Published var compareTemperament: TemperamentProfile? = nil
 }
 
 struct MelographPortalView: View {
@@ -43,6 +44,30 @@ struct MelographPortalView: View {
             let mean = recent.reduce(0.0) { $0 + $1.centsDeviation } / Double(recent.count)
             let variance = recent.reduce(0.0) { $0 + pow($1.centsDeviation - mean, 2.0) } / Double(recent.count)
             return sqrt(variance)
+        }()
+        let vibratoRateHz: Double? = {
+            let recent = Array(activeSamples.suffix(24))
+            guard recent.count >= 8 else { return nil }
+            let dt = (recent.last?.timestamp ?? 0) - (recent.first?.timestamp ?? 0)
+            guard dt >= 0.25 && dt <= 4.5 else { return nil }
+            let mean = recent.reduce(0.0) { $0 + $1.centsDeviation } / Double(recent.count)
+            var crossings = 0
+            for i in 1..<recent.count {
+                let a = recent[i - 1].centsDeviation - mean
+                let b = recent[i].centsDeviation - mean
+                if (a < 0 && b >= 0) || (a > 0 && b <= 0) { crossings += 1 }
+            }
+            let hz = Double(crossings) / (2.0 * dt)
+            return hz >= 1.5 && hz <= 12.0 ? hz : nil
+        }()
+        let ornamentLabel: String? = {
+            guard let sigma = vibratoSigmaCents else { return nil }
+            if let hz = vibratoRateHz {
+                if sigma >= 32.0 && hz >= 3.5 { return String(format: "Trinado %.1fHz", hz) }
+                if sigma >= 6.0 && hz >= 2.5 && hz <= 9.5 { return String(format: "Vibrato %.1fHz", hz) }
+            }
+            if sigma >= 28.0 { return "Glissando" }
+            return nil
         }()
         let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !isOffline && ui.dockMode == 0
 
@@ -175,6 +200,7 @@ struct MelographPortalView: View {
                         accuracyPct: accuracyPct,
                         samplesCount: samplesCount,
                         vibratoSigmaCents: vibratoSigmaCents,
+                        ornamentLabel: ornamentLabel,
                         palette: p,
                         arch: arch
                     )
@@ -269,6 +295,7 @@ struct MelographPortalView: View {
                         activeSamples: activeSamples,
                         accuracyPct: accuracyPct,
                         avgAbsCents: avgAbsCents,
+                        vibratoRateHz: vibratoRateHz,
                         palette: p,
                         arch: arch
                     )
@@ -462,6 +489,7 @@ struct MelographPortalView: View {
         accuracyPct: Int,
         samplesCount: Int,
         vibratoSigmaCents: Double?,
+        ornamentLabel: String?,
         palette p: SayrPalette,
         arch: SayrArchitecture
     ) -> some View {
@@ -546,6 +574,9 @@ struct MelographPortalView: View {
                 hudMetricPill(kicker: "PRECISÃO", value: samplesCount > 0 ? "\(accuracyPct)%" : "—", color: accuracyPct >= 75 ? p.statusOk : p.brass, palette: p)
                 let sigmaColor: Color = { guard let s = vibratoSigmaCents else { return p.muted }; return s <= 8.0 ? p.statusOk : (s <= 16.0 ? p.brass : p.micro) }()
                 hudMetricPill(kicker: "VIBRATO σ", value: vibratoSigmaCents != nil ? String(format: "±%.1f¢", vibratoSigmaCents!) : "—", color: sigmaColor, palette: p)
+                if let orn = ornamentLabel {
+                    hudMetricPill(kicker: "ORNAMENTO", value: orn, color: p.brass, palette: p)
+                }
             }
         }
         .padding(.horizontal, 18)
@@ -583,10 +614,12 @@ struct MelographPortalView: View {
         activeSamples: [PitchSample],
         accuracyPct: Int,
         avgAbsCents: Double,
+        vibratoRateHz: Double?,
         palette p: SayrPalette,
         arch: SayrArchitecture
     ) -> some View {
         let sheetRadius: CGFloat = arch.cardRadius == 0 ? 0 : max(18, min(24, arch.cardRadius + 8))
+        let hist = state.analytics.intonationSummary(for: state.maqamId)
 
         return VStack(alignment: .leading, spacing: 11) {
             HStack {
@@ -616,6 +649,36 @@ struct MelographPortalView: View {
                 drawerKpi(label: "±15¢", value: activeSamples.isEmpty ? "—" : "\(accuracyPct)%", color: accuracyPct >= 75 ? p.statusOk : p.brass, palette: p)
                 drawerKpi(label: "ERRO MÉDIO", value: activeSamples.isEmpty ? "—" : String(format: "±%.1f¢", avgAbsCents), color: p.ink, palette: p)
                 drawerKpi(label: "AMOSTRAS", value: "\(activeSamples.count)", color: p.accentBlue, palette: p)
+            }
+
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("HISTÓRICO LOCAL")
+                        .font(.system(size: 8, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(p.muted)
+                    Text(hist.sessions > 0 ? "\(hist.sessions)x · Média \(hist.avgAccuracy)% · Recorde \(hist.bestAccuracy)%" : "Sem sessões salvas ainda")
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(hist.sessions > 0 ? p.ink : p.muted)
+                }
+                Spacer()
+                if activeSamples.count >= 4 {
+                    Button("Salvar") {
+                        state.analytics.recordIntonation(
+                            maqamId: state.maqamId,
+                            maqamName: entity.title,
+                            rootLabel: state.currentRoot.label,
+                            accuracyPct: accuracyPct,
+                            avgAbsCents: avgAbsCents,
+                            sampleCount: activeSamples.count,
+                            vibratoHz: vibratoRateHz
+                        )
+                        state.whisper("Sessão salva no histórico (\(accuracyPct)% em \(entity.title))")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.brass)
+                    .controlSize(.mini)
+                }
             }
 
             Rectangle().fill(p.line.opacity(0.34)).frame(height: 0.8)
@@ -749,6 +812,19 @@ struct MelographPortalView: View {
                             .frame(width: 60)
                             .tint(p.micro)
                     }
+                    Button {
+                        state.autoCalibrateA4FromOffline()
+                    } label: {
+                        Text("Auto-A4")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(p.brass.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                            .foregroundStyle(p.brass)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ajusta automaticamente o A4 pela mediana da gravação")
                 }
             }
 
@@ -900,6 +976,25 @@ struct MelographPortalView: View {
                         with: .color(isTarget ? p.statusOk : (isRoot ? p.brass.opacity(0.72) : (isMicro ? p.micro.opacity(0.46) : p.ink.opacity(0.18)))),
                         style: StrokeStyle(lineWidth: (isTarget || isRoot) ? 1.5 : 0.9, dash: isMicro ? [4, 4] : [])
                     )
+
+                    if let cmp = ui.compareTemperament {
+                        let deltaCents = cmp.centsOffset(forRelativeQ: rel) - state.temperament.centsOffset(forRelativeQ: rel)
+                        if abs(deltaCents) >= 1.0 {
+                            let cmpQ = Double(qInt) + deltaCents / 50.0
+                            let cmpNormY = (cmpQ - minQ) / (maxQ - minQ)
+                            let cmpY = padTop + plotH * CGFloat(1.0 - cmpNormY)
+                            var cmpLine = Path()
+                            cmpLine.move(to: CGPoint(x: padL, y: cmpY))
+                            cmpLine.addLine(to: CGPoint(x: padL + plotW, y: cmpY))
+                            ctx.stroke(cmpLine, with: .color(p.accentBlue.opacity(0.75)), style: StrokeStyle(lineWidth: 1.15, dash: [2, 3]))
+                            ctx.draw(
+                                Text(String(format: "%+.0f¢", deltaCents))
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.accentBlue),
+                                at: CGPoint(x: padL + plotW - 18, y: cmpY - 6)
+                            )
+                        }
+                    }
 
                     ctx.draw(
                         Text(MicrotonalTheory.noteLabel(forQuarterTone: qInt))
@@ -1233,8 +1328,18 @@ struct MelographPortalView: View {
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
                 }
-                SayrPopoverField("Calibração A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
-                    Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                SayrPopoverField("Comparar com", palette: p) {
+                    Picker("Comparar com", selection: $ui.compareTemperament) {
+                        Text("Nenhum").tag(TemperamentProfile?.none)
+                        ForEach(TemperamentProfile.allCases) { prof in
+                            Text(prof.name).tag(Optional(prof))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                }
+                SayrPopoverField("Calibração A4 (\(String(format: "%.1f", state.a4Hz)) Hz)", palette: p) {
+                    Slider(value: $state.a4Hz, in: 415...446, step: 0.5)
                         .tint(p.brass)
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
@@ -1261,6 +1366,12 @@ struct MelographPortalView: View {
                 }
 
                 if isOffline {
+                    Button("Auto-Calibrar A4") {
+                        capsule.close()
+                        state.autoCalibrateA4FromOffline()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     Button("Voltar ao Vivo") {
                         capsule.close()
                         state.clearOfflineMelograph()
