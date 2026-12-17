@@ -233,6 +233,119 @@ public enum StudyDossierLibrary {
                 RepertoireRef(id: "r14", piece: "Thimar / Astrakan Café", artist: "Anouar Brahem / Dave Holland / Rabih Abou-Khalil", listenFor: "Observe como o silêncio e os intervalos abertos valorizam a madeira do instrumento.")
             ],
             maqamId: "ajam", rootQ: 0, iqaId: "wahda", bpm: 96, oudTuningId: "arabic_cc", portal: .fretlab
+        ),
+        // v15.1 Expanded Dossiers (Ottoman, Persian Radif, Indian Raga & Long Cycles)
+        StudyDossier(
+            id: "dos_huzzam_ottoman",
+            chapter: "Maqamat & Sayr",
+            title: "Maqam Hüzzam & a Ponte Sikah–Hijaz",
+            subtitle: "O lirismo nostálgico da escola de Istambul sobre Segah (E-)",
+            tags: ["Otomano", "53-TET", "Segah E-", "Hijaz Superior"],
+            structure: "Hüzzam combina o tricorde Sikah (E-–F–G) com um bloco Hijaz no 3º grau (G–Ab–B–C). O contraste entre a doçura neutra inicial e a tensão dramática do Hijaz superior cria sua assinatura emocional inconfundível.",
+            temperament: "Na prática turca (53-TET), a tônica Segah repousa ~10¢ abaixo do 24-TET padrão, enquanto o Ab do Hijaz tende a ser ligeiramente elevado.",
+            pitfall: "Tratar Hüzzam como um Hijaz comum em G. Sempre retorne e repouse o peso gravitacional na tônica neutra E- (Segah).",
+            repertoire: [
+                RepertoireRef(id: "r15", piece: "Hüzzam Saz Semaisi", artist: "Cinuçen Tanrıkorur / Yurdal Tokcan", listenFor: "Note como o G funciona como mirante (Ghammaz) antes da descida suave para E-.")
+            ],
+            maqamId: "huzzam", rootQ: 7, iqaId: "samai", bpm: 92, oudTuningId: "turkish", portal: .oud
+        ),
+        StudyDossier(
+            id: "dos_nawa_athar",
+            chapter: "Maqamat & Sayr",
+            title: "Nawa Athar & Athar Kurd",
+            subtitle: "A simetria dramática da dupla segunda aumentada (#4 e b6–7)",
+            tags: ["Nikriz", "Dupla 2ª Aumentada", "Cinematográfico", "12-TET"],
+            structure: "Nawa Athar (C–D–Eb–F#–G–Ab–B–C) une o pentacorde Nikriz na base com Hijaz na 5ª. Athar Kurd troca o D natural por Db, suavizando a abertura em cor frígia.",
+            temperament: "Por operar em semitons de 12-TET, funciona perfeitamente tanto no Oud fretless quanto no Violão/Guitarra do FretLab.",
+            pitfall: "Deixar o F# soar baixo demais (perdendo o magnetismo para o G). Apoie o F# como sensível secundária da dominante G.",
+            repertoire: [
+                RepertoireRef(id: "r16", piece: "Longa Nawa Athar / Gamil Gamal", artist: "Farid al-Atrash", listenFor: "Perceba o salto expressivo Eb → F# → G na abertura das frases.")
+            ],
+            maqamId: "nawa_athar", rootQ: 0, iqaId: "maqsum", bpm: 108, oudTuningId: "arabic_cc", portal: .oud
+        ),
+        StudyDossier(
+            id: "dos_sultani_yegah",
+            chapter: "Maqamat & Sayr",
+            title: "Sultani Yegah & Shadd Araban",
+            subtitle: "Grandiosidade descendente no registro grave (Yegah)",
+            tags: ["Otomano", "Registro Grave", "Nahawand", "Hijaz Kar"],
+            structure: "Sultani Yegah transporta o Nahawand para o registro grave (D3 / Yegah) com Sayr descendente a partir da oitava superior. Shadd Araban aplica a mesma majestade à estrutura do Hijaz Kar.",
+            temperament: "Em 24-TET ou 53-TET, a sensível (7º grau) e o b6 do bloco superior pedem atenção extra para não estreitar demais a segunda aumentada.",
+            pitfall: "Começar o Taqsim no grave sem estabelecer primeiro a oitava superior (Neva/Muhayyer) como manda o Sayr otomano.",
+            repertoire: [
+                RepertoireRef(id: "r17", piece: "Sultaniyegah Sirto", artist: "Sadi Işılay", listenFor: "Observe a energia virtuosística nas passagens descendentes até a corda grave.")
+            ],
+            maqamId: "sultani_yegah", rootQ: 4, iqaId: "devri_hindi_7_8", bpm: 112, oudTuningId: "turkish", portal: .oud
+        ),
+        StudyDossier(
+            id: "dos_dastgah_shur",
+            chapter: "Fusão & Mundo",
+            title: "Dastgah-e Shur & o Intervalo Koron Persa",
+            subtitle: "A matriz do sistema clássico Radif iraniano",
+            tags: ["Persa", "Radif", "Koron (~140¢)", "Contemplativo"],
+            structure: "Shur é a mãe dos modos persas (como Bayati é no mundo árabe). Sua 2ª nota (Koron) fica ligeiramente mais baixa que o quarto de tom exato (~135–145¢), conferindo uma melancolia luminosa.",
+            temperament: "Use o comparador de temperamentos do Melograph para observar o deslocamento de -10¢ da 2ª Koron em relação ao 24-TET.",
+            pitfall: "Tocar o 2º grau rígido sem o leve ornamento descendente (tahrir) característico do Tar, Setar e Kamancheh.",
+            repertoire: [
+                RepertoireRef(id: "r18", piece: "Daramad-e Shur", artist: "Mohammad-Reza Lotfi / Kayhan Kalhor", listenFor: "Escute o foco prolongado no 4º grau (Ist) antes da cadência Forud para a tônica.")
+            ],
+            maqamId: "dastgah_shur", rootQ: 4, iqaId: "samai_darij_3_4", bpm: 88, oudTuningId: "arabic_cc", portal: .melograph
+        ),
+        StudyDossier(
+            id: "dos_dastgah_homayun",
+            chapter: "Fusão & Mundo",
+            title: "Dastgah-e Homayun & Chahargah",
+            subtitle: "Simetria de intervalos de 5/4 de tom (250¢) na música persa",
+            tags: ["Persa", "Homayun", "Chahargah", "5/4 de Tom"],
+            structure: "Homayun substitui o b2 do Hijaz por um 2º grau Koron (140¢), gerando um passo de ~250¢ até a terça maior — mais suave que a 2ª aumentada de 300¢. Chahargah duplica essa assinatura no tetracorde superior.",
+            temperament: "Compare Homayun com Hijaz alternando os dois no MicroLab para ouvir a diferença entre 250¢ (5/4 de tom) e 300¢ (3/2 de tom).",
+            pitfall: "Puxar o 2º grau Koron para baixo até virar b2 (transformando Homayun em Hijaz árabe).",
+            repertoire: [
+                RepertoireRef(id: "r19", piece: "Bidad & Chakavak (Homayun)", artist: "Hossein Alizadeh", listenFor: "A doçura suspensa do intervalo entre o 2º grau Koron e a 3ª maior.")
+            ],
+            maqamId: "dastgah_homayun", rootQ: 14, iqaId: "chiftetelli_8_4", bpm: 82, oudTuningId: "arabic_cc", portal: .microlab
+        ),
+        StudyDossier(
+            id: "dos_raga_yaman_bhairav",
+            chapter: "Fusão & Mundo",
+            title: "Ragas Yaman & Bhairav no Drone 3:2",
+            subtitle: "Entonação justa, Tivra Ma (#4) e micro-oscilações (Andolan)",
+            tags: ["Hindustani", "Just Intonation", "Tanpura", "Andolan"],
+            structure: "Raga Yaman (modo lídio noturno) destaca a 4ª aumentada (#4) e a sensível (Ni) sobre o Drone Tanpura. Raga Bhairav (amanhecer) usa b2 e b6 com lentas oscilações de altura (andolan).",
+            temperament: "Ative o temperamento 'Entonação Justa' e o Drone 'Tanpura' no Ateliê Acústico para ouvir os batimentos zerarem na 5ª pura (3:2) e 3ª maior (5:4).",
+            pitfall: "Tocar Raga Bhairav como escala estática sem o micro-glissando lento nos graus komal (re e dha).",
+            repertoire: [
+                RepertoireRef(id: "r20", piece: "Alap em Raga Yaman / Bhairav", artist: "Vilayat Khan / Hariprasad Chaurasia", listenFor: "Como cada nota emerge lentamente do zumbido harmônico da Tanpura.")
+            ],
+            maqamId: "raga_yaman", rootQ: 0, iqaId: "tintal_16", bpm: 96, oudTuningId: "arabic_cc", portal: .melograph
+        ),
+        StudyDossier(
+            id: "dos_iqa_aksak_balkan",
+            chapter: "Ritmos Iqa'at",
+            title: "Aksak 9/8, Karsilama & Devr-i Hindi 7/8",
+            subtitle: "A mecânica dos compassos mancos (assimétricos) turcos e balcânicos",
+            tags: ["9/8 Aksak", "7/8 Devr-i Hindi", "Assimetria", "Groove"],
+            structure: "Nos ritmos Aksak ('manco' em turco), os tempos alternam células binárias (2) e ternárias (3): 2+2+2+3 no Aksak/Karsilama e 3+2+2 no Devr-i Hindi. O segredo está em sentir a célula de 3 como um passo alongado, não como pausa.",
+            temperament: "Use o Treinador de Precisão Rítmica (±35 ms) no Iqa' Studio começando a 96 BPM antes de acelerar para 132 BPM.",
+            pitfall: "Achatar a célula final de 3 tempos até virar um 4/4 quadrado.",
+            repertoire: [
+                RepertoireRef(id: "r21", piece: "Üsküdar'a Gider İken / Karsilamas", artist: "Tradição de Istambul & Trácia", listenFor: "O balanço elástico no 4º pulso (3 colcheias) da Roda 360°.")
+            ],
+            maqamId: "hijaz", rootQ: 4, iqaId: "aksak_9_8", bpm: 124, oudTuningId: "turkish", portal: .iqa
+        ),
+        StudyDossier(
+            id: "dos_iqa_long_cycles",
+            chapter: "Ritmos Iqa'at",
+            title: "Ciclos Longos: Muhajjar 14/4, Mudawwar 12/4 & Fakhit",
+            subtitle: "Arquitetura rítmica dos Muwashahat clássicos de Alepo e Cairo",
+            tags: ["Muwashah", "14/4 Muhajjar", "12/4 Mudawwar", "Stems WAV"],
+            structure: "Os grandes ciclos árabes funcionam como frases arquitetônicas de múltiplos compassos. Os Dums marcam os pilares estruturais enquanto Taks, Kas e silêncios (Es) esculpem a respiração melódica.",
+            temperament: "Ative o sequenciador A → B → C com Auto-Fill no Iqa' Studio para encadear Muhajjar com Sama'i Darij (3/4) como em uma Wasla tradicional.",
+            pitfall: "Contar cada subdivisão mecanicamente em vez de memorizar a melodia grave dos Dums.",
+            repertoire: [
+                RepertoireRef(id: "r22", piece: "Muwashah Lamma Bada / Jadaka al-Ghayth", artist: "Sabah Fakhri / Ensemble Al-Kindi", listenFor: "Como a frase vocal flutua sobre os grandes espaços abertos entre os Dums.")
+            ],
+            maqamId: "rast", rootQ: 0, iqaId: "muhajjar_14_4", bpm: 88, oudTuningId: "arabic_cc", portal: .iqa
         )
     ]
 }

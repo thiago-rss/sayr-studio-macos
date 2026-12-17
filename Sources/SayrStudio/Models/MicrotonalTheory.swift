@@ -851,7 +851,26 @@ public enum MicrotonalTheory {
         MaqamDefinition(id: "lydian_b7", name: "Lídio b7 (Nordestino)", ajnas: "Modo Acústico / Baião", character: "Fusão brasileira e jazz modal · #4 + b7", steps24: [0, 4, 8, 12, 14, 18, 20], emphasisSteps: [12, 20]),
         MaqamDefinition(id: "dorian_fusion", name: "Dórico Modal", ajnas: "Jazz Modal / Celta", character: "Sofisticado · menor com 6ª maior", steps24: [0, 4, 6, 10, 14, 18, 20], emphasisSteps: [6, 18]),
         MaqamDefinition(id: "phrygian_dom", name: "Frígio Dominante", ajnas: "Flamenco / Al-Andalus", character: "Vigoroso · 12-TET ibérico", steps24: [0, 2, 8, 10, 14, 16, 20], emphasisSteps: [2, 8]),
-        MaqamDefinition(id: "melodic_minor", name: "Menor Melódica", ajnas: "Jazz Contemporâneo", character: "Cristalino · b3 com 6ª e 7ª maiores", steps24: [0, 4, 6, 10, 14, 18, 22], emphasisSteps: [6, 22])
+        MaqamDefinition(id: "melodic_minor", name: "Menor Melódica", ajnas: "Jazz Contemporâneo", character: "Cristalino · b3 com 6ª e 7ª maiores", steps24: [0, 4, 6, 10, 14, 18, 22], emphasisSteps: [6, 22]),
+        // v15.1 Expanded Arabic, Ottoman, Persian Dastgah & Indian Raga Catalog
+        MaqamDefinition(id: "huzzam", name: "Hüzzam (Otomano)", arabicName: "هزام", ajnas: "Bloco Sikah + Hijaz no 3º grau + Rast", character: "Clássico otomano nostálgico e luminoso sobre E- (Segah).", steps24: [0, 3, 7, 9, 15, 17, 21], emphasisSteps: [3, 7, 15], traditionalRootQ: 7, ghammazQ: 7, lowerJins: "Bloco Sikah (1 – 2- – 3-)", upperJinsAsc: "Bloco Hijaz no 3º grau", degreesAsc: ["1", "2-", "3-", "4-", "5+", "6+", "7+", "8"]),
+        MaqamDefinition(id: "ferahnak", name: "Ferahnak", arabicName: "فرحناك", ajnas: "Bloco Sikah + Rast na 3ª + Ajam", character: "Solene e expansivo da corte otomana · inicia em F#- (Irak).", steps24: [0, 3, 7, 11, 14, 17, 21], emphasisSteps: [7, 14, 21], traditionalRootQ: 11, ghammazQ: 7, lowerJins: "Bloco Sikah", upperJinsAsc: "Bloco Rast Superior", degreesAsc: ["1", "2-", "3-", "4+", "5", "6+", "7+", "8"]),
+        MaqamDefinition(id: "sultani_yegah", name: "Sultani Yegah", arabicName: "سلطاني يكاه", ajnas: "Bloco Nahawand grave + Hijaz na 5ª", character: "Majestoso e dramático · Nahawand transposto para Yegah (D grave).", steps24: [0, 4, 6, 10, 14, 16, 22], emphasisSteps: [6, 14, 22], traditionalRootQ: 4, ghammazQ: 14, lowerJins: "Bloco Nahawand", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "2", "b3", "4", "5", "b6", "7", "8"]),
+        MaqamDefinition(id: "shadd_araban", name: "Shadd Araban", arabicName: "شد عربان", ajnas: "Bloco Hijaz Kar em G + Hijaz na 5ª", character: "Intenso e teatral · simetria dupla de segundos aumentados.", steps24: [0, 2, 8, 10, 14, 16, 22], emphasisSteps: [2, 8, 14, 22], traditionalRootQ: 14, ghammazQ: 14, lowerJins: "Bloco Hijaz", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "b2", "3", "4", "5", "b6", "7", "8"]),
+        MaqamDefinition(id: "suzidil", name: "Suzidil", arabicName: "سوزدل", ajnas: "Bloco Kurd + Hijaz na 5ª + Hijaz no b2", character: "Ardente e poético da escola de Istambul · começa no registro agudo.", steps24: [0, 2, 6, 10, 14, 16, 22], emphasisSteps: [2, 14, 22], traditionalRootQ: 18, ghammazQ: 14, lowerJins: "Bloco Kurd", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "b2", "b3", "4", "5", "b6", "7", "8"]),
+        MaqamDefinition(id: "nawa_athar", name: "Nawa Athar", arabicName: "نوى أثر", ajnas: "Bloco Nikriz + Hijaz Kar na 5ª", character: "Cinemático e enigmático · dupla segunda aumentada (#4 e b6–7).", steps24: [0, 4, 6, 12, 14, 16, 22], emphasisSteps: [6, 12, 14, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Nikriz (1 – 2 – b3 – #4 – 5)", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "2", "b3", "#4", "5", "b6", "7", "8"]),
+        MaqamDefinition(id: "athar_kurd", name: "Athar Kurd", arabicName: "أثر كرد", ajnas: "Bloco Kurd + Nikriz na 4ª (#4)", character: "Lírico e moderno · popularizado por Farid al-Atrash e Riad al-Sunbati.", steps24: [0, 2, 6, 12, 14, 16, 22], emphasisSteps: [2, 12, 14, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Athar Kurd (1 – b2 – b3 – #4 – 5)", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "b2", "b3", "#4", "5", "b6", "7", "8"]),
+        MaqamDefinition(id: "hijazkar_kurd", name: "Hijazkar Kurd", arabicName: "حجازكار كرد", ajnas: "Bloco Kurd + Kurd na 5ª", character: "Urbano, doce e cinematográfico · base de clássicos modernos do Cairo e Beirute.", steps24: [0, 2, 6, 10, 14, 16, 20], emphasisSteps: [2, 6, 14], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Kurd", upperJinsAsc: "Bloco Kurd na 5ª", degreesAsc: ["1", "b2", "b3", "4", "5", "b6", "b7", "8"]),
+        MaqamDefinition(id: "shawq_afza", name: "Shawq Afza", arabicName: "شوق أفزا", ajnas: "Bloco Ajam + Hijaz na 5ª", character: "Solar com reviravolta dramática na segunda metade da oitava.", steps24: [0, 4, 8, 10, 14, 16, 22], emphasisSteps: [8, 14, 16, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Ajam", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "2", "3", "4", "5", "b6", "7", "8"]),
+        MaqamDefinition(id: "nikriz_turk", name: "Nikriz (Istambul 53-TET)", arabicName: "نكريز", ajnas: "Bloco Nikriz + Rast na 5ª", character: "Brilhante e virtuosístico · #4 incisivo seguido de 6ª maior e 7ª menor.", steps24: [0, 4, 6, 12, 14, 18, 20], emphasisSteps: [6, 12, 14], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Nikriz", upperJinsAsc: "Bloco Rast/Nahawand na 5ª", degreesAsc: ["1", "2", "b3", "#4", "5", "6", "b7", "8"]),
+        MaqamDefinition(id: "dastgah_shur", name: "Dastgah-e Shur (Persa)", arabicName: "دستگاه شور", ajnas: "Sistema Radif Persa · Koron no 2º grau", character: "Mãe dos modos persas · 2ª koron (~140¢) profundamente contemplativa.", steps24: [0, 3, 6, 10, 14, 16, 20], emphasisSteps: [3, 10, 14], traditionalRootQ: 4, ghammazQ: 10, lowerJins: "Tetracorde Shur (1 – 2p – b3 – 4)", upperJinsAsc: "Gusha Salmak / Shahnaz", degreesAsc: ["1", "2p", "b3", "4", "5", "b6", "b7", "8"], centsDev: [3: -10]),
+        MaqamDefinition(id: "dastgah_homayun", name: "Dastgah-e Homayun (Persa)", arabicName: "دستگاه همایون", ajnas: "Radif Persa · 2ª Koron + 3ª Maior", character: "Nobre e melancólico · intervalo característico 2p–3 (250¢) do repertório iraniano.", steps24: [0, 3, 8, 10, 14, 16, 20], emphasisSteps: [3, 8, 10], traditionalRootQ: 14, ghammazQ: 10, lowerJins: "Chakavak / Bidad", upperJinsAsc: "Shushtari / Bakhtiari", degreesAsc: ["1", "2p", "3", "4", "5", "b6", "b7", "8"], centsDev: [3: -12]),
+        MaqamDefinition(id: "dastgah_chahargah", name: "Dastgah-e Chahargah (Persa)", arabicName: "دستگاه چهارگاه", ajnas: "Radif Persa · 2ª Koron + 3ª + 6ª Koron + 7ª", character: "Heroico e radiante · simetria de dois intervalos de 5/4 de tom (250¢).", steps24: [0, 3, 8, 10, 14, 17, 22], emphasisSteps: [3, 8, 17, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Daramad Chahargah", upperJinsAsc: "Zabol / Mokhalef", degreesAsc: ["1", "2p", "3", "4", "5", "6p", "7", "8"], centsDev: [3: -10, 17: -10]),
+        MaqamDefinition(id: "dastgah_segah", name: "Dastgah-e Segah (Persa)", arabicName: "دستگاه سه‌گاه", ajnas: "Radif Persa · tônica em grau Koron", character: "Íntimo e suspenso · cadência característica de terça neutra do Tar e Setar.", steps24: [0, 3, 7, 10, 14, 17, 21], emphasisSteps: [3, 7, 14], traditionalRootQ: 7, ghammazQ: 14, lowerJins: "Daramad Segah", upperJinsAsc: "Zabol / Hesar", degreesAsc: ["1", "2-", "3-", "4", "5", "6-", "7-", "8"]),
+        MaqamDefinition(id: "raga_yaman", name: "Raga Yaman (Kalyan Thaat)", arabicName: "राग यमन", ajnas: "Hindustani Noturno · Tivra Ma (#4)", character: "Sereno e devocional do início da noite · 4ª aumentada lídia luminosa.", steps24: [0, 4, 8, 12, 14, 18, 22], emphasisSteps: [8, 12, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Ni–Re–Ga–Ma#", upperJinsAsc: "Pa–Dha–Ni–Sa", degreesAsc: ["Sa", "Re", "Ga", "Ma#", "Pa", "Dha", "Ni", "Sa'"]),
+        MaqamDefinition(id: "raga_bhairav", name: "Raga Bhairav (Aurora)", arabicName: "राग भैरव", ajnas: "Hindustani Matinal · Komal Re & Dha", character: "Grave e meditativo do amanhecer · oscilações (andolan) em b2 e b6.", steps24: [0, 2, 8, 10, 14, 16, 22], emphasisSteps: [2, 16, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Sa–re–Ga–Ma", upperJinsAsc: "Pa–dha–Ni–Sa", degreesAsc: ["Sa", "re", "Ga", "Ma", "Pa", "dha", "Ni", "Sa'"]),
+        MaqamDefinition(id: "raga_kafi", name: "Raga Kafi (Thumri)", arabicName: "राग काफी", ajnas: "Hindustani Primaveril · Komal Ga & Ni", character: "Folclórico e expressivo · corresponde ao modo dórico com micro-inflexões.", steps24: [0, 4, 6, 10, 14, 18, 20], emphasisSteps: [6, 14, 20], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Sa–Re–ga–Ma", upperJinsAsc: "Pa–Dha–ni–Sa", degreesAsc: ["Sa", "Re", "ga", "Ma", "Pa", "Dha", "ni", "Sa'"]),
+        MaqamDefinition(id: "raga_todi", name: "Raga Miyan ki Todi", arabicName: "राग तोड़ी", ajnas: "Hindustani · re, ga, Ma#, dha", character: "Profundamente patético e solene · b2, b3, #4 e b6 com 7ª maior.", steps24: [0, 2, 6, 12, 14, 16, 22], emphasisSteps: [6, 12, 16], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Sa–re–ga–Ma#", upperJinsAsc: "Pa–dha–Ni–Sa", degreesAsc: ["Sa", "re", "ga", "Ma#", "Pa", "dha", "Ni", "Sa'"])
     ]
 
     // 9 Ajnas / Blocos (exact from database.js)
@@ -956,6 +975,55 @@ public enum MicrotonalTheory {
             CadenceStep(roman: "IV", chordId: "chord_maj", offsetQ: 10, role: "Subdominante"),
             CadenceStep(roman: "V7", chordId: "chord_dom7", offsetQ: 14, role: "Dominante"),
             CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Resolução na tônica")
+        ]),
+        CadenceDefinition(id: "cad_saba_classic", name: "Cadência em Maqam Saba", description: "Movimento suspenso ao redor da 4ª diminuta (b4) sem destruir a 2ª neutra.", traditionalRootQ: 4, bridgeMaqamId: "saba", bridgeText: "Maqam Saba", steps: [
+            CadenceStep(roman: "i (5)", chordId: "chord_power5", offsetQ: 0, role: "Apoio aberto em D"),
+            CadenceStep(roman: "bIII", chordId: "chord_maj", offsetQ: 6, role: "Pousada expressiva no F (3º grau)"),
+            CadenceStep(roman: "bIV (b5)", chordId: "chord_min", offsetQ: 8, role: "Tensão central do Gb (b4)"),
+            CadenceStep(roman: "i (5)", chordId: "chord_power5", offsetQ: 0, role: "Resolução introspectiva")
+        ]),
+        CadenceDefinition(id: "cad_sikah_classic", name: "Cadência em Sikah / Huzam", description: "Base modal sobre a tônica neutra (E-) destacando o 3º grau G.", traditionalRootQ: 7, bridgeMaqamId: "huzzam", bridgeText: "Maqam Hüzzam", steps: [
+            CadenceStep(roman: "I (n)", chordId: "chord_neutral", offsetQ: 0, role: "Tônica Sikah"),
+            CadenceStep(roman: "III", chordId: "chord_maj", offsetQ: 7, role: "Ghammaz em G"),
+            CadenceStep(roman: "bVI", chordId: "chord_min", offsetQ: 15, role: "Cor dramática do Hijaz superior"),
+            CadenceStep(roman: "I (n)", chordId: "chord_neutral", offsetQ: 0, role: "Retorno à terça neutra")
+        ]),
+        CadenceDefinition(id: "cad_hijaz_kar", name: "Cadência Hijaz Kar Simétrica", description: "Tensão dupla entre b2 e b6 preparando o retorno magnético à tônica.", traditionalRootQ: 0, bridgeMaqamId: "hijaz_kar", bridgeText: "Maqam Hijaz Kar", steps: [
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Tônica maior"),
+            CadenceStep(roman: "bII", chordId: "chord_maj", offsetQ: 2, role: "Tensão b2"),
+            CadenceStep(roman: "bVI", chordId: "chord_maj", offsetQ: 16, role: "Tensão b6 superior"),
+            CadenceStep(roman: "V", chordId: "chord_maj", offsetQ: 14, role: "Dominante"),
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Resolução")
+        ]),
+        CadenceDefinition(id: "cad_nikriz_classic", name: "Cadência Nikriz / Nawa Athar", description: "Realce da quarta aumentada (#4) e resolução menor dramática.", traditionalRootQ: 0, bridgeMaqamId: "nawa_athar", bridgeText: "Maqam Nawa Athar", steps: [
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Tônica menor"),
+            CadenceStep(roman: "II", chordId: "chord_maj", offsetQ: 4, role: "Acorde maior sobre o 2º grau (#4)"),
+            CadenceStep(roman: "V", chordId: "chord_maj", offsetQ: 14, role: "Dominante com sensível"),
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Resolução")
+        ]),
+        CadenceDefinition(id: "cad_shur_persian", name: "Cadência Dastgah-e Shur", description: "Apoio quartal respeitando a 2ª Koron persa.", traditionalRootQ: 4, bridgeMaqamId: "dastgah_shur", bridgeText: "Dastgah-e Shur", steps: [
+            CadenceStep(roman: "i (5)", chordId: "chord_power5", offsetQ: 0, role: "Shahed (tônica aberta)"),
+            CadenceStep(roman: "iv", chordId: "chord_min", offsetQ: 10, role: "Ist (repouso na 4ª)"),
+            CadenceStep(roman: "bVII", chordId: "chord_maj", offsetQ: 20, role: "Subtônica cadencial"),
+            CadenceStep(roman: "i (5)", chordId: "chord_power5", offsetQ: 0, role: "Forud (fechamento persa)")
+        ]),
+        CadenceDefinition(id: "cad_lydian_b7", name: "Cadência Lídio b7 (Baião Modal)", description: "Alternância solar entre I e II maior (ativando #4) com retorno via bVII.", traditionalRootQ: 0, bridgeMaqamId: "lydian_b7", bridgeText: "Lídio b7", steps: [
+            CadenceStep(roman: "I7", chordId: "chord_dom7", offsetQ: 0, role: "Tônica com b7"),
+            CadenceStep(roman: "II", chordId: "chord_maj", offsetQ: 4, role: "Cor lídia (#4)"),
+            CadenceStep(roman: "bVII", chordId: "chord_maj", offsetQ: 20, role: "Balanço nordestino"),
+            CadenceStep(roman: "I7", chordId: "chord_dom7", offsetQ: 0, role: "Retorno")
+        ]),
+        CadenceDefinition(id: "cad_dorian_chamber", name: "Cadência Dórica de Câmara", description: "Diálogo entre i menor e IV maior (destacando a 6ª maior).", traditionalRootQ: 4, bridgeMaqamId: "dorian_fusion", bridgeText: "Dórico Modal", steps: [
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Tônica dórica"),
+            CadenceStep(roman: "IV", chordId: "chord_maj", offsetQ: 10, role: "Subdominante maior (6ª)"),
+            CadenceStep(roman: "bVII", chordId: "chord_maj", offsetQ: 20, role: "Passagem modal"),
+            CadenceStep(roman: "i", chordId: "chord_min", offsetQ: 0, role: "Repouso")
+        ]),
+        CadenceDefinition(id: "cad_raga_yaman", name: "Cadência Raga Yaman (Lídio)", description: "Elevação devocional destacando Tivra Ma (#4) e Ni (7).", traditionalRootQ: 0, bridgeMaqamId: "raga_yaman", bridgeText: "Raga Yaman", steps: [
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Sa–Ga–Pa"),
+            CadenceStep(roman: "II", chordId: "chord_maj", offsetQ: 4, role: "Re–Ma#–Dha"),
+            CadenceStep(roman: "V", chordId: "chord_maj", offsetQ: 14, role: "Pa–Ni–Re'"),
+            CadenceStep(roman: "I", chordId: "chord_maj", offsetQ: 0, role: "Retorno ao Sa")
         ])
     ]
 
@@ -979,7 +1047,21 @@ public enum MicrotonalTheory {
         IqaPattern(id: "bossa_nova", name: "Bossa Nova", meterLabel: "4/4", beats: [.dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest, .rest, .rest, .dum, .rest, .rest, .tak, .rest, .rest], region: "brazilian", subdiv: "3+3+4+3+3", defaultBpm: 116, notePt: "Pulso leve em 4/4 com síncope assimétrica brasileira."),
         IqaPattern(id: "maracatu", name: "Maracatu Nação", meterLabel: "4/4", beats: [.dum, .rest, .ka, .tak, .dum, .dum, .tak, .rest], region: "brazilian", subdiv: "4+4", defaultBpm: 98, notePt: "Marcação grave das alfaias em diálogo com o gonguê."),
         IqaPattern(id: "tintal_16", name: "Tintal (16 Tempos)", meterLabel: "16/4", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .ka, .rest, .tak, .rest, .dum, .rest, .tak, .rest], region: "indian_global", subdiv: "4+4+4+4", defaultBpm: 108, notePt: "Ciclo clássico indiano com respiro aberto no 3º quadrante."),
-        IqaPattern(id: "rupak_7", name: "Rupak Tala (7)", meterLabel: "7/4", beats: [.tak, .tak, .ka, .dum, .tak, .dum, .tak], region: "indian_global", subdiv: "3+2+2", defaultBpm: 104, notePt: "Ciclo indiano de 7 tempos que abre no tempo leve.")
+        IqaPattern(id: "rupak_7", name: "Rupak Tala (7)", meterLabel: "7/4", beats: [.tak, .tak, .ka, .dum, .tak, .dum, .tak], region: "indian_global", subdiv: "3+2+2", defaultBpm: 104, notePt: "Ciclo indiano de 7 tempos que abre no tempo leve."),
+        // v15.1 Expanded Ottoman, Balkan & Long-Cycle Arabic Iqa'at (19 -> 32)
+        IqaPattern(id: "aksak_9_8", name: "Aksak (9/8 Turco)", meterLabel: "9/8", beats: [.dum, .rest, .tak, .ka, .dum, .rest, .tak, .rest, .ka], region: "turkish_balkan", subdiv: "2+2+2+3", defaultBpm: 132, notePt: "Usul turco assimétrico clássico com passo longo final (3)."),
+        IqaPattern(id: "karsilama_9_8", name: "Karsilama (9/8)", meterLabel: "9/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .ka, .tak], region: "turkish_balkan", subdiv: "2+2+2+3", defaultBpm: 138, notePt: "Dança festiva da Trácia e Egeu com final enérgico em 3."),
+        IqaPattern(id: "devri_hindi_7_8", name: "Devr-i Hindi (7/8)", meterLabel: "7/8", beats: [.dum, .rest, .tak, .dum, .rest, .tak, .ka], region: "turkish_balkan", subdiv: "3+2+2", defaultBpm: 118, notePt: "Usul lírico de 7 tempos muito usado em canções otomanas (Şarkı)."),
+        IqaPattern(id: "curcuna_10_16", name: "Curcuna (10/16)", meterLabel: "10/16", beats: [.dum, .rest, .ka, .tak, .rest, .dum, .tak, .rest, .ka, .rest], region: "turkish_balkan", subdiv: "3+2+2+3", defaultBpm: 126, notePt: "Ritmo dançante otomano aparentado ao Jurjina árabe."),
+        IqaPattern(id: "samai_darij_3_4", name: "Sama'i Darij (3/4)", meterLabel: "3/4", beats: [.dum, .rest, .tak, .rest, .tak, .ka], region: "arabic_levant", subdiv: "3+3", defaultBpm: 108, notePt: "Valsa clássica do 4º movimento (Khana IV) dos Samaiyat."),
+        IqaPattern(id: "chiftetelli_8_4", name: "Chiftetelli (8/4)", meterLabel: "8/4", beats: [.dum, .rest, .tak, .ka, .rest, .tak, .dum, .dum, .rest, .tak, .rest, .ka, .rest, .rest, .tak, .rest], region: "turkish_balkan", subdiv: "4+4", defaultBpm: 82, notePt: "Groove lento e sensual para Taqsim sobre ritmo contínuo."),
+        IqaPattern(id: "zaffa_4_4", name: "Zaffa (Marcha 4/4)", meterLabel: "4/4", beats: [.dum, .rest, .tak, .ka, .tak, .ka, .dum, .tak], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 104, notePt: "Marcha processional festiva egípcia e levantina."),
+        IqaPattern(id: "ayyub_2_4", name: "Ayyub / Zar (2/4)", meterLabel: "2/4", beats: [.dum, .rest, .ka, .dum, .tak, .rest, .ka, .rest], region: "arabic_levant", subdiv: "3+1+2+2", defaultBpm: 112, notePt: "Pulso hipnótico e circular tradicional em rituais sufis e finais acelerados."),
+        IqaPattern(id: "nawari_4_4", name: "Nawari / Katakufti", meterLabel: "4/4", beats: [.dum, .rest, .tak, .rest, .dum, .dum, .tak, .ka], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 118, notePt: "Variação vigorosa do Levante muito presente no Dabke."),
+        IqaPattern(id: "katakufti_8_8", name: "Katakufti (8/8)", meterLabel: "8/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .ka], region: "arabic_levant", subdiv: "3+3+2", defaultBpm: 122, notePt: "Variação síncopada em 8/8 com deslocamento do segundo Dum."),
+        IqaPattern(id: "muhajjar_14_4", name: "Muhajjar (14/4)", meterLabel: "14/4", beats: [.dum, .rest, .dum, .dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .tak, .ka, .rest], region: "arabic_levant", subdiv: "4+4+6", defaultBpm: 88, notePt: "Ciclo longo clássico dos Muwashahat de Alepo."),
+        IqaPattern(id: "mudawwar_12_4", name: "Mudawwar (12/4)", meterLabel: "12/4", beats: [.dum, .rest, .tak, .dum, .rest, .rest, .dum, .rest, .tak, .rest, .tak, .ka], region: "arabic_levant", subdiv: "3+3+3+3", defaultBpm: 86, notePt: "Ciclo nobre de 12 tempos do repertório clássico egípcio e sírio."),
+        IqaPattern(id: "fakhit_20_4", name: "Fakhit (10/2 · 16p)", meterLabel: "10/2", beats: [.dum, .rest, .dum, .rest, .tak, .rest, .dum, .rest, .rest, .tak, .dum, .rest, .tak, .ka, .tak, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 80, notePt: "Grande ciclo clássico de concerto (Muwashah) com respiros amplos.")
     ]
 
     // 5 Oud Tunings (exact from database.js)
