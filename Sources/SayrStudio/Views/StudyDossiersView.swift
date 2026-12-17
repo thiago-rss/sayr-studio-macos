@@ -49,6 +49,12 @@ private final class StudyCoachUIState: ObservableObject {
     @Published var callRespProgress: Double = 0.0
     private var callRespTask: Task<Void, Never>?
 
+    // v18.0 Generative 24-TET Etudes & Live YIN Validation
+    @Published var selectedEtudeKind: StudyEtudeKind = .jinsArpeggio
+    @Published var yinMatchedCount: Int = 0
+    @Published var yinLastCentsError: Double? = nil
+    @Published var yinCheckpointHits: Set<Int> = []
+
     // 10-Minute Daily Warmup Timer (3 phases: 3m + 4m + 3m)
     @Published var warmupActive: Bool = false
     @Published var warmupRemainingSec: Int = 600
@@ -868,6 +874,70 @@ struct StudyDossiersView: View {
                     .padding(11)
                     .background(RoundedRectangle(cornerRadius: 12).fill(p.ground.opacity(p.isLight ? 0.55 : 0.45)))
                 }
+
+                let cpSteps: [(idx: Int, title: String, stepQ: Int)] = [
+                    (0, "Tônica", 0),
+                    (1, "Grau Modal", maqam.steps24.count > 2 ? maqam.steps24[2] : 4),
+                    (2, "Ghammaz", maqam.ghammazQ)
+                ]
+                HStack(spacing: 8) {
+                    Button {
+                        state.toggleMic()
+                    } label: {
+                        Label(state.micListening ? "YIN Ativo" : "Ativar Mic YIN", systemImage: state.micListening ? "mic.fill" : "mic")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(state.micListening ? p.statusOk.opacity(0.22) : p.ink.opacity(0.07)))
+                            .overlay(Capsule().stroke(state.micListening ? p.statusOk.opacity(0.60) : p.ink.opacity(0.12), lineWidth: 0.85))
+                            .foregroundStyle(state.micListening ? p.statusOk : p.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ativar validação acústica YIN por microfone")
+
+                    ForEach(cpSteps, id: \.idx) { cp in
+                        let hit = coach.yinCheckpointHits.contains(cp.idx)
+                        let noteName = MicrotonalTheory.pitchClassLabel(forQuarterTone: baseQ + cp.stepQ)
+                        HStack(spacing: 4) {
+                            Image(systemName: hit ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 9.5))
+                            Text("\(cp.title) (\(noteName))")
+                                .font(.system(size: 9.5, weight: hit ? .bold : .medium, design: .monospaced))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(hit ? p.statusOk.opacity(0.18) : p.ink.opacity(0.05)))
+                        .overlay(Capsule().stroke(hit ? p.statusOk.opacity(0.55) : p.ink.opacity(0.10), lineWidth: 0.75))
+                        .foregroundStyle(hit ? p.statusOk : p.muted)
+                    }
+
+                    Spacer()
+                    if let lastSample = state.pitchHistory.last, state.micListening {
+                        Text(String(format: "%@ (%+.0f¢) · %d acertos", lastSample.noteLabel, lastSample.centsDeviation, coach.yinMatchedCount))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(abs(lastSample.centsDeviation) <= 22.0 ? p.statusOk : p.micro)
+                    } else {
+                        Text("Tolerância ±22¢")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                    }
+                }
+                .onChange(of: state.pitchHistory.last?.id) { _, _ in
+                    guard state.micListening, let sample = state.pitchHistory.last else { return }
+                    let sampleRelQ = ((sample.quarterTone - Double(active.rootQ)).truncatingRemainder(dividingBy: 24.0) + 24.0).truncatingRemainder(dividingBy: 24.0)
+                    for cp in cpSteps {
+                        let target = Double(((cp.stepQ % 24) + 24) % 24)
+                        let diffQ = min(abs(sampleRelQ - target), 24.0 - abs(sampleRelQ - target))
+                        if diffQ <= 0.44 {
+                            coach.yinCheckpointHits.insert(cp.idx)
+                            coach.yinMatchedCount += 1
+                            coach.yinLastCentsError = diffQ * 50.0
+                            if coach.yinCheckpointHits.count == 3 {
+                                analytics.recordLessonPractice(active.id, avgCents: diffQ * 50.0, addMinutes: 2)
+                            }
+                        }
+                    }
+                }
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
@@ -1018,6 +1088,107 @@ struct StudyDossiersView: View {
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
+
+            let generatedEtude = StudyEtudeGenerator.generate(
+                kind: coach.selectedEtudeKind,
+                maqam: maqam,
+                rootQ: active.rootQ,
+                bpm: active.bpm
+            )
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("GERADOR NATIVO DE ÉTUDES 24-TET · 5 ARQUÉTIPOS")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.3)
+                            .foregroundStyle(p.brass)
+                        Text(generatedEtude.subtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(p.muted)
+                    }
+                    Spacer()
+                    Button {
+                        state.playEtude(generatedEtude)
+                    } label: {
+                        Label("Tocar Étude", systemImage: "play.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.brass.opacity(0.22)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.58), lineWidth: 0.85))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.loadEtudeIntoMotif(generatedEtude)
+                    } label: {
+                        Label("Motif", systemImage: "square.and.arrow.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.ink.opacity(0.07)))
+                            .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.exportEtudeMusicXmlPanel(generatedEtude)
+                    } label: {
+                        Label("MusicXML", systemImage: "doc.text")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.accentBlue.opacity(0.16)))
+                            .overlay(Capsule().stroke(p.accentBlue.opacity(0.50), lineWidth: 0.8))
+                            .foregroundStyle(p.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(StudyEtudeKind.allCases) { kind in
+                            let sel = coach.selectedEtudeKind == kind
+                            Button {
+                                coach.selectedEtudeKind = kind
+                            } label: {
+                                Label(kind.titlePt, systemImage: kind.sfSymbol)
+                                    .font(.system(size: 10, weight: sel ? .bold : .medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(sel ? p.brass.opacity(0.22) : p.ink.opacity(0.05)))
+                                    .overlay(Capsule().stroke(sel ? p.brass.opacity(0.55) : p.ink.opacity(0.10), lineWidth: 0.8))
+                                    .foregroundStyle(sel ? p.brass : p.muted)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(Array(generatedEtude.notes.enumerated()), id: \.element.id) { idx, note in
+                            VStack(spacing: 1) {
+                                Text(note.noteLabel)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.ink)
+                                Text("\(note.degreeLabel) · \(note.stroke)")
+                                    .font(.system(size: 8, design: .monospaced))
+                                    .foregroundStyle(idx == 0 ? p.brass : p.muted)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(p.ground.opacity(p.isLight ? 0.55 : 0.45)))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.ink.opacity(0.10), lineWidth: 0.7))
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.22), lineWidth: 0.85))
         }
     }
 
@@ -1132,6 +1303,60 @@ struct StudyDossiersView: View {
             .padding(15)
             .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("PORTABILIDADE & BOLETIM DO ESTUDANTE (v18.0)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.brass)
+                    Text("Exporte ou restaure todo o progresso, anotações e diário em .json portátil ou imprima o boletim vetorial em PDF.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                }
+                Spacer()
+                Button {
+                    state.exportStudentBackupPanel()
+                } label: {
+                    Label("Backup .json", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(p.ink.opacity(0.07)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.importStudentBackupPanel()
+                } label: {
+                    Label("Restaurar", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(p.ink.opacity(0.07)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.exportStudentReportPDFPanel()
+                } label: {
+                    Label("Boletim PDF", systemImage: "doc.richtext")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(p.brass.opacity(0.22)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.58), lineWidth: 0.9))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.24), lineWidth: 0.85))
         }
     }
 

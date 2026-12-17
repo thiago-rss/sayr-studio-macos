@@ -182,7 +182,7 @@ public struct StringVibrationEvent: Identifiable, Hashable {
 }
 
 public struct SayrPackDocument: Codable {
-    public var schema: String = "sayrpack/v1"
+    public var schema: String = "sayrpack/v2"
     public var source: String = "sayr-macos-native"
     public var entityId: String
     public var rootQ: Int
@@ -192,6 +192,13 @@ public struct SayrPackDocument: Codable {
     public var themeId: String?
     public var architectureId: String?
     public var temperamentId: String?
+    public var customCentsTable: [Double]? = nil
+    public var useCustomCentsMode: Bool? = nil
+    public var iqaSecondaryId: String? = nil
+    public var iqaSequencerMode: Int? = nil
+    public var selectedIRPresetId: Int? = nil
+    public var selectedDossierId: String? = nil
+    public var markdownNote: String? = nil
 }
 
 private struct PersistedPrefs: Codable {
@@ -350,6 +357,12 @@ public final class StudioState: ObservableObject {
     @Published public var exciterProfile: ExciterProfile = .risha
     @Published public var rhythmHumanize: Double = 0.25
     @Published public var smartDroneFollowModulation: Bool = false
+    @Published public var takhtEnsembleEnabled: Bool = false
+    @Published public var stereoMicPosition: Double = 0.35
+    @Published public var stereoWidth: Double = 1.0
+    @Published public var highContrastEnabled: Bool = false
+    @Published public var studyPackNote: String = ""
+    @Published public var activeEtude: StudyEtude? = nil
     @Published public var customIRName: String? = nil
     @Published public var customIRTaps: Int = 192
     @Published public var instrumentGain: Double = 1.0
@@ -1566,6 +1579,7 @@ public final class StudioState: ObservableObject {
         audio.updateSympatheticResonance(sympatheticResonance)
         audio.updateDroneTimbre(droneTimbre)
         audio.updateArticulation(courseDetuneCents: courseDetuneCents, exciter: exciterProfile, humanize: rhythmHumanize)
+        audio.updateStereoStage(micPosition: stereoMicPosition, stereoWidth: stereoWidth)
         persistPrefs()
     }
 
@@ -1851,6 +1865,142 @@ public final class StudioState: ObservableObject {
             DispatchQueue.main.async {
                 self?.whisper("\(written) stems WAV exportados em \(dirURL.lastPathComponent)/")
             }
+        }
+    }
+
+    public func exportMultitrackSessionPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Exportar Sessão Multi-Pista (4 Canais WAV: Solo, Takht, Drone, Percussão)"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Exportar 4 Canais WAV"
+        guard panel.runModal() == .OK, let dirURL = panel.url else { return }
+        let stepsSnap = activeEntity.steps24
+        let rootQSnap = rootQ
+        let a4Snap = a4Hz
+        let tempSnap = temperament
+        let timbreSnap = acousticTimbre
+        let beatsSnap = activeIqaBeats
+        let bpmSnap = bpm
+        let polySnap = iqaPolyrhythmLayer
+        let swingSnap = iqaSwingAmount
+        let titleSlug = activeEntity.shortName.lowercased().replacingOccurrences(of: " ", with: "-")
+        whisper("Renderizando sessão multi-pista 4 canais WAV...")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let tracks = SayrAudioEngine.renderMultitrackSession(
+                maqamSteps: stepsSnap,
+                rootQ: rootQSnap,
+                a4Hz: a4Snap,
+                temperament: tempSnap,
+                timbre: timbreSnap,
+                beats: beatsSnap,
+                bpm: bpmSnap,
+                polyrhythmLayer: polySnap,
+                swingAmount: swingSnap,
+                cycles: 4
+            )
+            var written = 0
+            for (name, data) in tracks {
+                let fileURL = dirURL.appendingPathComponent("sayr-\(titleSlug)-\(name)")
+                if (try? data.write(to: fileURL, options: .atomic)) != nil { written += 1 }
+            }
+            DispatchQueue.main.async {
+                self?.whisper("\(written) pistas WAV exportadas em \(dirURL.lastPathComponent)/")
+            }
+        }
+    }
+
+    public func playEtude(_ etude: StudyEtude) {
+        previewTask?.cancel()
+        activeEtude = etude
+        let beatSec = 60.0 / Double(max(48, etude.bpm))
+        let baseQ = 120 + etude.rootQ
+        whisper("Tocando Étude: \(etude.title)")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for note in etude.notes {
+                if Task.isCancelled { return }
+                self.playNote(quarterTone: baseQ + note.offsetQ, velocity: note.isAccent ? 0.92 : 0.76, recordToMotif: false)
+                let waitNs = UInt64(max(0.08, note.beats * beatSec) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: waitNs)
+            }
+        }
+    }
+
+    public func loadEtudeIntoMotif(_ etude: StudyEtude) {
+        activeEtude = etude
+        motifSteps = etude.notes.map { note in
+            MotifStep(offsetQ: note.offsetQ, beats: note.beats, velocity: note.isAccent ? 0.92 : 0.76)
+        }
+        whisper("Étude carregado no Motif Studio (\(motifSteps.count) notas)")
+    }
+
+    public func exportEtudeMusicXmlPanel(_ etude: StudyEtude) {
+        let steps = etude.notes.map { note in
+            MotifStep(offsetQ: note.offsetQ, beats: note.beats, velocity: note.isAccent ? 0.92 : 0.76)
+        }
+        let xml = MotifExporter.exportMusicXML(
+            steps: steps,
+            rootQ: etude.rootQ,
+            bpm: etude.bpm,
+            title: etude.title,
+            maqamName: etude.maqamName
+        )
+        let panel = NSSavePanel()
+        let slug = etude.kind.rawValue
+        panel.nameFieldStringValue = "sayr-etude-\(slug)-\(etude.bpm)bpm.musicxml"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? xml.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Étude MusicXML 4.0 salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportStudentBackupPanel() {
+        guard let data = analytics.exportBackupJSON() else {
+            whisper("Falha ao serializar backup da Academia")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-academia-backup.json"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Backup portátil salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func importStudentBackupPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url,
+           let data = try? Data(contentsOf: url),
+           analytics.importBackupJSON(data) {
+            whisper("Progresso da Academia restaurado de \(url.lastPathComponent)")
+        } else {
+            whisper("Arquivo de backup inválido ou cancelado")
+        }
+    }
+
+    public func exportStudentReportPDFPanel() {
+        guard let pdf = StudySheetExporter.renderStudentReportPDF(
+            journal: analytics.journal,
+            lessonProgress: analytics.lessonProgress,
+            lessons: StudyDossierLibrary.all,
+            intonationSessions: analytics.intonationSessions,
+            rhythmSessions: analytics.rhythmSessions
+        ) else {
+            whisper("Falha ao gerar boletim PDF")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-boletim-academia.pdf"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? pdf.write(to: url, options: .atomic)
+            whisper("Boletim PDF vetorial salvo: \(url.lastPathComponent)")
         }
     }
 
@@ -2292,6 +2442,20 @@ public final class StudioState: ObservableObject {
             if playRiqq {
                 self.audio.triggerRiqq(velocity: idx == 0 || isFillStep ? 0.85 : 0.62)
             }
+            if self.takhtEnsembleEnabled {
+                let steps = self.activeEntity.steps24
+                switch kind {
+                case .dum:
+                    self.playNote(quarterTone: 108 + self.rootQ, velocity: 0.50, recordToMotif: false)
+                case .tak:
+                    self.playNote(quarterTone: 108 + self.rootQ + self.activeEntity.ghammazQ, velocity: 0.45, recordToMotif: false)
+                case .ka where idx % 2 == 1:
+                    let colorStep = steps.isEmpty ? 4 : steps[min(2, steps.count - 1)]
+                    self.playNote(quarterTone: 108 + self.rootQ + colorStep, velocity: 0.40, recordToMotif: false)
+                default:
+                    break
+                }
+            }
         }
         if totalDelaySec > 0.002 {
             DispatchQueue.main.asyncAfter(deadline: .now() + totalDelaySec) { fireBlock() }
@@ -2374,6 +2538,7 @@ public final class StudioState: ObservableObject {
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
             let doc = SayrPackDocument(
+                schema: "sayrpack/v2",
                 entityId: maqamId,
                 rootQ: rootQ,
                 bpm: bpm,
@@ -2381,13 +2546,20 @@ public final class StudioState: ObservableObject {
                 iqaId: iqaId,
                 themeId: paletteId,
                 architectureId: architecture.rawValue,
-                temperamentId: temperament.rawValue
+                temperamentId: temperament.rawValue,
+                customCentsTable: useCustomCentsMode ? customCentsTable : nil,
+                useCustomCentsMode: useCustomCentsMode,
+                iqaSecondaryId: iqaSecondaryId,
+                iqaSequencerMode: iqaSequencerMode,
+                selectedIRPresetId: selectedIRPresetId,
+                selectedDossierId: selectedDossierId,
+                markdownNote: studyPackNote.isEmpty ? nil : studyPackNote
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             if let data = try? encoder.encode(doc) {
                 try? data.write(to: url, options: .atomic)
-                whisper("Salvo: \(url.lastPathComponent)")
+                whisper("Pacote .sayrpack v2 salvo: \(url.lastPathComponent)")
             }
         }
     }
@@ -2431,9 +2603,33 @@ public final class StudioState: ObservableObject {
                 if let tempId = doc.temperamentId, let t = TemperamentProfile(rawValue: tempId) {
                     temperament = t
                 }
+                if let table = doc.customCentsTable, !table.isEmpty {
+                    customCentsTable = table
+                }
+                if let customMode = doc.useCustomCentsMode {
+                    useCustomCentsMode = customMode
+                }
+                if let secIqa = doc.iqaSecondaryId {
+                    iqaSecondaryId = secIqa
+                }
+                if let seqMode = doc.iqaSequencerMode {
+                    iqaSequencerMode = seqMode
+                }
+                if let irId = doc.selectedIRPresetId {
+                    let names = ["Estúdio Seco", "Oud Sírio", "Oud Turco", "Sala de Câmara", "Pátio de Pedra"]
+                    let irName = (irId >= 0 && irId < names.count) ? names[irId] : "IR #\(irId)"
+                    selectIRPreset(irId, name: irName)
+                }
+                if let lesId = doc.selectedDossierId, StudyDossierLibrary.all.contains(where: { $0.id == lesId }) {
+                    selectedDossierId = lesId
+                }
+                if let md = doc.markdownNote {
+                    studyPackNote = md
+                }
                 syncDrone()
+                syncAcousticModel()
                 rescheduleTransportIfRunning()
-                whisper("Carregado: \(url.lastPathComponent)")
+                whisper("Pacote \(doc.schema) carregado: \(url.lastPathComponent)")
             }
         }
     }

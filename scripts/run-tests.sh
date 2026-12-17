@@ -34,6 +34,7 @@ int main() {
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
         sayr_dsp_set_acoustic_model(k, model, 0.45, 0.30, 0.60);
         sayr_dsp_set_articulation(k, 2.8, model % 4, 0.45);
+        sayr_dsp_set_stereo_stage(k, (model % 2 == 0) ? 0.25 : 0.80, (model % 2 == 0) ? 1.40 : 0.65);
         sayr_dsp_set_sympathetic(k, 0.40);
         sayr_dsp_set_pitch_bend(k, 50.0);
         sayr_dsp_set_expression(k, 0.65, 0.55);
@@ -189,7 +190,26 @@ expect(revPracticing.isDue && revPracticing.overdueDays >= 0.9, "Spaced review p
 let revMastered = SpacedReviewEngine.compute(lessonId: firstLes.id, record: LessonProgressRecord(stage: .mastered, completed: true, note: "", sessions: 5, lastPracticedAt: past5Days))
 expect(!revMastered.isDue && revMastered.nextReviewInDays == 5, "Spaced review mastered (10d) should not be due after 5 days")
 
-print("PASS [Swift]: 24-TET math, temperaments, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 26-module/78-lesson curriculum & spaced review verified.")
+for kind in StudyEtudeKind.allCases {
+    let etude = StudyEtudeGenerator.generate(kind: kind, maqam: rast, rootQ: 0, bpm: 96)
+    expect(!etude.notes.isEmpty && etude.notes.count >= 6, "Etude \(kind.rawValue) generated too few notes")
+}
+MainActor.assumeIsolated {
+    let store = StudyAnalyticsStore()
+    let prevRec = store.progress(for: firstLes.id)
+    store.setLessonStage(firstLes.id, stage: .practicing)
+    store.setLessonNote(firstLes.id, note: "Teste v22")
+    if let backup = store.exportBackupJSON() {
+        expect(store.importBackupJSON(backup), "Analytics backup JSON round-trip failed")
+        expect(store.progress(for: firstLes.id).note == "Teste v22", "Restored note mismatch")
+    } else {
+        expect(false, "exportBackupJSON returned nil")
+    }
+    store.setLessonStage(firstLes.id, stage: prevRec.stage)
+    store.setLessonNote(firstLes.id, note: prevRec.note)
+}
+
+print("PASS [Swift]: 24-TET math, temperaments, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 26-module/78-lesson curriculum, 5 generative etudes & backup JSON verified.")
 EOF
 
 swiftc -O \
@@ -199,6 +219,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyCurriculumData.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyDossiers.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/StudyEtudeGenerator.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"

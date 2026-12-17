@@ -34,7 +34,8 @@ enum class EventType : uint8_t {
     Sympathetic = 10,
     PitchBend = 11,
     Expression = 12,
-    Articulation = 13
+    Articulation = 13,
+    StereoStage = 14
 };
 
 struct DSPEvent {
@@ -450,6 +451,9 @@ struct SayrDSPKernel {
     BiquadFilter symp1, symp2, symp3;
     BiquadFilter eqLowL, eqMidL, eqHighL;
     BiquadFilter eqLowR, eqMidR, eqHighR;
+    BiquadFilter micWarmth, micAir;
+    double stereoMicPos = 0.35;
+    double stereoWidth = 1.0;
     ChamberReverb reverb;
 
     /* Built-in 192-tap Acoustic Body IRs (5 timbres) + Double-Buffered External .wav Custom IR (up to 4096 taps) */
@@ -486,6 +490,7 @@ struct SayrDSPKernel {
         configureFormants(SAYR_TIMBRE_OUD);
         configureSympatheticBank(droneRootHz);
         configureMasterEQ(0.0, 0.0, 0.0);
+        configureStereoStage(0.35, 1.0);
         reverb.configure(sampleRate);
         buildBodyImpulseResponses();
         customIRSlots[0].fill(0.0f);
@@ -510,6 +515,16 @@ struct SayrDSPKernel {
         eqMidR.configurePeaking(1100.0, 1.1, midDb, sampleRate);
         eqHighL.configureHighShelf(4800.0, highDb, sampleRate);
         eqHighR.configureHighShelf(4800.0, highDb, sampleRate);
+    }
+
+    void configureStereoStage(double micPosition, double width) {
+        stereoMicPos = std::clamp(micPosition, 0.0, 1.0);
+        stereoWidth = std::clamp(width, 0.0, 2.0);
+        // 0.0 = close rosette (warm low-mid body), 1.0 = bridge/air (crisp presence)
+        const double warmDb = (0.5 - stereoMicPos) * 5.0;
+        const double airDb = (stereoMicPos - 0.5) * 6.0;
+        micWarmth.configureLowShelf(220.0, warmDb, sampleRate);
+        micAir.configureHighShelf(3600.0, airDb, sampleRate);
     }
 
     void buildBodyImpulseResponses() {
@@ -774,6 +789,10 @@ struct SayrDSPKernel {
                     humanizeAmount = std::clamp(ev.d2, 0.0, 1.0);
                     break;
                 }
+                case EventType::StereoStage: {
+                    configureStereoStage(ev.d1, ev.d2);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -857,8 +876,9 @@ struct SayrDSPKernel {
             const double formant = bodyM1.process(convSample) * 0.48
                 + bodyM2.process(convSample) * 0.36
                 + bodyM3.process(convSample) * 0.22;
-            const double instMono = (convSample * (0.72 + 0.28 * irBlend) + formant * (0.45 * (1.0 - irBlend * 0.45))) * instrumentGain;
-            const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * 0.85;
+            const double rawInstMono = (convSample * (0.72 + 0.28 * irBlend) + formant * (0.45 * (1.0 - irBlend * 0.45))) * instrumentGain;
+            const double instMono = micAir.process(micWarmth.process(rawInstMono));
+            const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * 0.85 * stereoWidth;
 
             // Sympathetic String Resonance Bank (tuned to root 2x, 3x, 4x)
             double sympL = 0.0;
@@ -996,8 +1016,12 @@ struct SayrDSPKernel {
                 d.age += invSr;
             }
 
-            const double mixL = (instMono + instSide) + sympL + droneL + percL * percussionGain;
-            const double mixR = (instMono - instSide) + sympR + droneR + percR * percussionGain;
+            const double preL = (instMono + instSide) + sympL + droneL + percL * percussionGain;
+            const double preR = (instMono - instSide) + sympR + droneR + percR * percussionGain;
+            const double midBus = 0.5 * (preL + preR);
+            const double sideBus = 0.5 * (preL - preR) * stereoWidth;
+            const double mixL = midBus + sideBus;
+            const double mixR = midBus - sideBus;
 
             float wetL = 0.0f, wetR = 0.0f;
             reverb.process(static_cast<float>(mixL), static_cast<float>(mixR), wetAmt, wetL, wetR);
@@ -1211,6 +1235,15 @@ void sayr_dsp_set_articulation(SayrDSPKernel* kernel, double courseDetuneCents, 
     ev.d1 = courseDetuneCents;
     ev.iArg = exciterMode;
     ev.d2 = humanizeAmount;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_stereo_stage(SayrDSPKernel* kernel, double micPosition, double stereoWidth) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::StereoStage;
+    ev.d1 = micPosition;
+    ev.d2 = stereoWidth;
     kernel->pushEvent(ev);
 }
 

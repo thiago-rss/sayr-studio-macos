@@ -195,7 +195,126 @@ public enum StudySheetExporter {
         drawText("Esqueleto (Asl): \(beatSeq)", x: 48, y: botY - 20, size: 11.5, bold: true, color: ink)
 
         // Footer
-        drawText("Gerado nativamente pelo Sayr Studio macOS (v7.0) · Motor CoreAudio C++20 + Accelerate vDSP", x: 48, y: 46, size: 8.5, color: muted)
+        drawText("Gerado nativamente pelo Sayr Studio macOS (v22.0) · Motor CoreAudio C++20 + Accelerate vDSP", x: 48, y: 46, size: 8.5, color: muted)
+
+        NSGraphicsContext.restoreGraphicsState()
+        ctx.endPDFPage()
+        ctx.closePDF()
+        return pdfData as Data
+    }
+
+    /// Generates an A4 Vector PDF Student Progress Report covering completed/mastered lessons, study journal, and YIN/Iqa' analytics (v18.0)
+    public static func renderStudentReportPDF(
+        journal: PracticeJournal,
+        lessonProgress: [String: LessonProgressRecord],
+        lessons: [StudyDossier],
+        intonationSessions: [IntonationSessionRecord],
+        rhythmSessions: [RhythmSessionRecord]
+    ) -> Data? {
+        let pageW: CGFloat = 595.28
+        let pageH: CGFloat = 841.89
+        var mediaBox = CGRect(x: 0, y: 0, width: pageW, height: pageH)
+
+        let pdfData = NSMutableData()
+        guard let consumer = CGDataConsumer(data: pdfData as CFMutableData),
+              let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
+            return nil
+        }
+
+        ctx.beginPDFPage(nil)
+        let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = nsCtx
+
+        NSColor(calibratedRed: 0.97, green: 0.95, blue: 0.91, alpha: 1.0).setFill()
+        NSBezierPath(rect: mediaBox).fill()
+
+        let frameRect = CGRect(x: 28, y: 28, width: pageW - 56, height: pageH - 56)
+        NSColor(calibratedRed: 0.56, green: 0.38, blue: 0.12, alpha: 0.85).setStroke()
+        let outerPath = NSBezierPath(rect: frameRect)
+        outerPath.lineWidth = 1.5
+        outerPath.stroke()
+
+        let ink = NSColor(calibratedRed: 0.13, green: 0.10, blue: 0.08, alpha: 1.0)
+        let muted = NSColor(calibratedRed: 0.36, green: 0.30, blue: 0.24, alpha: 1.0)
+        let brass = NSColor(calibratedRed: 0.54, green: 0.34, blue: 0.08, alpha: 1.0)
+        let emerald = NSColor(calibratedRed: 0.14, green: 0.48, blue: 0.30, alpha: 1.0)
+
+        func drawText(_ text: String, x: CGFloat, y: CGFloat, size: CGFloat, bold: Bool = false, serif: Bool = false, color: NSColor = ink) {
+            let font: NSFont
+            if serif {
+                font = NSFont(name: bold ? "Georgia-Bold" : "Georgia", size: size) ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+            } else {
+                font = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+            }
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+        }
+
+        let df = DateFormatter()
+        df.dateStyle = .medium
+        df.timeStyle = .short
+        let dateStr = df.string(from: Date())
+
+        let completedCount = lessons.filter { lessonProgress[$0.id]?.completed == true }.count
+        let masteredCount = lessons.filter { lessonProgress[$0.id]?.stage == .mastered }.count
+        let practicingCount = lessons.filter { lessonProgress[$0.id]?.stage == .practicing }.count
+
+        drawText("SAYR STUDIO · RELATÓRIO DE PROGRESSO DA ACADEMIA 24-TET", x: 48, y: pageH - 68, size: 9.5, bold: true, color: brass)
+        drawText("Boletim de Estudos Microtonais", x: 48, y: pageH - 102, size: 22, bold: true, serif: true, color: ink)
+        drawText("Emitido em: \(dateStr)  ·  Currículo: \(lessons.count) Lições em 26 Módulos", x: 48, y: pageH - 122, size: 10.5, color: muted)
+
+        brass.withAlphaComponent(0.45).setStroke()
+        let rule = NSBezierPath()
+        rule.move(to: NSPoint(x: 48, y: pageH - 136))
+        rule.line(to: NSPoint(x: pageW - 48, y: pageH - 136))
+        rule.lineWidth = 1.0
+        rule.stroke()
+
+        // Summary KPI strip
+        drawText("RESUMO GERAL DE PRÁTICA", x: 48, y: pageH - 162, size: 10, bold: true, color: brass)
+        drawText("Lições concluídas: \(completedCount)/\(lessons.count)  ·  Dominadas: \(masteredCount)  ·  Em prática: \(practicingCount)", x: 48, y: pageH - 182, size: 11.5, bold: true, color: ink)
+        drawText("Dias ativos: \(journal.studyDays.count)  ·  Sessões: \(journal.totalSessions)  ·  Tempo total registrado: \(journal.totalMinutes) min", x: 48, y: pageH - 202, size: 11, color: muted)
+
+        // YIN Intonation & Rhythm summary
+        let avgYin = intonationSessions.isEmpty
+            ? 0
+            : Int(round(Double(intonationSessions.reduce(0) { $0 + $1.accuracyPct }) / Double(intonationSessions.count)))
+        let avgRhythm = rhythmSessions.isEmpty
+            ? 0
+            : Int(round(Double(rhythmSessions.reduce(0) { $0 + $1.accuracyPct }) / Double(rhythmSessions.count)))
+        drawText("TELEMETRIA ACÚSTICA (YIN & IQA')", x: 48, y: pageH - 238, size: 10, bold: true, color: brass)
+        drawText("Sessões de afinação YIN: \(intonationSessions.count) (precisão média: \(avgYin)%)  ·  Sessões de Iqa': \(rhythmSessions.count) (precisão média: \(avgRhythm)%)", x: 48, y: pageH - 258, size: 11, color: ink)
+
+        // Recent / Progressed Lessons Table
+        drawText("LIÇÕES EM PROGRESSO OU DOMINADAS", x: 48, y: pageH - 296, size: 10, bold: true, color: brass)
+        var rowY = pageH - 320
+        let activeLessons = lessons.filter { les in
+            guard let rec = lessonProgress[les.id] else { return false }
+            return rec.completed || rec.sessions > 0 || !rec.note.isEmpty || rec.stage != .started
+        }.prefix(18)
+
+        if activeLessons.isEmpty {
+            drawText("Nenhuma lição registrada ainda. Conclua ou pratique lições na Academia para preencher o boletim.", x: 48, y: rowY, size: 10.5, color: muted)
+        } else {
+            for (idx, les) in activeLessons.enumerated() {
+                let rec = lessonProgress[les.id] ?? LessonProgressRecord()
+                if idx % 2 == 0 {
+                    NSColor(calibratedRed: 0.54, green: 0.34, blue: 0.08, alpha: 0.05).setFill()
+                    NSBezierPath(rect: CGRect(x: 48, y: rowY - 5, width: pageW - 96, height: 19)).fill()
+                }
+                let stageColor = rec.stage == .mastered ? emerald : (rec.stage == .practicing ? brass : muted)
+                let titleTrunc = les.title.count > 42 ? String(les.title.prefix(40)) + "…" : les.title
+                drawText(titleTrunc, x: 52, y: rowY, size: 10, bold: true, color: ink)
+                drawText(rec.stage.labelPt, x: 332, y: rowY, size: 9.5, bold: true, color: stageColor)
+                let centsTxt = rec.bestAvgCents.map { String(format: "±%.1f¢", $0) } ?? "—"
+                drawText("\(rec.sessions) sess. · \(centsTxt)", x: 432, y: rowY, size: 9.5, color: muted)
+                rowY -= 21
+                if rowY < 100 { break }
+            }
+        }
+
+        drawText("Gerado nativamente pelo Sayr Studio macOS (v22.0) · Academia Microtonal 24-TET", x: 48, y: 46, size: 8.5, color: muted)
 
         NSGraphicsContext.restoreGraphicsState()
         ctx.endPDFPage()

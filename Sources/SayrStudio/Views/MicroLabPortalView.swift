@@ -6,8 +6,9 @@ private final class MicroLabPortalUI: ObservableObject {
     @Published var showStaff: Bool = false
     @Published var showDeck: Bool = false
     @Published var isomorphicMode: Bool = false
-    @Published var visualLabTab: Int = 0 // 0 = Polar 360°, 1 = Série Harmônica 1–16, 2 = Comparador A/B
+    @Published var visualLabTab: Int = 0 // 0 = Polar 360°, 1 = Série Harmônica 1–16, 2 = Comparador A/B, 3 = Curva Microtonal
     @Published var activeHarmonic: Int = 0
+    @Published var curveCompare24TET: Bool = false
 }
 
 struct MicroLabPortalView: View {
@@ -68,6 +69,7 @@ struct MicroLabPortalView: View {
                                     labTabPill("Polar 360°", icon: "circle.dashed", active: ui.visualLabTab == 0, palette: p) { ui.visualLabTab = 0 }
                                     labTabPill("Série Harmônica 1–16", icon: "chart.bar.xaxis", active: ui.visualLabTab == 1, palette: p) { ui.visualLabTab = 1 }
                                     labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
+                                    labTabPill("Curva Microtonal", icon: "slider.horizontal.below.rectangle", active: ui.visualLabTab == 3, palette: p) { ui.visualLabTab = 3 }
                                 }
                                 .padding(2)
                                 .sayrSmokeGlass(
@@ -88,6 +90,8 @@ struct MicroLabPortalView: View {
                                     harmonicSeriesLabView(palette: p)
                                 case 2:
                                     temperamentComparatorView(palette: p, entity: entity)
+                                case 3:
+                                    temperamentCurveEditorView(palette: p, entity: entity)
                                 default:
                                     polarStructureLabView(height: labH - 36, palette: p, entity: entity)
                                 }
@@ -388,6 +392,106 @@ struct MicroLabPortalView: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+    }
+
+    // MARK: - Visual Lab 3: Interactive Visual Temperament Curve Editor (v20.0) — Cents, Holdrian Komas & Beat Hz
+
+    private func temperamentCurveEditorView(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
+        let baseQ = state.microOctaveBaseQ + state.rootQ
+        let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), a4Hz: state.a4Hz)
+        let degreeCount = min(7, max(state.customCentsTable.count, entity.steps24.count))
+
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text("CURVA DE ENTONAÇÃO · CENTS / KOMAS HOLDRIANOS (¢/22.64) / BATIMENTOS HZ")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.0)
+                    .foregroundStyle(p.micro)
+                Spacer()
+                Button(ui.curveCompare24TET ? "A/B: 24-TET" : "A/B: Curva Custom") {
+                    ui.curveCompare24TET.toggle()
+                }
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(ui.curveCompare24TET ? p.accentBlue.opacity(0.22) : p.micro.opacity(0.22)))
+                .foregroundStyle(ui.curveCompare24TET ? p.accentBlue : p.micro)
+                .buttonStyle(.plain)
+
+                ForEach([("Al-Farabi", "al_farabi"), ("Safi", "safi_al_din"), ("53-TET", "istanbul53"), ("Just 5-L", "just5")], id: \.1) { preset in
+                    Button(preset.0) {
+                        state.applyHistoricalTemperamentPreset(preset.1)
+                        state.useCustomCentsMode = true
+                        ui.curveCompare24TET = false
+                    }
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                    .foregroundStyle(p.ink)
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 7) {
+                ForEach(0..<degreeCount, id: \.self) { idx in
+                    let stepQ = idx < entity.steps24.count ? entity.steps24[idx] : idx * 4
+                    let ref24Cents = Double(stepQ * 50)
+                    let currentCents = idx < state.customCentsTable.count ? state.customCentsTable[idx] : ref24Cents
+                    let deltaCents = currentCents - ref24Cents
+                    let komas = deltaCents / 22.6415
+                    let hzRef = rootHz * pow(2.0, ref24Cents / 1200.0)
+                    let hzCur = rootHz * pow(2.0, currentCents / 1200.0)
+                    let beatHz = abs(hzCur - hzRef)
+                    let activeCents = ui.curveCompare24TET ? ref24Cents : currentCents
+
+                    VStack(spacing: 3) {
+                        Button {
+                            state.audio.playPluck(frequencyHz: rootHz, velocity: 0.62)
+                            state.playCustomCents(activeCents)
+                        } label: {
+                            Text("G\(idx + 1) · \(MicrotonalTheory.pitchClassLabel(forQuarterTone: baseQ + stepQ))")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill(abs(deltaCents) > 1.5 ? p.micro.opacity(0.22) : p.brass.opacity(0.18)))
+                                .foregroundStyle(abs(deltaCents) > 1.5 ? p.micro : p.brass)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Ouvir grau \(idx + 1) com \(Int(round(activeCents))) cents")
+
+                        Slider(
+                            value: Binding(
+                                get: { idx < state.customCentsTable.count ? (state.customCentsTable[idx] - ref24Cents) : 0.0 },
+                                set: { newDelta in
+                                    if state.customCentsTable.count <= idx {
+                                        state.customCentsTable = (0..<degreeCount).map { i in
+                                            Double((i < entity.steps24.count ? entity.steps24[i] : i * 4) * 50)
+                                        }
+                                    }
+                                    state.customCentsTable[idx] = max(0, min(1200, ref24Cents + newDelta))
+                                    state.useCustomCentsMode = true
+                                }
+                            ),
+                            in: -55...55
+                        )
+                        .tint(p.micro)
+
+                        Text(String(format: "%.0f¢ (%+.0f¢)", currentCents, deltaCents))
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.ink)
+                        Text(String(format: "%+.1fK · %.1fHz", komas, beatHz))
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                    }
+                    .padding(6)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(abs(deltaCents) > 1.5 ? p.micro.opacity(0.45) : p.ink.opacity(0.08), lineWidth: 0.8))
+                }
+            }
         }
         .padding(.horizontal, 8)
     }

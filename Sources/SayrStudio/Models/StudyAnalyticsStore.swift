@@ -403,6 +403,33 @@ public final class StudyAnalyticsStore: ObservableObject {
         return (matching.count, avgMs, best)
     }
 
+    // MARK: - Student Progress Backup Export / Import (v18.0)
+
+    public func exportBackupJSON() -> Data? {
+        let payload = AnalyticsPayload(
+            intonation: intonationSessions,
+            rhythm: rhythmSessions,
+            lessonProgress: lessonProgress,
+            journal: journal
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(payload)
+    }
+
+    @discardableResult
+    public func importBackupJSON(_ data: Data) -> Bool {
+        guard let payload = try? JSONDecoder().decode(AnalyticsPayload.self, from: data) else {
+            return false
+        }
+        intonationSessions = payload.intonation
+        rhythmSessions = payload.rhythm
+        lessonProgress = payload.lessonProgress ?? [:]
+        journal = payload.journal ?? PracticeJournal()
+        save()
+        return true
+    }
+
     private func load() {
         guard let data = try? Data(contentsOf: fileURL),
               let payload = try? JSONDecoder().decode(AnalyticsPayload.self, from: data) else {

@@ -216,6 +216,11 @@ public final class SayrAudioEngine {
         sayr_dsp_set_articulation(k, max(0.0, min(8.0, courseDetuneCents)), Int32(exciter.rawValue), max(0.0, min(1.0, humanize)))
     }
 
+    public func updateStereoStage(micPosition: Double, stereoWidth: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_stereo_stage(k, max(0.0, min(1.0, micPosition)), max(0.0, min(1.8, stereoWidth)))
+    }
+
     public func triggerDrum(_ kind: IqaBeatKind, velocity: Double = 0.92) {
         guard kind != .rest, let k = dspKernel else { return }
         ensureStarted()
@@ -633,6 +638,136 @@ public final class SayrAudioEngine {
         if includeDrone, let dr = renderSingleTrack(label: "Drone", triggerFn: { _, _, _ in }, enableDrone: true) {
             stems["05-Drone.wav"] = dr
         }
+        return stems
+    }
+
+    /// Offline 4-Channel Multitrack WAV Session Exporter (Fase 19 / v19.0):
+    /// 01-Instrumento-Solo.wav, 02-Takht-Ostinato.wav, 03-Drone-Bourdon.wav, 04-Percussao-Iqa.wav
+    public static func renderMultitrackSession(
+        maqamSteps: [Int],
+        rootQ: Int,
+        a4Hz: Double,
+        temperament: TemperamentProfile,
+        timbre: AcousticTimbre,
+        beats: [IqaBeatKind],
+        bpm: Int,
+        polyrhythmLayer: Int,
+        swingAmount: Double,
+        cycles: Int = 4,
+        sampleRate: Int = 48000
+    ) -> [String: Data] {
+        guard !beats.isEmpty else { return [:] }
+        let sr = Double(sampleRate)
+        let stepSec = max(0.08, 60.0 / Double(max(40, min(220, bpm))) / 2.0)
+        let totalSteps = beats.count * max(1, cycles)
+        let tailSec = 1.4
+        let totalFrames = Int((Double(totalSteps) * stepSec + tailSec) * sr)
+        let baseQ = 96 + rootQ
+        let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+
+        let tid: Int32
+        switch timbre {
+        case .oud: tid = Int32(SAYR_TIMBRE_OUD.rawValue)
+        case .guitar: tid = Int32(SAYR_TIMBRE_GUITAR.rawValue)
+        case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
+        case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
+        case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
+        case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
+        case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
+        case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
+        }
+
+        func renderTrack(
+            trackTimbre: Int32,
+            enableDrone: Bool,
+            triggerFn: (OpaquePointer, Int, Int, IqaBeatKind) -> Void
+        ) -> Data? {
+            guard let kernel = sayr_dsp_create(sr) else { return nil }
+            defer { sayr_dsp_destroy(kernel) }
+            sayr_dsp_set_acoustic_model(kernel, trackTimbre, 0.45, 0.22, 0.52)
+            sayr_dsp_set_mixer(kernel, 1.0, 1.0, 1.0)
+            sayr_dsp_set_drum_mix(kernel, 1.0, 1.0, 0.9, 0.85)
+            if enableDrone {
+                sayr_dsp_set_drone(kernel, 1, rootHz, 0.30)
+            }
+
+            var outL = [Float](repeating: 0, count: totalFrames)
+            var outR = [Float](repeating: 0, count: totalFrames)
+            var stepEvents: [(frame: Int, absStep: Int, stepIdx: Int, kind: IqaBeatKind)] = []
+            for s in 0..<totalSteps {
+                let idx = s % beats.count
+                let swingOffset = (idx % 2 == 1 && swingAmount > 0.01) ? (stepSec * swingAmount) : 0.0
+                let frame = min(totalFrames - 1, Int((Double(s) * stepSec + swingOffset) * sr))
+                stepEvents.append((frame, s, idx, beats[idx]))
+            }
+
+            let blockSize = 512
+            var evCursor = 0
+            var frame = 0
+            while frame < totalFrames {
+                let count = min(blockSize, totalFrames - frame)
+                while evCursor < stepEvents.count && stepEvents[evCursor].frame < frame + count {
+                    let ev = stepEvents[evCursor]
+                    triggerFn(kernel, ev.absStep, ev.stepIdx, ev.kind)
+                    evCursor += 1
+                }
+                outL.withUnsafeMutableBufferPointer { lBuf in
+                    outR.withUnsafeMutableBufferPointer { rBuf in
+                        sayr_dsp_render(kernel, lBuf.baseAddress!.advanced(by: frame), rBuf.baseAddress!.advanced(by: frame), Int32(count))
+                    }
+                }
+                frame += count
+            }
+            return encodeStereoWav(left: outL, right: outR, sampleRate: sampleRate)
+        }
+
+        let steps = maqamSteps.isEmpty ? [0, 4, 8, 10, 14] : maqamSteps
+        var stems: [String: Data] = [:]
+
+        if let solo = renderTrack(trackTimbre: tid, enableDrone: false, triggerFn: { k, absStep, _, kind in
+            guard kind != .rest || absStep % 2 == 0 else { return }
+            let deg = steps[absStep % steps.count]
+            let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ + deg), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+            sayr_dsp_enqueue_pluck(k, hz, kind == .dum ? 0.92 : 0.72)
+        }) {
+            stems["01-Instrumento-Solo.wav"] = solo
+        }
+
+        let ghammaz = steps.count > 3 ? steps[3] : (steps.last ?? 14)
+        if let takht = renderTrack(trackTimbre: Int32(SAYR_TIMBRE_QANUN.rawValue), enableDrone: false, triggerFn: { k, _, stepIdx, kind in
+            if kind == .dum {
+                let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+                sayr_dsp_enqueue_pluck(k, hz, 0.72)
+            } else if kind == .tak {
+                let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ + ghammaz), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+                sayr_dsp_enqueue_pluck(k, hz, 0.56)
+            } else if stepIdx % 4 == 2, steps.count > 2 {
+                let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ + steps[2]), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+                sayr_dsp_enqueue_pluck(k, hz, 0.44)
+            }
+        }) {
+            stems["02-Takht-Ostinato.wav"] = takht
+        }
+
+        if let drone = renderTrack(trackTimbre: tid, enableDrone: true, triggerFn: { _, _, _, _ in }) {
+            stems["03-Drone-Bourdon.wav"] = drone
+        }
+
+        if let perc = renderTrack(trackTimbre: tid, enableDrone: false, triggerFn: { k, _, stepIdx, kind in
+            switch kind {
+            case .dum: sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DUM.rawValue), 0.98)
+            case .tak: sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_TAK.rawValue), 0.90)
+            case .ka: sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_KA.rawValue), 0.80)
+            case .rest: break
+            }
+            let playRiqq = (polyrhythmLayer == 1) || (polyrhythmLayer == 2 && stepIdx % 2 == 1) || (polyrhythmLayer == 3 && stepIdx % 3 == 0)
+            if playRiqq {
+                sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_RIQQ.rawValue), stepIdx == 0 ? 0.80 : 0.58)
+            }
+        }) {
+            stems["04-Percussao-Iqa.wav"] = perc
+        }
+
         return stems
     }
 

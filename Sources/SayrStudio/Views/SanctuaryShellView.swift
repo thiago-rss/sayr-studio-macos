@@ -150,6 +150,7 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.intiqalMapOpen)
         }
         .background(p.ground)
+        .contrast(state.highContrastEnabled ? 1.18 : 1.0)
         .preferredColorScheme(p.isLight ? .light : .dark)
     }
 
@@ -824,14 +825,31 @@ struct SanctuaryShellView: View {
                 .foregroundStyle(p.muted)
 
             Button {
+                state.highContrastEnabled.toggle()
+                state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG ativo" : "Contraste padrão")
+            } label: {
+                Text("AA")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(state.highContrastEnabled ? p.ground : p.muted)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(state.highContrastEnabled ? p.brass : Color.clear))
+                    .overlay(Capsule().stroke(state.highContrastEnabled ? p.brass : hairline, lineWidth: 0.8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Alternar Alto Contraste Adaptativo")
+            .help("Alternar Alto Contraste (WCAG)")
+
+            Button {
                 state.mixerSheetOpen = true
             } label: {
                 SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v17.0 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v22.0 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -1104,6 +1122,40 @@ struct SanctuaryShellView: View {
                         mixerSliderCard(title: "Corpo Acústico (IR)", value: $state.irMix, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
                             state.syncAcousticModel()
                         }
+                    }
+
+                    // v19.0 Stereo Stage (SayrDSPKernel v4) + Virtual Takht Ensemble + 4-Ch Multitrack WAV Export
+                    HStack(spacing: 10) {
+                        mixerSliderCard(title: "Mic (Roseta ↔ Ponte)", value: $state.stereoMicPosition, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        mixerSliderCard(title: "Largura Estéreo M/S", value: $state.stereoWidth, range: 0...2.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle("Ensemble Takht", isOn: $state.takhtEnsembleEnabled)
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(p.brass)
+                                .accessibilityLabel("Ativar acompanhamento modal Ensemble Takht")
+                            Button {
+                                state.exportMultitrackSessionPanel()
+                            } label: {
+                                Label("Exportar 4 Pistas WAV", systemImage: "square.and.arrow.down.on.square")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                                    .overlay(Capsule().stroke(p.accentBlue.opacity(0.50), lineWidth: 0.85))
+                                    .foregroundStyle(p.accentBlue)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
                     }
 
                     // v15.2 Articulation: Double-Course Detuning, Exciter Profile & Rhythm Humanizer
