@@ -4,7 +4,7 @@ import SwiftUI
 private final class IqaPortalUI: ObservableObject {
     @Published var stageMode: Int = 0 // 0 = Roda 360°, 1 = Matriz DrumLab
     @Published var deckOpen: Bool = false
-    @Published var deckTab: Int = 0 // 0 = Catálogo (19), 1 = Mixer por Peça
+    @Published var deckTab: Int = 0 // 0 = Catálogo (19), 1 = Criador de Ciclos, 2 = Mixer por Peça
 }
 
 struct IqaPortalView: View {
@@ -21,11 +21,11 @@ struct IqaPortalView: View {
         let formOpt = SayrArtisticFormCatalog.option(for: activeFormId)
 
         VStack(alignment: .leading, spacing: 10) {
-            // Compact Editorial Header + Stage Mode & Deck Toggles
+            // Compact Editorial Header + Floating Stage Mode & Deck Pills
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
-                        Text("SAYR IQA' STUDIO · \(iqa.name.uppercased()) (\(iqa.meterLabel))")
+                        Text("SAYR IQA' STUDIO · \(iqa.name.uppercased()) (\(beats.count)/\(iqa.meterLabel.split(separator: "/").last ?? "4"))")
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.3)
                             .foregroundStyle(p.brass)
@@ -46,7 +46,7 @@ struct IqaPortalView: View {
 
                 Spacer()
 
-                // Stage Mode Switcher (Roda 360° vs Matriz DrumLab)
+                // Floating Pill Stage Mode Switcher (Roda 360° vs Matriz DrumLab)
                 HStack(spacing: 2) {
                     stageModePill("Roda 360°", icon: "circle.dashed.inset.filled", active: ui.stageMode == 0, palette: p) {
                         withAnimation(.easeOut(duration: 0.16)) { ui.stageMode = 0 }
@@ -55,19 +55,19 @@ struct IqaPortalView: View {
                         withAnimation(.easeOut(duration: 0.16)) { ui.stageMode = 1 }
                     }
                 }
-                .padding(2)
-                .background(RoundedRectangle(cornerRadius: 8).fill(p.control))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line, lineWidth: 1))
+                .padding(3)
+                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
+                .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.8))
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) { ui.deckOpen.toggle() }
                 } label: {
-                    Label(ui.deckOpen ? "Ocultar Painel" : "Catálogo & Mixer", systemImage: "slider.horizontal.below.rectangle")
+                    Label(ui.deckOpen ? "Ocultar Painel" : "Catálogo & Criador", systemImage: "slider.horizontal.below.rectangle")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(ui.deckOpen ? p.brass.opacity(0.20) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(ui.deckOpen ? p.brass : p.line, lineWidth: 1))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5.5)
+                        .background(Capsule().fill(ui.deckOpen ? p.brass.opacity(0.22) : p.panel.opacity(p.isLight ? 0.56 : 0.42)))
+                        .overlay(Capsule().stroke(ui.deckOpen ? p.brass.opacity(0.75) : p.line.opacity(0.45), lineWidth: 0.8))
                         .foregroundStyle(ui.deckOpen ? p.brass : p.ink)
                 }
                 .buttonStyle(.plain)
@@ -77,20 +77,20 @@ struct IqaPortalView: View {
                 } label: {
                     Label(state.transportRunning ? "Pausar" : "Iniciar", systemImage: state.transportRunning ? "stop.fill" : "play.fill")
                         .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 13)
                         .padding(.vertical, 5.5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(state.transportRunning ? p.micro : p.brass))
+                        .background(Capsule().fill(state.transportRunning ? p.micro : p.brass))
                         .foregroundStyle(state.transportRunning ? Color(hex: 0xFFFDF8) : p.ground)
                 }
                 .buttonStyle(.plain)
             }
 
-            // Central 4-Selector Floating Command Capsule (Web-parity dropdowns, zero button walls)
+            // Central 4-Selector Floating Command Capsule
             SayrCommandCapsuleBar(
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: "Ritmo & Ciclo", value: "\(iqa.name) (\(iqa.meterLabel))"),
+                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: "Ritmo & Ciclo", value: "\(iqa.name) (\(beats.count) passos)"),
                     SayrCommandSegment(id: 1, icon: "metronome", kicker: "Tempo & Groove", value: "\(state.bpm) BPM · \(Int(state.iqaSwingAmount * 100))% balanço"),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Variações & Forma", value: "\(state.iqaOrnamented ? "Ornamentado" : "Base") · \(formOpt.label)"),
                     SayrCommandSegment(id: 3, icon: "waveform", kicker: "Drone & Exportar", value: state.droneEnabled ? "Drone \(state.currentRoot.label)" : "MIDI & Mixer")
@@ -101,7 +101,7 @@ struct IqaPortalView: View {
             }
             .zIndex(50)
 
-            // Open Protagonist Stage (Roda 360° OR Matriz DrumLab)
+            // Open-Air Protagonist Stage (Zero Square Box — Wheel floats over radial spotlight)
             Group {
                 if ui.stageMode == 0 {
                     rhythmicWheelStage(iqa: iqa, beats: beats, activeFormId: activeFormId, palette: p, arch: arch)
@@ -113,19 +113,19 @@ struct IqaPortalView: View {
             .sayrStageWell(palette: p, arch: arch)
             .zIndex(5)
 
-            // Compact Legend + Interactive Pads Bar
+            // Floating Legend + Interactive Audition Pads Bar
             HStack(spacing: 8) {
-                auditionPad(title: "Dum (1)", kind: .dum, color: p.luthier.rootGem, arch: arch)
-                auditionPad(title: "Tak (2)", kind: .tak, color: p.luthier.microGem, arch: arch)
-                auditionPad(title: "Ka (3)", kind: .ka, color: p.accentBlue, arch: arch)
+                auditionPad(title: "Dum (1)", kind: .dum, color: p.luthier.rootGem)
+                auditionPad(title: "Tak (2)", kind: .tak, color: p.luthier.microGem)
+                auditionPad(title: "Ka (3)", kind: .ka, color: p.accentBlue)
                 Button {
                     state.audio.triggerRiqq(velocity: 0.85)
                 } label: {
                     Text("Pandeiro (4)")
                         .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 13)
                         .padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 18 : arch.controlRadius).fill(p.brass))
+                        .background(Capsule().fill(p.brass))
                         .foregroundStyle(p.ground)
                 }
                 .buttonStyle(.plain)
@@ -138,19 +138,23 @@ struct IqaPortalView: View {
                     legendDot("Ka (Orn.)", color: p.accentBlue, palette: p)
                     legendDot("Es (Pausa)", color: p.muted.opacity(0.55), palette: p)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
+                .overlay(Capsule().stroke(p.line.opacity(0.42), lineWidth: 0.8))
             }
 
-            // Collapsible Bottom Studio Deck (Catálogo 19 Ritmos + Mixer por Peça)
+            // Collapsible Frosted-Glass Bottom Studio Deck (Catálogo 19 + Criador de Ciclos + Mixer)
             if ui.deckOpen {
                 iqaBottomDeck(palette: p, arch: arch)
-                    .frame(height: 186)
+                    .frame(height: 190)
                     .transition(.opacity)
             }
         }
         .padding(16)
     }
 
-    // MARK: - Stage Mode 0: 360° Rhythmic Wheel
+    // MARK: - Stage Mode 0: Open-Air 360° Rhythmic Wheel
 
     private func rhythmicWheelStage(
         iqa: IqaPattern,
@@ -159,9 +163,9 @@ struct IqaPortalView: View {
         palette p: SayrPalette,
         arch: SayrArchitecture
     ) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             GeometryReader { geo in
-                let size = max(190, min(geo.size.width, geo.size.height) * 0.94)
+                let size = max(200, min(geo.size.width, geo.size.height) * 0.96)
                 HStack {
                     Spacer()
                     ZStack {
@@ -193,6 +197,16 @@ struct IqaPortalView: View {
                                     radius: outerR,
                                     pulse: pulse
                                 )
+
+                                // Sculptural compass ticks around outer bezel (Web wheel-stage parity)
+                                for tick in 0..<24 {
+                                    let a = -Double.pi / 2.0 + (Double(tick) / 24.0) * 2.0 * Double.pi
+                                    let major = tick % 6 == 0
+                                    var tPath = Path()
+                                    tPath.move(to: CGPoint(x: center.x + cos(a) * (outerR + 2), y: center.y + sin(a) * (outerR + 2)))
+                                    tPath.addLine(to: CGPoint(x: center.x + cos(a) * (outerR + (major ? 10 : 5)), y: center.y + sin(a) * (outerR + (major ? 10 : 5))))
+                                    ctx.stroke(tPath, with: .color(p.brass.opacity(major ? 0.62 : 0.28)), lineWidth: major ? 1.5 : 0.9)
+                                }
 
                                 let bezel = Path(ellipseIn: CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2))
                                 ctx.fill(bezel, with: .radialGradient(
@@ -259,9 +273,11 @@ struct IqaPortalView: View {
 
                                 if activeIdx >= 0 {
                                     let angle = -Double.pi / 2.0 + (Double(activeIdx) / Double(count)) * 2.0 * Double.pi
+                                    let tipPt = CGPoint(x: center.x + cos(angle) * beadR, y: center.y + sin(angle) * beadR)
                                     var ray = Path()
                                     ray.move(to: center)
-                                    ray.addLine(to: CGPoint(x: center.x + cos(angle) * beadR, y: center.y + sin(angle) * beadR))
+                                    ray.addLine(to: tipPt)
+                                    ctx.stroke(ray, with: .color(p.brass.opacity(0.35)), lineWidth: 6.0)
                                     ctx.stroke(ray, with: .color(p.brass), lineWidth: 2.6)
                                 }
 
@@ -298,14 +314,14 @@ struct IqaPortalView: View {
                                     at: CGPoint(x: center.x, y: center.y - 8)
                                 )
                                 ctx.draw(
-                                    Text("BPM · \(iqa.meterLabel)")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    Text("BPM · \(beats.count) PASSOS")
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                         .foregroundStyle(p.luthier.sadaf.opacity(0.85)),
                                     at: CGPoint(x: center.x, y: center.y + 16)
                                 )
                             }
                             .frame(width: size, height: size)
-                            .shadow(color: p.stageShadow, radius: 20, y: 10)
+                            .shadow(color: p.stageShadow.opacity(0.82), radius: 26, y: 12)
                             .contentShape(Circle())
                             .gesture(
                                 DragGesture(minimumDistance: 0)
@@ -328,8 +344,8 @@ struct IqaPortalView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            // Compact Interactive Step Strip inside the Stage Footer
-            HStack(spacing: 4) {
+            // Floating Interactive Step Pills Strip (No heavy box)
+            HStack(spacing: 5) {
                 ForEach(Array(beats.enumerated()), id: \.offset) { idx, kind in
                     let isNow = state.transportRunning && (state.currentIqaStep % max(1, beats.count) == idx)
                     Button {
@@ -345,18 +361,17 @@ struct IqaPortalView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(beatColor(kind, palette: p).opacity(kind == .rest ? 0.45 : 0.95)))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isNow ? p.ink : p.line, lineWidth: isNow ? 2 : 0.8))
+                        .background(Capsule().fill(beatColor(kind, palette: p).opacity(kind == .rest ? 0.40 : 0.95)))
+                        .overlay(Capsule().stroke(isNow ? p.ink : p.line.opacity(0.4), lineWidth: isNow ? 2 : 0.7))
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 10)
         }
     }
 
-    // MARK: - Stage Mode 1: Interactive 4-Track DrumLab Step Matrix
+    // MARK: - Stage Mode 1: Open-Air Interactive 4-Track DrumLab Step Matrix
 
     private func drumLabMatrixStage(
         iqa: IqaPattern,
@@ -374,18 +389,25 @@ struct IqaPortalView: View {
         ]
 
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("MATRIZ DRUMLAB · \(iqa.name.uppercased()) · \(beats.count) SUBDIVISÕES (\(iqa.subdiv.isEmpty ? iqa.meterLabel : iqa.subdiv))")
+            HStack(spacing: 8) {
+                Text("MATRIZ DRUMLAB · \(iqa.name.uppercased()) · \(beats.count) PASSOS")
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(p.brass)
                 Spacer()
+                Button("− Passo") { removeLastStep() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(state.activeIqaBeats.count <= 2)
+                Button("+ Passo") { appendRestStep() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(state.activeIqaBeats.count >= 16)
                 Button("Restaurar Padrão") { state.resetIqaPattern() }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
             }
 
-            // Step numbers header
             HStack(spacing: 5) {
                 Text("PEÇA")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -438,11 +460,11 @@ struct IqaPortalView: View {
                                 state.persistPrefs()
                             }
                         } label: {
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(isOn ? track.color : p.control.opacity(0.8))
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(isOn ? track.color : p.panel.opacity(0.45))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(isNow ? p.ink : (isOn ? track.color.opacity(0.9) : p.line), lineWidth: isNow ? 2.0 : 0.9)
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(isNow ? p.ink : (isOn ? track.color.opacity(0.9) : p.line.opacity(0.4)), lineWidth: isNow ? 2.0 : 0.8)
                                 )
                                 .overlay {
                                     if isOn {
@@ -464,7 +486,7 @@ struct IqaPortalView: View {
         .padding(14)
     }
 
-    // MARK: - Collapsible Bottom Studio Deck (Catálogo 19 + Mixer por Peça)
+    // MARK: - Collapsible Frosted-Glass Bottom Studio Deck
 
     private func iqaBottomDeck(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -472,8 +494,11 @@ struct IqaPortalView: View {
                 deckTabButton("Catálogo (\(state.filteredIqaPatterns.count))", active: ui.deckTab == 0, palette: p) {
                     ui.deckTab = 0
                 }
-                deckTabButton("Mixer por Peça", active: ui.deckTab == 1, palette: p) {
+                deckTabButton("Criador de Ciclos", active: ui.deckTab == 1, palette: p) {
                     ui.deckTab = 1
+                }
+                deckTabButton("Mixer por Peça", active: ui.deckTab == 2, palette: p) {
+                    ui.deckTab = 2
                 }
                 Spacer()
                 if ui.deckTab == 0 {
@@ -515,12 +540,67 @@ struct IqaPortalView: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 7)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(isCurrent ? p.brass : p.control))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isCurrent ? p.brass : p.line, lineWidth: 1))
+                                .background(RoundedRectangle(cornerRadius: 10).fill(isCurrent ? p.brass : p.control.opacity(0.65)))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(isCurrent ? p.brass : p.line.opacity(0.45), lineWidth: 0.8))
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                }
+            } else if ui.deckTab == 1 {
+                // Interactive Cycle Builder (+Passo / −Passo / Rotacionar / Limpar)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Text("CICLO ATUAL: \(state.activeIqaBeats.count) PASSOS")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+
+                        Button {
+                            removeLastStep()
+                        } label: {
+                            Label("− Passo", systemImage: "minus.circle")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(state.activeIqaBeats.count <= 2)
+
+                        Button {
+                            appendRestStep()
+                        } label: {
+                            Label("+ Passo", systemImage: "plus.circle")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(state.activeIqaBeats.count >= 16)
+
+                        Button {
+                            rotateCycleLeft()
+                        } label: {
+                            Label("Rotacionar", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Spacer()
+
+                        Button("Limpar Passos") {
+                            state.activeIqaBeats = Array(repeating: .rest, count: state.activeIqaBeats.count)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button("Restaurar Padrão") {
+                            state.resetIqaPattern()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.brass)
+                        .controlSize(.small)
+                    }
+
+                    Text("Clique em qualquer passo na Roda 360° ou na faixa abaixo para alternar entre Dum, Tak, Ka e Pausa. Use +Passo / −Passo para montar compassos ímpares (5/8, 7/8, 9/8, 10/8, 13/8).")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                    Spacer(minLength: 0)
                 }
             } else {
                 HStack(spacing: 12) {
@@ -532,10 +612,29 @@ struct IqaPortalView: View {
             }
         }
         .padding(12)
-        .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: true)
+        .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
     }
 
-    // MARK: - 4 Clean Web-Parity Floating Popovers (Zero Button Walls)
+    private func appendRestStep() {
+        guard state.activeIqaBeats.count < 16 else { return }
+        state.activeIqaBeats.append(.rest)
+    }
+
+    private func removeLastStep() {
+        guard state.activeIqaBeats.count > 2 else { return }
+        state.activeIqaBeats.removeLast()
+        if state.currentIqaStep >= state.activeIqaBeats.count {
+            state.currentIqaStep = 0
+        }
+    }
+
+    private func rotateCycleLeft() {
+        guard state.activeIqaBeats.count > 1 else { return }
+        let first = state.activeIqaBeats.removeFirst()
+        state.activeIqaBeats.append(first)
+    }
+
+    // MARK: - 4 Floating Popovers
 
     @ViewBuilder
     private func iqaPopoverContent(index: Int, palette p: SayrPalette) -> some View {
@@ -701,9 +800,9 @@ struct IqaPortalView: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 4.5)
-                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : Color.clear))
+                .background(Capsule().fill(active ? p.brass : Color.clear))
                 .foregroundStyle(active ? p.ground : p.ink)
         }
         .buttonStyle(.plain)
@@ -713,9 +812,9 @@ struct IqaPortalView: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11, weight: active ? .bold : .medium))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 11)
                 .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.control))
+                .background(Capsule().fill(active ? p.brass : p.control.opacity(0.65)))
                 .foregroundStyle(active ? p.ground : p.ink)
         }
         .buttonStyle(.plain)
@@ -749,8 +848,8 @@ struct IqaPortalView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 8).fill(p.control))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.control.opacity(0.65)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.line.opacity(0.45), lineWidth: 0.8))
     }
 
     private func beatColor(_ kind: IqaBeatKind, palette p: SayrPalette) -> Color {
@@ -762,7 +861,7 @@ struct IqaPortalView: View {
         }
     }
 
-    private func auditionPad(title: String, kind: IqaBeatKind, color: Color, arch: SayrArchitecture) -> some View {
+    private func auditionPad(title: String, kind: IqaBeatKind, color: Color) -> some View {
         Button {
             state.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
             state.lastDrumHitKind = kind
@@ -770,9 +869,9 @@ struct IqaPortalView: View {
         } label: {
             Text(title)
                 .font(.system(size: 11, weight: .bold))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 13)
                 .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 18 : arch.controlRadius).fill(color))
+                .background(Capsule().fill(color))
                 .foregroundStyle(Color(hex: 0xFFFDF8))
         }
         .buttonStyle(.plain)

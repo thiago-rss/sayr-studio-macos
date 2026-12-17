@@ -363,73 +363,35 @@ public struct SayrBrandMedallionView: View {
     }
 }
 
-// MARK: - View Modifiers for Architectural Fidelity (All 4 Architectures × 7 Materials)
+// MARK: - View Modifiers for Architectural Fidelity (Palco Aberto Zero-Caixa × 4 Arquiteturas)
 
+/// Palco Aberto Protagonista (1:1 Web `.studio-stage` / `.wheel-stage-host` Zero-Caixa):
+/// Transparente, sem moldura retangular, sem bordas e sem sombra de caixa — apenas
+/// um holofote radial sutil que destaca o instrumento diretamente sobre a atmosfera geométrica.
 public struct SayrStageWellModifier: ViewModifier {
     let palette: SayrPalette
     let arch: SayrArchitecture
 
     public func body(content: Content) -> some View {
-        let r = arch.stageRadius
         content
             .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: r)
-                        .fill(palette.panel.opacity(palette.isLight ? 0.82 : 0.78))
-                    RadialGradient(
-                        colors: [palette.brass.opacity(palette.isLight ? 0.09 : 0.11), Color.clear],
-                        center: UnitPoint(x: 0.5, y: 0.0),
-                        startRadius: 8,
-                        endRadius: 340
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: r))
-                    SayrMaterialSheenOverlay(palette: palette)
-                        .clipShape(RoundedRectangle(cornerRadius: r))
-                }
-            )
-            .overlay(alignment: .top) {
-                SayrPurflingLine(palette: palette, height: 2, opacity: 0.78)
-                    .padding(.horizontal, 48)
-            }
-            .overlay {
-                Group {
-                    switch arch {
-                    case .fluid:
-                        RoundedRectangle(cornerRadius: r)
-                            .stroke(palette.brass.opacity(0.32), lineWidth: 1)
-                    case .faceted:
-                        ZStack {
-                            RoundedRectangle(cornerRadius: r)
-                                .stroke(palette.brass.opacity(0.46), lineWidth: 1.2)
-                            RoundedRectangle(cornerRadius: max(2, r - 3))
-                                .stroke(palette.brass.opacity(0.20), lineWidth: 1)
-                                .padding(4)
-                        }
-                    case .editorial:
-                        ZStack {
-                            RoundedRectangle(cornerRadius: r)
-                                .stroke(palette.brass.opacity(0.36), lineWidth: 1)
-                            RoundedRectangle(cornerRadius: max(4, r - 3))
-                                .stroke(palette.brass.opacity(0.22), lineWidth: 0.8)
-                                .padding(3.5)
-                        }
-                    case .monolith:
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: r)
-                                .stroke(palette.line, lineWidth: 1)
-                            Rectangle()
-                                .fill(palette.brass)
-                                .frame(width: 3)
-                                .clipShape(RoundedRectangle(cornerRadius: 2))
-                        }
-                    }
-                }
+                RadialGradient(
+                    colors: [
+                        palette.stageSpot.opacity(palette.isLight ? 0.36 : 0.48),
+                        palette.brass.opacity(palette.isLight ? 0.04 : 0.05),
+                        Color.clear
+                    ],
+                    center: .center,
+                    startRadius: 12,
+                    endRadius: 380
+                )
                 .allowsHitTesting(false)
-            }
-            .shadow(color: palette.stageShadow, radius: 22, y: 10)
+            )
     }
 }
 
+/// Superfície translúcida leve para painéis auxiliares, decks recolhíveis e cartões editoriais.
+/// Elimina caixas opacas pesadas e bordas duplas mantendo a identidade das 4 arquiteturas.
 public struct SayrCardSurfaceModifier: ViewModifier {
     let palette: SayrPalette
     let arch: SayrArchitecture
@@ -438,8 +400,11 @@ public struct SayrCardSurfaceModifier: ViewModifier {
 
     public func body(content: Content) -> some View {
         let r = arch.cardRadius
-        let baseFill = LinearGradient(
-            colors: [palette.elevated.opacity(0.95), palette.panel.opacity(0.92)],
+        let glassFill = LinearGradient(
+            colors: [
+                palette.elevated.opacity(palette.isLight ? 0.72 : 0.58),
+                palette.panel.opacity(palette.isLight ? 0.64 : 0.48)
+            ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -449,60 +414,51 @@ public struct SayrCardSurfaceModifier: ViewModifier {
                 content
                     .background(
                         ZStack {
-                            ChamferedOctagon(chamfer: arch.chamferSize).fill(baseFill)
+                            ChamferedOctagon(chamfer: arch.chamferSize).fill(glassFill)
                             SayrMaterialSheenOverlay(palette: palette)
                                 .clipShape(ChamferedOctagon(chamfer: arch.chamferSize))
                         }
                     )
                     .overlay(
                         ChamferedOctagon(chamfer: arch.chamferSize)
-                            .stroke(highlighted ? palette.brass : palette.brass.opacity(0.34), lineWidth: highlighted ? 1.6 : 1.0)
+                            .stroke(highlighted ? palette.brass.opacity(0.65) : palette.line.opacity(0.55), lineWidth: highlighted ? 1.2 : 0.75)
                     )
                     .clipShape(ChamferedOctagon(chamfer: arch.chamferSize))
             } else {
                 content
                     .background(
                         ZStack {
-                            RoundedRectangle(cornerRadius: r).fill(baseFill)
+                            RoundedRectangle(cornerRadius: r).fill(glassFill)
                             SayrMaterialSheenOverlay(palette: palette)
                                 .clipShape(RoundedRectangle(cornerRadius: r))
                         }
                     )
                     .overlay(alignment: .top) {
-                        if showPurfling {
-                            SayrPurflingLine(palette: palette, height: arch == .editorial ? 2 : 1.5, opacity: highlighted ? 0.95 : 0.55)
-                                .padding(.horizontal, arch == .editorial ? 0 : 18)
+                        if showPurfling && highlighted {
+                            SayrPurflingLine(palette: palette, height: 1.2, opacity: 0.65)
+                                .padding(.horizontal, 24)
                         }
                     }
                     .overlay {
                         if arch == .monolith {
                             ZStack(alignment: .leading) {
                                 RoundedRectangle(cornerRadius: r)
-                                    .stroke(highlighted ? palette.brass : palette.line, lineWidth: highlighted ? 1.4 : 1)
+                                    .stroke(highlighted ? palette.brass.opacity(0.65) : palette.line.opacity(0.5), lineWidth: 0.8)
                                 Rectangle()
-                                    .fill(palette.brass)
-                                    .frame(width: 3)
+                                    .fill(palette.brass.opacity(0.82))
+                                    .frame(width: 2)
                             }
                             .clipShape(RoundedRectangle(cornerRadius: r))
                             .allowsHitTesting(false)
-                        } else if arch == .editorial {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: r)
-                                    .stroke(highlighted ? palette.brass : palette.brass.opacity(0.30), lineWidth: highlighted ? 1.5 : 1)
-                                RoundedRectangle(cornerRadius: max(3, r - 3))
-                                    .stroke(palette.brass.opacity(0.18), lineWidth: 0.7)
-                                    .padding(3)
-                            }
-                            .allowsHitTesting(false)
                         } else {
                             RoundedRectangle(cornerRadius: r)
-                                .stroke(highlighted ? palette.brass : palette.brass.opacity(0.24), lineWidth: highlighted ? 1.5 : 1)
+                                .stroke(highlighted ? palette.brass.opacity(0.60) : palette.line.opacity(0.45), lineWidth: highlighted ? 1.15 : 0.7)
                                 .allowsHitTesting(false)
                         }
                     }
             }
         }
-        .shadow(color: palette.stageShadow.opacity(0.55), radius: 12, y: 5)
+        .shadow(color: palette.stageShadow.opacity(0.28), radius: 10, y: 4)
     }
 }
 

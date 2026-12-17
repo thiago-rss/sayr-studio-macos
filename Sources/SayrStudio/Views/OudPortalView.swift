@@ -121,15 +121,11 @@ struct OudPortalView: View {
                     if state.showStaffAboveNeck {
                         MusicalStaffView(state: state)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
-                                    .fill(p.panel.opacity(0.86))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
-                                    .stroke(p.brass.opacity(0.26), lineWidth: 1)
-                            )
+                            .padding(.vertical, 6)
+                            .background(p.panel.opacity(p.isLight ? 0.34 : 0.24))
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(p.line.opacity(0.38)).frame(height: 0.7)
+                            }
                             .clipped()
                             .padding(.horizontal, 14)
                             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -736,10 +732,10 @@ struct OudPortalView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 9).fill(p.panel.opacity(0.88)))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(p.brass.opacity(0.28), lineWidth: 1))
+        .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
+        .overlay(Capsule().stroke(p.line.opacity(0.42), lineWidth: 0.8))
     }
 
     // MARK: - Hit Testing & Hover in Virtual 1120×430 Space
