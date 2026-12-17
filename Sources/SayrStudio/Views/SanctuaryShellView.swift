@@ -268,6 +268,63 @@ struct SanctuaryShellView: View {
                 .padding(.vertical, 4)
 
             if expanded {
+                Text("TRILHA DIDÁTICA")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .tracking(1.6)
+                    .foregroundStyle(p.accentBlue.opacity(0.92))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
+
+            let doneLessons = state.analytics.completedCount(in: StudyDossierLibrary.all)
+            let totalLessons = max(1, StudyDossierLibrary.all.count)
+            let studyRatio = Double(doneLessons) / Double(totalLessons)
+            Button {
+                state.studyDrawerOpen = true
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "graduationcap.fill")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(state.studyDrawerOpen ? p.ground : p.accentBlue)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(state.studyDrawerOpen ? p.accentBlue : p.accentBlue.opacity(p.isLight ? 0.14 : 0.18)))
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Guia de Estudos")
+                                .font(.system(size: 12, weight: .semibold, design: .serif))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("\(doneLessons)/\(totalLessons) lições · 5 níveis")
+                                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(p.accentBlue)
+                                .lineLimit(1)
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(p.ink.opacity(0.10))
+                                    Capsule()
+                                        .fill(p.accentBlue)
+                                        .frame(width: max(3, g.size.width * CGFloat(studyRatio)))
+                                }
+                            }
+                            .frame(height: 3)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 7)
+                .padding(.horizontal, expanded ? 8 : 4)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.accentBlue.opacity(p.isLight ? 0.10 : 0.12)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.accentBlue.opacity(state.studyDrawerOpen ? 0.65 : 0.30), lineWidth: 0.9))
+            }
+            .buttonStyle(.plain)
+            .help("Guia de Estudos & Trilha Didática Progressiva (⌘J)")
+
+            Rectangle()
+                .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
+                .frame(height: 1)
+                .padding(.vertical, 4)
+
+            if expanded {
                 Text("TELA DIVIDIDA")
                     .font(.system(size: 8.5, weight: .bold))
                     .tracking(1.6)
@@ -335,27 +392,6 @@ struct SanctuaryShellView: View {
             }
             .buttonStyle(.plain)
             .help("Mini-Mixer Master, EQ 3 Bandas & IR Externo (⌘⇧X)")
-
-            Button {
-                state.studyDrawerOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "book.closed.fill")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(p.accentBlue)
-                    if expanded {
-                        Text("Academia (\(StudyDossierLibrary.all.count))")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(p.ink)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5.5)
-                .padding(.horizontal, expanded ? 8 : 4)
-            }
-            .buttonStyle(.plain)
-            .help("Dossiês de Estudo Interativos (⌘J)")
 
             Button {
                 state.themeGalleryOpen = true
@@ -849,7 +885,7 @@ struct SanctuaryShellView: View {
             .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v22.0 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v22.1 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -1043,7 +1079,7 @@ struct SanctuaryShellView: View {
                                 .font(.system(size: 8.5, weight: .bold))
                                 .tracking(1.2)
                                 .foregroundStyle(p.brass)
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 5), spacing: 5) {
                                 ForEach(AcousticTimbre.allCases) { timbre in
                                     let active = state.acousticTimbre == timbre
                                     Button {

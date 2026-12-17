@@ -67,6 +67,47 @@ struct SayrEntityCatalogBrowser: View {
                 Spacer(minLength: 4)
             }
 
+            // 1B. Unified Root (Tônica) Selector directly inside the Entity Menu
+            if showRootControls {
+                HStack(spacing: 8) {
+                    Text("TÔNICA")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(p.brass)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(MicrotonalTheory.roots) { r in
+                                let active = state.rootQ == r.id
+                                Button {
+                                    state.rootQ = r.id
+                                    state.syncDrone()
+                                    state.persistPrefs()
+                                } label: {
+                                    Text(r.label)
+                                        .font(.system(size: 10.5, weight: active ? .bold : .medium, design: .monospaced))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3.5)
+                                        .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                        .foregroundStyle(active ? p.ground : p.ink)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    Button("Tradicional") {
+                        state.rootQ = state.activeEntity.traditionalRootQ
+                        state.syncDrone()
+                        state.persistPrefs()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Voltar à tônica tradicional da entidade ativa")
+                }
+                .padding(.vertical, 2)
+            }
+
             // 2. Search Bar + Microtonal Filter Chips
             HStack(spacing: 8) {
                 HStack(spacing: 7) {
@@ -329,42 +370,6 @@ struct SayrEntityCatalogBrowser: View {
                 .padding(.top, 2)
             }
 
-            if showRootControls {
-                HStack(spacing: 8) {
-                    Text("TÔNICA")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .tracking(1.1)
-                        .foregroundStyle(p.muted)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(MicrotonalTheory.roots) { r in
-                                let active = state.rootQ == r.id
-                                Button {
-                                    state.rootQ = r.id
-                                    state.syncDrone()
-                                } label: {
-                                    Text(r.label)
-                                        .font(.system(size: 10.5, weight: active ? .bold : .medium, design: .monospaced))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3.5)
-                                        .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                                        .foregroundStyle(active ? p.ground : p.ink)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    Button("Tradicional") {
-                        state.rootQ = state.activeEntity.traditionalRootQ
-                        state.syncDrone()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                }
-                .padding(.top, 2)
-            }
         }
     }
 

@@ -95,9 +95,9 @@ struct KSStringVoice {
         const double pitchNorm = std::clamp((std::log2(clamped / 220.0)) * 0.14, -0.28, 0.28);
         setPan(pitchNorm + panOffset);
 
-        if (timbreId == SAYR_TIMBRE_NEY) {
-            gain = 0.42;
-            maxSamples = static_cast<int>(sr * 2.5);
+        if (timbreId == SAYR_TIMBRE_NEY || timbreId == SAYR_TIMBRE_DUDUK || timbreId == SAYR_TIMBRE_PERSIAN_NEY) {
+            gain = (timbreId == SAYR_TIMBRE_DUDUK) ? 0.44 : 0.42;
+            maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_DUDUK ? 3.1 : 2.6));
             return;
         }
         if (timbreId == SAYR_TIMBRE_BOWED || timbreId == SAYR_TIMBRE_KAMANCHEH) {
@@ -114,8 +114,18 @@ struct KSStringVoice {
 
         const double pickFrac = 0.08 + (1.0 - rishaBrightness) * 0.40;
         const int combOffset = std::max(1, static_cast<int>(exactDelay * pickFrac));
-        double excSmooth = (timbreId == SAYR_TIMBRE_QANUN || timbreId == SAYR_TIMBRE_SANTUR) ? 0.16
-            : (timbreId == SAYR_TIMBRE_BAGLAMA ? 0.22 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.35 : 0.46));
+        double excSmooth = 0.46;
+        switch (timbreId) {
+            case SAYR_TIMBRE_QANUN:
+            case SAYR_TIMBRE_SANTUR: excSmooth = 0.16; break;
+            case SAYR_TIMBRE_TANBUR: excSmooth = 0.17; break;
+            case SAYR_TIMBRE_TAR: excSmooth = 0.19; break;
+            case SAYR_TIMBRE_BAGLAMA: excSmooth = 0.22; break;
+            case SAYR_TIMBRE_SETAR: excSmooth = 0.28; break;
+            case SAYR_TIMBRE_SAROD: excSmooth = 0.32; break;
+            case SAYR_TIMBRE_GUITAR: excSmooth = 0.35; break;
+            default: excSmooth = 0.46; break;
+        }
         if (exciterMode == 1) excSmooth = std::max(0.08, excSmooth - 0.14);
         else if (exciterMode == 2) excSmooth = std::min(0.82, excSmooth + 0.22);
         else if (exciterMode == 3) excSmooth = std::min(0.88, excSmooth + 0.28);
@@ -127,11 +137,19 @@ struct KSStringVoice {
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             smooth = smooth * excSmooth + white * (1.0 - excSmooth);
             double sample = smooth;
-            if (timbreId == SAYR_TIMBRE_BAGLAMA) {
-                sample += 0.22 * std::sin(kTwoPi * 3.0 * static_cast<double>(i) / std::max(8.0, exactDelay));
+            if (timbreId == SAYR_TIMBRE_BAGLAMA || timbreId == SAYR_TIMBRE_TANBUR) {
+                const double harm = (timbreId == SAYR_TIMBRE_TANBUR) ? 0.26 : 0.22;
+                sample += harm * std::sin(kTwoPi * 3.0 * static_cast<double>(i) / std::max(8.0, exactDelay));
+            } else if (timbreId == SAYR_TIMBRE_TAR) {
+                // Crisp mezrab + goatskin transient snap
+                const double skin = std::exp(-static_cast<double>(i) / std::max(5.0, exactDelay * 0.22));
+                sample = sample * 0.80 + 0.34 * skin * std::sin(kTwoPi * 2.5 * static_cast<double>(i) / std::max(8.0, exactDelay));
             } else if (timbreId == SAYR_TIMBRE_SANTUR) {
                 const double hammer = std::exp(-static_cast<double>(i) / std::max(6.0, exactDelay * 0.25));
                 sample = sample * 0.72 + 0.45 * hammer * std::sin(kTwoPi * 2.0 * static_cast<double>(i) / std::max(8.0, exactDelay));
+            } else if (timbreId == SAYR_TIMBRE_SAROD) {
+                // Smooth singing metal-fingerboard fundamental lift
+                sample = sample * 0.78 + 0.28 * std::sin(kTwoPi * 1.0 * static_cast<double>(i) / std::max(8.0, exactDelay));
             }
             raw[i] = static_cast<float>(sample);
         }
@@ -141,21 +159,25 @@ struct KSStringVoice {
             buf[i] = static_cast<float>((raw[i] - delayed * 0.68f) * vel);
         }
 
-        if (timbreId == SAYR_TIMBRE_SANTUR) {
-            damping = 0.16;
-            decayFeedback = 0.9974;
-            gain = 0.36;
-            maxSamples = static_cast<int>(sr * 3.6);
-        } else if (timbreId == SAYR_TIMBRE_BAGLAMA) {
-            damping = 0.26;
-            decayFeedback = 0.9962;
-            gain = 0.40;
-            maxSamples = static_cast<int>(sr * 2.9);
-        } else {
-            damping = (timbreId == SAYR_TIMBRE_QANUN) ? 0.24 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.38 : 0.46);
-            decayFeedback = (timbreId == SAYR_TIMBRE_QANUN) ? 0.9968 : (timbreId == SAYR_TIMBRE_GUITAR ? 0.9960 : 0.9946);
-            gain = (timbreId == SAYR_TIMBRE_QANUN) ? 0.38 : 0.44;
-            maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_QANUN ? 3.2 : 2.6));
+        switch (timbreId) {
+            case SAYR_TIMBRE_SANTUR:
+                damping = 0.16; decayFeedback = 0.9974; gain = 0.36; maxSamples = static_cast<int>(sr * 3.6); break;
+            case SAYR_TIMBRE_SAROD:
+                damping = 0.20; decayFeedback = 0.9978; gain = 0.42; maxSamples = static_cast<int>(sr * 3.8); break;
+            case SAYR_TIMBRE_TANBUR:
+                damping = 0.19; decayFeedback = 0.9975; gain = 0.38; maxSamples = static_cast<int>(sr * 3.6); break;
+            case SAYR_TIMBRE_TAR:
+                damping = 0.25; decayFeedback = 0.9958; gain = 0.41; maxSamples = static_cast<int>(sr * 2.7); break;
+            case SAYR_TIMBRE_SETAR:
+                damping = 0.28; decayFeedback = 0.9964; gain = 0.39; maxSamples = static_cast<int>(sr * 3.0); break;
+            case SAYR_TIMBRE_BAGLAMA:
+                damping = 0.26; decayFeedback = 0.9962; gain = 0.40; maxSamples = static_cast<int>(sr * 2.9); break;
+            case SAYR_TIMBRE_QANUN:
+                damping = 0.24; decayFeedback = 0.9968; gain = 0.38; maxSamples = static_cast<int>(sr * 3.2); break;
+            case SAYR_TIMBRE_GUITAR:
+                damping = 0.38; decayFeedback = 0.9960; gain = 0.44; maxSamples = static_cast<int>(sr * 2.6); break;
+            default:
+                damping = 0.46; decayFeedback = 0.9946; gain = 0.44; maxSamples = static_cast<int>(sr * 2.6); break;
         }
     }
 
@@ -166,28 +188,52 @@ struct KSStringVoice {
         const double effBright = std::clamp(rishaBrightness * (0.70 + 0.60 * exprSlide), 0.05, 1.0);
         const double exprGain = 1.0 + exprPressure * 0.35;
 
-        if (timbreMode == SAYR_TIMBRE_NEY) {
+        if (timbreMode == SAYR_TIMBRE_NEY || timbreMode == SAYR_TIMBRE_DUDUK || timbreMode == SAYR_TIMBRE_PERSIAN_NEY) {
+            const bool isDuduk = (timbreMode == SAYR_TIMBRE_DUDUK);
+            const bool isPersian = (timbreMode == SAYR_TIMBRE_PERSIAN_NEY);
             const double t = static_cast<double>(ageSamples) * invSr;
-            const double attack = std::min(1.0, t / 0.085);
-            const double decay = std::exp(-std::max(0.0, t - 0.10) * (1.65 - exprPressure * 0.65));
+            const double attack = std::min(1.0, t / (isDuduk ? 0.14 : (isPersian ? 0.075 : 0.085)));
+            const double decayRate = (isDuduk ? 1.15 : (isPersian ? 1.55 : 1.65)) - exprPressure * 0.55;
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.35, decayRate));
             const double env = attack * decay;
 
-            // Delayed 5.2 Hz organic vibrato modulated by aftertouch pressure
-            const double vibDepth = (std::clamp((t - 0.16) * 1.4, 0.0, 1.0) * 0.0085) + exprPressure * 0.007;
-            vibPhase += kTwoPi * 5.2 * invSr;
+            // Organic vibrato modulated by aftertouch pressure
+            const double vibRate = isDuduk ? 4.8 : (isPersian ? 5.7 : 5.2);
+            const double vibBase = isDuduk ? 0.0072 : (isPersian ? 0.0105 : 0.0085);
+            const double vibDepth = (std::clamp((t - 0.15) * 1.4, 0.0, 1.0) * vibBase) + exprPressure * 0.007;
+            vibPhase += kTwoPi * vibRate * invSr;
             const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
-            // Airy breath excitation
+            // Breath / reed excitation
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-            breathLP = breathLP * 0.72 + white * 0.28;
-            const double breathAmt = (0.14 + 0.18 * effBright) * (0.45 + 0.55 * std::exp(-t * 5.5));
+            breathLP = breathLP * (isDuduk ? 0.84 : (isPersian ? 0.64 : 0.72)) + white * (isDuduk ? 0.16 : (isPersian ? 0.36 : 0.28));
 
-            const double tone = 0.68 * std::sin(phase)
-                + (0.20 + 0.12 * effBright) * std::sin(phase * 2.0 + 0.3)
-                + 0.08 * std::sin(phase * 3.0)
-                + breathLP * breathAmt;
+            double tone = 0.0;
+            if (isDuduk) {
+                // Apricot-wood double reed: warm fundamental + strong mellow 2nd/3rd/5th reed cluster
+                const double reedBuzz = (0.045 + 0.04 * effBright) * breathLP;
+                tone = 0.64 * std::sin(phase)
+                    + (0.30 + 0.10 * effBright) * std::sin(phase * 2.0 + 0.15)
+                    + (0.22 + 0.08 * effBright) * std::sin(phase * 3.0)
+                    + 0.10 * std::sin(phase * 4.0)
+                    + 0.07 * std::sin(phase * 5.0)
+                    + reedBuzz;
+            } else if (isPersian) {
+                // Interdental Ney-e Haft-Band: richer airy chiff + overblow 2nd/3rd shimmer
+                const double breathAmt = (0.20 + 0.22 * effBright) * (0.50 + 0.50 * std::exp(-t * 4.8));
+                tone = 0.58 * std::sin(phase)
+                    + (0.28 + 0.16 * effBright) * std::sin(phase * 2.0 + 0.4)
+                    + (0.14 + 0.08 * effBright) * std::sin(phase * 3.0)
+                    + breathLP * breathAmt;
+            } else {
+                const double breathAmt = (0.14 + 0.18 * effBright) * (0.45 + 0.55 * std::exp(-t * 5.5));
+                tone = 0.68 * std::sin(phase)
+                    + (0.20 + 0.12 * effBright) * std::sin(phase * 2.0 + 0.3)
+                    + 0.08 * std::sin(phase * 3.0)
+                    + breathLP * breathAmt;
+            }
 
             ++ageSamples;
             if (ageSamples > maxSamples || env < 0.0005) active = false;
@@ -671,6 +717,30 @@ struct SayrDSPKernel {
             bodyM1.configureBandpass(295.0, 4.0, sampleRate);
             bodyM2.configureBandpass(980.0, 4.2, sampleRate);
             bodyM3.configureBandpass(2480.0, 3.4, sampleRate);
+        } else if (t == SAYR_TIMBRE_TAR) {
+            bodyM1.configureBandpass(165.0, 3.6, sampleRate);
+            bodyM2.configureBandpass(520.0, 3.8, sampleRate);
+            bodyM3.configureBandpass(1950.0, 3.4, sampleRate);
+        } else if (t == SAYR_TIMBRE_SETAR) {
+            bodyM1.configureBandpass(230.0, 3.4, sampleRate);
+            bodyM2.configureBandpass(780.0, 4.0, sampleRate);
+            bodyM3.configureBandpass(2680.0, 3.0, sampleRate);
+        } else if (t == SAYR_TIMBRE_SAROD) {
+            bodyM1.configureBandpass(118.0, 3.2, sampleRate);
+            bodyM2.configureBandpass(340.0, 3.8, sampleRate);
+            bodyM3.configureBandpass(1480.0, 3.0, sampleRate);
+        } else if (t == SAYR_TIMBRE_TANBUR) {
+            bodyM1.configureBandpass(185.0, 3.8, sampleRate);
+            bodyM2.configureBandpass(860.0, 4.2, sampleRate);
+            bodyM3.configureBandpass(2920.0, 3.4, sampleRate);
+        } else if (t == SAYR_TIMBRE_DUDUK) {
+            bodyM1.configureBandpass(360.0, 3.6, sampleRate);
+            bodyM2.configureBandpass(890.0, 4.0, sampleRate);
+            bodyM3.configureBandpass(1820.0, 3.0, sampleRate);
+        } else if (t == SAYR_TIMBRE_PERSIAN_NEY) {
+            bodyM1.configureBandpass(510.0, 3.2, sampleRate);
+            bodyM2.configureBandpass(1340.0, 3.8, sampleRate);
+            bodyM3.configureBandpass(2980.0, 3.0, sampleRate);
         } else {
             bodyM1.configureBandpass(105.0, 3.4, sampleRate);
             bodyM2.configureBandpass(245.0, 4.2, sampleRate);
@@ -696,7 +766,12 @@ struct SayrDSPKernel {
             switch (ev.type) {
                 case EventType::Pluck: {
                     const double vel = std::clamp(ev.d2, 0.1, 1.0);
-                    const bool isDoubleCourse = (timbreId == SAYR_TIMBRE_OUD || timbreId == SAYR_TIMBRE_QANUN || timbreId == SAYR_TIMBRE_BAGLAMA || timbreId == SAYR_TIMBRE_SANTUR);
+                    const bool isDoubleCourse = (
+                        timbreId == SAYR_TIMBRE_OUD || timbreId == SAYR_TIMBRE_QANUN ||
+                        timbreId == SAYR_TIMBRE_BAGLAMA || timbreId == SAYR_TIMBRE_SANTUR ||
+                        timbreId == SAYR_TIMBRE_TAR || timbreId == SAYR_TIMBRE_SETAR ||
+                        timbreId == SAYR_TIMBRE_TANBUR
+                    );
                     const double spread = isDoubleCourse ? -0.09 : 0.0;
                     voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng, exciterMode);
                     nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
@@ -729,7 +804,7 @@ struct SayrDSPKernel {
                     break;
                 }
                 case EventType::Model: {
-                    const int32_t clampedT = std::clamp(ev.iArg, 0, 7);
+                    const int32_t clampedT = std::clamp(ev.iArg, 0, 13);
                     if (clampedT != timbreId) {
                         timbreId = clampedT;
                         configureFormants(timbreId);
@@ -844,7 +919,21 @@ struct SayrDSPKernel {
         const int32_t irLen = customActive
             ? std::clamp(customIRLength.load(std::memory_order_acquire), 1, kMaxIRLength)
             : kBuiltInIRLength;
-        const int irSlotIdx = (timbreId == SAYR_TIMBRE_BAGLAMA || timbreId == SAYR_TIMBRE_SANTUR) ? 2 : (timbreId == SAYR_TIMBRE_KAMANCHEH ? 4 : std::clamp(timbreId, 0, 4));
+        int irSlotIdx = 0;
+        switch (timbreId) {
+            case SAYR_TIMBRE_GUITAR: irSlotIdx = 1; break;
+            case SAYR_TIMBRE_QANUN:
+            case SAYR_TIMBRE_BAGLAMA:
+            case SAYR_TIMBRE_SANTUR:
+            case SAYR_TIMBRE_SETAR:
+            case SAYR_TIMBRE_TANBUR: irSlotIdx = 2; break;
+            case SAYR_TIMBRE_NEY:
+            case SAYR_TIMBRE_DUDUK:
+            case SAYR_TIMBRE_PERSIAN_NEY: irSlotIdx = 3; break;
+            case SAYR_TIMBRE_BOWED:
+            case SAYR_TIMBRE_KAMANCHEH: irSlotIdx = 4; break;
+            default: irSlotIdx = 0; break;
+        }
         const float* irPtr = customActive
             ? customIRSlots[activeCustomIRSlot.load(std::memory_order_acquire)].data()
             : bodyIRs[irSlotIdx].data();

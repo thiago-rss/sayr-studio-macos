@@ -57,8 +57,8 @@ struct FretLabPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Tônica", value: "\(tuning.name) · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: entity.mode.label, value: state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName),
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Diapasão", value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(formOption.label) · \(positionLabel)"),
                     SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
                 ],
@@ -360,103 +360,93 @@ struct FretLabPortalView: View {
     @ViewBuilder
     private func fretPopoverContent(index: Int, palette p: SayrPalette) -> some View {
         switch index {
-        case 0: // Afinação & Tônica (Web Panel 0)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    SayrPopoverField("Afinação da Guitarra", palette: p) {
-                        Picker("Afinação", selection: Binding(
-                            get: { state.guitarTuningId },
-                            set: { state.guitarTuningId = $0; state.persistPrefs() }
-                        )) {
-                            ForEach(MicrotonalTheory.guitarTunings) { t in
-                                Text(t.name).tag(t.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-
-                    SayrPopoverField("Nota Tônica", palette: p) {
-                        HStack(spacing: 6) {
-                            Picker("Tônica", selection: Binding(
-                                get: { state.rootQ },
-                                set: { state.rootQ = $0; state.syncDrone() }
-                            )) {
-                                ForEach(MicrotonalTheory.roots) { r in
-                                    Text(r.label).tag(r.id)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button("Tradicional") {
-                                state.rootQ = state.activeEntity.traditionalRootQ
-                                state.syncDrone()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .help("Voltar à tônica tradicional da entidade atual")
+        case 0: // Afinação & Diapasão (Tônica unificada no menu de Maqamat/Modos)
+            HStack(spacing: 12) {
+                SayrPopoverField("Afinação da Guitarra", palette: p) {
+                    Picker("Afinação", selection: Binding(
+                        get: { state.guitarTuningId },
+                        set: { state.guitarTuningId = $0; state.persistPrefs() }
+                    )) {
+                        ForEach(MicrotonalTheory.guitarTunings) { t in
+                            Text(t.name).tag(t.id)
                         }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
                     Slider(value: $state.a4Hz, in: 415...446, step: 1)
                         .tint(p.brass)
-                        .frame(maxWidth: 260)
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
             }
 
-        case 1: // Catálogo de Maqamat, Blocos, Escalas, Acordes e Cadências
+        case 1: // Catálogo de Maqamat, Blocos, Escalas, Acordes, Cadências & Tônica
             SayrEntityCatalogBrowser(
                 state: state,
                 showModulation: true,
-                showRootControls: false,
+                showRootControls: true,
                 onSelect: { capsule.close() }
             )
 
-        case 2: // Braço & Forma (sem switch duplicado da barra de palco)
-            HStack(spacing: 12) {
-                SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
-                    Picker("Forma", selection: Binding(
-                        get: { state.artisticFormOverride },
-                        set: { state.artisticFormOverride = $0; state.persistPrefs() }
-                    )) {
-                        Text("Automática (segue o Tema)").tag("auto")
-                        ForEach(SayrArtisticFormCatalog.forms) { form in
-                            Text(form.label).tag(form.id)
+        case 2: // Braço, Forma & Timbre Físico
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
+                        Picker("Forma", selection: Binding(
+                            get: { state.artisticFormOverride },
+                            set: { state.artisticFormOverride = $0; state.persistPrefs() }
+                        )) {
+                            Text("Automática (segue o Tema)").tag("auto")
+                            ForEach(SayrArtisticFormCatalog.forms) { form in
+                                Text(form.label).tag(form.id)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+
+                    SayrPopoverField("Região CAGED", palette: p) {
+                        Picker("Região", selection: $state.fretPositionFilter) {
+                            Text("Braço Todo (0–15)").tag(0)
+                            Text("Posição I (0–4)").tag(1)
+                            Text("Posição II (4–8)").tag(2)
+                            Text("Posição III (7–11)").tag(3)
+                            Text("Posição IV (10–15)").tag(4)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
                 }
 
-                SayrPopoverField("Região CAGED", palette: p) {
-                    Picker("Região", selection: $state.fretPositionFilter) {
-                        Text("Braço Todo (0–15)").tag(0)
-                        Text("Posição I (0–4)").tag(1)
-                        Text("Posição II (4–8)").tag(2)
-                        Text("Posição III (7–11)").tag(3)
-                        Text("Posição IV (10–15)").tag(4)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-
-                SayrPopoverField("Rótulos no Braço", palette: p) {
-                    Picker("Rótulos", selection: Binding(
-                        get: { state.neckLabelMode },
-                        set: { state.neckLabelMode = $0; state.persistPrefs() }
-                    )) {
-                        ForEach(NeckLabelMode.allCases) { mode in
-                            Text(mode.label).tag(mode)
+                HStack(spacing: 12) {
+                    SayrPopoverField("Rótulos no Braço", palette: p) {
+                        Picker("Rótulos", selection: Binding(
+                            get: { state.neckLabelMode },
+                            set: { state.neckLabelMode = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(NeckLabelMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+
+                    SayrPopoverField("Timbre Acústico (\(AcousticTimbre.allCases.count) Modelos)", palette: p) {
+                        Picker("Timbre", selection: Binding(
+                            get: { state.acousticTimbre },
+                            set: { state.acousticTimbre = $0; state.syncAcousticModel() }
+                        )) {
+                            ForEach(AcousticTimbre.allCases) { t in
+                                Text(t.name).tag(t)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
                 }
             }
 

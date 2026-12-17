@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - SayrDSP Core: Proprietary Physical-Modeling & CoreAudio HAL Engine
 
-public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
+public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendable {
     case oud
     case guitar
     case qanun
@@ -12,6 +12,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
     case baglama
     case santur
     case kamancheh
+    case tar
+    case setar
+    case sarod
+    case tanbur
+    case duduk
+    case persianNey
 
     public var id: String { rawValue }
 
@@ -20,11 +26,17 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .oud: return "Oud (Cordas Duplas)"
         case .guitar: return "Violão / Guitarra"
         case .qanun: return "Qanun (Cítara)"
-        case .ney: return "Ney (Flauta Modal)"
+        case .ney: return "Ney Árabe / Turco"
         case .bowed: return "Rabab / Arco"
         case .baglama: return "Bağlama / Saz"
         case .santur: return "Santur (Percutido)"
         case .kamancheh: return "Kamancheh (Persa)"
+        case .tar: return "Tar Persa (Mezrab)"
+        case .setar: return "Setar Persa"
+        case .sarod: return "Sarod (Fretless)"
+        case .tanbur: return "Tanbur Turco"
+        case .duduk: return "Duduk Armênio"
+        case .persianNey: return "Ney Persa (Haft-Band)"
         }
     }
 
@@ -38,6 +50,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .baglama: return "Bağlama"
         case .santur: return "Santur"
         case .kamancheh: return "Kamancheh"
+        case .tar: return "Tar"
+        case .setar: return "Setar"
+        case .sarod: return "Sarod"
+        case .tanbur: return "Tanbur"
+        case .duduk: return "Duduk"
+        case .persianNey: return "Ney Persa"
         }
     }
 
@@ -51,6 +69,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .baglama: return "tuningfork"
         case .santur: return "pianokeys"
         case .kamancheh: return "music.mic"
+        case .tar: return "music.quarternote.3"
+        case .setar: return "sparkles"
+        case .sarod: return "waveform.path.ecg"
+        case .tanbur: return "waveform"
+        case .duduk: return "lungs"
+        case .persianNey: return "wind.circle"
         }
     }
 }
@@ -344,6 +368,30 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 295, q: 4.0, sampleRate: sampleRate)
             mode2.configure(freq: 980, q: 4.2, sampleRate: sampleRate)
             mode3.configure(freq: 2480, q: 3.4, sampleRate: sampleRate)
+        case .tar:
+            mode1.configure(freq: 165, q: 3.6, sampleRate: sampleRate)
+            mode2.configure(freq: 520, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 1950, q: 3.4, sampleRate: sampleRate)
+        case .setar:
+            mode1.configure(freq: 230, q: 3.4, sampleRate: sampleRate)
+            mode2.configure(freq: 780, q: 4.0, sampleRate: sampleRate)
+            mode3.configure(freq: 2680, q: 3.0, sampleRate: sampleRate)
+        case .sarod:
+            mode1.configure(freq: 118, q: 3.2, sampleRate: sampleRate)
+            mode2.configure(freq: 340, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 1480, q: 3.0, sampleRate: sampleRate)
+        case .tanbur:
+            mode1.configure(freq: 185, q: 3.8, sampleRate: sampleRate)
+            mode2.configure(freq: 860, q: 4.2, sampleRate: sampleRate)
+            mode3.configure(freq: 2920, q: 3.4, sampleRate: sampleRate)
+        case .duduk:
+            mode1.configure(freq: 360, q: 3.6, sampleRate: sampleRate)
+            mode2.configure(freq: 890, q: 4.0, sampleRate: sampleRate)
+            mode3.configure(freq: 1820, q: 3.0, sampleRate: sampleRate)
+        case .persianNey:
+            mode1.configure(freq: 510, q: 3.2, sampleRate: sampleRate)
+            mode2.configure(freq: 1340, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 2980, q: 3.0, sampleRate: sampleRate)
         }
     }
 

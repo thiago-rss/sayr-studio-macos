@@ -549,18 +549,36 @@ struct StudioWorkbenchView: View {
     private func studyGuidePanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let m = state.currentMaqam
         let phrases = m.sayrPhrases
+        let nextLesson = StudyDossierLibrary.all.first { !state.analytics.progress(for: $0.id).completed } ?? StudyDossierLibrary.all.first
 
         return VStack(alignment: .leading, spacing: 9) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("GUIA DE ESTUDOS & FRASEADO · \(m.name.uppercased()) (\(state.currentRoot.label))")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.brass)
                 Spacer()
+                if let next = nextLesson {
+                    Button {
+                        state.selectedDossierId = next.id
+                        state.studyDrawerOpen = true
+                    } label: {
+                        Label("Próxima: #\(next.number) \(next.title)", systemImage: "arrow.right.circle.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(p.accentBlue.opacity(0.16)))
+                            .overlay(Capsule().stroke(p.accentBlue.opacity(0.50), lineWidth: 0.8))
+                            .foregroundStyle(p.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: 250)
+                }
                 Button {
                     state.studyDrawerOpen = true
                 } label: {
-                    Label("Abrir 14 Dossiês Completos", systemImage: "book.closed")
+                    Label("Abrir Trilha da Academia (\(StudyDossierLibrary.all.count) Lições)", systemImage: "graduationcap.fill")
                         .font(.system(size: 10.5, weight: .semibold))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 5)
@@ -895,23 +913,25 @@ struct StudioWorkbenchView: View {
                     .tracking(1.2)
                     .foregroundStyle(p.brass)
 
-                HStack(spacing: 5) {
-                    ForEach(AcousticTimbre.allCases) { timbre in
-                        let active = state.acousticTimbre == timbre
-                        Button {
-                            state.acousticTimbre = timbre
-                            state.syncAcousticModel()
-                            state.whisper("Timbre físico: \(timbre.name)")
-                        } label: {
-                            Text(timbre.shortName)
-                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(active ? p.brass.opacity(0.20) : Color.clear))
-                                .overlay(Capsule().stroke(active ? p.brass.opacity(0.60) : p.line.opacity(0.36), lineWidth: 0.8))
-                                .foregroundStyle(active ? p.brass : p.muted)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(AcousticTimbre.allCases) { timbre in
+                            let active = state.acousticTimbre == timbre
+                            Button {
+                                state.acousticTimbre = timbre
+                                state.syncAcousticModel()
+                                state.whisper("Timbre físico: \(timbre.name)")
+                            } label: {
+                                Text(timbre.shortName)
+                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(active ? p.brass.opacity(0.20) : Color.clear))
+                                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.60) : p.line.opacity(0.36), lineWidth: 0.8))
+                                    .foregroundStyle(active ? p.brass : p.muted)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
 

@@ -293,6 +293,93 @@ struct StudyDossiersView: View {
                     Rectangle().fill(p.ink.opacity(0.08)).frame(height: 0.8)
                 }
 
+                // MARK: - Trilha de Evolução Didática (5 Etapas Progressivas + Próximo Passo)
+                let nextRecommended = StudyDossierLibrary.all.first { !analytics.progress(for: $0.id).completed } ?? StudyDossierLibrary.all.first
+                HStack(spacing: 10) {
+                    HStack(spacing: 6) {
+                        ForEach(StudyLevel.allCases) { lvl in
+                            let lvlLessons = StudyDossierLibrary.all.filter { $0.level == lvl }
+                            let lvlDone = analytics.completedCount(in: lvlLessons)
+                            let lvlRatio = Double(lvlDone) / Double(max(1, lvlLessons.count))
+                            let isActiveLvl = state.studyChapterFilter == lvl.labelPt
+                            Button {
+                                state.studyChapterFilter = isActiveLvl ? "Todos" : lvl.labelPt
+                                if let first = filteredModules.first?.lessons.first {
+                                    selectLesson(first)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: lvl.sfSymbol)
+                                            .font(.system(size: 8.5, weight: .bold))
+                                            .foregroundStyle(isActiveLvl ? p.brass : p.muted)
+                                        Text(lvl.labelPt)
+                                            .font(.system(size: 9.5, weight: isActiveLvl ? .bold : .semibold))
+                                            .foregroundStyle(isActiveLvl ? p.brass : p.ink)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 2)
+                                        Text("\(lvlDone)/\(lvlLessons.count)")
+                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(lvlDone == lvlLessons.count && !lvlLessons.isEmpty ? p.statusOk : p.muted)
+                                    }
+                                    GeometryReader { g in
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(p.ink.opacity(0.10))
+                                            Capsule()
+                                                .fill(lvlDone == lvlLessons.count && !lvlLessons.isEmpty ? p.statusOk : p.brass)
+                                                .frame(width: max(lvlDone > 0 ? 4 : 0, g.size.width * CGFloat(lvlRatio)))
+                                        }
+                                    }
+                                    .frame(height: 3.5)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isActiveLvl ? p.brass.opacity(p.isLight ? 0.16 : 0.20) : p.ink.opacity(p.isLight ? 0.035 : 0.055)))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(isActiveLvl ? p.brass.opacity(0.60) : p.ink.opacity(0.09), lineWidth: 0.85))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    if let next = nextRecommended {
+                        Button {
+                            state.studyChapterFilter = "Todos"
+                            coach.searchQuery = ""
+                            selectLesson(next)
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "arrow.right.circle.fill")
+                                    .font(.system(size: 13))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("PRÓXIMO PASSO DA TRILHA")
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .tracking(1.0)
+                                        .opacity(0.85)
+                                    Text("#\(next.number) · \(next.title)")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6.5)
+                            .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.22 : 0.26)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.65), lineWidth: 0.95))
+                            .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: 250)
+                        .help("Ir diretamente para a próxima lição pendente da sua jornada didática")
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .background(p.ink.opacity(p.isLight ? 0.025 : 0.04))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(p.ink.opacity(0.08)).frame(height: 0.8)
+                }
+
                 // MARK: - Level Filters + Instant Search
                 HStack(spacing: 10) {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -411,19 +498,35 @@ struct StudyDossiersView: View {
                                 .buttonStyle(.plain)
                             }
                             Spacer()
-                            if let next = StudyDossierLibrary.nextLesson(after: active.id) {
-                                Button {
-                                    selectLesson(next)
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Text("Lição #\(next.number)")
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                        Image(systemName: "arrow.right")
-                                            .font(.system(size: 9.5, weight: .bold))
+                            HStack(spacing: 10) {
+                                if let prev = StudyDossierLibrary.all.first(where: { $0.number == active.number - 1 }) {
+                                    Button {
+                                        selectLesson(prev)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "arrow.left")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                            Text("#\(prev.number)")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                        }
+                                        .foregroundStyle(p.muted)
                                     }
-                                    .foregroundStyle(p.accentBlue)
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                                if let next = StudyDossierLibrary.nextLesson(after: active.id) {
+                                    Button {
+                                        selectLesson(next)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Text("Próxima #\(next.number)")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                            Image(systemName: "arrow.right")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                        }
+                                        .foregroundStyle(p.accentBlue)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
                         .padding(.horizontal, 20)

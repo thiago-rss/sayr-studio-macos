@@ -116,6 +116,12 @@ public final class SayrAudioEngine {
         case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
         case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
         case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
+        case .tar: tid = Int32(SAYR_TIMBRE_TAR.rawValue)
+        case .setar: tid = Int32(SAYR_TIMBRE_SETAR.rawValue)
+        case .sarod: tid = Int32(SAYR_TIMBRE_SAROD.rawValue)
+        case .tanbur: tid = Int32(SAYR_TIMBRE_TANBUR.rawValue)
+        case .duduk: tid = Int32(SAYR_TIMBRE_DUDUK.rawValue)
+        case .persianNey: tid = Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
         }
         sayr_dsp_set_acoustic_model(k, tid, rishaPosition, roomAmbience, irMix)
     }
@@ -675,6 +681,12 @@ public final class SayrAudioEngine {
         case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
         case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
         case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
+        case .tar: tid = Int32(SAYR_TIMBRE_TAR.rawValue)
+        case .setar: tid = Int32(SAYR_TIMBRE_SETAR.rawValue)
+        case .sarod: tid = Int32(SAYR_TIMBRE_SAROD.rawValue)
+        case .tanbur: tid = Int32(SAYR_TIMBRE_TANBUR.rawValue)
+        case .duduk: tid = Int32(SAYR_TIMBRE_DUDUK.rawValue)
+        case .persianNey: tid = Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
         }
 
         func renderTrack(

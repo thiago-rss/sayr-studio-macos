@@ -59,8 +59,8 @@ struct OudPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Tônica", value: "\(tuning.name) · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: entity.mode.label, value: state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName),
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Diapasão", value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(formOption.label) · \(state.neckLabelMode.label)"),
                     SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
                 ],
@@ -346,7 +346,7 @@ struct OudPortalView: View {
     @ViewBuilder
     private func oudPopoverContent(index: Int, palette p: SayrPalette) -> some View {
         switch index {
-        case 0: // Afinação & Tônica (Web Panel 0)
+        case 0: // Afinação & Diapasão (Tônica unificada no menu de Maqamat/Modos)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     SayrPopoverField("Afinação do Oud", palette: p) {
@@ -363,32 +363,6 @@ struct OudPortalView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    SayrPopoverField("Nota Tônica", palette: p) {
-                        HStack(spacing: 6) {
-                            Picker("Tônica", selection: Binding(
-                                get: { state.rootQ },
-                                set: { state.rootQ = $0; state.syncDrone() }
-                            )) {
-                                ForEach(MicrotonalTheory.roots) { r in
-                                    Text(r.label).tag(r.id)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button("Tradicional") {
-                                state.rootQ = state.activeEntity.traditionalRootQ
-                                state.syncDrone()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .help("Voltar à tônica tradicional da entidade atual")
-                        }
-                    }
-                }
-
-                HStack(spacing: 12) {
                     SayrPopoverField("Temperamento Regional", palette: p) {
                         Picker("Temperamento", selection: Binding(
                             get: { state.temperament },
@@ -402,20 +376,21 @@ struct OudPortalView: View {
                         .pickerStyle(.menu)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                }
 
-                    SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
-                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                            .tint(p.brass)
-                            .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
-                    }
+                SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
+                    Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                        .tint(p.brass)
+                        .frame(maxWidth: 280)
+                        .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
             }
 
-        case 1: // Catálogo de Maqamat, Blocos, Escalas, Acordes e Cadências
+        case 1: // Catálogo de Maqamat, Blocos, Escalas, Acordes, Cadências & Tônica
             SayrEntityCatalogBrowser(
                 state: state,
                 showModulation: true,
-                showRootControls: false,
+                showRootControls: true,
                 onSelect: { capsule.close() }
             )
 
