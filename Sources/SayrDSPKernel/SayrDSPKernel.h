@@ -57,14 +57,16 @@ void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents);
 void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slide);
 void sayr_dsp_panic(SayrDSPKernel* kernel);
 
-/* Phase 3: External .wav Impulse Response convolution loader (up to 4096 taps via Accelerate vDSP) */
+/* Phase 3 & v2: External .wav Impulse Response convolution loader (up to 8192 taps via Accelerate vDSP) + 5 Curated IR Presets */
 int32_t sayr_dsp_load_custom_ir(SayrDSPKernel* kernel, const float* samples, int32_t count);
+int32_t sayr_dsp_load_ir_preset(SayrDSPKernel* kernel, int32_t presetId);
 void sayr_dsp_reset_ir(SayrDSPKernel* kernel);
 
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);
 int32_t sayr_dsp_copy_waveform(SayrDSPKernel* kernel, float* dst, int32_t maxSamples);
+int32_t sayr_dsp_copy_spectrum(SayrDSPKernel* kernel, float* dst, int32_t bins);
 
 #ifdef __cplusplus
 }

@@ -148,12 +148,12 @@ public final class SayrAudioEngine {
         sayr_dsp_set_master_eq(k, lowDb, midDb, highDb)
     }
 
-    /// Loads an external .wav/.aiff/.caf impulse response file into the C++20 vDSP convolver (up to 4096 taps)
+    /// Loads an external .wav/.aiff/.caf impulse response file into the C++20 vDSP convolver (up to 8192 taps)
     public func loadCustomImpulseResponse(from url: URL) -> Int? {
         guard let k = dspKernel else { return nil }
         do {
             let file = try AVAudioFile(forReading: url)
-            let totalFrames = AVAudioFrameCount(min(file.length, 4096))
+            let totalFrames = AVAudioFrameCount(min(file.length, 8192))
             guard totalFrames > 0,
                   let format = AVAudioFormat(standardFormatWithSampleRate: file.processingFormat.sampleRate, channels: 1),
                   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: totalFrames) else {
@@ -180,6 +180,11 @@ public final class SayrAudioEngine {
         } catch {
             return nil
         }
+    }
+
+    public func loadIRPreset(_ presetId: Int) -> Int {
+        guard let k = dspKernel else { return 192 }
+        return Int(sayr_dsp_load_ir_preset(k, Int32(presetId)))
     }
 
     public func resetImpulseResponse() {
@@ -248,6 +253,17 @@ public final class SayrAudioEngine {
         buf.withUnsafeMutableBufferPointer { ptr in
             if let base = ptr.baseAddress {
                 _ = sayr_dsp_copy_waveform(k, base, Int32(count))
+            }
+        }
+        return buf
+    }
+
+    public func copySpectrum(bins: Int = 32) -> [Float] {
+        guard let k = dspKernel, bins > 0 else { return [Float](repeating: 0, count: max(1, bins)) }
+        var buf = [Float](repeating: 0, count: bins)
+        buf.withUnsafeMutableBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                _ = sayr_dsp_copy_spectrum(k, base, Int32(bins))
             }
         }
         return buf

@@ -353,6 +353,9 @@ public final class StudioState: ObservableObject {
     @Published public var dspActiveVoices: Int = 0
     @Published public var dspCpuLoad: Float = 0.0
     @Published public var dspWaveform: [Float] = [Float](repeating: 0.0, count: 128)
+    @Published public var dspSpectrum: [Float] = [Float](repeating: 0.0, count: 32)
+    @Published public var selectedIRPresetId: Int = 0
+    @Published public var visualizerShowSpectrum: Bool = false
     @Published public var audioHardware: CoreAudioHardwareStatus = CoreAudioHAL.queryHardwareStatus()
 
     // Iqa' Studio Depth (Onda B: Per-Piece Mixer, Asl vs Muzakhraf, A->B Sequencer)
@@ -532,6 +535,9 @@ public final class StudioState: ObservableObject {
                 self.customIRTaps = Int(t.irLengthTaps)
                 if self.mixerSheetOpen || t.peakLevel > 0.002 {
                     self.dspWaveform = self.audio.copyWaveform(count: 128)
+                    if self.mixerSheetOpen && self.visualizerShowSpectrum {
+                        self.dspSpectrum = self.audio.copySpectrum(bins: 32)
+                    }
                 }
             }
         }
@@ -1516,6 +1522,14 @@ public final class StudioState: ObservableObject {
         persistPrefs()
     }
 
+    public func selectIRPreset(_ id: Int, name: String) {
+        selectedIRPresetId = id
+        let taps = audio.loadIRPreset(id)
+        customIRTaps = taps
+        customIRName = id == 0 ? nil : name
+        whisper("IR Acústico: \(name) (\(taps) taps vDSP)")
+    }
+
     public func loadCustomIRPanel() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
@@ -1523,6 +1537,7 @@ public final class StudioState: ObservableObject {
         panel.title = "Carregar Impulse Response (.wav / .aiff)"
         if panel.runModal() == .OK, let url = panel.url {
             if let taps = audio.loadCustomImpulseResponse(from: url) {
+                selectedIRPresetId = -1
                 customIRName = url.lastPathComponent
                 customIRTaps = taps
                 whisper("IR carregado: \(url.lastPathComponent) (\(taps) taps vDSP)")
@@ -1533,6 +1548,7 @@ public final class StudioState: ObservableObject {
     }
 
     public func resetCustomIR() {
+        selectedIRPresetId = 0
         audio.resetImpulseResponse()
         customIRName = nil
         customIRTaps = 192

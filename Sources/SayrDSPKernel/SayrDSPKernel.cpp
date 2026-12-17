@@ -16,9 +16,9 @@ constexpr int kMaxVoices = 24;
 constexpr int kMaxDrums = 16;
 constexpr int kMaxDelaySamples = 2048;
 constexpr int kBuiltInIRLength = 192;
-constexpr int kMaxIRLength = 4096;
+constexpr int kMaxIRLength = 8192;
 constexpr int kMaxBlockFrames = 2048;
-constexpr int kScopeSize = 128;
+constexpr int kScopeSize = 256;
 constexpr uint32_t kEventQueueSize = 256; // power of 2
 
 enum class EventType : uint8_t {
@@ -227,6 +227,9 @@ struct DrumSynthVoice {
     double age = 0.0;
     double phase = 0.0;
     double phase2 = 0.0;
+    double phase3 = 0.0;
+    double phase4 = 0.0;
+    double pitchJitter = 1.0;
     double vel = 1.0;
     bool active = false;
 };
@@ -388,6 +391,7 @@ struct SayrDSPKernel {
     double smoothPitchRatio = 1.0;
     double exprPressure = 0.0;
     double exprSlide = 0.5;
+    double compEnv = 0.0;
 
     // Master Mini-Mixer & Per-Drum Mixer
     double instrumentGain = 1.0;
@@ -543,6 +547,55 @@ struct SayrDSPKernel {
         return len;
     }
 
+    int32_t loadIRPreset(int32_t presetId) {
+        if (presetId <= 0) {
+            resetIR();
+            return kBuiltInIRLength;
+        }
+        const int32_t len = (presetId == 1 || presetId == 2) ? 512 : (presetId == 3 ? 1024 : 2048);
+        std::vector<float> ir(static_cast<size_t>(len), 0.0f);
+        ir[0] = 0.62f;
+        uint64_t seed = 0x9E3779B97F4A7C15ULL ^ static_cast<uint64_t>(presetId * 2654435761U);
+        auto nextNoise = [&seed]() -> double {
+            seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+            return static_cast<double>(static_cast<int64_t>(seed) >> 33) / static_cast<double>(1 << 30);
+        };
+        for (int32_t n = 1; n < len; ++n) {
+            const double t = static_cast<double>(n) / sampleRate;
+            double v = 0.0;
+            if (presetId == 1) {
+                // Oud Sírio (cedro quente, ressonância grave 96Hz / 228Hz)
+                v += 0.34 * std::exp(-t * 22.0) * std::sin(kTwoPi * 96.0 * t);
+                v += 0.28 * std::exp(-t * 30.0) * std::sin(kTwoPi * 228.0 * t);
+                v += 0.18 * std::exp(-t * 44.0) * std::sin(kTwoPi * 485.0 * t);
+                v += 0.11 * std::exp(-t * 62.0) * std::sin(kTwoPi * 940.0 * t);
+                v += 0.06 * std::exp(-t * 85.0) * nextNoise();
+            } else if (presetId == 2) {
+                // Oud Turco (abeto brilhante, ataque rápido 118Hz / 285Hz / 1.4kHz)
+                v += 0.30 * std::exp(-t * 28.0) * std::sin(kTwoPi * 118.0 * t);
+                v += 0.28 * std::exp(-t * 36.0) * std::sin(kTwoPi * 285.0 * t);
+                v += 0.22 * std::exp(-t * 48.0) * std::sin(kTwoPi * 710.0 * t);
+                v += 0.16 * std::exp(-t * 68.0) * std::sin(kTwoPi * 1460.0 * t);
+                v += 0.08 * std::exp(-t * 90.0) * nextNoise();
+            } else if (presetId == 3) {
+                // Sala de Câmara (madeira e reflexões iniciais suaves)
+                const double env = std::exp(-t * 24.0);
+                v += 0.24 * std::exp(-t * 18.0) * std::sin(kTwoPi * 132.0 * t);
+                v += 0.16 * std::exp(-t * 26.0) * std::sin(kTwoPi * 360.0 * t);
+                v += 0.28 * env * nextNoise();
+                if (n == 96 || n == 210 || n == 345 || n == 520) v += 0.24 * env;
+            } else {
+                // Pátio de Pedra (cauda difusa longa com reflexões de pátio otomano)
+                const double env = std::exp(-t * 13.5);
+                v += 0.18 * std::exp(-t * 12.0) * std::sin(kTwoPi * 165.0 * t);
+                v += 0.34 * env * nextNoise();
+                if (n == 140 || n == 310 || n == 640 || n == 980 || n == 1420) v += 0.26 * env;
+            }
+            ir[static_cast<size_t>(n)] = static_cast<float>(v * 0.22);
+        }
+        return loadCustomIR(ir.data(), len);
+    }
+
     void resetIR() {
         useCustomIR.store(false, std::memory_order_release);
     }
@@ -607,6 +660,11 @@ struct SayrDSPKernel {
                         d.age = 0.0;
                         d.phase = 0.0;
                         d.phase2 = 0.0;
+                        d.phase3 = 0.0;
+                        d.phase4 = 0.0;
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double rnd = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        d.pitchJitter = 1.0 + rnd * 0.012;
                         d.vel = std::clamp(ev.d1, 0.15, 1.0);
                         d.active = true;
                         nextDrumSlot = (nextDrumSlot + 1) % kMaxDrums;
@@ -821,52 +879,65 @@ struct SayrDSPKernel {
                 const double t = d.age;
                 switch (d.kind) {
                     case SAYR_DRUM_DUM: {
-                        const double pitch = 66.0 + 82.0 * std::exp(-t * 28.0);
+                        // Circular membrane Bessel modes (1.000, 1.594, 2.136, 2.296)
+                        const double pitch = (64.0 + 84.0 * std::exp(-t * 29.0)) * d.pitchJitter;
                         d.phase += kTwoPi * pitch * invSr;
-                        d.phase2 += kTwoPi * (pitch * 2.12) * invSr;
-                        const double body = std::sin(d.phase) * std::exp(-t * 7.2);
-                        const double overtone = 0.22 * std::sin(d.phase2) * std::exp(-t * 22.0);
-                        const double s = (body + overtone) * 0.56 * d.vel * dumGain;
+                        d.phase2 += kTwoPi * (pitch * 1.594) * invSr;
+                        d.phase3 += kTwoPi * (pitch * 2.136) * invSr;
+                        d.phase4 += kTwoPi * (pitch * 2.296) * invSr;
+                        const double m0 = std::sin(d.phase) * std::exp(-t * 6.8);
+                        const double m1 = 0.26 * std::sin(d.phase2) * std::exp(-t * 16.5);
+                        const double m2 = 0.14 * std::sin(d.phase3) * std::exp(-t * 28.0);
+                        const double m3 = 0.09 * std::sin(d.phase4) * std::exp(-t * 36.0);
+                        const double s = (m0 + m1 + m2 + m3) * 0.54 * d.vel * dumGain;
                         percL += s;
                         percR += s;
-                        if (t > 0.44) d.active = false;
+                        if (t > 0.48) d.active = false;
                         break;
                     }
                     case SAYR_DRUM_TAK: {
                         rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
                         const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-                        d.phase += kTwoPi * 465.0 * invSr;
-                        d.phase2 += kTwoPi * 1180.0 * invSr;
-                        const double s = (0.46 * std::sin(d.phase) + 0.22 * std::sin(d.phase2) + 0.42 * noise) * std::exp(-t * 36.0) * 0.36 * d.vel * takGain;
+                        const double fRim = 455.0 * d.pitchJitter;
+                        d.phase += kTwoPi * fRim * invSr;
+                        d.phase2 += kTwoPi * (fRim * 1.594) * invSr;
+                        d.phase3 += kTwoPi * (fRim * 2.296) * invSr;
+                        const double modal = 0.42 * std::sin(d.phase) + 0.24 * std::sin(d.phase2) + 0.16 * std::sin(d.phase3);
+                        const double s = (modal + 0.36 * noise * std::exp(-t * 58.0)) * std::exp(-t * 34.0) * 0.38 * d.vel * takGain;
                         percL += s * 0.86;
                         percR += s * 1.12;
-                        if (t > 0.16) d.active = false;
+                        if (t > 0.17) d.active = false;
                         break;
                     }
                     case SAYR_DRUM_KA: {
                         rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
                         const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-                        d.phase += kTwoPi * 690.0 * invSr;
-                        d.phase2 += kTwoPi * 1620.0 * invSr;
-                        const double s = (0.36 * std::sin(d.phase) + 0.18 * std::sin(d.phase2) + 0.56 * noise) * std::exp(-t * 52.0) * 0.24 * d.vel * kaGain;
+                        const double fKa = 675.0 * d.pitchJitter;
+                        d.phase += kTwoPi * fKa * invSr;
+                        d.phase2 += kTwoPi * (fKa * 1.594) * invSr;
+                        d.phase3 += kTwoPi * (fKa * 2.136) * invSr;
+                        const double modal = 0.34 * std::sin(d.phase) + 0.20 * std::sin(d.phase2) + 0.14 * std::sin(d.phase3);
+                        const double s = (modal + 0.48 * noise) * std::exp(-t * 50.0) * 0.25 * d.vel * kaGain;
                         percL += s * 1.14;
                         percR += s * 0.84;
-                        if (t > 0.10) d.active = false;
+                        if (t > 0.11) d.active = false;
                         break;
                     }
                     case SAYR_DRUM_RIQQ: {
                         rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
                         const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-                        d.phase += kTwoPi * 5240.0 * invSr;
-                        d.phase2 += kTwoPi * 6810.0 * invSr;
-                        const double shimmer = 0.36 * std::sin(d.phase)
-                            + 0.28 * std::sin(d.phase2)
-                            + 0.20 * std::sin(d.phase * 1.62)
-                            + 0.48 * noise;
-                        const double s = shimmer * std::exp(-t * 40.0) * 0.22 * d.vel * riqqGain;
+                        const double fJingle = 5180.0 * d.pitchJitter;
+                        d.phase += kTwoPi * fJingle * invSr;
+                        d.phase2 += kTwoPi * (fJingle * 1.31) * invSr;
+                        d.phase3 += kTwoPi * (fJingle * 1.73) * invSr;
+                        const double shimmer = 0.32 * std::sin(d.phase)
+                            + 0.26 * std::sin(d.phase2)
+                            + 0.22 * std::sin(d.phase3)
+                            + 0.44 * noise;
+                        const double s = shimmer * std::exp(-t * 36.0) * 0.22 * d.vel * riqqGain;
                         percL += s * 0.78;
                         percR += s * 1.20;
-                        if (t > 0.14) d.active = false;
+                        if (t > 0.16) d.active = false;
                         break;
                     }
                     default:
@@ -882,16 +953,25 @@ struct SayrDSPKernel {
             float wetL = 0.0f, wetR = 0.0f;
             reverb.process(static_cast<float>(mixL), static_cast<float>(mixR), wetAmt, wetL, wetR);
 
-            // 3-Band Master EQ + Soft Limiter
+            // 3-Band Master EQ + Smooth Optical Compressor + Soft True-Peak Limiter
             const double eqL = eqHighL.process(eqMidL.process(eqLowL.process(static_cast<double>(wetL))));
             const double eqR = eqHighR.process(eqMidR.process(eqLowR.process(static_cast<double>(wetR))));
-            const float outL = static_cast<float>(std::tanh(eqL));
-            const float outR = static_cast<float>(std::tanh(eqR));
+            const double det = std::max(std::abs(eqL), std::abs(eqR));
+            const double envCoeff = (det > compEnv) ? 0.008 : 0.00065;
+            compEnv += (det - compEnv) * envCoeff;
+            double compGain = 1.0;
+            if (compEnv > 0.40) {
+                const double over = compEnv - 0.40;
+                const double target = 0.40 + over / 2.4;
+                compGain = target / std::max(1e-6, compEnv);
+            }
+            const float outL = static_cast<float>(std::tanh(eqL * compGain));
+            const float outR = static_cast<float>(std::tanh(eqR * compGain));
 
             if (outLeft) outLeft[f] = outL;
             if (outRight) outRight[f] = outR;
 
-            // Decimate master mono output (every 6 samples -> ~16ms window at 48kHz for 128 samples)
+            // Decimate master mono output (every 6 samples -> 8kHz effective rate for 256-sample scope & spectrum)
             if (++scopeDecimCounter >= 6) {
                 scopeDecimCounter = 0;
                 const uint32_t wIdx = scopeWriteIdx.load(std::memory_order_relaxed);
@@ -927,6 +1007,38 @@ struct SayrDSPKernel {
             dst[i] = scopeRing[(start + static_cast<uint32_t>(i)) & (kScopeSize - 1)];
         }
         return count;
+    }
+
+    int32_t copySpectrum(float* dst, int32_t bins) const {
+        if (!dst || bins <= 0) return 0;
+        const int32_t outBins = std::min<int32_t>(bins, 64);
+        std::array<float, kScopeSize> win{};
+        const uint32_t wIdx = scopeWriteIdx.load(std::memory_order_acquire);
+        const uint32_t start = wIdx - static_cast<uint32_t>(kScopeSize);
+        for (int i = 0; i < kScopeSize; ++i) {
+            const double hann = 0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) / static_cast<double>(kScopeSize - 1)));
+            win[i] = static_cast<float>(scopeRing[(start + static_cast<uint32_t>(i)) & (kScopeSize - 1)] * hann);
+        }
+        const double effSr = sampleRate / 6.0;
+        const double fMin = 55.0;
+        const double fMax = std::min(3600.0, effSr * 0.45);
+        for (int32_t b = 0; b < outBins; ++b) {
+            const double frac = (outBins > 1) ? static_cast<double>(b) / static_cast<double>(outBins - 1) : 0.0;
+            const double freq = fMin * std::pow(fMax / fMin, frac);
+            const double w = kTwoPi * freq / effSr;
+            const double coeff = 2.0 * std::cos(w);
+            double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+            for (int i = 0; i < kScopeSize; ++i) {
+                s0 = static_cast<double>(win[i]) + coeff * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+            const double power = std::max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+            const double mag = std::sqrt(power) / (static_cast<double>(kScopeSize) * 0.25);
+            const double norm = std::clamp(std::log1p(mag * 18.0) / std::log1p(18.0), 0.0, 1.0);
+            dst[b] = static_cast<float>(norm);
+        }
+        return outBins;
     }
 };
 
@@ -1055,6 +1167,11 @@ int32_t sayr_dsp_load_custom_ir(SayrDSPKernel* kernel, const float* samples, int
     return kernel->loadCustomIR(samples, count);
 }
 
+int32_t sayr_dsp_load_ir_preset(SayrDSPKernel* kernel, int32_t presetId) {
+    if (!kernel) return 0;
+    return kernel->loadIRPreset(presetId);
+}
+
 void sayr_dsp_reset_ir(SayrDSPKernel* kernel) {
     if (!kernel) return;
     kernel->resetIR();
@@ -1081,6 +1198,11 @@ SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel) {
 int32_t sayr_dsp_copy_waveform(SayrDSPKernel* kernel, float* dst, int32_t maxSamples) {
     if (!kernel) return 0;
     return kernel->copyWaveform(dst, maxSamples);
+}
+
+int32_t sayr_dsp_copy_spectrum(SayrDSPKernel* kernel, float* dst, int32_t bins) {
+    if (!kernel) return 0;
+    return kernel->copySpectrum(dst, bins);
 }
 
 } // extern "C"

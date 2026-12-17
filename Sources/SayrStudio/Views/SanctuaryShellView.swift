@@ -900,21 +900,56 @@ struct SanctuaryShellView: View {
                         .buttonStyle(.plain)
                     }
 
-                    // Visualizers Row: Metal GPU Oscilloscope + Live 3-Band EQ Frequency Response Curve
+                    // Visualizers Row: Metal GPU Oscilloscope / FFT Spectrum + Live 3-Band EQ Frequency Response Curve
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text("OSCILOSCÓPIO MASTER (TEMPO REAL)")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(1.2)
-                                    .foregroundStyle(p.brass)
+                            HStack(spacing: 6) {
+                                Button {
+                                    state.visualizerShowSpectrum = false
+                                } label: {
+                                    Text("OSCILOSCÓPIO")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .tracking(1.0)
+                                        .foregroundStyle(!state.visualizerShowSpectrum ? p.brass : p.muted)
+                                }
+                                .buttonStyle(.plain)
+                                Text("·").font(.system(size: 9)).foregroundStyle(p.muted.opacity(0.5))
+                                Button {
+                                    state.visualizerShowSpectrum = true
+                                } label: {
+                                    Text("ESPECTRO FFT")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .tracking(1.0)
+                                        .foregroundStyle(state.visualizerShowSpectrum ? p.micro : p.muted)
+                                }
+                                .buttonStyle(.plain)
                                 Spacer()
                                 Text(String(format: "%d vozes · %.1f%% CPU · %.1fms", state.dspActiveVoices, state.dspCpuLoad, state.audioHardware.latencyMs))
                                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(p.muted)
                             }
-                            SayrLiveOscilloscopeView(samples: state.dspWaveform, peak: state.dspPeakLevel, palette: p)
+                            if state.visualizerShowSpectrum {
+                                Canvas { ctx, size in
+                                    let bins = state.dspSpectrum
+                                    guard !bins.isEmpty else { return }
+                                    let gap: CGFloat = 2.5
+                                    let barW = max(2, (size.width - gap * CGFloat(bins.count + 1)) / CGFloat(bins.count))
+                                    for (i, val) in bins.enumerated() {
+                                        let clamped = CGFloat(max(0.04, min(1.0, val)))
+                                        let h = clamped * (size.height - 8)
+                                        let x = gap + CGFloat(i) * (barW + gap)
+                                        let rect = CGRect(x: x, y: size.height - 4 - h, width: barW, height: h)
+                                        let col = i < 10 ? p.brass : (i < 22 ? p.micro : p.accentBlue)
+                                        ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(col.opacity(0.85)))
+                                    }
+                                }
                                 .frame(height: 76)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(p.ground.opacity(p.isLight ? 0.55 : 0.70)))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
+                            } else {
+                                SayrLiveOscilloscopeView(samples: state.dspWaveform, peak: state.dspPeakLevel, palette: p)
+                                    .frame(height: 76)
+                            }
                         }
                         .frame(maxWidth: .infinity)
 
@@ -1061,38 +1096,53 @@ struct SanctuaryShellView: View {
                         }
                     }
 
-                    // vDSP External IR Convolution Strip
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("CONVOLUÇÃO DE CORPO ACÚSTICO (ACCELERATE vDSP)")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .tracking(1.3)
-                                .foregroundStyle(p.micro)
-                            Text(state.customIRName != nil
-                                 ? "IR Externo ativo: \(state.customIRName!) · \(state.customIRTaps) taps"
-                                 : "IR Sintético Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(p.ink)
-                        }
-                        Spacer()
-                        Button("Carregar IR (.wav)...") {
-                            state.loadCustomIRPanel()
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(p.brass.opacity(0.22)))
-                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
-                        .foregroundStyle(p.brass)
-                        .buttonStyle(.plain)
-
-                        if state.customIRName != nil {
-                            Button("IR Interno") {
-                                state.resetCustomIR()
+                    // vDSP IR Convolution Strip (5 Curated Presets up to 2048t + External .wav up to 8192t)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("CONVOLUÇÃO DE CORPO ACÚSTICO (vDSP · ATÉ 8192 TAPS)")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .tracking(1.3)
+                                    .foregroundStyle(p.micro)
+                                Text(state.customIRName != nil
+                                     ? "IR Ativo: \(state.customIRName!) · \(state.customIRTaps) taps"
+                                     : "IR Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(p.ink)
                             }
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(p.muted)
+                            Spacer()
+                            Button("Carregar IR (.wav)...") {
+                                state.loadCustomIRPanel()
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.brass.opacity(0.22)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                            .foregroundStyle(p.brass)
                             .buttonStyle(.plain)
+                        }
+
+                        HStack(spacing: 6) {
+                            ForEach([
+                                (0, "Estúdio Seco"),
+                                (1, "Oud Sírio"),
+                                (2, "Oud Turco"),
+                                (3, "Sala de Câmara"),
+                                (4, "Pátio de Pedra")
+                            ], id: \.0) { preset in
+                                let active = state.selectedIRPresetId == preset.0
+                                Button(preset.1) {
+                                    state.selectIRPreset(preset.0, name: preset.1)
+                                }
+                                .font(.system(size: 10, weight: active ? .bold : .medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(active ? p.micro.opacity(0.22) : p.ink.opacity(p.isLight ? 0.04 : 0.07)))
+                                .overlay(Capsule().stroke(active ? p.micro.opacity(0.60) : p.ink.opacity(0.10), lineWidth: 0.8))
+                                .foregroundStyle(active ? p.micro : p.muted)
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                     .padding(12)
