@@ -1,68 +1,64 @@
-import Combine
 import SwiftUI
 
-// MARK: - Central 4-Selector Command Capsule Controller (ObservableObject, no @State)
+struct SayrCommandSegment: Identifiable {
+    let id: Int
+    let icon: String
+    let kicker: String
+    let value: String
+}
 
-public final class SayrCapsuleController: ObservableObject {
-    @Published public var openIndex: Int? = nil
+final class SayrCapsuleController: ObservableObject {
+    @Published var openIndex: Int? = nil
 
-    public init() {}
+    func toggle(_ idx: Int) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+            openIndex = (openIndex == idx) ? nil : idx
+        }
+    }
 
-    public func toggle(_ index: Int) {
+    func close() {
         withAnimation(.easeOut(duration: 0.16)) {
-            openIndex = (openIndex == index) ? nil : index
-        }
-    }
-
-    public func close() {
-        if openIndex != nil {
-            withAnimation(.easeOut(duration: 0.14)) {
-                openIndex = nil
-            }
+            openIndex = nil
         }
     }
 }
 
-public struct SayrCommandSegment: Identifiable {
-    public let id: Int
-    public let icon: String
-    public let kicker: String
-    public let value: String
+/// Barra de Comando Unificada "Smoke & Mirrors" (1:1 Web `atelier-organic.css` §3 & §12)
+/// Vidro fumê translúcido, divisores hairline em gradiente, tipografia serifada em `cmd-val`
+/// e popover flutuante em vidro fumê (`cornerRadius: 24`) sem blocos sólidos pesados.
+struct SayrCommandCapsuleBar<PopoverContent: View>: View {
+    let palette: SayrPalette
+    let architecture: SayrArchitecture
+    let segments: [SayrCommandSegment]
+    @ObservedObject var controller: SayrCapsuleController
+    @ViewBuilder let popoverContent: (Int) -> PopoverContent
 
-    public init(id: Int, icon: String, kicker: String, value: String) {
-        self.id = id
-        self.icon = icon
-        self.kicker = kicker
-        self.value = value
-    }
-}
-
-// MARK: - Centered 4-Selector Floating Command Capsule + True Floating Overlay Popover
-
-public struct SayrCommandCapsuleBar<PopoverContent: View>: View {
-    public let palette: SayrPalette
-    public let architecture: SayrArchitecture
-    public let segments: [SayrCommandSegment]
-    @ObservedObject public var controller: SayrCapsuleController
-    public let popoverContent: (Int) -> PopoverContent
-
-    public init(
-        palette: SayrPalette,
-        architecture: SayrArchitecture,
-        segments: [SayrCommandSegment],
-        controller: SayrCapsuleController,
-        @ViewBuilder popoverContent: @escaping (Int) -> PopoverContent
-    ) {
-        self.palette = palette
-        self.architecture = architecture
-        self.segments = segments
-        self.controller = controller
-        self.popoverContent = popoverContent
+    private var capsuleCorner: CGFloat {
+        switch architecture {
+        case .fluid: return 999
+        case .faceted: return 14
+        case .editorial: return 18
+        case .monolith: return 8
+        }
     }
 
-    public var body: some View {
+    private var segCorner: CGFloat {
+        switch architecture {
+        case .fluid: return 999
+        case .faceted: return 10
+        case .editorial: return 14
+        case .monolith: return 6
+        }
+    }
+
+    private var hairlineColor: Color {
+        palette.ink.opacity(palette.isLight ? 0.11 : 0.13)
+    }
+
+    var body: some View {
         let p = palette
-        let capsuleRadius: CGFloat = architecture == .monolith ? 6 : (architecture == .faceted ? 8 : 999)
+        let veilTop = p.isLight ? Color.white.opacity(0.68) : p.panel.opacity(0.62)
+        let veilBot = p.isLight ? p.panel.opacity(0.56) : p.ground.opacity(0.50)
 
         HStack(spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
@@ -71,34 +67,45 @@ public struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                 Button {
                     controller.toggle(seg.id)
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 9) {
                         Image(systemName: seg.icon)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(isOpen ? p.ground : p.brass)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(isOpen ? p.brass : p.brass.opacity(0.76))
+                            .frame(width: 24, height: 24)
+                            .background(
+                                Circle()
+                                    .fill(isOpen ? p.brass.opacity(p.isLight ? 0.18 : 0.22) : p.ink.opacity(p.isLight ? 0.04 : 0.06))
+                            )
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(seg.kicker.uppercased())
-                                .font(.system(size: 8.5, weight: .bold))
-                                .tracking(0.75)
-                                .foregroundStyle(isOpen ? p.ground.opacity(0.78) : p.muted)
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .tracking(1.3)
+                                .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.88))
+                                .lineLimit(1)
+
                             Text(seg.value)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(isOpen ? p.ground : p.ink)
+                                .font(.system(size: 13.5, weight: .semibold, design: .serif))
+                                .foregroundStyle(p.ink)
                                 .lineLimit(1)
                         }
 
                         Spacer(minLength: 4)
 
                         Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(isOpen ? p.ground.opacity(0.85) : p.muted)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.65))
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        RoundedRectangle(cornerRadius: max(4, capsuleRadius - 4))
-                            .fill(isOpen ? p.brass : Color.clear)
+                        RoundedRectangle(cornerRadius: segCorner, style: .continuous)
+                            .fill(isOpen ? p.brass.opacity(p.isLight ? 0.14 : 0.17) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: segCorner, style: .continuous)
+                            .stroke(isOpen ? p.brass.opacity(0.42) : Color.clear, lineWidth: 0.9)
                     )
                     .contentShape(Rectangle())
                 }
@@ -106,153 +113,149 @@ public struct SayrCommandCapsuleBar<PopoverContent: View>: View {
 
                 if idx < segments.count - 1 {
                     Rectangle()
-                        .fill(p.line)
-                        .frame(width: 1, height: 22)
-                        .opacity(controller.openIndex == seg.id || controller.openIndex == segments[idx + 1].id ? 0 : 1)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.clear, hairlineColor, Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 1, height: 26)
                 }
             }
         }
         .padding(4)
         .background(
-            RoundedRectangle(cornerRadius: capsuleRadius)
-                .fill(p.elevated.opacity(p.isLight ? 0.96 : 0.92))
+            RoundedRectangle(cornerRadius: capsuleCorner, style: .continuous)
+                .fill(LinearGradient(colors: [veilTop, veilBot], startPoint: .top, endPoint: .bottom))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: capsuleRadius)
-                .stroke(p.lineStrong.opacity(0.75), lineWidth: 1)
+            RoundedRectangle(cornerRadius: capsuleCorner, style: .continuous)
+                .stroke(hairlineColor, lineWidth: 0.9)
         )
-        .shadow(color: p.stageShadow.opacity(0.45), radius: 12, y: 5)
-        .frame(maxWidth: 880)
-        .frame(maxWidth: .infinity)
-        // True Floating Overlay — NEVER pushes or crushes the staff, stage, or workbench below!
+        .shadow(color: Color.black.opacity(p.isLight ? 0.08 : 0.34), radius: 18, y: 8)
         .overlay(alignment: .top) {
-            if let activeIdx = controller.openIndex {
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack {
-                        if let seg = segments.first(where: { $0.id == activeIdx }) {
-                            Label(seg.kicker, systemImage: seg.icon)
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(0.8)
-                                .foregroundStyle(p.brass)
-                        }
+            if let activeIdx = controller.openIndex,
+               let activeSeg = segments.first(where: { $0.id == activeIdx }) {
+                let popTop = p.isLight ? Color.white.opacity(0.92) : p.panel.opacity(0.92)
+                let popBot = p.isLight ? p.panel.opacity(0.88) : p.ground.opacity(0.94)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: activeSeg.icon)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(p.brass)
+
+                        Text(activeSeg.kicker)
+                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+
                         Spacer()
+
                         Button {
                             controller.close()
                         } label: {
-                            HStack(spacing: 4) {
-                                Text("Fechar")
-                                    .font(.system(size: 10.5, weight: .medium))
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 9.5, weight: .bold))
-                            }
-                            .foregroundStyle(p.muted)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.control))
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(p.muted)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                                .overlay(Circle().stroke(hairlineColor, lineWidth: 0.8))
                         }
                         .buttonStyle(.plain)
+                        .help("Fechar painel")
+                    }
+                    .padding(.bottom, 8)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.clear, hairlineColor, Color.clear],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(height: 1)
                     }
 
                     popoverContent(activeIdx)
                 }
-                .padding(14)
-                .frame(maxWidth: 740, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 15)
+                .frame(maxWidth: 740)
                 .background(
-                    RoundedRectangle(cornerRadius: architecture.panelRadius)
-                        .fill(p.elevated.opacity(0.98))
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(LinearGradient(colors: [popTop, popBot], startPoint: .top, endPoint: .bottom))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: architecture.panelRadius)
-                        .stroke(p.brass.opacity(0.55), lineWidth: 1.2)
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(p.brass.opacity(0.32), lineWidth: 0.9)
                 )
-                .shadow(color: Color.black.opacity(p.isLight ? 0.22 : 0.58), radius: 26, y: 12)
-                .offset(y: 52)
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                .zIndex(80)
+                .shadow(color: Color.black.opacity(p.isLight ? 0.16 : 0.56), radius: 30, y: 16)
+                .offset(y: 56)
+                .zIndex(200)
+                .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
             }
         }
-        .zIndex(60)
+        .zIndex(controller.openIndex != nil ? 200 : 20)
     }
 }
 
-// MARK: - Reusable Popover Controls (Clean Web-Parity Form & Dropdown System)
+/// Rótulo compacto de seção dentro dos popovers Smoke & Mirrors
+struct SayrPopoverField<Content: View>: View {
+    let title: String
+    let palette: SayrPalette
+    @ViewBuilder let content: () -> Content
 
-public struct SayrPopoverSection<Content: View>: View {
-    public let title: String
-    public let palette: SayrPalette
-    public let content: () -> Content
-
-    public init(_ title: String, palette: SayrPalette, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: String, palette: SayrPalette, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.palette = palette
         self.content = content
     }
 
-    public var body: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title.uppercased())
-                .font(.system(size: 9.5, weight: .bold))
-                .tracking(0.85)
+                .font(.system(size: 8.5, weight: .bold))
+                .tracking(1.1)
                 .foregroundStyle(palette.muted)
             content()
         }
     }
 }
 
-public struct SayrPopoverField<Content: View>: View {
-    public let label: String
-    public let palette: SayrPalette
-    public let content: () -> Content
+/// Chip de seleção suave em vidro fumê para seletores de modo
+struct SayrPopoverChip: View {
+    let label: String
+    let isActive: Bool
+    let palette: SayrPalette
+    let accent: Color?
+    let action: () -> Void
 
-    public init(_ label: String, palette: SayrPalette, @ViewBuilder content: @escaping () -> Content) {
+    init(_ label: String, isActive: Bool, palette: SayrPalette, accent: Color? = nil, action: @escaping () -> Void) {
         self.label = label
-        self.palette = palette
-        self.content = content
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label.uppercased())
-                .font(.system(size: 9, weight: .bold))
-                .tracking(0.8)
-                .foregroundStyle(palette.muted)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-public struct SayrPopoverChip: View {
-    public let title: String
-    public let isActive: Bool
-    public let palette: SayrPalette
-    public let accent: Color?
-    public let action: () -> Void
-
-    public init(_ title: String, isActive: Bool, palette: SayrPalette, accent: Color? = nil, action: @escaping () -> Void) {
-        self.title = title
         self.isActive = isActive
         self.palette = palette
         self.accent = accent
         self.action = action
     }
 
-    public var body: some View {
-        let activeColor = accent ?? palette.brass
+    var body: some View {
+        let tint = accent ?? palette.brass
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 11, weight: isActive ? .bold : .medium))
-                .foregroundStyle(isActive ? palette.ground : palette.ink)
-                .padding(.horizontal, 10)
+            Text(label)
+                .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+                .padding(.horizontal, 11)
                 .padding(.vertical, 5.5)
                 .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(isActive ? activeColor : palette.control)
+                    Capsule()
+                        .fill(isActive ? tint.opacity(palette.isLight ? 0.18 : 0.24) : palette.ink.opacity(palette.isLight ? 0.05 : 0.07))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7)
-                        .stroke(isActive ? activeColor : palette.line, lineWidth: 1)
+                    Capsule()
+                        .stroke(isActive ? tint.opacity(0.65) : palette.ink.opacity(0.10), lineWidth: 0.9)
                 )
+                .foregroundStyle(isActive ? tint : palette.ink)
         }
         .buttonStyle(.plain)
     }

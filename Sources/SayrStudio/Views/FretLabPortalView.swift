@@ -44,56 +44,8 @@ struct FretLabPortalView: View {
         let activeFormId = state.effectiveGuitarFormId
         let formOption = SayrArtisticFormCatalog.option(for: activeFormId)
 
-        VStack(spacing: 7) {
-            // Compact Editorial Title Strip + Separate Staff & Theory Toggles
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Sayr FretLab · \(entity.title) (\(state.currentRoot.label))")
-                        .font(.system(size: 17, weight: .semibold, design: arch.headingDesign))
-                        .tracking(arch.titleTracking * 0.5)
-                        .foregroundStyle(p.ink)
-                    Text("\(entity.subtitle) · 12-TET com bends -50¢ · Forma \(formOption.label)")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(p.muted)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        state.showStaffAboveNeck.toggle()
-                    }
-                } label: {
-                    Label(state.showStaffAboveNeck ? "Pauta" : "Mostrar Pauta", systemImage: "music.quarternote.3")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(state.showStaffAboveNeck ? p.brass.opacity(0.20) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.showStaffAboveNeck ? p.brass.opacity(0.62) : p.line, lineWidth: 1))
-                        .foregroundStyle(p.ink)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        state.workbenchOpen.toggle()
-                    }
-                } label: {
-                    Label(state.workbenchOpen ? "Teoria" : "Abrir Teoria", systemImage: "rectangle.bottomthird.inset.filled")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(state.workbenchOpen ? p.accentBlue.opacity(0.20) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.workbenchOpen ? p.accentBlue.opacity(0.62) : p.line, lineWidth: 1))
-                        .foregroundStyle(p.ink)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-
-            // Central 4-Selector Floating Command Capsule (Web Parity · True Floating Overlay)
+        VStack(spacing: 8) {
+            // Central 4-Selector Floating Command Capsule (Web Smoke & Mirrors Parity)
             SayrCommandCapsuleBar(
                 palette: p,
                 architecture: arch,
@@ -107,27 +59,21 @@ struct FretLabPortalView: View {
             ) { idx in
                 fretPopoverContent(index: idx, palette: p)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
             .zIndex(60)
 
-            // Scrollable Guitar Stage + Staff + Cadence Strip + Theory Deck (never crushes neck)
+            // Scrollable Guitar Stage + Staff + Stage Clarity Pill + Collapsed/Expanded Theory Deck
             ScrollView(.vertical, showsIndicators: true) {
-                VStack(spacing: 8) {
-                    // Separated Interactive Musical Staff (above the guitar neck, zero overflow)
+                VStack(spacing: 10) {
+                    // Separated Smoke & Mirrors Interactive Musical Staff
                     if state.showStaffAboveNeck {
                         MusicalStaffView(state: state)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(p.panel.opacity(p.isLight ? 0.34 : 0.24))
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(p.line.opacity(0.38)).frame(height: 0.7)
-                            }
-                            .clipped()
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 18)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
-                    // Recessed Stage Well — Exact 1:1 Web SVG 1120×430 Scaled Canvas
+                    // Open-Air Guitar Protagonist — Exact 1:1 Web SVG 1120×430 Scaled Canvas
                     GeometryReader { geo in
                         ZStack(alignment: .topLeading) {
                             Ellipse()
@@ -162,7 +108,7 @@ struct FretLabPortalView: View {
                                         formId: activeFormId
                                     )
                                 }
-                                .shadow(color: p.stageShadow, radius: 18, y: 10)
+                                .shadow(color: p.stageShadow, radius: 20, y: 12)
                                 .contentShape(Rectangle())
                                 .onContinuousHover { phase in
                                     switch phase {
@@ -198,11 +144,11 @@ struct FretLabPortalView: View {
                                         .font(.system(size: 9.5, weight: .semibold))
                                         .foregroundStyle(p.muted)
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(p.elevated.opacity(0.96)))
-                                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 1))
-                                .shadow(color: p.stageShadow, radius: 8, y: 4)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 5.5)
+                                .background(Capsule().fill(p.panel.opacity(0.94)))
+                                .overlay(Capsule().stroke(p.brass.opacity(0.48), lineWidth: 0.9))
+                                .shadow(color: p.stageShadow, radius: 10, y: 4)
                                 .position(
                                     x: min(max(130, ui.hoverPoint.x), max(130, geo.size.width - 130)),
                                     y: max(22, ui.hoverPoint.y - 28)
@@ -211,17 +157,35 @@ struct FretLabPortalView: View {
                             }
                         }
                     }
-                    .frame(height: 360)
+                    .frame(height: 378)
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
+
+                    // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar)
+                    HStack(spacing: 6) {
+                        stageToolbarPill("Pauta", icon: "music.quarternote.3", active: state.showStaffAboveNeck, palette: p) {
+                            withAnimation(.easeInOut(duration: 0.18)) { state.showStaffAboveNeck.toggle() }
+                        }
+                        stageToolbarPill("Canhoto", icon: "arrow.left.and.right", active: state.leftHandedMode, palette: p) {
+                            state.leftHandedMode.toggle(); state.persistPrefs()
+                        }
+                        stageToolbarPill(state.workbenchOpen ? "Ocultar Teoria" : "Teoria", icon: "book", active: state.workbenchOpen, palette: p) {
+                            withAnimation(.easeInOut(duration: 0.18)) { state.workbenchOpen.toggle() }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.62 : 0.44)))
+                    .overlay(Capsule().stroke(p.ink.opacity(p.isLight ? 0.10 : 0.12), lineWidth: 0.85))
 
                     // Inline Interactive Cadence Step Bar (when entityMode == .cadence)
                     if entity.mode == .cadence, let cad = entity.cadence {
                         cadenceStepBar(cadence: cad, palette: p)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 18)
                     }
 
-                    HStack(spacing: 12) {
+                    // Quiet Centered Legend Strip
+                    HStack(spacing: 14) {
                         HStack(spacing: 4) {
                             RoundedRectangle(cornerRadius: 2).fill(p.luthier.rootGem).frame(width: 8.5, height: 8.5).rotationEffect(.degrees(22.5))
                             Text("Tônica").font(.system(size: 10)).foregroundStyle(p.muted)
@@ -250,24 +214,61 @@ struct FretLabPortalView: View {
                                 Text("Acorde Ativo").font(.system(size: 10)).foregroundStyle(p.muted)
                             }
                         }
-                        Spacer()
-                        Text("Clique em casas, tarraxas ou abertura focal · Física 60fps")
-                            .font(.system(size: 9.5, design: .monospaced))
-                            .foregroundStyle(p.muted)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, state.workbenchOpen ? 0 : 12)
+                    .opacity(0.76)
+                    .padding(.horizontal, 18)
 
+                    // Floating Bottom Deck: Expanded Editorial Sheet OR Compact Collapsed Pill
                     if state.workbenchOpen {
                         workbenchResizeHandle(palette: p)
                         StudioWorkbenchView(state: state, instrumentKind: .fretlab)
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, 14)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                state.workbenchOpen = true
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text("Sobre a Escala · Acordes · Dossiês")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(p.ink)
+                                Text("· \(entity.title) (\(state.currentRoot.label))")
+                                    .font(.system(size: 11.5, design: .serif))
+                                    .italic()
+                                    .foregroundStyle(p.muted)
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(p.brass)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.70 : 0.54)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.32), lineWidth: 0.9))
+                            .shadow(color: Color.black.opacity(p.isLight ? 0.08 : 0.28), radius: 14, y: 6)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
                     }
                 }
             }
         }
+    }
+
+    private func stageToolbarPill(_ title: String, icon: String, active: Bool, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.18 : 0.22) : Color.clear))
+                .overlay(Capsule().stroke(active ? p.brass.opacity(0.48) : Color.clear, lineWidth: 0.8))
+                .foregroundStyle(active ? p.brass : p.muted)
+        }
+        .buttonStyle(.plain)
     }
 
     private var positionLabel: String {

@@ -31,53 +31,8 @@ struct MicroLabPortalView: View {
         let arch = state.architecture
         let entity = state.activeEntity
 
-        VStack(alignment: .leading, spacing: 10) {
-            // Compact Editorial Header + Floating Stage Toggles
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("SAYR MICROLAB · \(entity.title.uppercased()) EM \(state.currentRoot.label.uppercased())")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.3)
-                        .foregroundStyle(p.brass)
-                    Text("\(entity.subtitle) · \(state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name)")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(p.muted)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                // Octave Pill
-                HStack(spacing: 5) {
-                    Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(p.ink)
-                    Text(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ))
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.brass)
-                    Button("+8ª") { state.microOctaveBaseQ = min(144, state.microOctaveBaseQ + 24) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(p.ink)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
-                .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.8))
-
-                togglePill("Foco Teclado", icon: "pianokeys", active: ui.focusKeyboard, palette: p) {
-                    withAnimation(.easeInOut(duration: 0.16)) { ui.focusKeyboard.toggle() }
-                }
-                togglePill("Pauta", icon: "music.note", active: ui.showStaff, palette: p) {
-                    withAnimation(.easeInOut(duration: 0.16)) { ui.showStaff.toggle() }
-                }
-                togglePill("Teoria", icon: "book", active: ui.showDeck, palette: p) {
-                    withAnimation(.easeInOut(duration: 0.16)) { ui.showDeck.toggle() }
-                }
-            }
-
-            // Central 4-Selector Floating Command Capsule
+        VStack(alignment: .center, spacing: 10) {
+            // Central 4-Selector Floating Command Capsule (Zero redundant stacked header)
             SayrCommandCapsuleBar(
                 palette: p,
                 architecture: arch,
@@ -93,21 +48,16 @@ struct MicroLabPortalView: View {
             }
             .zIndex(50)
 
-            // Separated Borderless Musical Staff
+            // Separated Smoke & Mirrors Musical Staff
             if ui.showStaff {
                 MusicalStaffView(state: state)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(p.panel.opacity(p.isLight ? 0.32 : 0.22))
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(p.line.opacity(0.36)).frame(height: 0.7)
-                    }
                     .zIndex(15)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             // Open-Air Protagonist Stage (Zero Square Boxes)
             GeometryReader { geo in
-                let labH = max(168, min(geo.size.height * (state.useCustomCentsMode ? 0.40 : 0.48), 248))
+                let labH = max(168, min(geo.size.height * (state.useCustomCentsMode ? 0.38 : 0.46), 244))
                 VStack(spacing: 10) {
                     if !ui.focusKeyboard {
                         VStack(spacing: 8) {
@@ -119,8 +69,8 @@ struct MicroLabPortalView: View {
                                     labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
                                 }
                                 .padding(2)
-                                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
-                                .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.8))
+                                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.58 : 0.42)))
+                                .overlay(Capsule().stroke(p.ink.opacity(0.11), lineWidth: 0.8))
 
                                 Spacer()
 
@@ -128,11 +78,12 @@ struct MicroLabPortalView: View {
                                     state.playSayrPreview()
                                 } label: {
                                     Label("Ouvir \(entity.mode.label)", systemImage: "play.fill")
-                                        .font(.system(size: 10.5, weight: .bold))
-                                        .padding(.horizontal, 11)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .padding(.horizontal, 12)
                                         .padding(.vertical, 5)
-                                        .background(Capsule().fill(p.brass))
-                                        .foregroundStyle(p.ground)
+                                        .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.20 : 0.24)))
+                                        .overlay(Capsule().stroke(p.brass.opacity(0.50), lineWidth: 0.85))
+                                        .foregroundStyle(p.brass)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -158,34 +109,55 @@ struct MicroLabPortalView: View {
                         customEdoEditorStrip(palette: p, arch: arch)
                     }
 
-                    // Web-Parity Floating Legend + Live Readout Bar (#stage-legend-bar)
-                    HStack(spacing: 12) {
-                        legendDot("Tônica", color: p.luthier.rootGem, palette: p)
-                        legendDot("Escala", color: p.accentBlue, palette: p)
-                        legendDot("Quarto de Tom (-50¢)", color: p.luthier.microGem, palette: p)
-                        if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                            legendDot("Acorde", color: p.brass, palette: p)
+                    // Floating Stage Clarity + Legend Pill
+                    HStack(spacing: 10) {
+                        HStack(spacing: 5) {
+                            Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                            Text(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                            Button("+8ª") { state.microOctaveBaseQ = min(144, state.microOctaveBaseQ + 24) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+
+                        togglePill("Foco Teclado", icon: "pianokeys", active: ui.focusKeyboard, palette: p) {
+                            withAnimation(.easeInOut(duration: 0.16)) { ui.focusKeyboard.toggle() }
+                        }
+                        togglePill("Pauta", icon: "music.note", active: ui.showStaff, palette: p) {
+                            withAnimation(.easeInOut(duration: 0.16)) { ui.showStaff.toggle() }
                         }
 
                         Spacer()
 
-                        HStack(spacing: 6) {
+                        legendDot("Tônica", color: p.luthier.rootGem, palette: p)
+                        legendDot("Escala", color: p.accentBlue, palette: p)
+                        legendDot("¼ Tom", color: p.luthier.microGem, palette: p)
+
+                        HStack(spacing: 5) {
                             Text(state.lastPlayedLabel)
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(p.brass)
                             if state.lastPlayedHz > 0 {
                                 Text(String(format: "%.1f Hz", state.lastPlayedHz))
-                                    .font(.system(size: 10, design: .monospaced))
+                                    .font(.system(size: 9.5, design: .monospaced))
                                     .foregroundStyle(p.muted)
                             }
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
-                    .overlay(Capsule().stroke(p.line.opacity(0.42), lineWidth: 0.8))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5.5)
+                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.60 : 0.44)))
+                    .overlay(Capsule().stroke(p.ink.opacity(0.11), lineWidth: 0.8))
 
-                    // Borderless Sculptural 24-TET Concert Keyboard (Zero Heavy Ebony Box Frame)
+                    // Borderless Sculptural 24-TET Concert Keyboard
                     sculpturalMicrotonalKeyboard(palette: p, entity: entity)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .shadow(color: p.stageShadow.opacity(0.75), radius: 22, y: 12)
@@ -193,7 +165,7 @@ struct MicroLabPortalView: View {
             }
             .zIndex(5)
 
-            // Collapsible Smoke & Mirrors Theory Deck
+            // Collapsible Smoke & Mirrors Theory Deck OR Compact Collapsed Pill
             if ui.showDeck {
                 StudioWorkbenchView(state: state, instrumentKind: .microlab) {
                     ui.showDeck = false
@@ -201,9 +173,33 @@ struct MicroLabPortalView: View {
                 .frame(height: 224)
                 .zIndex(10)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { ui.showDeck = true }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text("Sobre a Escala · Acordes · Dossiês")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(p.ink)
+                        Text("· \(entity.title) (\(state.currentRoot.label))")
+                            .font(.system(size: 11.5, design: .serif))
+                            .italic()
+                            .foregroundStyle(p.muted)
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(p.brass)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.70 : 0.54)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.32), lineWidth: 0.9))
+                }
+                .buttonStyle(.plain)
             }
         }
-        .padding(16)
+        .padding(.horizontal, 18)
+        .padding(.top, 2)
+        .padding(.bottom, 12)
     }
 
     // MARK: - Visual Lab 0: Open-Air Polar 360° + Active Entity Degrees

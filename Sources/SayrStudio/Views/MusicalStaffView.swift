@@ -1,255 +1,325 @@
 import SwiftUI
 
+private enum StaffClefMode: String, CaseIterable, Identifiable {
+    case treble
+    case bass
+
+    var id: String { rawValue }
+    var label: String { self == .treble ? "Sol (𝄞)" : "Fá (𝄢)" }
+}
+
+private final class StaffUIState: ObservableObject {
+    @Published var clef: StaffClefMode = .treble
+}
+
+/// Pauta Musical Interativa 24-TET — Smoke & Mirrors (1:1 Web `staff-canvas` + `atelier-organic.css`)
+/// Sem moldura interna opaca: folha única em vidro fumê translúcido (`cornerRadius: 22`)
+/// com acidentes microtonais reais (Koron ♭½, Sori ♯½), claves de Sol/Fá e reprodução direta.
 struct MusicalStaffView: View {
     @ObservedObject var state: StudioState
+    @StateObject private var ui = StaffUIState()
+
+    private let trebleBottomStep = 30 // E4 = 4*7 + 2
+    private let bassBottomStep = 18   // G2 = 2*7 + 4
 
     var body: some View {
         let p = state.palette
-        let arch = state.architecture
         let entity = state.activeEntity
-        let baseQ = (entity.mode == .chord || entity.mode == .cadence ? 108 : 120) + state.rootQ
-        let scaleNotes: [(offset: Int, absQ: Int)] = entity.orderedIntervalsQ.map { ($0, baseQ + $0) }
+        let notes = buildStaffNotes(entity: entity)
+        let hairline = p.ink.opacity(p.isLight ? 0.11 : 0.13)
+        let veilTop = p.isLight ? Color.white.opacity(0.60) : p.panel.opacity(0.46)
+        let veilBot = p.isLight ? p.panel.opacity(0.48) : p.ground.opacity(0.36)
 
-        VStack(alignment: .leading, spacing: 6) {
-            // Compact single-row header (no overflow, contemporary Portuguese, 5-entity aware)
-            HStack(spacing: 8) {
+        VStack(spacing: 6) {
+            // Cabeçalho minimalista integrado à folha de vidro fumê
+            HStack(spacing: 10) {
                 HStack(spacing: 6) {
-                    Text("PAUTA 24-TET")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.1)
+                    Image(systemName: "music.quarternote.3")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(p.brass)
-                    Text("· \(entity.shortName) · \(state.temperament.name)")
-                        .font(.system(size: 10.5))
+                    Text("Pauta Interativa 24-TET")
+                        .font(.system(size: 13, weight: .semibold, design: .serif))
+                        .foregroundStyle(p.ink)
+                    Text("· \(entity.title) (\(state.currentRoot.label))")
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(p.muted)
                         .lineLimit(1)
-                        .truncationMode(.tail)
                 }
 
-                Spacer(minLength: 6)
+                Spacer()
 
-                if entity.mode == .maqam {
-                    HStack(spacing: 5) {
-                        Text("MODULAR:")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.micro)
-                        ForEach(modulationTargets(for: state.currentMaqam.id), id: \.id) { target in
-                            Button("→ \(target.label)") {
-                                state.modulateTo(target.id)
-                            }
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).fill(p.micro.opacity(0.16)))
-                            .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).stroke(p.micro.opacity(0.45), lineWidth: 1))
-                            .foregroundStyle(p.ink)
-                            .buttonStyle(.plain)
+                // Seletor de Clave em pílula translúcida
+                HStack(spacing: 2) {
+                    ForEach(StaffClefMode.allCases) { clef in
+                        let active = ui.clef == clef
+                        Button {
+                            ui.clef = clef
+                        } label: {
+                            Text(clef.label)
+                                .font(.system(size: 10, weight: active ? .semibold : .medium))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.20 : 0.24) : Color.clear))
+                                .foregroundStyle(active ? p.brass : p.muted)
                         }
+                        .buttonStyle(.plain)
                     }
-                } else if let bridgeId = entity.bridgeMaqamId, let bridgeLabel = entity.bridgeText {
-                    Button {
-                        state.entityMode = .maqam
-                        state.modulateTo(bridgeId)
-                    } label: {
-                        Text("Ponte → \(bridgeLabel)")
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).fill(p.accentBlue.opacity(0.16)))
-                            .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).stroke(p.accentBlue.opacity(0.45), lineWidth: 1))
-                            .foregroundStyle(p.ink)
-                    }
-                    .buttonStyle(.plain)
                 }
+                .padding(2)
+                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                .overlay(Capsule().stroke(hairline, lineWidth: 0.8))
+
+                // Botão Ouvir Escala
+                Button {
+                    state.playSayrPreview()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("Ouvir")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 4.5)
+                    .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.18 : 0.22)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.48), lineWidth: 0.8))
+                    .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
             }
 
-            // Compact Interactive 5-line Staff Canvas (self-contained, zero bleed)
+            // Canvas da Pauta aberto diretamente sobre o vidro fumê (zero caixa interna)
             GeometryReader { geo in
+                let w = max(320, geo.size.width)
+                let h = max(84, geo.size.height)
+
                 Canvas { ctx, size in
-                    let padL: CGFloat = 54
-                    let padR: CGFloat = 20
-                    let lineSpacing: CGFloat = 8.4
-                    let midLineY = size.height * 0.40 // B4 line
-                    let topStaffY = midLineY - 2 * lineSpacing // F5
-                    let botStaffY = midLineY + 2 * lineSpacing // E4
-
-                    // Staff lines (E4, G4, B4, D5, F5)
-                    for i in 0..<5 {
-                        let y = topStaffY + CGFloat(i) * lineSpacing
-                        var line = Path()
-                        line.move(to: CGPoint(x: 14, y: y))
-                        line.addLine(to: CGPoint(x: size.width - padR, y: y))
-                        ctx.stroke(line, with: .color(p.ink.opacity(0.28)), lineWidth: 0.9)
-                    }
-
-                    // Start & end barlines
-                    var startBar = Path()
-                    startBar.move(to: CGPoint(x: 14, y: topStaffY))
-                    startBar.addLine(to: CGPoint(x: 14, y: botStaffY))
-                    ctx.stroke(startBar, with: .color(p.ink.opacity(0.52)), lineWidth: 1.5)
-
-                    var endBar = Path()
-                    endBar.move(to: CGPoint(x: size.width - padR, y: topStaffY))
-                    endBar.addLine(to: CGPoint(x: size.width - padR, y: botStaffY))
-                    ctx.stroke(endBar, with: .color(p.ink.opacity(0.72)), lineWidth: 2.2)
-
-                    // Treble Clef Glyph
-                    ctx.draw(
-                        Text("𝄞")
-                            .font(.system(size: 39))
-                            .foregroundStyle(p.brass.opacity(0.90)),
-                        at: CGPoint(x: 31, y: midLineY - 2)
-                    )
-
-                    let usableW = max(100, size.width - padL - padR - 16)
-                    let stepX = usableW / CGFloat(max(1, scaleNotes.count - 1))
-
-                    for (idx, item) in scaleNotes.enumerated() {
-                        let nx = scaleNotes.count == 1 ? (padL + usableW * 0.5) : (padL + 12 + CGFloat(idx) * stepX)
-                        let (diatonicStep, accidental) = staffPosition(forQuarterTone: item.absQ)
-                        let stepsAboveE4 = CGFloat(diatonicStep - 28)
-                        let ny = botStaffY - stepsAboveE4 * (lineSpacing * 0.5)
-
-                        let relMod = ((item.offset % 24) + 24) % 24
-                        let isRoot = (relMod == entity.activeRootOffsetQ || item.offset == 0 || item.offset == 24)
-                        let isGhammaz = (relMod == entity.ghammazQ && !isRoot)
-                        let isMicro = (item.offset % 2 != 0)
-                        let isPlaying = (state.activeStaffPitchQ == item.absQ)
-
-                        // Ledger lines below E4 or above F5
-                        if diatonicStep <= 26 {
-                            for lStep in stride(from: 26, through: diatonicStep, by: -2) {
-                                let ly = botStaffY - CGFloat(lStep - 28) * (lineSpacing * 0.5)
-                                var led = Path()
-                                led.move(to: CGPoint(x: nx - 10, y: ly))
-                                led.addLine(to: CGPoint(x: nx + 10, y: ly))
-                                ctx.stroke(led, with: .color(p.ink.opacity(0.42)), lineWidth: 1.0)
-                            }
-                        } else if diatonicStep >= 38 {
-                            for lStep in stride(from: 38, through: diatonicStep, by: 2) {
-                                let ly = botStaffY - CGFloat(lStep - 28) * (lineSpacing * 0.5)
-                                var led = Path()
-                                led.move(to: CGPoint(x: nx - 10, y: ly))
-                                led.addLine(to: CGPoint(x: nx + 10, y: ly))
-                                ctx.stroke(led, with: .color(p.ink.opacity(0.42)), lineWidth: 1.0)
-                            }
-                        }
-
-                        if isPlaying {
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: nx - 11, y: ny - 11, width: 22, height: 22)),
-                                with: .color(p.brass.opacity(0.32))
-                            )
-                        }
-
-                        if !accidental.isEmpty {
-                            ctx.draw(
-                                Text(accidental)
-                                    .font(.system(size: accidental == "d" || accidental == "‡" ? 11 : 12, weight: .bold, design: .serif))
-                                    .foregroundStyle(isMicro ? p.luthier.microGem : p.ink),
-                                at: CGPoint(x: nx - 11.5, y: ny - 0.5)
-                            )
-                        }
-
-                        let headColor: Color = isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : (isGhammaz ? p.luthier.ghammazGem : p.ink))
-                        let headRect = CGRect(x: nx - 5.4, y: ny - 3.8, width: 10.8, height: 7.6)
-                        ctx.fill(Path(ellipseIn: headRect), with: .color(headColor))
-                        if isPlaying {
-                            ctx.stroke(Path(ellipseIn: headRect.insetBy(dx: -1.4, dy: -1.4)), with: .color(p.brass), lineWidth: 1.8)
-                        }
-
-                        let stemUp = diatonicStep < 32
-                        var stem = Path()
-                        if stemUp {
-                            stem.move(to: CGPoint(x: nx + 4.9, y: ny))
-                            stem.addLine(to: CGPoint(x: nx + 4.9, y: ny - 20))
-                        } else {
-                            stem.move(to: CGPoint(x: nx - 4.9, y: ny))
-                            stem.addLine(to: CGPoint(x: nx - 4.9, y: ny + 20))
-                        }
-                        ctx.stroke(stem, with: .color(headColor.opacity(0.85)), lineWidth: 1.1)
-
-                        let noteLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: item.absQ)
-                        ctx.draw(
-                            Text(noteLbl)
-                                .font(.system(size: 9.5, weight: isRoot ? .bold : .semibold, design: .monospaced))
-                                .foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)),
-                            at: CGPoint(x: nx, y: botStaffY + 15)
-                        )
-                        ctx.draw(
-                            Text("\(item.offset * 50)¢")
-                                .font(.system(size: 8.0, design: .monospaced))
-                                .foregroundStyle(p.muted),
-                            at: CGPoint(x: nx, y: botStaffY + 25.5)
-                        )
-                    }
+                    drawStaff(ctx: &ctx, size: size, notes: notes, palette: p)
                 }
-                .clipped()
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onEnded { val in
-                            let padL: CGFloat = 54
-                            let padR: CGFloat = 20
-                            let usableW = max(100, geo.size.width - padL - padR - 16)
-                            let stepX = usableW / CGFloat(max(1, scaleNotes.count - 1))
-                            let rawIdx = Int(round((val.location.x - (padL + 12)) / max(1, stepX)))
-                            let idx = max(0, min(scaleNotes.count - 1, rawIdx))
-                            let targetQ = scaleNotes[idx].absQ
-                            state.activeStaffPitchQ = targetQ
-                            state.playNote(quarterTone: targetQ, velocity: 0.88)
-                            let pc = ((targetQ % 24) + 24) % 24
-                            state.oudLastPluckedPitchClassQ = pc
-                            state.fretLastPluckedPitchClass = (pc / 2) % 12
+                            handleStaffTap(at: val.location, size: CGSize(width: w, height: h), notes: notes)
                         }
                 )
             }
             .frame(height: 92)
-            .background(RoundedRectangle(cornerRadius: max(6, arch.cardRadius * 0.7)).fill(p.elevated.opacity(0.82)))
-            .overlay(RoundedRectangle(cornerRadius: max(6, arch.cardRadius * 0.7)).stroke(p.line, lineWidth: 1))
         }
-        .clipped()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(LinearGradient(colors: [veilTop, veilBot], startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(hairline, lineWidth: 0.9)
+        )
+        .shadow(color: Color.black.opacity(p.isLight ? 0.06 : 0.24), radius: 14, y: 6)
     }
 
-    private func staffPosition(forQuarterTone q: Int) -> (diatonicStep: Int, accidental: String) {
-        let octave = (q / 24) - 1
-        let pc = ((q % 24) + 24) % 24
-        let table: [(Int, String)] = [
-            (0, ""),   // 0: C
-            (0, "‡"),  // 1: C+
-            (0, "♯"),  // 2: C#
-            (1, "d"),  // 3: D-
-            (1, ""),   // 4: D
-            (1, "‡"),  // 5: D+
-            (2, "♭"),  // 6: Eb
-            (2, "d"),  // 7: E-
-            (2, ""),   // 8: E
-            (2, "‡"),  // 9: E+
-            (3, ""),   // 10: F
-            (3, "‡"),  // 11: F+
-            (3, "♯"),  // 12: F#
-            (4, "d"),  // 13: G-
-            (4, ""),   // 14: G
-            (4, "‡"),  // 15: G+
-            (5, "♭"),  // 16: Ab
-            (5, "d"),  // 17: A-
-            (5, ""),   // 18: A
-            (5, "‡"),  // 19: A+
-            (6, "♭"),  // 20: Bb
-            (6, "d"),  // 21: B-
-            (6, ""),   // 22: B
-            (6, "‡")   // 23: B+
+    private struct StaffNoteItem: Identifiable {
+        let id: Int
+        let absQ: Int
+        let relQ: Int
+        let diatonicStep: Int
+        let accidental: String
+        let label: String
+        let degree: String
+        let isRoot: Bool
+        let isMicro: Bool
+    }
+
+    /// Converte um passo absoluto 24-TET (C4 = 120, 24 passos por oitava) em grau diatônico e acidente
+    private func staffSpelling(forQuarterTone absQ: Int) -> (diatonicStep: Int, accidental: String) {
+        let qFromC0 = absQ - 24 // C4 = 120 -> 96 -> oitava 4
+        let oct = Int(floor(Double(qFromC0) / 24.0))
+        let pc = ((qFromC0 % 24) + 24) % 24
+
+        // Mapeamento 24-TET -> (grau diatônico 0..6, acidente)
+        let map: [(Int, String)] = [
+            (0, ""),    // 0  C
+            (0, "♯½"),  // 1  C+
+            (1, "♭"),   // 2  Db
+            (1, "♭½"),  // 3  D-
+            (1, ""),    // 4  D
+            (1, "♯½"),  // 5  D+
+            (2, "♭"),   // 6  Eb
+            (2, "♭½"),  // 7  E-
+            (2, ""),    // 8  E
+            (2, "♯½"),  // 9  E+
+            (3, ""),    // 10 F
+            (3, "♯½"),  // 11 F+
+            (3, "♯"),   // 12 F#
+            (4, "♭½"),  // 13 G-
+            (4, ""),    // 14 G
+            (4, "♯½"),  // 15 G+
+            (5, "♭"),   // 16 Ab
+            (5, "♭½"),  // 17 A-
+            (5, ""),    // 18 A
+            (5, "♯½"),  // 19 A+
+            (6, "♭"),   // 20 Bb
+            (6, "♭½"),  // 21 B-
+            (6, ""),    // 22 B
+            (6, "♯½")   // 23 B+
         ]
-        let (dIdx, acc) = table[pc]
-        return (octave * 7 + dIdx, acc)
+        let entry = map[pc]
+        return (oct * 7 + entry.0, entry.1)
     }
 
-    private func modulationTargets(for maqamId: String) -> [(id: String, label: String)] {
-        switch maqamId {
-        case "rast": return [("suznak", "Suznak"), ("nairuz", "Nairuz"), ("mahur", "Mahur")]
-        case "bayati": return [("bayati_shuri", "Bayati Shuri"), ("hijaz", "Hijaz"), ("saba", "Saba")]
-        case "hijaz": return [("hijaz_kar", "Hijaz Kar"), ("nahawand", "Nahawand"), ("rast", "Rast")]
-        case "nahawand": return [("nikriz", "Nikriz"), ("nawa_athar", "Nawa Athar"), ("kurd", "Kurd")]
-        default: return [("rast", "Rast"), ("bayati", "Bayati"), ("hijaz", "Hijaz")]
+    private func buildStaffNotes(entity: ActiveEntitySnapshot) -> [StaffNoteItem] {
+        let baseOctaveQ = ui.clef == .treble ? 120 : 96
+        var seq = entity.steps24
+        if entity.mode == .maqam || entity.mode == .scale {
+            if !seq.contains(24) { seq.append(24) }
+        }
+        return seq.enumerated().map { idx, relQ in
+            let absQ = baseOctaveQ + state.rootQ + relQ
+            let spelling = staffSpelling(forQuarterTone: absQ)
+            let isRoot = (relQ % 24 == entity.activeRootOffsetQ % 24)
+            let isMicro = (relQ % 2 != 0)
+            let deg = entity.degreeLabel(forRelativeQ: relQ % 24) ?? "\(idx + 1)"
+            return StaffNoteItem(
+                id: idx,
+                absQ: absQ,
+                relQ: relQ,
+                diatonicStep: spelling.diatonicStep,
+                accidental: spelling.accidental,
+                label: MicrotonalTheory.pitchClassLabel(forQuarterTone: absQ),
+                degree: relQ == 24 ? "8" : deg,
+                isRoot: isRoot,
+                isMicro: isMicro
+            )
+        }
+    }
+
+    private func drawStaff(ctx: inout GraphicsContext, size: CGSize, notes: [StaffNoteItem], palette p: SayrPalette) {
+        let leftPad: CGFloat = 18
+        let rightPad: CGFloat = 18
+        let lineSpacing: CGFloat = 9.5
+        let bottomLineY = size.height * 0.68
+        let bottomStep = ui.clef == .treble ? trebleBottomStep : bassBottomStep
+
+        // 5 linhas da pauta
+        for i in 0..<5 {
+            let y = bottomLineY - CGFloat(i) * lineSpacing
+            var line = Path()
+            line.move(to: CGPoint(x: leftPad, y: y))
+            line.addLine(to: CGPoint(x: size.width - rightPad, y: y))
+            ctx.stroke(line, with: .color(p.ink.opacity(p.isLight ? 0.30 : 0.34)), lineWidth: 0.95)
+        }
+
+        // Clave
+        let clefSymbol = ui.clef == .treble ? "𝄞" : "𝄢"
+        let clefY = ui.clef == .treble ? (bottomLineY - lineSpacing * 1.9) : (bottomLineY - lineSpacing * 2.5)
+        ctx.draw(
+            Text(clefSymbol)
+                .font(.system(size: ui.clef == .treble ? 38 : 28, weight: .regular, design: .serif))
+                .foregroundStyle(p.brass.opacity(0.92)),
+            at: CGPoint(x: leftPad + 16, y: clefY)
+        )
+
+        guard !notes.isEmpty else { return }
+        let startX = leftPad + 54
+        let usableW = max(120, size.width - startX - rightPad - 12)
+        let stepX = notes.count > 1 ? usableW / CGFloat(notes.count - 1) : 0
+
+        for (idx, item) in notes.enumerated() {
+            let x = notes.count > 1 ? (startX + CGFloat(idx) * stepX) : (startX + usableW * 0.5)
+            let stepsAboveBottom = item.diatonicStep - bottomStep
+            let y = bottomLineY - CGFloat(stepsAboveBottom) * (lineSpacing * 0.5)
+
+            // Linhas suplementares inferiores
+            if stepsAboveBottom < 0 {
+                var s = -2
+                while s >= stepsAboveBottom {
+                    let ly = bottomLineY - CGFloat(s) * (lineSpacing * 0.5)
+                    var ledger = Path()
+                    ledger.move(to: CGPoint(x: x - 11, y: ly))
+                    ledger.addLine(to: CGPoint(x: x + 11, y: ly))
+                    ctx.stroke(ledger, with: .color(p.ink.opacity(0.48)), lineWidth: 1.0)
+                    s -= 2
+                }
+            }
+            // Linhas suplementares superiores
+            if stepsAboveBottom > 8 {
+                var s = 10
+                while s <= stepsAboveBottom {
+                    let ly = bottomLineY - CGFloat(s) * (lineSpacing * 0.5)
+                    var ledger = Path()
+                    ledger.move(to: CGPoint(x: x - 11, y: ly))
+                    ledger.addLine(to: CGPoint(x: x + 11, y: ly))
+                    ctx.stroke(ledger, with: .color(p.ink.opacity(0.48)), lineWidth: 1.0)
+                    s += 2
+                }
+            }
+
+            // Acidente (♯, ♭, ♭½, ♯½)
+            if !item.accidental.isEmpty {
+                ctx.draw(
+                    Text(item.accidental)
+                        .font(.system(size: item.isMicro ? 11.5 : 13, weight: .bold, design: .serif))
+                        .foregroundStyle(item.isMicro ? p.micro : p.ink.opacity(0.90)),
+                    at: CGPoint(x: x - 15, y: y)
+                )
+            }
+
+            // Cabeça da nota inclinada
+            let noteColor = item.isRoot ? p.luthier.rootGem : (item.isMicro ? p.luthier.microGem : p.ink)
+            let headRect = CGRect(x: x - 6.2, y: y - 4.4, width: 12.4, height: 8.8)
+            var head = Path(ellipseIn: headRect)
+            let tr = CGAffineTransform(translationX: x, y: y)
+                .rotated(by: -0.24)
+                .translatedBy(x: -x, y: -y)
+            head = head.applying(tr)
+            ctx.fill(head, with: .color(noteColor))
+
+            if item.isRoot {
+                ctx.stroke(
+                    Path(ellipseIn: CGRect(x: x - 9, y: y - 7, width: 18, height: 14)),
+                    with: .color(p.brass.opacity(0.82)),
+                    lineWidth: 1.15
+                )
+            }
+
+            // Haste
+            let stemUp = stepsAboveBottom < 4
+            var stem = Path()
+            if stemUp {
+                stem.move(to: CGPoint(x: x + 5.5, y: y))
+                stem.addLine(to: CGPoint(x: x + 5.5, y: y - 24))
+            } else {
+                stem.move(to: CGPoint(x: x - 5.5, y: y))
+                stem.addLine(to: CGPoint(x: x - 5.5, y: y + 24))
+            }
+            ctx.stroke(stem, with: .color(noteColor.opacity(0.84)), lineWidth: 1.15)
+
+            // Rótulo da nota abaixo da pauta
+            ctx.draw(
+                Text(item.label)
+                    .font(.system(size: 9.5, weight: item.isRoot ? .bold : .semibold, design: .monospaced))
+                    .foregroundStyle(item.isRoot ? p.brass : (item.isMicro ? p.micro : p.muted)),
+                at: CGPoint(x: x, y: size.height - 9)
+            )
+        }
+    }
+
+    private func handleStaffTap(at pt: CGPoint, size: CGSize, notes: [StaffNoteItem]) {
+        guard !notes.isEmpty else { return }
+        let startX: CGFloat = 72
+        let usableW = max(120, size.width - startX - 30)
+        let stepX = notes.count > 1 ? usableW / CGFloat(notes.count - 1) : 0
+
+        var bestIdx = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for idx in notes.indices {
+            let x = notes.count > 1 ? (startX + CGFloat(idx) * stepX) : (startX + usableW * 0.5)
+            let d = abs(pt.x - x)
+            if d < bestDist { bestDist = d; bestIdx = idx }
+        }
+        if bestDist < 42 {
+            state.playNote(quarterTone: notes[bestIdx].absQ)
         }
     }
 }
