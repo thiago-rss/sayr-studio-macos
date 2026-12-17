@@ -1,12 +1,77 @@
 import SwiftUI
 
+private struct GuidedTrainingTrack: Identifiable {
+    let id: String
+    let badge: String
+    let title: String
+    let description: String
+    let maqamId: String
+    let rootQ: Int
+    let iqaId: String
+    let bpm: Int
+    let primary: PortalKind
+    let secondary: PortalKind
+    let enableDrone: Bool
+    let enableTransport: Bool
+    let icon: String
+}
+
 private final class HomeUIState: ObservableObject {
     @Published var hoveredPortal: PortalKind? = nil
+    @Published var hoveredTrainingId: String? = nil
 }
 
 struct SanctuaryHomeView: View {
     @ObservedObject var state: StudioState
     @StateObject private var ui = HomeUIState()
+
+    private let trainingTracks: [GuidedTrainingTrack] = [
+        GuidedTrainingTrack(
+            id: "intonation-rast",
+            badge: "TREINO 01 · AFINAÇÃO",
+            title: "Quartos de Tom no Rast",
+            description: "Oud + Melograph lado a lado com Drone 3:2 em C para calibrar a terça neutra (-50¢) ao vivo.",
+            maqamId: "rast",
+            rootQ: 0,
+            iqaId: "maqsum",
+            bpm: 96,
+            primary: .oud,
+            secondary: .melograph,
+            enableDrone: true,
+            enableTransport: false,
+            icon: "waveform.path.ecg"
+        ),
+        GuidedTrainingTrack(
+            id: "rhythm-bayati",
+            badge: "TREINO 02 · RITMO & FRASEADO",
+            title: "Bayati sobre Baladi 4/4",
+            description: "Oud + Iqa' Studio sincronizados em D (104 BPM) para praticar entradas sobre o Dum duplo.",
+            maqamId: "bayati",
+            rootQ: 4,
+            iqaId: "baladi",
+            bpm: 104,
+            primary: .oud,
+            secondary: .iqa,
+            enableDrone: true,
+            enableTransport: true,
+            icon: "circle.dashed"
+        ),
+        GuidedTrainingTrack(
+            id: "fusion-hijaz",
+            badge: "TREINO 03 · FUSÃO & HARMÔNICOS",
+            title: "Hijaz na Guitarra & 24-TET",
+            description: "FretLab + MicroLab em D explorando a segunda aumentada (300¢) e a série harmônica pura.",
+            maqamId: "hijaz",
+            rootQ: 4,
+            iqaId: "samai_thaqil",
+            bpm: 92,
+            primary: .fretlab,
+            secondary: .microlab,
+            enableDrone: true,
+            enableTransport: false,
+            icon: "sparkles"
+        )
+    ]
 
     var body: some View {
         let p = state.palette
@@ -15,176 +80,327 @@ struct SanctuaryHomeView: View {
 
         GeometryReader { geo in
             let w = geo.size.width
-            let colCount = w >= 1100 ? 5 : (w >= 760 ? 3 : 2)
+            let colCount = w >= 1080 ? 5 : (w >= 760 ? 3 : 2)
             let cols = Array(repeating: GridItem(.flexible(), spacing: 14), count: colCount)
+            let trainCols = Array(repeating: GridItem(.flexible(), spacing: 14), count: w >= 860 ? 3 : 1)
 
             ScrollView {
-                VStack(spacing: 22) {
-                    // Hero Stage Well (1:1 .portal-hero with floating astrolabe rosette & brass purfling crown)
+                VStack(spacing: 24) {
+                    // Open-Air Editorial Hero (Zero Box, Floating Rosette + Native Vibrancy Status Pill)
                     VStack(spacing: 12) {
-                        SayrBrandMedallionView(palette: p, size: 54, animateFloat: true)
+                        ZStack {
+                            Circle()
+                                .stroke(p.brass.opacity(0.18), lineWidth: 0.9)
+                                .frame(width: 96, height: 96)
+                            Circle()
+                                .stroke(p.brass.opacity(0.10), style: StrokeStyle(lineWidth: 0.8, dash: [3, 5]))
+                                .frame(width: 124, height: 124)
+                            SayrBrandMedallionView(palette: p, size: 60, animateFloat: true)
+                        }
+                        .padding(.bottom, 2)
 
-                        Text("SAYR STUDIO · LUTHIERIA DIGITAL & ACÚSTICA MICROTONAL")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1.8)
+                        Text("SAYR AUDIO LABS · ATELIÊ ACÚSTICO & MICROTONAL")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(2.0)
                             .foregroundStyle(p.brass)
 
                         Text("Sayr Studio")
-                            .font(.system(size: 36, weight: .semibold, design: arch.headingDesign))
-                            .tracking(arch.titleTracking)
+                            .font(.system(size: 40, weight: .regular, design: .serif))
+                            .tracking(0.6)
                             .foregroundStyle(p.ink)
 
-                        Text("Cinco estúdios integrados para exploração modal 24-TET, braços interativos de Oud e Guitarra, teclado microtonal, entonação em tempo real e percussão cíclica.")
+                        Text("Cinco estúdios nativos em tempo real para exploração modal 24-TET, braços de Oud e Guitarra, teclado microtonal, entonação óptica e ciclos rítmicos.")
                             .font(.system(size: 13))
                             .foregroundStyle(p.muted)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 640)
+                            .frame(maxWidth: 620)
 
-                        HStack(spacing: 8) {
-                            statusPill(icon: "music.note", text: "\(state.activeEntity.title) · \(state.currentRoot.label)", color: p.brass, palette: p)
-                            statusPill(icon: "metronome", text: "\(state.currentIqa.name) · \(state.bpm) BPM", color: p.accentBlue, palette: p)
-                            statusPill(icon: "paintpalette", text: "\(p.name) · \(arch.label)", color: p.statusOk, palette: p)
-                            statusPill(icon: "waveform", text: String(format: "%.1f kHz · %.1f ms", hw.sampleRate / 1000.0, hw.latencyMs), color: p.micro, palette: p)
+                        // Unified Native Smoked-Glass Live Telemetry Strip
+                        HStack(spacing: 12) {
+                            statusItem(icon: "music.note", text: "\(state.activeEntity.title) · \(state.currentRoot.label)", color: p.brass, palette: p)
+                            dividerDot(palette: p)
+                            statusItem(icon: "metronome", text: "\(state.currentIqa.name) · \(state.bpm) BPM", color: p.accentBlue, palette: p)
+                            dividerDot(palette: p)
+                            statusItem(icon: "paintpalette", text: "\(p.name) · \(arch.label)", color: p.statusOk, palette: p)
+                            dividerDot(palette: p)
+                            statusItem(icon: "waveform", text: String(format: "%.1f kHz · %.1f ms", hw.sampleRate / 1000.0, hw.latencyMs), color: p.micro, palette: p)
                         }
-                        .padding(.top, 2)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: 0.50, shadowRadius: 12)
+                        .padding(.top, 4)
                     }
-                    .padding(.vertical, 24)
-                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, 20)
                     .frame(maxWidth: .infinity)
                     .sayrStageWell(palette: p, arch: arch)
 
-                    // 5 Studio Cards (1:1 .portal-studio-card with top purfling inlay & architecture geometry)
+                    // 5 Studio Cards (Native NSVisualEffectView Glass + Specular Rim + Spring Hover)
                     LazyVGrid(columns: cols, spacing: 14) {
                         ForEach(PortalKind.allCases) { portal in
                             studioCard(portal, palette: p, arch: arch)
                         }
                     }
 
-                    // 4 One-Click Split-Screen Presets
-                    VStack(spacing: 10) {
-                        Text("FLUXOS EM TELA DIVIDIDA · 1 CLIQUE")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1.6)
-                            .foregroundStyle(p.muted)
+                    // Interactive Guided Training Section ("Treinamento Guiado")
+                    VStack(alignment: .leading, spacing: 11) {
+                        HStack {
+                            Text("TREINAMENTO GUIADO · PRÁTICA INTERATIVA EM 1 CLIQUE")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .tracking(1.7)
+                                .foregroundStyle(p.brass)
+                            Spacer()
+                            Button {
+                                state.studyDrawerOpen = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Text("Abrir 14 Dossiês & Treino Auditivo")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Image(systemName: "arrow.right")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                }
+                                .foregroundStyle(p.brass)
+                            }
+                            .buttonStyle(.plain)
+                        }
 
-                        HStack(spacing: 10) {
+                        LazyVGrid(columns: trainCols, spacing: 14) {
+                            ForEach(trainingTracks) { track in
+                                trainingCard(track, palette: p, arch: arch)
+                            }
+                        }
+                    }
+
+                    // 4 Split-Screen Presets + Quick Triggers (Sleek Smoked-Glass Pills)
+                    VStack(spacing: 12) {
+                        HStack(spacing: 8) {
+                            Text("TELA DIVIDIDA")
+                                .font(.system(size: 9, weight: .bold))
+                                .tracking(1.6)
+                                .foregroundStyle(p.muted)
+
                             ForEach(MirrorRitual.presets) { preset in
                                 Button {
                                     state.launchRitual(preset)
                                 } label: {
                                     HStack(spacing: 6) {
                                         Text(preset.code)
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                             .foregroundStyle(p.micro)
                                         Text(preset.title)
-                                            .font(.system(size: 12, weight: .semibold))
+                                            .font(.system(size: 11.5, weight: .medium))
                                             .foregroundStyle(p.ink)
                                     }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 20 : arch.controlRadius).fill(p.panel.opacity(0.92)))
-                                    .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 20 : arch.controlRadius).stroke(p.brass.opacity(0.38), lineWidth: 1))
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 7)
+                                    .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: 0.46, shadowRadius: 8)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                    }
 
-                    // Quick Triggers: Study Dossiers + Theme Gallery + Mixer + PDF Export
-                    HStack(spacing: 10) {
-                        quickActionBtn(title: "14 Dossiês de Estudo (⌘J)", icon: "book.closed.fill", accent: p.accentBlue, palette: p, arch: arch) {
-                            state.studyDrawerOpen = true
-                        }
-                        quickActionBtn(title: "16 Paletas & 4 Arquiteturas (⌘⇧T)", icon: "paintpalette.fill", accent: p.brass, palette: p, arch: arch) {
-                            state.themeGalleryOpen = true
-                        }
-                        quickActionBtn(title: "Mixer, EQ & IR Externo (⌘⇧X)", icon: "slider.vertical.3", accent: p.statusOk, palette: p, arch: arch) {
-                            state.mixerSheetOpen = true
-                        }
-                        quickActionBtn(title: "Folha PDF Vetorial (⌘⇧E)", icon: "doc.richtext", accent: p.micro, palette: p, arch: arch) {
-                            state.exportVectorPDFPanel()
+                        HStack(spacing: 10) {
+                            quickActionPill(title: "14 Dossiês & Treino (⌘J)", icon: "book.closed.fill", accent: p.accentBlue, palette: p) {
+                                state.studyDrawerOpen = true
+                            }
+                            quickActionPill(title: "16 Paletas & 4 Arquiteturas (⌘⇧T)", icon: "paintpalette.fill", accent: p.brass, palette: p) {
+                                state.themeGalleryOpen = true
+                            }
+                            quickActionPill(title: "Mixer, EQ & IR Externo (⌘⇧X)", icon: "slider.vertical.3", accent: p.statusOk, palette: p) {
+                                state.mixerSheetOpen = true
+                            }
+                            quickActionPill(title: "Folha PDF Vetorial (⌘⇧E)", icon: "doc.richtext", accent: p.micro, palette: p) {
+                                state.exportVectorPDFPanel()
+                            }
                         }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 18)
                 }
-                .padding(.horizontal, 26)
-                .padding(.vertical, 18)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 12)
                 .frame(minHeight: geo.size.height)
             }
         }
     }
 
-    private func quickActionBtn(title: String, icon: String, accent: Color, palette p: SayrPalette, arch: SayrArchitecture, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 11.5, weight: .semibold))
-                .padding(.horizontal, 13)
-                .padding(.vertical, 9)
-                .foregroundStyle(p.ink)
-                .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(accent.opacity(0.55)).frame(height: 1.5).padding(.horizontal, 14)
+    private func launchTraining(_ track: GuidedTrainingTrack) {
+        state.entityMode = .maqam
+        state.maqamId = track.maqamId
+        state.rootQ = track.rootQ
+        state.selectIqa(track.iqaId)
+        state.bpm = track.bpm
+        state.activePortal = track.primary
+        state.mirrorPortal = track.secondary
+        state.mirrorOpen = true
+        state.inSanctuary = false
+        if track.enableDrone && !state.droneEnabled {
+            state.toggleDrone()
+        } else {
+            state.syncDrone()
+        }
+        if track.enableTransport && !state.transportRunning {
+            state.toggleTransport()
+        }
+        state.playSayrPreview()
+        state.whisper("Treino iniciado: \(track.title)")
+    }
+
+    private func trainingCard(_ track: GuidedTrainingTrack, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let isHovered = ui.hoveredTrainingId == track.id
+        let r: CGFloat = arch == .monolith ? 10 : 20
+
+        return Button {
+            launchTraining(track)
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Image(systemName: track.icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(p.brass)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(p.brass.opacity(p.isLight ? 0.14 : 0.18)))
+
+                    Text(track.badge)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .tracking(1.1)
+                        .foregroundStyle(p.brass)
+
+                    Spacer()
+
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(isHovered ? p.brass : p.muted.opacity(0.75))
                 }
+
+                Text(track.title)
+                    .font(.system(size: 15.5, weight: .semibold, design: .serif))
+                    .foregroundStyle(p.ink)
+
+                Text(track.description)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(p.muted)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 6) {
+                    Text("\(track.primary.shortTitle) + \(track.secondary.shortTitle)")
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.ink.opacity(0.85))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.08)))
+
+                    Text("\(track.bpm) BPM")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(p.muted)
+
+                    Spacer()
+
+                    Text("Iniciar sessão")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(p.brass)
+                }
+            }
+            .padding(15)
+            .frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: r,
+                material: .hudWindow,
+                tintOpacity: isHovered ? 0.62 : 0.50,
+                borderAccent: isHovered ? p.brass.opacity(0.55) : nil,
+                shadowRadius: isHovered ? 18 : 11
+            )
+            .offset(y: isHovered ? -2.5 : 0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isHovered)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in ui.hoveredTrainingId = hovering ? track.id : nil }
+    }
+
+    private func quickActionPill(title: String, icon: String, accent: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(p.ink)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8.5)
+            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: 0.48, shadowRadius: 10)
         }
         .buttonStyle(.plain)
     }
 
-    private func statusPill(icon: String, text: String, color: Color, palette p: SayrPalette) -> some View {
+    private func statusItem(icon: String, text: String, color: Color, palette p: SayrPalette) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(color)
             Text(text)
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.ink)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(p.ground.opacity(0.65)))
-        .overlay(Capsule().stroke(color.opacity(0.45), lineWidth: 1))
+    }
+
+    private func dividerDot(palette p: SayrPalette) -> some View {
+        Circle()
+            .fill(p.ink.opacity(0.22))
+            .frame(width: 3, height: 3)
     }
 
     private func studioCard(_ portal: PortalKind, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let isHovered = ui.hoveredPortal == portal
-        let btnR: CGFloat = arch.controlRadius == 999 ? 16 : arch.controlRadius
 
-        return VStack(spacing: 11) {
+        return VStack(spacing: 12) {
             HStack {
                 Text(portal.numeral)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(p.brass)
                 Spacer()
                 Image(systemName: portal.sfSymbol)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(p.brass)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(p.ground.opacity(0.55)))
-                    .overlay(Circle().stroke(p.brass.opacity(0.50), lineWidth: 1))
-                    .shadow(color: p.brass.opacity(isHovered ? 0.42 : 0.18), radius: 8)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(p.brass.opacity(isHovered ? 0.20 : 0.11)))
+                    .overlay(Circle().stroke(p.brass.opacity(isHovered ? 0.55 : 0.30), lineWidth: 0.9))
+                    .shadow(color: p.brass.opacity(isHovered ? 0.38 : 0.12), radius: 8)
             }
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(portal.title)
-                    .font(.system(size: 16, weight: .semibold, design: arch.headingDesign))
+                    .font(.system(size: 17, weight: .semibold, design: .serif))
                     .foregroundStyle(p.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(portal.subtitle)
                     .font(.system(size: 11.5))
                     .foregroundStyle(p.muted)
+                    .lineSpacing(1.5)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 Button("Abrir") {
                     state.enterPortal(portal)
                 }
-                .font(.system(size: 11.5, weight: .bold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: btnR).fill(p.brass))
-                .foregroundStyle(p.ground)
+                .padding(.vertical, 6.5)
+                .background(
+                    Capsule()
+                        .fill(p.brass.opacity(p.isLight ? 0.22 : 0.24))
+                )
+                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                .foregroundStyle(p.ink)
                 .buttonStyle(.plain)
 
                 Button("Dividir") {
@@ -194,12 +410,12 @@ struct SanctuaryHomeView: View {
                     state.mirrorOpen = true
                     state.inSanctuary = false
                 }
-                .font(.system(size: 11.5, weight: .semibold))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: btnR).fill(p.elevated))
-                .overlay(RoundedRectangle(cornerRadius: btnR).stroke(p.line, lineWidth: 1))
-                .foregroundStyle(p.ink)
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6.5)
+                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
+                .foregroundStyle(p.muted)
                 .buttonStyle(.plain)
             }
             .padding(.top, 2)
@@ -207,8 +423,8 @@ struct SanctuaryHomeView: View {
         .padding(16)
         .frame(maxWidth: .infinity)
         .sayrCardSurface(palette: p, arch: arch, highlighted: isHovered, showPurfling: true)
-        .offset(y: isHovered ? -2 : 0)
-        .animation(.easeOut(duration: 0.18), value: isHovered)
+        .offset(y: isHovered ? -3 : 0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isHovered)
         .onHover { hovering in ui.hoveredPortal = hovering ? portal : nil }
         .onTapGesture {
             state.enterPortal(portal)

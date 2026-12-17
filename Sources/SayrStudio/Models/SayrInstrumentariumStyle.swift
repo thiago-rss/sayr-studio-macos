@@ -1,4 +1,83 @@
+import AppKit
 import SwiftUI
+
+// MARK: - Native macOS Hardware Vibrancy & Frosted Glass (NSVisualEffectView)
+
+/// Camada nativa de vidro fosco do compositor macOS (CoreAnimation / Metal backdrop blur).
+/// Proporciona refração real atrás de cápsulas, popovers, barras e folhas Smoke & Mirrors.
+public struct SayrNativeGlassBackdrop: NSViewRepresentable {
+    public var material: NSVisualEffectView.Material
+    public var blendingMode: NSVisualEffectView.BlendingMode
+    public var isEmphasized: Bool
+
+    public init(
+        material: NSVisualEffectView.Material = .hudWindow,
+        blendingMode: NSVisualEffectView.BlendingMode = .withinWindow,
+        isEmphasized: Bool = false
+    ) {
+        self.material = material
+        self.blendingMode = blendingMode
+        self.isEmphasized = isEmphasized
+    }
+
+    public func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .active
+        view.isEmphasized = isEmphasized
+        view.wantsLayer = true
+        return view
+    }
+
+    public func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        if nsView.material != material { nsView.material = material }
+        if nsView.blendingMode != blendingMode { nsView.blendingMode = blendingMode }
+        if nsView.isEmphasized != isEmphasized { nsView.isEmphasized = isEmphasized }
+        if nsView.state != .active { nsView.state = .active }
+    }
+}
+
+/// Modificador nativo Smoke & Mirrors com blur real de hardware (`NSVisualEffectView`),
+/// véu tonal do tema ativo, brilho especular superior e borda hairline.
+public struct SayrSmokeGlassModifier: ViewModifier {
+    let palette: SayrPalette
+    let cornerRadius: CGFloat
+    let material: NSVisualEffectView.Material
+    let tintOpacity: Double
+    let borderAccent: Color?
+    let shadowRadius: CGFloat
+
+    public func body(content: Content) -> some View {
+        let p = palette
+        let veilTop = p.isLight ? Color.white.opacity(min(0.88, tintOpacity + 0.14)) : p.panel.opacity(tintOpacity)
+        let veilBot = p.isLight ? p.panel.opacity(tintOpacity) : p.ground.opacity(max(0.28, tintOpacity - 0.08))
+        let hairline = borderAccent ?? p.ink.opacity(p.isLight ? 0.12 : 0.14)
+        let specularTop = Color.white.opacity(p.isLight ? 0.55 : 0.16)
+
+        content
+            .background(
+                ZStack {
+                    SayrNativeGlassBackdrop(material: material, blendingMode: .withinWindow)
+                    LinearGradient(colors: [veilTop, veilBot], startPoint: .top, endPoint: .bottom)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [specularTop, hairline, hairline.opacity(0.65)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.9
+                    )
+                    .allowsHitTesting(false)
+            )
+            .shadow(color: Color.black.opacity(p.isLight ? 0.09 : 0.38), radius: shadowRadius, y: shadowRadius * 0.45)
+    }
+}
 
 // MARK: - Chamfered Octagon Shape (Exact CSS clip-path for Faceted Architecture)
 
@@ -25,7 +104,7 @@ public struct ChamferedOctagon: Shape {
     }
 }
 
-// MARK: - 16 Cultural Geometric Motif Atmosphere (1:1 sayrInstrumentarium.css body::before)
+// MARK: - 16 Cultural Geometric Motif Atmosphere (GPU Metal-Accelerated via drawingGroup)
 
 public struct SayrMotifAtmosphereView: View {
     public let palette: SayrPalette
@@ -42,41 +121,40 @@ public struct SayrMotifAtmosphereView: View {
             palette.ground.ignoresSafeArea()
 
             RadialGradient(
-                colors: [palette.ambientA.opacity(palette.isLight ? 0.65 : 0.85), Color.clear],
+                colors: [palette.ambientA.opacity(palette.isLight ? 0.68 : 0.88), Color.clear],
                 center: UnitPoint(x: 0.16, y: 0.12),
                 startRadius: 10,
-                endRadius: 560
+                endRadius: 580
             )
             .ignoresSafeArea()
 
             RadialGradient(
-                colors: [palette.ambientB.opacity(palette.isLight ? 0.55 : 0.78), Color.clear],
+                colors: [palette.ambientB.opacity(palette.isLight ? 0.56 : 0.80), Color.clear],
                 center: UnitPoint(x: 0.86, y: 0.84),
                 startRadius: 10,
-                endRadius: 520
+                endRadius: 540
             )
             .ignoresSafeArea()
 
             if droneActive {
                 RadialGradient(
-                    colors: [palette.brass.opacity(palette.isLight ? 0.10 : 0.14), Color.clear],
+                    colors: [palette.brass.opacity(palette.isLight ? 0.12 : 0.16), Color.clear],
                     center: .center,
                     startRadius: 20,
-                    endRadius: 480
+                    endRadius: 520
                 )
                 .ignoresSafeArea()
             }
 
-            // Procedural geometric motif layer (matches CSS [data-motif])
+            // Procedural geometric motif layer rasterized on Metal GPU
             Canvas { ctx, size in
-                let opacity: Double = palette.isLight ? 0.085 : 0.072
+                let opacity: Double = palette.isLight ? 0.088 : 0.076
                 let brassStroke = palette.brass.opacity(opacity)
                 let compareStroke = palette.accentBlue.opacity(opacity * 0.92)
                 let microStroke = palette.micro.opacity(opacity * 0.95)
 
                 switch palette.motifFamily {
                 case .astrolabe:
-                    // Astrolabe concentric degree rings + conic radial lines at (82%, 14%)
                     let cx = size.width * 0.82
                     let cy = size.height * 0.14
                     let maxR = hypot(size.width, size.height)
@@ -86,7 +164,6 @@ public struct SayrMotifAtmosphereView: View {
                         ctx.stroke(Path(ellipseIn: rect), with: .color(brassStroke), lineWidth: 1.0)
                         r += 46
                     }
-                    // Degree rays every 30 degrees (compare) and cardinal 90 degrees (brass)
                     for deg in stride(from: 0.0, to: 360.0, by: 30.0) {
                         let rad = deg * .pi / 180.0
                         var ray = Path()
@@ -97,7 +174,6 @@ public struct SayrMotifAtmosphereView: View {
                     }
 
                 case .diamondLattice:
-                    // Girih, Zellige & Sadaf 45-degree geometric diamond lattice
                     let step: CGFloat = 68
                     let span = size.width + size.height
                     var offset: CGFloat = -size.height
@@ -116,14 +192,13 @@ public struct SayrMotifAtmosphereView: View {
                     }
 
                 case .sunburstShamsa:
-                    // Shamsa & Tulip illuminated sunburst halo at (18%, 12%) + concentric micro rings
                     let cx = size.width * 0.18
                     let cy = size.height * 0.12
                     let haloR = max(size.width, size.height) * 0.38
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2)),
                         with: .radialGradient(
-                            Gradient(colors: [palette.brass.opacity(opacity * 1.4), Color.clear]),
+                            Gradient(colors: [palette.brass.opacity(opacity * 1.45), Color.clear]),
                             center: CGPoint(x: cx, y: cy),
                             startRadius: 0,
                             endRadius: haloR
@@ -136,7 +211,6 @@ public struct SayrMotifAtmosphereView: View {
                         ctx.stroke(Path(ellipseIn: rect), with: .color(microStroke), lineWidth: 0.95)
                         r += 58
                     }
-                    // Subtle 16-petal Shamsa star at center
                     for i in 0..<16 {
                         let ang = Double(i) * (.pi / 8.0)
                         var petal = Path()
@@ -146,7 +220,6 @@ public struct SayrMotifAtmosphereView: View {
                     }
 
                 case .orthogonalGrid:
-                    // Kufic orthogonal drafting grid & Ablaq architectural ribs (56pt grid)
                     let cell: CGFloat = 56
                     var x: CGFloat = 0
                     while x <= size.width {
@@ -166,6 +239,7 @@ public struct SayrMotifAtmosphereView: View {
                     }
                 }
             }
+            .drawingGroup()
             .ignoresSafeArea()
         }
         .allowsHitTesting(false)
@@ -195,7 +269,7 @@ public struct SayrMaterialSheenOverlay: View {
         case .lacquer:
             LinearGradient(
                 colors: [
-                    Color.white.opacity(palette.isLight ? 0.14 : 0.07),
+                    Color.white.opacity(palette.isLight ? 0.16 : 0.08),
                     Color.clear,
                     palette.brass.opacity(0.05)
                 ],
@@ -217,7 +291,7 @@ public struct SayrMaterialSheenOverlay: View {
         case .stone, .obsidian:
             LinearGradient(
                 colors: [
-                    Color.white.opacity(palette.isLight ? 0.12 : 0.05),
+                    Color.white.opacity(palette.isLight ? 0.14 : 0.06),
                     Color.clear,
                     palette.brass.opacity(0.04)
                 ],
@@ -240,7 +314,7 @@ public struct SayrMaterialSheenOverlay: View {
     }
 }
 
-// MARK: - Top Purfling Inlay Crown Line (::before on Stages & Cards)
+// MARK: - Top Purfling Inlay Crown Line
 
 public struct SayrPurflingLine: View {
     public let palette: SayrPalette
@@ -264,7 +338,7 @@ public struct SayrPurflingLine: View {
     }
 }
 
-// MARK: - Topbar Gilded Gradient Rule (::after on Topbars)
+// MARK: - Topbar Gilded Gradient Rule
 
 public struct SayrTopbarGildedRule: View {
     public let palette: SayrPalette
@@ -313,13 +387,11 @@ public struct SayrBrandMedallionView: View {
             let cy = sz.height * 0.5
             let r = min(sz.width, sz.height) * 0.44
 
-            // Outer brass ring
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
                 with: .color(palette.brass),
                 lineWidth: max(1.0, size * 0.05)
             )
-            // Inner delicate ring
             let r2 = r * 0.72
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: cx - r2, y: cy - r2, width: r2 * 2, height: r2 * 2)),
@@ -327,7 +399,6 @@ public struct SayrBrandMedallionView: View {
                 lineWidth: max(0.7, size * 0.03)
             )
 
-            // 8-point Rub el Hizb / Shamsiyya octagram (two rotated squares)
             for rot in [0.0, Double.pi / 4.0] {
                 var sq = Path()
                 for i in 0..<4 {
@@ -339,7 +410,6 @@ public struct SayrBrandMedallionView: View {
                 ctx.stroke(sq, with: .color(palette.brass.opacity(0.92)), lineWidth: max(0.9, size * 0.04))
             }
 
-            // Center pearl / micro accent dot
             let cr = r * 0.22
             ctx.fill(
                 Path(ellipseIn: CGRect(x: cx - cr, y: cy - cr, width: cr * 2, height: cr * 2)),
@@ -363,11 +433,8 @@ public struct SayrBrandMedallionView: View {
     }
 }
 
-// MARK: - View Modifiers for Architectural Fidelity (Palco Aberto Zero-Caixa × 4 Arquiteturas)
+// MARK: - View Modifiers for Architectural Fidelity (Palco Aberto Zero-Caixa × Native macOS Glass)
 
-/// Palco Aberto Protagonista (1:1 Web `.studio-stage` / `.wheel-stage-host` Zero-Caixa):
-/// Transparente, sem moldura retangular, sem bordas e sem sombra de caixa — apenas
-/// um holofote radial sutil que destaca o instrumento diretamente sobre a atmosfera geométrica.
 public struct SayrStageWellModifier: ViewModifier {
     let palette: SayrPalette
     let arch: SayrArchitecture
@@ -377,21 +444,20 @@ public struct SayrStageWellModifier: ViewModifier {
             .background(
                 RadialGradient(
                     colors: [
-                        palette.stageSpot.opacity(palette.isLight ? 0.36 : 0.48),
-                        palette.brass.opacity(palette.isLight ? 0.04 : 0.05),
+                        palette.stageSpot.opacity(palette.isLight ? 0.38 : 0.52),
+                        palette.brass.opacity(palette.isLight ? 0.04 : 0.06),
                         Color.clear
                     ],
                     center: .center,
                     startRadius: 12,
-                    endRadius: 380
+                    endRadius: 400
                 )
                 .allowsHitTesting(false)
             )
     }
 }
 
-/// Superfície translúcida leve para painéis auxiliares, decks recolhíveis e cartões editoriais.
-/// Elimina caixas opacas pesadas e bordas duplas mantendo a identidade das 4 arquiteturas.
+/// Superfície de vidro fosco nativo macOS (NSVisualEffectView + refração especular + 4 arquiteturas)
 public struct SayrCardSurfaceModifier: ViewModifier {
     let palette: SayrPalette
     let arch: SayrArchitecture
@@ -402,36 +468,43 @@ public struct SayrCardSurfaceModifier: ViewModifier {
         let r = arch.cardRadius
         let glassFill = LinearGradient(
             colors: [
-                palette.elevated.opacity(palette.isLight ? 0.72 : 0.58),
-                palette.panel.opacity(palette.isLight ? 0.64 : 0.48)
+                palette.isLight ? Color.white.opacity(0.62) : palette.elevated.opacity(0.50),
+                palette.panel.opacity(palette.isLight ? 0.54 : 0.42)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+        let rimTop = Color.white.opacity(palette.isLight ? 0.55 : 0.16)
+        let rimBot = highlighted ? palette.brass.opacity(0.62) : palette.ink.opacity(palette.isLight ? 0.10 : 0.12)
 
         Group {
             if arch == .faceted {
                 content
                     .background(
                         ZStack {
+                            SayrNativeGlassBackdrop(material: .hudWindow, blendingMode: .withinWindow)
                             ChamferedOctagon(chamfer: arch.chamferSize).fill(glassFill)
                             SayrMaterialSheenOverlay(palette: palette)
-                                .clipShape(ChamferedOctagon(chamfer: arch.chamferSize))
                         }
+                        .clipShape(ChamferedOctagon(chamfer: arch.chamferSize))
                     )
                     .overlay(
                         ChamferedOctagon(chamfer: arch.chamferSize)
-                            .stroke(highlighted ? palette.brass.opacity(0.65) : palette.line.opacity(0.55), lineWidth: highlighted ? 1.2 : 0.75)
+                            .stroke(
+                                LinearGradient(colors: [rimTop, rimBot], startPoint: .top, endPoint: .bottom),
+                                lineWidth: highlighted ? 1.2 : 0.8
+                            )
                     )
                     .clipShape(ChamferedOctagon(chamfer: arch.chamferSize))
             } else {
                 content
                     .background(
                         ZStack {
-                            RoundedRectangle(cornerRadius: r).fill(glassFill)
+                            SayrNativeGlassBackdrop(material: .hudWindow, blendingMode: .withinWindow)
+                            RoundedRectangle(cornerRadius: r, style: .continuous).fill(glassFill)
                             SayrMaterialSheenOverlay(palette: palette)
-                                .clipShape(RoundedRectangle(cornerRadius: r))
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
                     )
                     .overlay(alignment: .top) {
                         if showPurfling && highlighted {
@@ -442,23 +515,26 @@ public struct SayrCardSurfaceModifier: ViewModifier {
                     .overlay {
                         if arch == .monolith {
                             ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: r)
-                                    .stroke(highlighted ? palette.brass.opacity(0.65) : palette.line.opacity(0.5), lineWidth: 0.8)
+                                RoundedRectangle(cornerRadius: r, style: .continuous)
+                                    .stroke(highlighted ? palette.brass.opacity(0.65) : palette.line.opacity(0.45), lineWidth: 0.8)
                                 Rectangle()
                                     .fill(palette.brass.opacity(0.82))
                                     .frame(width: 2)
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: r))
+                            .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
                             .allowsHitTesting(false)
                         } else {
-                            RoundedRectangle(cornerRadius: r)
-                                .stroke(highlighted ? palette.brass.opacity(0.60) : palette.line.opacity(0.45), lineWidth: highlighted ? 1.15 : 0.7)
+                            RoundedRectangle(cornerRadius: r, style: .continuous)
+                                .stroke(
+                                    LinearGradient(colors: [rimTop, rimBot], startPoint: .top, endPoint: .bottom),
+                                    lineWidth: highlighted ? 1.15 : 0.8
+                                )
                                 .allowsHitTesting(false)
                         }
                     }
             }
         }
-        .shadow(color: palette.stageShadow.opacity(0.28), radius: 10, y: 4)
+        .shadow(color: Color.black.opacity(palette.isLight ? 0.08 : 0.30), radius: highlighted ? 16 : 10, y: highlighted ? 7 : 4)
     }
 }
 
@@ -474,6 +550,26 @@ public extension View {
         showPurfling: Bool = true
     ) -> some View {
         modifier(SayrCardSurfaceModifier(palette: palette, arch: arch, highlighted: highlighted, showPurfling: showPurfling))
+    }
+
+    func sayrSmokeGlass(
+        palette: SayrPalette,
+        cornerRadius: CGFloat = 22,
+        material: NSVisualEffectView.Material = .hudWindow,
+        tintOpacity: Double = 0.56,
+        borderAccent: Color? = nil,
+        shadowRadius: CGFloat = 20
+    ) -> some View {
+        modifier(
+            SayrSmokeGlassModifier(
+                palette: palette,
+                cornerRadius: cornerRadius,
+                material: material,
+                tintOpacity: tintOpacity,
+                borderAccent: borderAccent,
+                shadowRadius: shadowRadius
+            )
+        )
     }
 }
 
@@ -492,9 +588,9 @@ public struct SayrLiveLevelMeterView: View {
         HStack(spacing: 5) {
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(palette.ground.opacity(0.85))
+                    .fill(palette.ground.opacity(0.75))
                     .frame(width: 58, height: 6)
-                    .overlay(Capsule().stroke(palette.line, lineWidth: 0.6))
+                    .overlay(Capsule().stroke(palette.ink.opacity(0.14), lineWidth: 0.6))
 
                 Capsule()
                     .fill(

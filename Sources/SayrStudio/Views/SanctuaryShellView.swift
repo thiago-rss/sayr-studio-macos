@@ -378,7 +378,12 @@ struct SanctuaryShellView: View {
         }
         .padding(.horizontal, isNarrow ? 5 : 7)
         .padding(.bottom, 10)
-        .background(p.ground.opacity(p.isLight ? 0.36 : 0.32))
+        .background {
+            ZStack {
+                SayrNativeGlassBackdrop(material: .sidebar, blendingMode: .withinWindow)
+                p.ground.opacity(p.isLight ? 0.38 : 0.34)
+            }
+        }
         .overlay(alignment: .trailing) {
             Rectangle().fill(hairline).frame(width: 0.8)
         }
@@ -958,15 +963,14 @@ struct SanctuaryShellView: View {
             }
             .padding(22)
             .frame(width: 640)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(p.panel.opacity(p.isLight ? 0.94 : 0.92))
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.74 : 0.68,
+                borderAccent: p.brass.opacity(0.32),
+                shadowRadius: 32
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(p.brass.opacity(0.28), lineWidth: 0.9)
-            )
-            .shadow(color: Color.black.opacity(p.isLight ? 0.16 : 0.56), radius: 32, y: 16)
         }
     }
 
@@ -1095,15 +1099,14 @@ struct SanctuaryShellView: View {
             }
             .padding(20)
             .frame(width: 540)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(p.panel.opacity(p.isLight ? 0.94 : 0.92))
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.74 : 0.68,
+                borderAccent: p.brass.opacity(0.32),
+                shadowRadius: 32
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(p.brass.opacity(0.28), lineWidth: 0.9)
-            )
-            .shadow(color: Color.black.opacity(p.isLight ? 0.16 : 0.56), radius: 32, y: 16)
         }
     }
 

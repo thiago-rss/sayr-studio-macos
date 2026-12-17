@@ -104,24 +104,7 @@ struct ThemeGalleryView: View {
             }
             .padding(22)
             .frame(maxWidth: 940, maxHeight: 680)
-            .background(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                p.isLight ? Color.white.opacity(0.94) : p.panel.opacity(0.94),
-                                p.isLight ? p.panel.opacity(0.92) : p.ground.opacity(0.95)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .stroke(p.brass.opacity(0.28), lineWidth: 0.9)
-            )
-            .shadow(color: Color.black.opacity(p.isLight ? 0.18 : 0.62), radius: 36, y: 18)
+            .sayrSmokeGlass(palette: p, cornerRadius: 26, material: .hudWindow, tintOpacity: p.isLight ? 0.80 : 0.76, borderAccent: p.brass.opacity(0.30), shadowRadius: 36)
             .padding(24)
         }
     }

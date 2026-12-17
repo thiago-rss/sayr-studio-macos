@@ -57,8 +57,6 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
 
     var body: some View {
         let p = palette
-        let veilTop = p.isLight ? Color.white.opacity(0.68) : p.panel.opacity(0.62)
-        let veilBot = p.isLight ? p.panel.opacity(0.56) : p.ground.opacity(0.50)
 
         HStack(spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
@@ -125,21 +123,16 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
             }
         }
         .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: capsuleCorner, style: .continuous)
-                .fill(LinearGradient(colors: [veilTop, veilBot], startPoint: .top, endPoint: .bottom))
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: capsuleCorner,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.58 : 0.48,
+            shadowRadius: 18
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: capsuleCorner, style: .continuous)
-                .stroke(hairlineColor, lineWidth: 0.9)
-        )
-        .shadow(color: Color.black.opacity(p.isLight ? 0.08 : 0.34), radius: 18, y: 8)
         .overlay(alignment: .top) {
             if let activeIdx = controller.openIndex,
                let activeSeg = segments.first(where: { $0.id == activeIdx }) {
-                let popTop = p.isLight ? Color.white.opacity(0.92) : p.panel.opacity(0.92)
-                let popBot = p.isLight ? p.panel.opacity(0.88) : p.ground.opacity(0.94)
-
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Image(systemName: activeSeg.icon)
@@ -183,15 +176,14 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 15)
                 .frame(maxWidth: 740)
-                .background(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(LinearGradient(colors: [popTop, popBot], startPoint: .top, endPoint: .bottom))
+                .sayrSmokeGlass(
+                    palette: p,
+                    cornerRadius: 24,
+                    material: .popover,
+                    tintOpacity: p.isLight ? 0.78 : 0.72,
+                    borderAccent: p.brass.opacity(0.36),
+                    shadowRadius: 30
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(p.brass.opacity(0.32), lineWidth: 0.9)
-                )
-                .shadow(color: Color.black.opacity(p.isLight ? 0.16 : 0.56), radius: 30, y: 16)
                 .offset(y: 56)
                 .zIndex(200)
                 .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))

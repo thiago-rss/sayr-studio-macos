@@ -27,8 +27,6 @@ struct MusicalStaffView: View {
         let entity = state.activeEntity
         let notes = buildStaffNotes(entity: entity)
         let hairline = p.ink.opacity(p.isLight ? 0.11 : 0.13)
-        let veilTop = p.isLight ? Color.white.opacity(0.60) : p.panel.opacity(0.46)
-        let veilBot = p.isLight ? p.panel.opacity(0.48) : p.ground.opacity(0.36)
 
         VStack(spacing: 6) {
             // Cabeçalho minimalista integrado à folha de vidro fumê
@@ -108,15 +106,7 @@ struct MusicalStaffView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(LinearGradient(colors: [veilTop, veilBot], startPoint: .top, endPoint: .bottom))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(hairline, lineWidth: 0.9)
-        )
-        .shadow(color: Color.black.opacity(p.isLight ? 0.06 : 0.24), radius: 14, y: 6)
+        .sayrSmokeGlass(palette: p, cornerRadius: 22, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 14)
     }
 
     private struct StaffNoteItem: Identifiable {
