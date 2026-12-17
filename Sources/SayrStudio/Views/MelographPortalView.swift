@@ -7,6 +7,7 @@ private final class MelographPortalUI: ObservableObject {
     @Published var drawerOpen: Bool = false
     @Published var targetStepQ: Int = 0
     @Published var targetHits: Int = 0
+    @Published var lastCountedTargetQ: Int? = nil
 }
 
 struct MelographPortalView: View {
@@ -45,7 +46,7 @@ struct MelographPortalView: View {
             return abs(cur.quarterTone - Double(targetAbsQ)) <= 0.30
         }()
 
-        // CELESTIAL V7: True Full-Bleed Edge-to-Edge Optical Sanctuary
+        // CELESTIAL V7: Full-Bleed Edge-to-Edge Optical Sanctuary (Metal GPU + Native NSVisualEffectView)
         ZStack {
             // Subtle ambient radial sanctuary glow
             RadialGradient(
@@ -56,7 +57,7 @@ struct MelographPortalView: View {
             )
             .allowsHitTesting(false)
 
-            // LAYER 0: Full-Bleed Edge-to-Edge Optical Lens Canvas
+            // LAYER 0: Full-Bleed Edge-to-Edge Optical Lens Canvas (Metal GPU rasterized)
             Group {
                 switch ui.lens {
                 case 1:
@@ -75,7 +76,7 @@ struct MelographPortalView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // LAYER 1: Open-Air Sacred Astrolabe Idle Sanctuary (Zero Card Box!)
+            // LAYER 1: Open-Air Sacred Astrolabe Idle Sanctuary (Zero Card Box)
             if showIdleOverlay {
                 idleAstrolabeSanctuary(entity: entity, palette: p, arch: arch)
                     .transition(.opacity)
@@ -100,7 +101,7 @@ struct MelographPortalView: View {
                     }
                     .zIndex(60)
 
-                    // Compact Floating Mic / Offline Status Pod
+                    // Compact Floating Mic / Offline Status Pod (Native Vibrancy)
                     if isOffline {
                         Button {
                             state.clearOfflineMelograph()
@@ -109,8 +110,7 @@ struct MelographPortalView: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.80 : 0.66)))
-                                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                                .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.60 : 0.48, borderAccent: p.brass.opacity(0.55), shadowRadius: 12)
                                 .foregroundStyle(p.ink)
                         }
                         .buttonStyle(.plain)
@@ -122,15 +122,21 @@ struct MelographPortalView: View {
                                 Circle()
                                     .fill(state.micListening ? p.statusDanger : p.muted.opacity(0.55))
                                     .frame(width: 7, height: 7)
+                                    .shadow(color: state.micListening ? p.statusDanger.opacity(0.75) : .clear, radius: 4)
                                 Text(state.micListening ? "Mic Ativo" : "Ativar Mic")
                                     .font(.system(size: 11, weight: .semibold))
                             }
                             .padding(.horizontal, 13)
                             .padding(.vertical, 8)
-                            .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.22) : p.panel.opacity(p.isLight ? 0.78 : 0.62)))
-                            .overlay(Capsule().stroke(state.micListening ? p.statusDanger.opacity(0.85) : p.brass.opacity(0.45), lineWidth: 0.9))
+                            .sayrSmokeGlass(
+                                palette: p,
+                                cornerRadius: 999,
+                                material: .hudWindow,
+                                tintOpacity: state.micListening ? 0.36 : (p.isLight ? 0.60 : 0.48),
+                                borderAccent: state.micListening ? p.statusDanger.opacity(0.85) : p.brass.opacity(0.45),
+                                shadowRadius: 12
+                            )
                             .foregroundStyle(p.ink)
-                            .shadow(color: p.stageShadow.opacity(0.32), radius: 12, y: 4)
                         }
                         .buttonStyle(.plain)
                     }
@@ -139,11 +145,10 @@ struct MelographPortalView: View {
                 .padding(.top, 10)
                 .zIndex(60)
 
-                // Contextual Floating Smoked-Mirror Strobe HUD (sayr-strobe-hud)
+                // Contextual Floating Smoked-Mirror Strobe HUD (Native NSVisualEffectView)
                 if showIdleOverlay {
-                    // Quiet Slim Idle Ribbon
                     HStack(spacing: 8) {
-                        Circle().fill(p.brass.opacity(0.75)).frame(width: 6, height: 6)
+                        Circle().fill(p.brass.opacity(0.82)).frame(width: 6, height: 6)
                         Text(entity.title)
                             .font(.system(size: 11.5, weight: .semibold, design: arch.headingDesign))
                             .foregroundStyle(p.ink)
@@ -153,12 +158,9 @@ struct MelographPortalView: View {
                     }
                     .padding(.horizontal, 15)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.68 : 0.52)))
-                    .overlay(Capsule().stroke(p.line.opacity(0.42), lineWidth: 0.85))
-                    .shadow(color: p.stageShadow.opacity(0.25), radius: 10, y: 4)
+                    .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 12)
                     .zIndex(20)
                 } else {
-                    // Expanded Celestial V7 Strobe Deviation HUD with Animated Diagonal Strobe & Komas
                     celestialStrobeHud(
                         cursorSample: cursorSample,
                         cents: cents,
@@ -172,7 +174,7 @@ struct MelographPortalView: View {
                     .zIndex(20)
                 }
 
-                // Floating Call & Lock ("Ouvir e Cravar") Pill
+                // Floating Call & Lock ("Ouvir e Cravar") Pill with Hit Counter
                 if ui.dockMode == 1 {
                     HStack(spacing: 12) {
                         Label("OUVIR E CRAVAR", systemImage: "target")
@@ -193,6 +195,12 @@ struct MelographPortalView: View {
                                 .foregroundStyle(p.statusOk)
                         }
 
+                        if ui.targetHits > 0 {
+                            Text("Acertos: \(ui.targetHits)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.statusOk)
+                        }
+
                         Button {
                             state.playNote(quarterTone: targetAbsQ, velocity: 0.88, recordToMotif: false)
                         } label: {
@@ -206,6 +214,10 @@ struct MelographPortalView: View {
                         .buttonStyle(.plain)
 
                         Button {
+                            if targetLocked && ui.lastCountedTargetQ != targetAbsQ {
+                                ui.targetHits += 1
+                                ui.lastCountedTargetQ = targetAbsQ
+                            }
                             pickNextCallAndLockTarget(entity: entity)
                         } label: {
                             Label("Próxima", systemImage: "forward.fill")
@@ -218,10 +230,21 @@ struct MelographPortalView: View {
                         .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 6.5)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.78 : 0.64)))
-                    .overlay(Capsule().stroke(targetLocked ? p.statusOk : p.brass.opacity(0.48), lineWidth: 0.9))
-                    .shadow(color: p.stageShadow.opacity(0.32), radius: 14, y: 5)
+                    .padding(.vertical, 7)
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.64 : 0.54,
+                        borderAccent: targetLocked ? p.statusOk : p.brass.opacity(0.48),
+                        shadowRadius: 16
+                    )
+                    .onChange(of: targetLocked) { _, locked in
+                        if locked && ui.lastCountedTargetQ != targetAbsQ {
+                            ui.targetHits += 1
+                            ui.lastCountedTargetQ = targetAbsQ
+                        }
+                    }
                     .zIndex(20)
                 }
 
@@ -264,7 +287,6 @@ struct MelographPortalView: View {
 
     private func idleAstrolabeSanctuary(entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         ZStack {
-            // Soft radial vignette so open-air typography is razor-sharp without any box border
             RadialGradient(
                 colors: [
                     p.ground.opacity(p.isLight ? 0.84 : 0.78),
@@ -279,7 +301,7 @@ struct MelographPortalView: View {
             .allowsHitTesting(false)
 
             VStack(spacing: 13) {
-                // 132pt Animated Dual-Rotation Sacred Astrolabe
+                // 132pt Animated Dual-Rotation Sacred Astrolabe (Metal GPU)
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, sz in
@@ -288,7 +310,6 @@ struct MelographPortalView: View {
                         let innerR: CGFloat = 42
                         let corePulse: CGFloat = 1.0 + 0.08 * CGFloat(sin(t * 2.2))
 
-                        // Ambient brass halo
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: c.x - outerR * 1.12, y: c.y - outerR * 1.12, width: outerR * 2.24, height: outerR * 2.24)),
                             with: .radialGradient(
@@ -299,7 +320,6 @@ struct MelographPortalView: View {
                             )
                         )
 
-                        // Outer rotating compass ring (clockwise)
                         let cw = t * 0.16
                         ctx.stroke(
                             Path(ellipseIn: CGRect(x: c.x - outerR, y: c.y - outerR, width: outerR * 2, height: outerR * 2)),
@@ -322,7 +342,6 @@ struct MelographPortalView: View {
                             ctx.stroke(tick, with: .color(p.brass.opacity(major ? 0.85 : 0.35)), lineWidth: major ? 1.4 : 0.8)
                         }
 
-                        // Inner counter-rotating 8-point sacred star
                         let ccw = -t * 0.22
                         var star = Path()
                         for i in 0..<16 {
@@ -335,7 +354,6 @@ struct MelographPortalView: View {
                         ctx.fill(star, with: .color(p.brass.opacity(0.08)))
                         ctx.stroke(star, with: .color(p.micro.opacity(0.62)), lineWidth: 1.1)
 
-                        // Glowing pearl center core
                         let coreR: CGFloat = 10.5 * corePulse
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: c.x - coreR * 1.9, y: c.y - coreR * 1.9, width: coreR * 3.8, height: coreR * 3.8)),
@@ -351,6 +369,7 @@ struct MelographPortalView: View {
                             )
                         )
                     }
+                    .drawingGroup()
                     .frame(width: 132, height: 132)
                 }
 
@@ -416,8 +435,7 @@ struct MelographPortalView: View {
                             .font(.system(size: 11.5, weight: .semibold))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8.5)
-                            .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.65 : 0.48)))
-                            .overlay(Capsule().stroke(p.line.opacity(0.50), lineWidth: 0.9))
+                            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 8)
                             .foregroundStyle(p.ink)
                     }
                     .buttonStyle(.plain)
@@ -427,7 +445,7 @@ struct MelographPortalView: View {
         }
     }
 
-    // MARK: - Celestial V7 Smoked-Mirror Strobe Deviation HUD
+    // MARK: - Celestial V7 Smoked-Mirror Strobe Deviation HUD (Native Vibrancy + Metal)
 
     private func celestialStrobeHud(
         cursorSample: PitchSample?,
@@ -442,7 +460,6 @@ struct MelographPortalView: View {
         let inTune = active && abs(cents) <= 15.0
 
         return HStack(spacing: 14) {
-            // Note & Frequency
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(cursorSample?.noteLabel ?? state.lastPlayedLabel)
                     .font(.system(size: 22, weight: .bold, design: arch.headingDesign))
@@ -459,7 +476,6 @@ struct MelographPortalView: View {
                 }
             }
 
-            // Animated Diagonal Strobe Band + ±15¢ Lock Zone + Glowing 3px Needle
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, sz in
@@ -470,13 +486,12 @@ struct MelographPortalView: View {
                     let clipPath = Path(roundedRect: trackRect, cornerRadius: 8)
                     ctx.fill(clipPath, with: .color(p.control.opacity(p.isLight ? 0.55 : 0.72)))
 
-                    // Animated diagonal strobe bands (drift proportional to cents; calm when locked)
                     ctx.drawLayer { layer in
                         layer.clip(to: clipPath)
                         let speed = active ? (inTune ? 0.0 : cents * 1.45) : 0.0
                         let spacing: CGFloat = 18.0
                         let phase = CGFloat((t * speed).truncatingRemainder(dividingBy: Double(spacing)))
-                        let bandColor = inTune ? p.statusOk.opacity(0.14) : (active ? p.brass.opacity(0.15) : p.muted.opacity(0.06))
+                        let bandColor = inTune ? p.statusOk.opacity(0.16) : (active ? p.brass.opacity(0.16) : p.muted.opacity(0.06))
                         var x = -spacing * 2 + phase
                         while x < w + spacing * 2 {
                             var stripe = Path()
@@ -490,35 +505,32 @@ struct MelographPortalView: View {
                         }
                     }
 
-                    // ±15¢ Green Center Lock Zone
                     let tolW = trackRect.width * (30.0 / 100.0)
                     let tolRect = CGRect(x: midX - tolW / 2, y: trackRect.minY, width: tolW, height: trackRect.height)
-                    ctx.fill(Path(roundedRect: tolRect, cornerRadius: 4), with: .color(p.statusOk.opacity(inTune ? 0.28 : 0.14)))
+                    ctx.fill(Path(roundedRect: tolRect, cornerRadius: 4), with: .color(p.statusOk.opacity(inTune ? 0.30 : 0.14)))
 
-                    // Center 0¢ hairline
                     var midLine = Path()
                     midLine.move(to: CGPoint(x: midX, y: trackRect.minY))
                     midLine.addLine(to: CGPoint(x: midX, y: trackRect.maxY))
-                    ctx.stroke(midLine, with: .color(p.statusOk.opacity(0.85)), lineWidth: 1.4)
+                    ctx.stroke(midLine, with: .color(p.statusOk.opacity(0.88)), lineWidth: 1.4)
 
-                    // Thin 3px glowing needle
                     if active {
                         let clamped = max(-50.0, min(50.0, cents))
                         let nx = midX + CGFloat(clamped / 50.0) * (trackRect.width / 2)
                         let needleColor = inTune ? p.statusOk : p.micro
-                        let glowRect = CGRect(x: nx - 5, y: 3, width: 10, height: h - 6)
-                        ctx.fill(Path(roundedRect: glowRect, cornerRadius: 5), with: .color(needleColor.opacity(0.32)))
-                        let needleRect = CGRect(x: nx - 1.5, y: 3, width: 3, height: h - 6)
+                        let glowRect = CGRect(x: nx - 5.5, y: 2.5, width: 11, height: h - 5)
+                        ctx.fill(Path(roundedRect: glowRect, cornerRadius: 5.5), with: .color(needleColor.opacity(0.35)))
+                        let needleRect = CGRect(x: nx - 1.5, y: 2.5, width: 3, height: h - 5)
                         ctx.fill(Path(roundedRect: needleRect, cornerRadius: 1.5), with: .color(needleColor))
                     }
 
                     ctx.stroke(clipPath, with: .color(p.line.opacity(0.45)), lineWidth: 0.8)
                 }
             }
+            .drawingGroup()
             .frame(maxWidth: 340)
             .frame(height: 36)
 
-            // Cents, Komas (53-TET), and Accuracy Pills
             HStack(spacing: 8) {
                 hudMetricPill(kicker: "CENTS", value: active ? String(format: "%+.1f¢", cents) : "—", color: inTune ? p.statusOk : p.micro, palette: p)
                 hudMetricPill(kicker: "KOMAS", value: active ? String(format: "%+.2fk", komas) : "—", color: p.accentBlue, palette: p)
@@ -527,18 +539,14 @@ struct MelographPortalView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .background(
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [p.panel.opacity(p.isLight ? 0.84 : 0.72), p.elevated.opacity(p.isLight ? 0.72 : 0.58)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: 999,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.64 : 0.52,
+            borderAccent: inTune ? p.statusOk.opacity(0.72) : nil,
+            shadowRadius: 18
         )
-        .overlay(Capsule().stroke(inTune ? p.statusOk.opacity(0.65) : p.line.opacity(0.48), lineWidth: 0.9))
-        .shadow(color: p.stageShadow.opacity(0.38), radius: 18, y: 8)
     }
 
     private func hudMetricPill(kicker: String, value: String, color: Color, palette p: SayrPalette) -> some View {
@@ -553,8 +561,8 @@ struct MelographPortalView: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(p.panel.opacity(p.isLight ? 0.45 : 0.34)))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(p.line.opacity(0.32), lineWidth: 0.75))
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(p.ink.opacity(0.10), lineWidth: 0.75))
     }
 
     // MARK: - Floating Right-Side Diagnostics Drawer (.sayr-drawer)
@@ -582,18 +590,17 @@ struct MelographPortalView: View {
                 }
                 Spacer()
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { ui.drawerOpen = false }
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen = false }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(p.muted)
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(p.panel.opacity(0.45)))
+                        .background(Circle().fill(p.ink.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
             }
 
-            // Summary KPI Row
             HStack(spacing: 8) {
                 drawerKpi(label: "±15¢", value: activeSamples.isEmpty ? "—" : "\(accuracyPct)%", color: accuracyPct >= 75 ? p.statusOk : p.brass, palette: p)
                 drawerKpi(label: "ERRO MÉDIO", value: activeSamples.isEmpty ? "—" : String(format: "±%.1f¢", avgAbsCents), color: p.ink, palette: p)
@@ -614,7 +621,6 @@ struct MelographPortalView: View {
                         let deg = idx < entity.degrees.count ? entity.degrees[idx] : "\(idx + 1)"
                         let isMicro = step % 2 != 0
 
-                        // Match samples belonging to this pitch class (modulo 24)
                         let matching = activeSamples.filter { s in
                             let nearestQ = Int(round(s.quarterTone))
                             let rel = ((nearestQ - state.rootQ) % 24 + 24) % 24
@@ -661,8 +667,8 @@ struct MelographPortalView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.panel.opacity(p.isLight ? 0.45 : 0.30)))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(isMicro ? p.micro.opacity(0.42) : p.line.opacity(0.32), lineWidth: 0.8))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(isMicro ? p.micro.opacity(0.42) : p.ink.opacity(0.10), lineWidth: 0.8))
                         }
                         .buttonStyle(.plain)
                     }
@@ -671,21 +677,13 @@ struct MelographPortalView: View {
         }
         .padding(14)
         .frame(width: 304)
-        .background(
-            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [p.panel.opacity(p.isLight ? 0.86 : 0.74), p.elevated.opacity(p.isLight ? 0.74 : 0.60)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: sheetRadius,
+            material: .popover,
+            tintOpacity: p.isLight ? 0.68 : 0.58,
+            shadowRadius: 24
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
-                .stroke(p.line.opacity(0.50), lineWidth: 0.9)
-        )
-        .shadow(color: p.stageShadow.opacity(0.42), radius: 22, y: 10)
     }
 
     private func drawerKpi(label: String, value: String, color: Color, palette p: SayrPalette) -> some View {
@@ -700,15 +698,14 @@ struct MelographPortalView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.panel.opacity(p.isLight ? 0.46 : 0.32)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(p.line.opacity(0.32), lineWidth: 0.75))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(p.ink.opacity(0.10), lineWidth: 0.75))
     }
 
-    // MARK: - Bottom Floating Liquid-Glass Dock (sayr-dock)
+    // MARK: - Bottom Floating Liquid-Glass Dock (Native NSVisualEffectView)
 
     private func floatingGlassDock(isOffline: Bool, entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         HStack(spacing: 8) {
-            // 3 Optical Lens Switcher
             HStack(spacing: 2) {
                 lensPill("Linear", icon: "waveform.path.ecg", active: ui.lens == 0, palette: p) { ui.lens = 0 }
                 lensPill("Polar 360°", icon: "circle.dashed", active: ui.lens == 1, palette: p) { ui.lens = 1 }
@@ -717,7 +714,6 @@ struct MelographPortalView: View {
 
             Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
 
-            // Mode Switcher
             HStack(spacing: 2) {
                 lensPill("Ao Vivo", icon: "waveform", active: ui.dockMode == 0, palette: p) {
                     ui.dockMode = 0
@@ -772,7 +768,7 @@ struct MelographPortalView: View {
             .help("Limpar traçado")
 
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { ui.drawerOpen.toggle() }
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }
             } label: {
                 Label("Diagnóstico", systemImage: "sidebar.right")
                     .font(.system(size: 10.5, weight: ui.drawerOpen ? .bold : .semibold))
@@ -786,29 +782,34 @@ struct MelographPortalView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [p.panel.opacity(p.isLight ? 0.84 : 0.72), p.elevated.opacity(p.isLight ? 0.72 : 0.58)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: 999,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.64 : 0.54,
+            shadowRadius: 20
         )
-        .overlay(Capsule().stroke(p.line.opacity(0.50), lineWidth: 0.9))
-        .shadow(color: p.stageShadow.opacity(0.42), radius: 20, y: 8)
     }
 
     private func pickNextCallAndLockTarget(entity: ActiveEntitySnapshot) {
         let candidates = entity.steps24.filter { $0 != ui.targetStepQ }
         let chosen = candidates.randomElement() ?? (entity.steps24.first ?? 0)
         ui.targetStepQ = chosen
+        ui.lastCountedTargetQ = nil
         let targetQ = 96 + state.rootQ + chosen
         state.playNote(quarterTone: targetQ, velocity: 0.88, recordToMotif: false)
     }
 
-    // MARK: - Lens 0: Full-Bleed Linear Corridors
+    // MARK: - Dynamic Intonation Color Helper
+
+    private func intonationColor(forCents cents: Double, palette p: SayrPalette) -> Color {
+        let absC = abs(cents)
+        if absC <= 15.0 { return p.statusOk }
+        if absC <= 30.0 { return p.brass }
+        return p.micro
+    }
+
+    // MARK: - Lens 0: Full-Bleed Linear Corridors (Metal GPU + Smooth Bezier + Intonation Glow)
 
     private func linearLensView(
         entity: ActiveEntitySnapshot,
@@ -868,32 +869,54 @@ struct MelographPortalView: View {
                 let pts = Array(activeSamples[startIdx..<endIdx])
                 guard !pts.isEmpty else { return }
 
-                var curve = Path()
-                var area = Path()
-                for (i, sample) in pts.enumerated() {
+                let coords: [CGPoint] = pts.enumerated().map { i, sample in
                     let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
                     let clampedQ = max(minQ, min(maxQ, sample.quarterTone))
                     let y = padTop + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
-                    if i == 0 {
-                        curve.move(to: CGPoint(x: x, y: y))
-                        area.move(to: CGPoint(x: x, y: padTop + plotH))
-                        area.addLine(to: CGPoint(x: x, y: y))
-                    } else {
-                        curve.addLine(to: CGPoint(x: x, y: y))
-                        area.addLine(to: CGPoint(x: x, y: y))
-                    }
-                    if i == pts.count - 1 {
-                        area.addLine(to: CGPoint(x: x, y: padTop + plotH))
-                        area.closeSubpath()
-                    }
+                    return CGPoint(x: x, y: y)
                 }
+
+                // Smooth quadratic area fill
+                var area = Path()
+                area.move(to: CGPoint(x: coords[0].x, y: padTop + plotH))
+                area.addLine(to: coords[0])
+                if coords.count > 1 {
+                    for i in 1..<coords.count {
+                        let prev = coords[i - 1]
+                        let curr = coords[i]
+                        let mid = CGPoint(x: (prev.x + curr.x) * 0.5, y: (prev.y + curr.y) * 0.5)
+                        area.addQuadCurve(to: mid, control: prev)
+                    }
+                    area.addLine(to: coords[coords.count - 1])
+                }
+                area.addLine(to: CGPoint(x: coords[coords.count - 1].x, y: padTop + plotH))
+                area.closeSubpath()
+
                 ctx.fill(area, with: .linearGradient(
-                    Gradient(colors: [p.brass.opacity(0.24), Color.clear]),
+                    Gradient(colors: [p.brass.opacity(0.22), Color.clear]),
                     startPoint: CGPoint(x: 0, y: padTop),
                     endPoint: CGPoint(x: 0, y: padTop + plotH)
                 ))
-                ctx.stroke(curve, with: .color(p.brass.opacity(0.32)), lineWidth: 6.5)
-                ctx.stroke(curve, with: .color(p.brass), lineWidth: 2.3)
+
+                // Per-segment smooth intonation-colored ribbon + halo glow
+                if coords.count > 1 {
+                    for i in 1..<coords.count {
+                        let p0 = coords[i - 1]
+                        let p1 = coords[i]
+                        var seg = Path()
+                        seg.move(to: p0)
+                        if i < coords.count - 1 {
+                            let p2 = coords[i + 1]
+                            let mid = CGPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5)
+                            seg.addQuadCurve(to: mid, control: p1)
+                        } else {
+                            seg.addLine(to: p1)
+                        }
+                        let segColor = intonationColor(forCents: pts[i].centsDeviation, palette: p)
+                        ctx.stroke(seg, with: .color(segColor.opacity(0.28)), style: StrokeStyle(lineWidth: 7.0, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                    }
+                }
 
                 if isOffline, let firstT = pts.first?.timestamp, let lastT = pts.last?.timestamp, lastT > firstT {
                     let normC = (state.melographCursorSec - firstT) / (lastT - firstT)
@@ -910,15 +933,18 @@ struct MelographPortalView: View {
                             at: CGPoint(x: min(size.width - 28, max(padL + 24, cx)), y: padTop - 10)
                         )
                     }
-                } else if let last = pts.last {
-                    let x = padL + plotW
-                    let clampedQ = max(minQ, min(maxQ, last.quarterTone))
-                    let y = padTop + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
-                    let head = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
-                    ctx.fill(head, with: .color(p.ink))
-                    ctx.stroke(head, with: .color(p.brass), lineWidth: 2)
+                } else if let last = pts.last, let lastPt = coords.last {
+                    let headColor = intonationColor(forCents: last.centsDeviation, palette: p)
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: lastPt.x - 14, y: lastPt.y - 14, width: 28, height: 28)),
+                        with: .radialGradient(Gradient(colors: [headColor.opacity(0.45), Color.clear]), center: lastPt, startRadius: 2, endRadius: 14)
+                    )
+                    let head = Path(ellipseIn: CGRect(x: lastPt.x - 5.5, y: lastPt.y - 5.5, width: 11, height: 11))
+                    ctx.fill(head, with: .color(Color(hex: 0xFFFDF8)))
+                    ctx.stroke(head, with: .color(headColor), lineWidth: 2.2)
                 }
             }
+            .drawingGroup()
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -932,7 +958,7 @@ struct MelographPortalView: View {
         }
     }
 
-    // MARK: - Lens 1: Polar 360° 24-TET Optical Compass
+    // MARK: - Lens 1: Polar 360° 24-TET Optical Compass (Metal GPU)
 
     private func polarLensView(
         entity: ActiveEntitySnapshot,
@@ -942,7 +968,18 @@ struct MelographPortalView: View {
     ) -> some View {
         Canvas { ctx, sz in
             let center = CGPoint(x: sz.width / 2, y: sz.height / 2 + 20)
-            let radius = min(sz.width, sz.height - 180) * 0.41
+            let radius = max(40, min(sz.width, sz.height - 180) * 0.41)
+
+            // Ambient radial halo
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: center.x - radius * 1.15, y: center.y - radius * 1.15, width: radius * 2.3, height: radius * 2.3)),
+                with: .radialGradient(
+                    Gradient(colors: [p.brass.opacity(0.14), p.stageSpot.opacity(0.18), Color.clear]),
+                    center: center,
+                    startRadius: radius * 0.15,
+                    endRadius: radius * 1.15
+                )
+            )
 
             for frac in [0.55, 0.78, 1.0] {
                 let r = max(20, radius * frac)
@@ -984,7 +1021,8 @@ struct MelographPortalView: View {
                 let rTrail = radius * (0.62 + 0.30 * CGFloat(idx) / 24.0)
                 let pt = CGPoint(x: center.x + cos(angle) * rTrail, y: center.y + sin(angle) * rTrail)
                 let alpha = Double(idx + 1) / 25.0
-                ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 3, y: pt.y - 3, width: 6, height: 6)), with: .color(p.brass.opacity(alpha * 0.7)))
+                let trailColor = intonationColor(forCents: s.centsDeviation, palette: p)
+                ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 3.2, y: pt.y - 3.2, width: 6.4, height: 6.4)), with: .color(trailColor.opacity(alpha * 0.78)))
             }
 
             if let cur = cursorSample {
@@ -992,13 +1030,15 @@ struct MelographPortalView: View {
                 let normQ = relQ < 0 ? relQ + 24.0 : relQ
                 let angle = -Double.pi / 2.0 + (normQ / 24.0) * 2.0 * Double.pi
                 let tip = CGPoint(x: center.x + cos(angle) * (radius * 0.94), y: center.y + sin(angle) * (radius * 0.94))
-                let inTune = abs(cur.centsDeviation) <= 15.0
+                let rayColor = intonationColor(forCents: cur.centsDeviation, palette: p)
 
                 var ray = Path()
                 ray.move(to: center)
                 ray.addLine(to: tip)
-                ctx.stroke(ray, with: .color(inTune ? p.statusOk : p.micro), lineWidth: 2.6)
-                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 6, y: tip.y - 6, width: 12, height: 12)), with: .color(inTune ? p.statusOk : p.micro))
+                ctx.stroke(ray, with: .color(rayColor.opacity(0.28)), lineWidth: 7.0)
+                ctx.stroke(ray, with: .color(rayColor), lineWidth: 2.6)
+                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 14, y: tip.y - 14, width: 28, height: 28)), with: .radialGradient(Gradient(colors: [rayColor.opacity(0.42), Color.clear]), center: tip, startRadius: 2, endRadius: 14))
+                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 6, y: tip.y - 6, width: 12, height: 12)), with: .color(rayColor))
             }
 
             ctx.draw(
@@ -1014,9 +1054,10 @@ struct MelographPortalView: View {
                 at: CGPoint(x: center.x, y: center.y + 13)
             )
         }
+        .drawingGroup()
     }
 
-    // MARK: - Lens 2: Sub-Cent Microscope (±105¢ Scope)
+    // MARK: - Lens 2: Sub-Cent Microscope (±105¢ Scope, Metal GPU + Smooth Intonation Glow)
 
     private func microscopeLensView(
         activeSamples: [PitchSample],
@@ -1062,25 +1103,36 @@ struct MelographPortalView: View {
             let pts = Array(activeSamples.suffix(80))
             guard !pts.isEmpty else { return }
 
-            var path = Path()
-            for (i, sample) in pts.enumerated() {
+            let coords: [CGPoint] = pts.enumerated().map { i, sample in
                 let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
                 let clamped = max(-maxRange, min(maxRange, sample.centsDeviation))
                 let y = padTop + plotH * CGFloat(0.5 - clamped / (2.0 * maxRange))
-                if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                return CGPoint(x: x, y: y)
             }
-            ctx.stroke(path, with: .color(p.brass.opacity(0.30)), lineWidth: 6)
-            ctx.stroke(path, with: .color(p.brass), lineWidth: 2.3)
+
+            if coords.count > 1 {
+                for i in 1..<coords.count {
+                    var seg = Path()
+                    seg.move(to: coords[i - 1])
+                    seg.addLine(to: coords[i])
+                    let segColor = intonationColor(forCents: pts[i].centsDeviation, palette: p)
+                    ctx.stroke(seg, with: .color(segColor.opacity(0.28)), style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
+                    ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
+                }
+            }
 
             if let cur = cursorSample {
                 let clamped = max(-maxRange, min(maxRange, cur.centsDeviation))
                 let y = padTop + plotH * CGFloat(0.5 - clamped / (2.0 * maxRange))
-                let inTune = abs(cur.centsDeviation) <= 15.0
-                let head = Path(ellipseIn: CGRect(x: padL + plotW - 6, y: y - 6, width: 12, height: 12))
-                ctx.fill(head, with: .color(inTune ? p.statusOk : p.micro))
-                ctx.stroke(head, with: .color(p.ink), lineWidth: 1.5)
+                let headPt = CGPoint(x: padL + plotW, y: y)
+                let headColor = intonationColor(forCents: cur.centsDeviation, palette: p)
+                ctx.fill(Path(ellipseIn: CGRect(x: headPt.x - 14, y: headPt.y - 14, width: 28, height: 28)), with: .radialGradient(Gradient(colors: [headColor.opacity(0.45), Color.clear]), center: headPt, startRadius: 2, endRadius: 14))
+                let head = Path(ellipseIn: CGRect(x: headPt.x - 6, y: headPt.y - 6, width: 12, height: 12))
+                ctx.fill(head, with: .color(headColor))
+                ctx.stroke(head, with: .color(Color(hex: 0xFFFDF8)), lineWidth: 1.6)
             }
         }
+        .drawingGroup()
     }
 
     // MARK: - 4 Floating Popovers (5-Entity Parity)

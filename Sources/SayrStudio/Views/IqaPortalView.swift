@@ -4,7 +4,19 @@ import SwiftUI
 private final class IqaPortalUI: ObservableObject {
     @Published var stageMode: Int = 0 // 0 = Roda 360°, 1 = Matriz DrumLab
     @Published var deckOpen: Bool = true
-    @Published var deckTab: Int = 0 // 0 = Catálogo (19), 1 = Matriz DrumLab, 2 = Criador de Ciclos, 3 = Mixer por Peça
+    @Published var deckTab: Int = 0 // 0 = Catálogo, 1 = Passos, 2 = Criador, 3 = Mixer, 4 = Treino
+    @Published var tapCount: Int = 0
+    @Published var tapInWindow: Int = 0
+    @Published var lastTapDeltaMs: Double? = nil
+    @Published var lastTapVerdict: String = "Toque no pulso do ciclo"
+    @Published var lastTapPulseAt: Double = 0
+
+    func resetTraining() {
+        tapCount = 0
+        tapInWindow = 0
+        lastTapDeltaMs = nil
+        lastTapVerdict = "Toque no pulso do ciclo"
+    }
 }
 
 struct IqaPortalView: View {
@@ -38,28 +50,33 @@ struct IqaPortalView: View {
                 }
                 .zIndex(60)
 
-                // Compact Floating Stage Mode Switcher
+                // Compact Floating Stage Mode Switcher (Native Vibrancy)
                 HStack(spacing: 2) {
                     stageModePill("Roda 360°", icon: "circle.dashed.inset.filled", active: ui.stageMode == 0, palette: p) {
-                        withAnimation(.easeOut(duration: 0.16)) { ui.stageMode = 0 }
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.stageMode = 0 }
                     }
                     stageModePill("Matriz", icon: "square.grid.4x3.fill", active: ui.stageMode == 1, palette: p) {
-                        withAnimation(.easeOut(duration: 0.16)) { ui.stageMode = 1 }
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.stageMode = 1 }
                     }
                 }
                 .padding(3)
-                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.68 : 0.54)))
-                .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.85))
+                .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 10)
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { ui.deckOpen.toggle() }
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) { ui.deckOpen.toggle() }
                 } label: {
                     Label(ui.deckOpen ? "Painel" : "Abrir Painel", systemImage: "rectangle.bottomthird.inset.filled")
                         .font(.system(size: 10.5, weight: .semibold))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6.5)
-                        .background(Capsule().fill(ui.deckOpen ? p.brass.opacity(0.18) : p.panel.opacity(p.isLight ? 0.68 : 0.54)))
-                        .overlay(Capsule().stroke(ui.deckOpen ? p.brass.opacity(0.58) : p.line.opacity(0.45), lineWidth: 0.85))
+                        .sayrSmokeGlass(
+                            palette: p,
+                            cornerRadius: 999,
+                            material: .hudWindow,
+                            tintOpacity: p.isLight ? 0.56 : 0.46,
+                            borderAccent: ui.deckOpen ? p.brass.opacity(0.58) : nil,
+                            shadowRadius: 10
+                        )
                         .foregroundStyle(ui.deckOpen ? p.brass : p.ink)
                 }
                 .buttonStyle(.plain)
@@ -91,7 +108,7 @@ struct IqaPortalView: View {
             .padding(.top, 8)
             .zIndex(60)
 
-            // Open-Air Protagonist Stage (Joalheria 360° or DrumLab Matrix)
+            // Open-Air Protagonist Stage (Joalheria 360° Metal GPU or DrumLab Matrix)
             Group {
                 if ui.stageMode == 0 {
                     joalheria360WheelStage(iqa: iqa, beats: beats, activeFormId: activeFormId, palette: p, arch: arch)
@@ -104,7 +121,7 @@ struct IqaPortalView: View {
             .padding(.horizontal, 14)
             .zIndex(5)
 
-            // Floating Legend + Interactive Tactile Audition Pads Bar (#stage-legend-bar)
+            // Floating Legend + Interactive Tactile Audition Pads Bar (Native Vibrancy)
             HStack(spacing: 8) {
                 auditionPad(title: "Dum", keyHint: "1", kind: .dum, color: p.luthier.rootGem, palette: p)
                 auditionPad(title: "Tak", keyHint: "2", kind: .tak, color: p.accentBlue, palette: p)
@@ -122,8 +139,7 @@ struct IqaPortalView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.68 : 0.50)))
-                    .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                    .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.54 : 0.44, borderAccent: p.brass.opacity(0.55), shadowRadius: 8)
                     .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -148,12 +164,11 @@ struct IqaPortalView: View {
                 }
                 .padding(.horizontal, 13)
                 .padding(.vertical, 5.5)
-                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.62 : 0.46)))
-                .overlay(Capsule().stroke(p.line.opacity(0.42), lineWidth: 0.8))
+                .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.52 : 0.40, shadowRadius: 8)
             }
             .padding(.horizontal, 16)
 
-            // Smoke & Mirrors Collapsible Floating Bottom Studio Deck (Web .atelier-deck parity)
+            // Smoke & Mirrors Collapsible Floating Bottom Studio Deck (Native NSVisualEffectView)
             if ui.deckOpen {
                 iqaSmokeAndMirrorsDeck(iqa: iqa, beats: beats, palette: p, arch: arch)
                     .frame(height: 196)
@@ -166,7 +181,7 @@ struct IqaPortalView: View {
         }
     }
 
-    // MARK: - Stage Mode 0: Exact Web Joalheria 360° Sculptural Wheel (400×400 Proportions)
+    // MARK: - Stage Mode 0: Exact Web Joalheria 360° Sculptural Wheel (Metal GPU + Dum Resonance)
 
     private func joalheria360WheelStage(
         iqa: IqaPattern,
@@ -192,19 +207,22 @@ struct IqaPortalView: View {
                         let dtHit = now - state.lastDrumHitAt
                         let hasRipple = dtHit >= 0 && dtHit < 0.55
                         let rippleT: CGFloat = hasRipple ? CGFloat(dtHit / 0.55) : 0.0
+                        let isDumPulse = hasRipple && state.lastDrumHitKind == .dum
+                        let dumBreath: CGFloat = isDumPulse ? (1.0 - rippleT) * 3.8 : 0.0
 
-                        // 1. Soft Radial iqaDialGlow Aura (NO heavy dark solid disk!)
+                        // 1. Soft Radial iqaDialGlow Aura (breathes subtly on Dum hits)
+                        let glowExtra = dumBreath * 2.5
                         ctx.fill(
-                            Path(ellipseIn: CGRect(x: 8, y: 8, width: 384, height: 384)),
+                            Path(ellipseIn: CGRect(x: 8 - glowExtra, y: 8 - glowExtra, width: 384 + glowExtra * 2, height: 384 + glowExtra * 2)),
                             with: .radialGradient(
                                 Gradient(colors: [
-                                    p.brass.opacity(p.isLight ? 0.14 : 0.16),
+                                    (isDumPulse ? p.luthier.rootGem : p.brass).opacity(p.isLight ? 0.16 : 0.20),
                                     p.stageSpot.opacity(0.24),
                                     Color.clear
                                 ]),
                                 center: center,
                                 startRadius: 36,
-                                endRadius: 192
+                                endRadius: 192 + glowExtra
                             )
                         )
 
@@ -213,7 +231,7 @@ struct IqaPortalView: View {
                         ctx.stroke(
                             outerBezel,
                             with: .linearGradient(
-                                Gradient(colors: [p.brass.opacity(0.65), p.line.opacity(0.32), p.brass.opacity(0.55)]),
+                                Gradient(colors: [p.brass.opacity(0.68), p.line.opacity(0.32), p.brass.opacity(0.58)]),
                                 startPoint: CGPoint(x: 16, y: 16),
                                 endPoint: CGPoint(x: 384, y: 384)
                             ),
@@ -226,10 +244,10 @@ struct IqaPortalView: View {
                             style: StrokeStyle(lineWidth: 0.9, dash: [3, 4])
                         )
 
-                        // 3. Exact 16 Sculptural Geometric Backdrops (buildSculpturalBackdropGroup parity)
+                        // 3. Exact 16 Sculptural Geometric Backdrops
                         drawSculpturalWheelBackdrop(ctx: &ctx, formId: activeFormId, center: center, palette: p)
 
-                        // 4. 36-Tick Outer Compass Graduation (4 cardinal major ticks, 32 minor ticks)
+                        // 4. 36-Tick Outer Compass Graduation
                         for tick in 0..<36 {
                             let a = -Double.pi / 2.0 + (Double(tick) / 36.0) * 2.0 * .pi
                             let isCardinal = (tick % 9 == 0)
@@ -245,7 +263,7 @@ struct IqaPortalView: View {
                             )
                         }
 
-                        // 5. Per-step radial pulse ticks (r = 152..163)
+                        // 5. Per-step radial pulse ticks
                         for idx in 0..<count {
                             let a = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * .pi
                             let isStepNow = activeIdx == idx
@@ -259,21 +277,21 @@ struct IqaPortalView: View {
                             )
                         }
 
-                        // 6. Recessed Orbit Track (r = 136, strokeWidth 11) + Brass Orbit Ring
+                        // 6. Recessed Orbit Track (r = 136) + Specular Brass Orbit Ring
                         let orbitRect = CGRect(x: 64, y: 64, width: 272, height: 272)
                         let orbitPath = Path(ellipseIn: orbitRect)
                         ctx.stroke(
                             orbitPath,
-                            with: .color(p.isLight ? Color.black.opacity(0.06) : Color.black.opacity(0.32)),
+                            with: .color(p.isLight ? Color.black.opacity(0.06) : Color.black.opacity(0.34)),
                             lineWidth: 11.5
                         )
                         ctx.stroke(
                             orbitPath,
-                            with: .color(p.brass.opacity(0.45)),
+                            with: .color(p.brass.opacity(0.48)),
                             lineWidth: 1.4
                         )
 
-                        // 7. Optional Inner Polyrhythm Ring (r = 88, dashed accentBlue)
+                        // 7. Optional Inner Polyrhythm Ring
                         if state.iqaPolyrhythmLayer > 0 {
                             let polyRect = CGRect(x: 112, y: 112, width: 176, height: 176)
                             ctx.stroke(
@@ -297,14 +315,13 @@ struct IqaPortalView: View {
                             }
                         }
 
-                        // 8. Continuous 60fps Sweeping Hand + Luminous Sweep Fan Wedge (wheel-hand-sweep)
+                        // 8. Continuous 60fps Sweeping Hand + Luminous Sweep Fan Wedge
                         if state.transportRunning && activeIdx >= 0 {
                             let stepSec = max(0.08, 60.0 / Double(max(40, state.bpm)) / 2.0)
                             let subFrac = max(0.0, min(0.98, dtHit / stepSec))
                             let contStep = Double(activeIdx) + subFrac
                             let handAngle = -Double.pi / 2.0 + (contStep / Double(count)) * 2.0 * .pi
 
-                            // Translucent sweeping wedge trailing behind the needle
                             let sweepSpan = 0.44
                             var wedge = Path()
                             wedge.move(to: center)
@@ -319,52 +336,57 @@ struct IqaPortalView: View {
                             ctx.fill(
                                 wedge,
                                 with: .radialGradient(
-                                    Gradient(colors: [p.brass.opacity(0.02), p.brass.opacity(0.24)]),
+                                    Gradient(colors: [p.brass.opacity(0.02), p.brass.opacity(0.26)]),
                                     center: center,
                                     startRadius: 52,
                                     endRadius: 136
                                 )
                             )
 
-                            // Glowing radial needle (r = 54 .. 136)
                             let p0 = CGPoint(x: center.x + CGFloat(cos(handAngle)) * 54, y: center.y + CGFloat(sin(handAngle)) * 54)
                             let p1 = CGPoint(x: center.x + CGFloat(cos(handAngle)) * 136, y: center.y + CGFloat(sin(handAngle)) * 136)
                             var needle = Path()
                             needle.move(to: p0)
                             needle.addLine(to: p1)
-                            ctx.stroke(needle, with: .color(p.brass.opacity(0.32)), lineWidth: 5.5)
+                            ctx.stroke(needle, with: .color(p.brass.opacity(0.35)), lineWidth: 5.8)
                             ctx.stroke(needle, with: .color(p.brass), lineWidth: 2.2)
 
-                            // Tip halo + luminous white jewel
-                            ctx.fill(Path(ellipseIn: CGRect(x: p1.x - 16, y: p1.y - 16, width: 32, height: 32)), with: .color(p.brass.opacity(0.22)))
+                            ctx.fill(Path(ellipseIn: CGRect(x: p1.x - 16, y: p1.y - 16, width: 32, height: 32)), with: .color(p.brass.opacity(0.24)))
                             ctx.fill(Path(ellipseIn: CGRect(x: p1.x - 4.5, y: p1.y - 4.5, width: 9, height: 9)), with: .color(Color(hex: 0xFFFDF8)))
                         }
 
-                        // 9. 3-Layer Sculptural Tactile Nodes (DUM octagon, TAK circle, KA 4-star, ES bead) + Hit Ripple
+                        // 9. 3-Layer Sculptural Tactile Nodes + Dual Concentric Acoustic Shockwaves
                         for (idx, kind) in beats.enumerated() {
                             let a = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * .pi
                             let pt = CGPoint(x: center.x + CGFloat(cos(a)) * 136, y: center.y + CGFloat(sin(a)) * 136)
                             let isActive = (activeIdx == idx)
 
-                            // Expanding hit ripple on active hit
                             if isActive && hasRipple && kind != .rest {
-                                let rr = 18.0 + rippleT * 30.0
+                                let rr1 = 18.0 + rippleT * 32.0
+                                let rr2 = 14.0 + rippleT * 18.0
                                 let rc = beatColor(kind, palette: p)
                                 ctx.stroke(
-                                    Path(ellipseIn: CGRect(x: pt.x - rr, y: pt.y - rr, width: rr * 2, height: rr * 2)),
+                                    Path(ellipseIn: CGRect(x: pt.x - rr1, y: pt.y - rr1, width: rr1 * 2, height: rr1 * 2)),
                                     with: .color(rc.opacity(Double(1.0 - rippleT) * 0.85)),
                                     lineWidth: kind == .dum ? 2.6 : 1.8
+                                )
+                                ctx.stroke(
+                                    Path(ellipseIn: CGRect(x: pt.x - rr2, y: pt.y - rr2, width: rr2 * 2, height: rr2 * 2)),
+                                    with: .color(Color(hex: 0xFFFDF8).opacity(Double(1.0 - rippleT) * 0.45)),
+                                    lineWidth: 1.0
                                 )
                             }
 
                             drawSculpturalNode(ctx: &ctx, center: pt, kind: kind, isActive: isActive, palette: p)
                         }
 
-                        // 10. Recessed Center Hub Plate (r = 52 plate + r = 58 brass rim)
-                        let hubRim = Path(ellipseIn: CGRect(x: 142, y: 142, width: 116, height: 116))
-                        ctx.stroke(hubRim, with: .color(p.brass.opacity(0.55)), lineWidth: 1.3)
+                        // 10. Recessed Center Hub Plate with Acoustic Dum Breathing Pulse
+                        let rimR: CGFloat = 58 + dumBreath * 0.8
+                        let hubRim = Path(ellipseIn: CGRect(x: center.x - rimR, y: center.y - rimR, width: rimR * 2, height: rimR * 2))
+                        ctx.stroke(hubRim, with: .color((isDumPulse ? p.luthier.rootGem : p.brass).opacity(isDumPulse ? 0.78 : 0.55)), lineWidth: isDumPulse ? 1.8 : 1.3)
 
-                        let hubPlate = Path(ellipseIn: CGRect(x: 148, y: 148, width: 104, height: 104))
+                        let plateR: CGFloat = 52 + dumBreath * 0.45
+                        let hubPlate = Path(ellipseIn: CGRect(x: center.x - plateR, y: center.y - plateR, width: plateR * 2, height: plateR * 2))
                         ctx.fill(
                             hubPlate,
                             with: .radialGradient(
@@ -398,6 +420,7 @@ struct IqaPortalView: View {
                             at: CGPoint(x: center.x, y: center.y + 29)
                         )
                     }
+                    .drawingGroup()
                     .frame(width: wheelSize, height: wheelSize)
                     .contentShape(Circle())
                     .gesture(
@@ -407,7 +430,6 @@ struct IqaPortalView: View {
                                 let dx = val.location.x - c.x
                                 let dy = val.location.y - c.y
                                 let dist = hypot(dx, dy)
-                                // Tap center hub plate to toggle play/pause
                                 if dist <= wheelSize * 0.145 {
                                     state.toggleTransport()
                                     return
@@ -454,10 +476,8 @@ struct IqaPortalView: View {
                 )
             )
             ctx.stroke(oct, with: .color(isActive ? Color(hex: 0xFFFDF8) : p.brass.opacity(0.88)), lineWidth: isActive ? 2.2 : 1.4)
-            // Inner sculptural bezel ring
             let innerOct = polygonPath(center: pt, radius: r * 0.72, sides: 8, rotation: .pi / 8.0)
             ctx.stroke(innerOct, with: .color(Color(hex: 0xFFFDF8).opacity(0.30)), lineWidth: 0.8)
-            // Specular glint
             ctx.fill(Path(ellipseIn: CGRect(x: pt.x - r * 0.42, y: pt.y - r * 0.48, width: 5.5, height: 3.5)), with: .color(Color.white.opacity(0.55)))
             ctx.draw(
                 Text("D")
@@ -513,7 +533,7 @@ struct IqaPortalView: View {
         }
     }
 
-    // MARK: - All 16 Exact Web Sculptural Wheel Backdrops (rhythmWheel360View.js)
+    // MARK: - All 16 Exact Web Sculptural Wheel Backdrops
 
     private func drawSculpturalWheelBackdrop(
         ctx: inout GraphicsContext,
@@ -726,7 +746,7 @@ struct IqaPortalView: View {
         .padding(14)
     }
 
-    // MARK: - Smoke & Mirrors Collapsible Floating Bottom Studio Deck (Web .atelier-deck parity)
+    // MARK: - Smoke & Mirrors Collapsible Floating Bottom Studio Deck (Native NSVisualEffectView)
 
     private func iqaSmokeAndMirrorsDeck(
         iqa: IqaPattern,
@@ -737,13 +757,13 @@ struct IqaPortalView: View {
         let sheetRadius: CGFloat = arch.cardRadius == 0 ? 0 : max(20, min(28, arch.cardRadius + 10))
 
         return VStack(spacing: 0) {
-            // Transparent .deck-header matching StudioWorkbenchView
             HStack(spacing: 6) {
                 HStack(spacing: 4) {
                     deckTabPill("Catálogo (\(state.filteredIqaPatterns.count))", icon: "list.bullet.rectangle", active: ui.deckTab == 0, palette: p, arch: arch) { ui.deckTab = 0 }
                     deckTabPill("Passos (\(beats.count))", icon: "circle.grid.3x3", active: ui.deckTab == 1, palette: p, arch: arch) { ui.deckTab = 1 }
-                    deckTabPill("Criador de Ciclos", icon: "slider.horizontal.below.square.filled.and.square", active: ui.deckTab == 2, palette: p, arch: arch) { ui.deckTab = 2 }
-                    deckTabPill("Mixer por Peça", icon: "slider.vertical.3", active: ui.deckTab == 3, palette: p, arch: arch) { ui.deckTab = 3 }
+                    deckTabPill("Criador", icon: "slider.horizontal.below.square.filled.and.square", active: ui.deckTab == 2, palette: p, arch: arch) { ui.deckTab = 2 }
+                    deckTabPill("Mixer", icon: "slider.vertical.3", active: ui.deckTab == 3, palette: p, arch: arch) { ui.deckTab = 3 }
+                    deckTabPill("Treino", icon: "metronome.fill", active: ui.deckTab == 4, palette: p, arch: arch) { ui.deckTab = 4 }
                 }
 
                 Spacer(minLength: 8)
@@ -755,10 +775,9 @@ struct IqaPortalView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 165)
+                    .frame(width: 150)
                 }
 
-                // Web .deck-mini-status (italic serif active cycle + BPM)
                 HStack(spacing: 8) {
                     Rectangle().fill(p.line.opacity(0.38)).frame(width: 1, height: 16)
                     Text("\(iqa.name) · \(state.bpm) BPM")
@@ -768,13 +787,13 @@ struct IqaPortalView: View {
                 }
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { ui.deckOpen = false }
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.deckOpen = false }
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(p.muted)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(p.panel.opacity(p.isLight ? 0.45 : 0.34)))
+                        .background(Circle().fill(p.ink.opacity(0.06)))
                         .overlay(Circle().stroke(p.line.opacity(0.38), lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
@@ -789,7 +808,6 @@ struct IqaPortalView: View {
                     .padding(.horizontal, 14)
             }
 
-            // Deck Body
             Group {
                 if ui.deckTab == 0 {
                     ScrollView(.vertical, showsIndicators: false) {
@@ -821,7 +839,7 @@ struct IqaPortalView: View {
                                     .padding(.vertical, 7.5)
                                     .background(
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(isCurrent ? p.brass.opacity(0.18) : p.panel.opacity(p.isLight ? 0.44 : 0.30))
+                                            .fill(isCurrent ? p.brass.opacity(0.18) : p.ink.opacity(p.isLight ? 0.04 : 0.06))
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -833,7 +851,6 @@ struct IqaPortalView: View {
                         }
                     }
                 } else if ui.deckTab == 1 {
-                    // Interactive Step Sequence Strip
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("SEQUÊNCIA INTERATIVA DE PASSOS · CLIQUE PARA ALTERNAR DUM / TAK / KA / PAUSA")
@@ -914,47 +931,162 @@ struct IqaPortalView: View {
                             .lineSpacing(2.5)
                         Spacer(minLength: 0)
                     }
-                } else {
+                } else if ui.deckTab == 3 {
                     HStack(spacing: 12) {
                         drumSliderCard(label: "Dum (Grave)", value: $state.dumGain, color: p.luthier.rootGem, palette: p, arch: arch)
                         drumSliderCard(label: "Tak (Borda)", value: $state.takGain, color: p.accentBlue, palette: p, arch: arch)
                         drumSliderCard(label: "Ka (Ornamento)", value: $state.kaGain, color: p.luthier.microGem, palette: p, arch: arch)
                         drumSliderCard(label: "Pandeiro (Riqq)", value: $state.riqqGain, color: p.brass, palette: p, arch: arch)
                     }
+                } else {
+                    rhythmPrecisionTrainerTab(iqa: iqa, palette: p, arch: arch)
                 }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(
-            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            p.panel.opacity(p.isLight ? 0.82 : 0.68),
-                            p.elevated.opacity(p.isLight ? 0.68 : 0.54)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: sheetRadius,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.62 : 0.52,
+            shadowRadius: 22
+        )
+    }
+
+    // MARK: - Interactive Rhythmic Precision Trainer (Tab 4)
+
+    private func rhythmPrecisionTrainerTab(iqa: IqaPattern, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let accuracy = ui.tapCount > 0 ? Int(round(Double(ui.tapInWindow) / Double(ui.tapCount) * 100.0)) : 0
+        let delta = ui.lastTapDeltaMs ?? 0.0
+        let inWindow = ui.lastTapDeltaMs != nil && abs(delta) <= 35.0
+
+        return HStack(spacing: 14) {
+            // Large Tactile Tap Pad
+            Button {
+                recordRhythmTap()
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "hand.tap.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(state.transportRunning ? p.ground : p.brass)
+                    Text(state.transportRunning ? "BATER NO PULSO" : "INICIAR & TREINAR")
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(state.transportRunning ? p.ground : p.ink)
+                    Text("\(iqa.name) · \(state.bpm) BPM")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(state.transportRunning ? p.ground.opacity(0.8) : p.muted)
+                }
+                .frame(width: 196, height: 112)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: state.transportRunning
+                                    ? [inWindow ? p.statusOk : p.brass, (inWindow ? p.statusOk : p.brass).opacity(0.82)]
+                                    : [p.ink.opacity(p.isLight ? 0.06 : 0.09), p.ink.opacity(p.isLight ? 0.03 : 0.05)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(state.transportRunning ? Color.white.opacity(0.35) : p.brass.opacity(0.55), lineWidth: 1.0)
+                )
+            }
+            .buttonStyle(.plain)
+
+            // Live Timing Feedback & Metrics
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("TREINO DE PRECISÃO RÍTMICA (±35 ms)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.2)
+                        .foregroundStyle(p.brass)
+                    Spacer()
+                    if ui.tapCount > 0 {
+                        Button("Zerar") {
+                            ui.resetTraining()
+                        }
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Text(ui.lastTapVerdict)
+                    .font(.system(size: 16, weight: .semibold, design: arch.headingDesign))
+                    .foregroundStyle(ui.lastTapDeltaMs == nil ? p.ink : (inWindow ? p.statusOk : p.micro))
+
+                HStack(spacing: 10) {
+                    trainerMetricPill(
+                        label: "DESVIO",
+                        value: ui.lastTapDeltaMs != nil ? String(format: "%+.0f ms", delta) : "—",
+                        color: ui.lastTapDeltaMs == nil ? p.muted : (inWindow ? p.statusOk : p.micro),
+                        palette: p
                     )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            p.isLight ? Color.white.opacity(0.75) : Color.white.opacity(0.14),
-                            p.line.opacity(0.45)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.9
-                )
-        )
-        .shadow(color: p.stageShadow.opacity(p.isLight ? 0.22 : 0.45), radius: 22, y: 10)
+                    trainerMetricPill(
+                        label: "PRECISÃO",
+                        value: ui.tapCount > 0 ? "\(accuracy)%" : "—",
+                        color: accuracy >= 75 ? p.statusOk : p.brass,
+                        palette: p
+                    )
+                    trainerMetricPill(
+                        label: "TOQUES",
+                        value: "\(ui.tapInWindow)/\(ui.tapCount)",
+                        color: p.accentBlue,
+                        palette: p
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func trainerMetricPill(label: String, value: String, color: Color, palette p: SayrPalette) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(p.muted)
+            Text(value)
+                .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
+    }
+
+    private func recordRhythmTap() {
+        if !state.transportRunning {
+            state.toggleTransport()
+            ui.lastTapVerdict = "Ciclo iniciado — acompanhe o pulso!"
+            return
+        }
+        let now = Date().timeIntervalSinceReferenceDate
+        state.audio.triggerDrum(.tak)
+        let stepSec = max(0.08, 60.0 / Double(max(40, state.bpm)) / 2.0)
+        let elapsed = max(0.0, now - state.lastDrumHitAt).truncatingRemainder(dividingBy: stepSec)
+        let signedSec = elapsed <= stepSec * 0.5 ? elapsed : (elapsed - stepSec)
+        let deltaMs = signedSec * 1000.0
+
+        ui.tapCount += 1
+        ui.lastTapDeltaMs = deltaMs
+        ui.lastTapPulseAt = now
+        if abs(deltaMs) <= 35.0 {
+            ui.tapInWindow += 1
+            ui.lastTapVerdict = "Cravado no pulso! (\(String(format: "%+.0f ms", deltaMs)))"
+        } else if deltaMs < 0 {
+            ui.lastTapVerdict = "Adiantado (\(String(format: "%.0f ms", deltaMs)))"
+        } else {
+            ui.lastTapVerdict = "Atrasado (\(String(format: "+%.0f ms", deltaMs)))"
+        }
     }
 
     private func appendRestStep() {
@@ -1237,7 +1369,7 @@ struct IqaPortalView: View {
         }
         .padding(11)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.panel.opacity(p.isLight ? 0.44 : 0.30)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.line.opacity(0.36), lineWidth: 0.8))
     }
 
@@ -1266,8 +1398,7 @@ struct IqaPortalView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.68 : 0.50)))
-            .overlay(Capsule().stroke(color.opacity(0.55), lineWidth: 0.9))
+            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.54 : 0.44, borderAccent: color.opacity(0.55), shadowRadius: 8)
             .foregroundStyle(p.ink)
         }
         .buttonStyle(.plain)
