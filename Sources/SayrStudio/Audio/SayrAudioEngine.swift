@@ -3,7 +3,7 @@ import CoreAudio
 import Foundation
 import os
 
-public struct PitchSample: Identifiable {
+public struct PitchSample: Identifiable, Sendable {
     public let id = UUID()
     public let timestamp: TimeInterval
     public let frequencyHz: Double
@@ -12,11 +12,17 @@ public struct PitchSample: Identifiable {
     public let noteLabel: String
 }
 
-public struct RecordedTake {
+public struct RecordedTake: Sendable {
     public let sampleRate: Int
     public let durationSec: Double
     public let wavData: Data
     public let markers: [Double]
+}
+
+public struct OfflinePitchAnalysis: Sendable {
+    public let fileName: String
+    public let durationSec: Double
+    public let samples: [PitchSample]
 }
 
 private struct RecorderState {
@@ -65,12 +71,10 @@ public final class SayrAudioEngine {
             let leftPtr = ablPointer[0].mData?.assumingMemoryBound(to: Float.self)
             let rightPtr = ablPointer.count > 1 ? ablPointer[1].mData?.assumingMemoryBound(to: Float.self) : leftPtr
 
-            // 1. Lock-free C++20 + Accelerate vDSP real-time audio synthesis & body IR convolution
             if let k = kernel {
                 sayr_dsp_render(k, leftPtr, rightPtr, Int32(frameCount))
             }
 
-            // 2. Optional PCM 16-bit session recording tap
             recLock.withLock { rec in
                 guard rec.isRecording, let l = leftPtr else { return }
                 let maxRecSamples = Int(rec.sampleRate * 600.0)
@@ -109,6 +113,60 @@ public final class SayrAudioEngine {
         case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
         }
         sayr_dsp_set_acoustic_model(k, tid, rishaPosition, roomAmbience, irMix)
+    }
+
+    public func updateMixer(instrumentGain: Double, droneGain: Double, percussionGain: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_mixer(k, instrumentGain, droneGain, percussionGain)
+    }
+
+    public func updateDrumMix(dum: Double, tak: Double, ka: Double, riqq: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_drum_mix(k, dum, tak, ka, riqq)
+    }
+
+    public func updateMasterEQ(lowDb: Double, midDb: Double, highDb: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_master_eq(k, lowDb, midDb, highDb)
+    }
+
+    /// Loads an external .wav/.aiff/.caf impulse response file into the C++20 vDSP convolver (up to 4096 taps)
+    public func loadCustomImpulseResponse(from url: URL) -> Int? {
+        guard let k = dspKernel else { return nil }
+        do {
+            let file = try AVAudioFile(forReading: url)
+            let totalFrames = AVAudioFrameCount(min(file.length, 4096))
+            guard totalFrames > 0,
+                  let format = AVAudioFormat(standardFormatWithSampleRate: file.processingFormat.sampleRate, channels: 1),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: totalFrames) else {
+                return nil
+            }
+            // Read mono or downmix
+            let readBuf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: totalFrames)
+            guard let rb = readBuf else { return nil }
+            try file.read(into: rb, frameCount: totalFrames)
+            let count = Int(rb.frameLength)
+            guard count > 0, let ch0 = rb.floatChannelData?[0] else { return nil }
+            var mono = [Float](repeating: 0, count: count)
+            if rb.format.channelCount > 1, let ch1 = rb.floatChannelData?[1] {
+                for i in 0..<count { mono[i] = 0.5 * (ch0[i] + ch1[i]) }
+            } else {
+                for i in 0..<count { mono[i] = ch0[i] }
+            }
+            _ = buffer // silence unused warning
+            let loaded = mono.withUnsafeBufferPointer { ptr -> Int32 in
+                guard let base = ptr.baseAddress else { return 0 }
+                return sayr_dsp_load_custom_ir(k, base, Int32(count))
+            }
+            return loaded > 0 ? Int(loaded) : nil
+        } catch {
+            return nil
+        }
+    }
+
+    public func resetImpulseResponse() {
+        guard let k = dspKernel else { return }
+        sayr_dsp_reset_ir(k)
     }
 
     public func playPluck(frequencyHz: Double, velocity: Double = 0.85) {
@@ -151,9 +209,131 @@ public final class SayrAudioEngine {
 
     public func dspTelemetry() -> SayrDSPTelemetry {
         guard let k = dspKernel else {
-            return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192)
+            return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, rmsLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192, isCustomIR: 0)
         }
         return sayr_dsp_get_telemetry(k)
+    }
+
+    // MARK: - Offline Audio File Pitch Analysis (Melograph: .wav / .mp3 / .m4a)
+
+    public static func analyzeAudioFile(url: URL, a4Hz: Double) -> OfflinePitchAnalysis? {
+        do {
+            let file = try AVAudioFile(forReading: url)
+            let sr = file.processingFormat.sampleRate
+            let maxFrames = min(Int(file.length), Int(sr * 120.0)) // up to 2 minutes
+            guard maxFrames >= 2048,
+                  let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(maxFrames)) else {
+                return nil
+            }
+            try file.read(into: buf, frameCount: AVAudioFrameCount(maxFrames))
+            let total = Int(buf.frameLength)
+            guard total >= 2048, let ch0 = buf.floatChannelData?[0] else { return nil }
+
+            var mono = [Float](repeating: 0, count: total)
+            if buf.format.channelCount > 1, let ch1 = buf.floatChannelData?[1] {
+                for i in 0..<total { mono[i] = 0.5 * (ch0[i] + ch1[i]) }
+            } else {
+                for i in 0..<total { mono[i] = ch0[i] }
+            }
+
+            let samples = extractYinTrack(mono: mono, sampleRate: sr, a4Hz: a4Hz)
+            return OfflinePitchAnalysis(
+                fileName: url.lastPathComponent,
+                durationSec: Double(total) / max(1.0, sr),
+                samples: samples
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    public static func analyzeRecordedTake(_ take: RecordedTake, a4Hz: Double) -> OfflinePitchAnalysis? {
+        guard take.wavData.count > 44 else { return nil }
+        let pcmData = take.wavData.dropFirst(44)
+        let count = pcmData.count / 2
+        guard count >= 2048 else { return nil }
+        var mono = [Float](repeating: 0, count: count)
+        pcmData.withUnsafeBytes { raw in
+            let ptr = raw.bindMemory(to: Int16.self)
+            for i in 0..<min(count, ptr.count) {
+                mono[i] = Float(ptr[i]) / 32768.0
+            }
+        }
+        let samples = extractYinTrack(mono: mono, sampleRate: Double(take.sampleRate), a4Hz: a4Hz)
+        return OfflinePitchAnalysis(
+            fileName: "Take Gravado (\(String(format: "%.1fs", take.durationSec)))",
+            durationSec: take.durationSec,
+            samples: samples
+        )
+    }
+
+    private static func extractYinTrack(mono: [Float], sampleRate sr: Double, a4Hz: Double) -> [PitchSample] {
+        let winSize = 2048
+        let hopSize = max(512, Int(sr * 0.045)) // ~22 Hz frame rate
+        let half = min(winSize / 2, Int(sr / 65.0))
+        let minTau = max(16, Int(sr / 1200.0))
+        guard minTau + 2 < half else { return [] }
+
+        var results: [PitchSample] = []
+        var offset = 0
+        while offset + winSize <= mono.count {
+            var energy: Float = 0
+            for i in 0..<winSize {
+                let v = mono[offset + i]
+                energy += v * v
+            }
+            let rms = sqrt(energy / Float(winSize))
+            if rms > 0.015 {
+                var diff = [Float](repeating: 0, count: half)
+                for tau in 1..<half {
+                    var sum: Float = 0
+                    for i in 0..<half {
+                        let d = mono[offset + i] - mono[offset + i + tau]
+                        sum += d * d
+                    }
+                    diff[tau] = sum
+                }
+                var cmndf = [Float](repeating: 1.0, count: half)
+                var runningSum: Float = 0
+                for tau in 1..<half {
+                    runningSum += diff[tau]
+                    cmndf[tau] = runningSum > 1e-8 ? diff[tau] * Float(tau) / runningSum : 1.0
+                }
+                var bestTau = -1
+                for tau in minTau..<(half - 1) {
+                    if cmndf[tau] < 0.16 {
+                        var t = tau
+                        while t + 1 < half && cmndf[t + 1] < cmndf[t] { t += 1 }
+                        bestTau = t
+                        break
+                    }
+                }
+                if bestTau > 0 {
+                    let s0 = cmndf[bestTau - 1]
+                    let s1 = cmndf[bestTau]
+                    let s2 = cmndf[bestTau + 1]
+                    let denom = 2.0 * Double(s0 - 2.0 * s1 + s2)
+                    let shift = abs(denom) > 1e-6 ? Double(s0 - s2) / denom : 0.0
+                    let refinedTau = Double(bestTau) + max(-0.5, min(0.5, shift))
+                    if refinedTau > 1.0 {
+                        let freq = sr / refinedTau
+                        let qCont = MicrotonalTheory.quarterTone(fromHz: freq, a4Hz: a4Hz)
+                        let qNearest = round(qCont)
+                        let centsDev = (qCont - qNearest) * 50.0
+                        let timeSec = Double(offset) / sr
+                        results.append(PitchSample(
+                            timestamp: timeSec,
+                            frequencyHz: freq,
+                            quarterTone: qCont,
+                            centsDeviation: centsDev,
+                            noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(qNearest))
+                        ))
+                    }
+                }
+            }
+            offset += hopSize
+        }
+        return results
     }
 
     // MARK: - Real-Time PCM 16-bit WAV Session Recorder

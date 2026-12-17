@@ -16,13 +16,15 @@ struct StudyDossiersView: View {
             VStack(spacing: 0) {
                 // Header Bar
                 HStack(alignment: .center, spacing: 12) {
+                    SayrBrandMedallionView(palette: p, size: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("DOSSIÊS DE ESTUDO INTERATIVOS · 24-TET")
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.brass)
                         Text("Biblioteca Curatorial de Maqam, Ajnas, Iqa'at & Fusão")
-                            .font(.system(size: 19, weight: .semibold, design: .serif))
+                            .font(.system(size: 18.5, weight: .semibold, design: arch.headingDesign))
+                            .tracking(arch.titleTracking)
                             .foregroundStyle(p.ink)
                     }
 
@@ -44,7 +46,7 @@ struct StudyDossiersView: View {
                 .padding(.vertical, 14)
                 .background(p.elevated.opacity(0.92))
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(p.line).frame(height: 1)
+                    SayrTopbarGildedRule(palette: p)
                 }
 
                 // Chapter Filter Pills
@@ -82,7 +84,7 @@ struct StudyDossiersView: View {
                 HStack(spacing: 0) {
                     // Left Dossier Index
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 7) {
                             ForEach(state.filteredDossiers) { item in
                                 let selected = item.id == dossier.id
                                 Button {
@@ -93,7 +95,7 @@ struct StudyDossiersView: View {
                                             .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                                             .foregroundStyle(selected ? p.brass : p.muted)
                                         Text(item.title)
-                                            .font(.system(size: 12.5, weight: .semibold, design: .serif))
+                                            .font(.system(size: 12.5, weight: .semibold, design: arch.headingDesign))
                                             .foregroundStyle(p.ink)
                                             .lineLimit(2)
                                         Text(item.subtitle)
@@ -103,21 +105,14 @@ struct StudyDossiersView: View {
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(10)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: arch.cardRadius)
-                                            .fill(selected ? p.brass.opacity(0.16) : p.elevated.opacity(0.65))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: arch.cardRadius)
-                                            .stroke(selected ? p.brass.opacity(0.75) : p.line, lineWidth: 1)
-                                    )
+                                    .sayrCardSurface(palette: p, arch: arch, highlighted: selected, showPurfling: selected)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .padding(12)
                     }
-                    .frame(width: 285)
+                    .frame(width: 288)
                     .background(p.ground.opacity(0.55))
                     .overlay(alignment: .trailing) {
                         Rectangle().fill(p.line).frame(width: 1)
@@ -133,11 +128,11 @@ struct StudyDossiersView: View {
                                     .foregroundStyle(p.brass)
 
                                 Text(dossier.title)
-                                    .font(.system(size: 24, weight: .semibold, design: .serif))
+                                    .font(.system(size: 24, weight: .semibold, design: arch.headingDesign))
                                     .foregroundStyle(p.ink)
 
                                 Text(dossier.subtitle)
-                                    .font(.system(size: 13.5, design: .serif))
+                                    .font(.system(size: 13.5, design: arch.headingDesign))
                                     .foregroundStyle(p.muted)
                             }
 
@@ -193,29 +188,9 @@ struct StudyDossiersView: View {
                             }
 
                             // Editorial Dossier Blocks
-                            dossierCard(
-                                label: "ESTRUTURA & SAYR",
-                                accent: p.brass,
-                                bodyText: dossier.structure,
-                                palette: p,
-                                arch: arch
-                            )
-
-                            dossierCard(
-                                label: "TEMPERAMENTO & ENTONAÇÃO VIVA",
-                                accent: p.micro,
-                                bodyText: dossier.temperament,
-                                palette: p,
-                                arch: arch
-                            )
-
-                            dossierCard(
-                                label: "ARMADILHA CLÁSSICA A EVITAR",
-                                accent: p.statusWarn,
-                                bodyText: dossier.pitfall,
-                                palette: p,
-                                arch: arch
-                            )
+                            dossierCard(label: "ESTRUTURA & SAYR", accent: p.brass, bodyText: dossier.structure, palette: p, arch: arch)
+                            dossierCard(label: "TEMPERAMENTO & ENTONAÇÃO VIVA", accent: p.micro, bodyText: dossier.temperament, palette: p, arch: arch)
+                            dossierCard(label: "ARMADILHA CLÁSSICA A EVITAR", accent: p.statusWarn, bodyText: dossier.pitfall, palette: p, arch: arch)
 
                             // Repertoire References
                             VStack(alignment: .leading, spacing: 8) {
@@ -228,10 +203,10 @@ struct StudyDossiersView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         HStack {
                                             Text(ref.piece)
-                                                .font(.system(size: 13, weight: .bold, design: .serif))
+                                                .font(.system(size: 13, weight: .bold, design: arch.headingDesign))
                                                 .foregroundStyle(p.ink)
                                             Text("— \(ref.artist)")
-                                                .font(.system(size: 12, design: .serif))
+                                                .font(.system(size: 12, design: arch.headingDesign))
                                                 .foregroundStyle(p.muted)
                                         }
                                         Text(ref.listenFor)
@@ -241,8 +216,7 @@ struct StudyDossiersView: View {
                                     }
                                     .padding(12)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.elevated.opacity(0.82)))
-                                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(p.accentBlue.opacity(0.32), lineWidth: 1))
+                                    .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
                                 }
                             }
                         }
@@ -252,13 +226,9 @@ struct StudyDossiersView: View {
                     .background(p.panel.opacity(0.95))
                 }
             }
-            .frame(maxWidth: 960, maxHeight: 660)
-            .clipShape(RoundedRectangle(cornerRadius: arch.panelRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: arch.panelRadius)
-                    .stroke(p.brass.opacity(0.48), lineWidth: 1.2)
-            )
-            .shadow(color: p.stageShadow, radius: 34, y: 16)
+            .frame(maxWidth: 970, maxHeight: 670)
+            .clipShape(RoundedRectangle(cornerRadius: arch.stageRadius))
+            .sayrStageWell(palette: p, arch: arch)
             .padding(24)
         }
     }
@@ -277,7 +247,6 @@ struct StudyDossiersView: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.elevated.opacity(0.80)))
-        .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(accent.opacity(0.28), lineWidth: 1))
+        .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
     }
 }

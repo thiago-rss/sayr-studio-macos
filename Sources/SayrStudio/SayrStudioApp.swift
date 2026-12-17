@@ -38,6 +38,25 @@ struct SayrStudioApp: App {
                     state.exportScalaPanel()
                 }
 
+                Button("Importar Mapeamento (.kbm)...") {
+                    state.importKbmPanel()
+                }
+
+                Button("Exportar Mapeamento (.kbm)...") {
+                    state.exportKbmPanel()
+                }
+
+                Divider()
+
+                Button("Exportar Folha de Estudo (PDF Vetorial)...") {
+                    state.exportVectorPDFPanel()
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+
+                Button("Exportar Captura PNG (Alta Resolução)...") {
+                    state.exportSnapshotPNGPanel()
+                }
+
                 Divider()
 
                 Button(state.isRecording ? "Parar Gravação WAV" : "Gravar Sessão PCM WAV") {
@@ -106,6 +125,15 @@ struct SayrStudioApp: App {
                     state.toggleDrone()
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
+
+                Button("Abrir Mini-Mixer & EQ Master") {
+                    state.mixerSheetOpen.toggle()
+                }
+                .keyboardShortcut("x", modifiers: [.command, .shift])
+
+                Button("Carregar Impulse Response (.wav)...") {
+                    state.loadCustomIRPanel()
+                }
 
                 Button("Silenciar Tudo (Panic)") {
                     state.panicStopAll()

@@ -7,6 +7,7 @@ struct StudioWorkbenchView: View {
     var body: some View {
         let p = state.palette
         let arch = state.architecture
+        let contentHeight = max(145, state.workbenchHeight - 40)
 
         VStack(spacing: 0) {
             // Workbench Tab Bar
@@ -67,13 +68,13 @@ struct StudioWorkbenchView: View {
             .padding(.vertical, 7)
             .background(p.panel.opacity(0.94))
             .overlay(alignment: .top) {
-                Rectangle().fill(p.line).frame(height: 1)
+                SayrPurflingLine(palette: p, height: 1.5, opacity: 0.65)
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(p.line).frame(height: 1)
             }
 
-            // Tab Content Body
+            // Tab Content Body (Resizable via Workbench Handle)
             Group {
                 switch state.activeWorkbenchTab {
                 case .staff:
@@ -92,8 +93,8 @@ struct StudioWorkbenchView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .frame(height: 184)
-            .background(p.panel.opacity(0.86))
+            .frame(height: contentHeight)
+            .background(p.panel.opacity(0.88))
         }
     }
 
@@ -123,7 +124,7 @@ struct StudioWorkbenchView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
                                     Text(chord.degreeRoman)
-                                        .font(.system(size: 11, weight: .bold, design: .serif))
+                                        .font(.system(size: 11, weight: .bold, design: arch.headingDesign))
                                         .foregroundStyle(selected ? p.ground : p.brass)
                                     Spacer()
                                     Image(systemName: "speaker.wave.2.fill")
@@ -131,7 +132,7 @@ struct StudioWorkbenchView: View {
                                         .foregroundStyle(selected ? p.ground : p.muted)
                                 }
                                 Text(chord.name)
-                                    .font(.system(size: 13, weight: .bold, design: .serif))
+                                    .font(.system(size: 13, weight: .bold, design: arch.headingDesign))
                                     .foregroundStyle(selected ? p.ground : p.ink)
                                     .lineLimit(1)
                                 Text(chord.relSteps24.map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · "))
@@ -139,13 +140,14 @@ struct StudioWorkbenchView: View {
                                     .foregroundStyle(selected ? p.ground.opacity(0.9) : p.muted)
                             }
                             .padding(11)
-                            .frame(width: 138, height: 104, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(selected ? p.brass : p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(selected ? p.brass : p.lineStrong, lineWidth: 1))
+                            .frame(width: 142, height: 104, alignment: .leading)
+                            .background(selected ? AnyView(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.brass)) : AnyView(Color.clear))
+                            .sayrCardSurface(palette: p, arch: arch, highlighted: selected, showPurfling: !selected)
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(.vertical, 2)
             }
         }
     }
@@ -199,7 +201,7 @@ struct StudioWorkbenchView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(state.earQuestion?.promptTitle ?? "Clique em 'Ouvir Novamente' para iniciar o desafio")
-                    .font(.system(size: 13.5, weight: .semibold, design: .serif))
+                    .font(.system(size: 13.5, weight: .semibold, design: arch.headingDesign))
                     .foregroundStyle(p.ink)
 
                 if let q = state.earQuestion {
@@ -213,9 +215,8 @@ struct StudioWorkbenchView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.elevated))
-                                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(p.lineStrong, lineWidth: 1))
                                     .foregroundStyle(p.ink)
+                                    .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
                             }
                             .buttonStyle(.plain)
                         }
@@ -242,7 +243,7 @@ struct StudioWorkbenchView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Tab 4: SayrDSP CoreAudio Physical Modeling, HAL Buffer & String Tuner
+    // MARK: - Tab 4: SayrDSP Core Phase 3 Physical Modeling, External IR & HAL Buffer
 
     private func tunerAndTemperamentPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let tuning = instrumentKind == .fretlab ? state.currentGuitarTuning : state.currentOudTuning
@@ -285,7 +286,7 @@ struct StudioWorkbenchView: View {
                         } label: {
                             VStack(spacing: 1) {
                                 Text(course.name)
-                                    .font(.system(size: 11.5, weight: .bold, design: .serif))
+                                    .font(.system(size: 11.5, weight: .bold, design: arch.headingDesign))
                                     .foregroundStyle(p.ink)
                                 Text(String(format: "%.0f", hz))
                                     .font(.system(size: 8.5, design: .monospaced))
@@ -333,7 +334,7 @@ struct StudioWorkbenchView: View {
 
             Divider().overlay(p.line)
 
-            // Column 2: SayrDSP Core Physical Modeling (Waveguide + Body Formants + Chamber Reverb)
+            // Column 2: SayrDSP Core Physical Modeling
             VStack(alignment: .leading, spacing: 7) {
                 Text("MOTOR SAYRDSP CORE · MODELAGEM FÍSICA")
                     .font(.system(size: 9.5, weight: .bold))
@@ -406,7 +407,7 @@ struct StudioWorkbenchView: View {
 
             Divider().overlay(p.line)
 
-            // Column 3: CoreAudio HAL + C++20 vDSP Telemetry & Buffer Selector
+            // Column 3: CoreAudio HAL + External IR Loader + Buffer Selector
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("COREAUDIO HAL · C++20 vDSP")
@@ -426,7 +427,7 @@ struct StudioWorkbenchView: View {
                 }
 
                 Text(hw.deviceName)
-                    .font(.system(size: 11.5, weight: .bold, design: .serif))
+                    .font(.system(size: 11.5, weight: .bold, design: arch.headingDesign))
                     .foregroundStyle(p.ink)
                     .lineLimit(1)
 
@@ -452,8 +453,36 @@ struct StudioWorkbenchView: View {
                         .buttonStyle(.plain)
                     }
                 }
+
+                HStack(spacing: 5) {
+                    Button {
+                        state.loadCustomIRPanel()
+                    } label: {
+                        Label(state.customIRName != nil ? "Trocar IR" : "IR .wav", systemImage: "waveform.badge.plus")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.45), lineWidth: 1))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.mixerSheetOpen = true
+                    } label: {
+                        Label("Mixer/EQ", systemImage: "slider.vertical.3")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.brass.opacity(0.18)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.55), lineWidth: 1))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .frame(width: 225, alignment: .leading)
+            .frame(width: 232, alignment: .leading)
         }
     }
 
@@ -492,7 +521,7 @@ struct StudioWorkbenchView: View {
                                             .foregroundStyle(isPlaying ? p.ground : p.muted)
                                     }
                                     Text(phrase.title)
-                                        .font(.system(size: 12.5, weight: .bold, design: .serif))
+                                        .font(.system(size: 12.5, weight: .bold, design: arch.headingDesign))
                                         .foregroundStyle(isPlaying ? p.ground : p.ink)
                                         .lineLimit(1)
                                     Text(phrase.description)
@@ -501,13 +530,14 @@ struct StudioWorkbenchView: View {
                                         .lineLimit(2)
                                 }
                                 .padding(10)
-                                .frame(width: 190, height: 96, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(isPlaying ? p.brass : p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(isPlaying ? p.brass : p.lineStrong, lineWidth: 1))
+                                .frame(width: 192, height: 96, alignment: .leading)
+                                .background(isPlaying ? AnyView(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.brass)) : AnyView(Color.clear))
+                                .sayrCardSurface(palette: p, arch: arch, highlighted: isPlaying, showPurfling: !isPlaying)
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -546,7 +576,7 @@ struct StudioWorkbenchView: View {
         }
     }
 
-    // MARK: - Tab 6: Motif Studio + 14-Bit Microtonal MIDI & MusicXML 4.0 Exporter
+    // MARK: - Tab 6: Motif Studio + MIDI 14-bit + MusicXML 4.0 + Vector PDF / PNG
 
     private func motifStudioPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let durations: [(val: Double, glyph: String)] = [(0.5, "♪"), (1.0, "♩"), (1.5, "♩."), (2.0, "𝅗𝅥")]
@@ -565,7 +595,7 @@ struct StudioWorkbenchView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Circle().fill(state.motifRecording ? p.statusDanger : p.muted).frame(width: 7, height: 7)
-                        Text(state.motifRecording ? "Capturando do Braço..." : "Capturar do Braço")
+                        Text(state.motifRecording ? "Capturando..." : "Capturar do Braço")
                             .font(.system(size: 10.5, weight: .semibold))
                     }
                     .padding(.horizontal, 9)
@@ -637,7 +667,7 @@ struct StudioWorkbenchView: View {
                                         .font(.system(size: 8.5, design: .monospaced))
                                         .foregroundStyle(p.muted)
                                     Text(label)
-                                        .font(.system(size: 12, weight: .bold, design: .serif))
+                                        .font(.system(size: 12, weight: .bold, design: arch.headingDesign))
                                         .foregroundStyle(isQuarter ? p.micro : p.ink)
                                     Text(step.durationGlyph)
                                         .font(.system(size: 11))
@@ -653,13 +683,13 @@ struct StudioWorkbenchView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
                     state.exportMotifMidiPanel()
                 } label: {
-                    Label("Exportar MIDI 14-bit (.mid)", systemImage: "pianokeys")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 11)
+                    Label("MIDI 14-bit", systemImage: "pianokeys")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
                         .foregroundStyle(p.ground)
@@ -669,19 +699,45 @@ struct StudioWorkbenchView: View {
                 Button {
                     state.exportMotifMusicXmlPanel()
                 } label: {
-                    Label("Exportar MusicXML 4.0 (.musicxml)", systemImage: "doc.text.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 11)
+                    Label("MusicXML 4.0", systemImage: "doc.text.fill")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 8).fill(p.micro))
                         .foregroundStyle(Color(hex: 0xFFFDF8))
                 }
                 .buttonStyle(.plain)
 
+                Button {
+                    state.exportVectorPDFPanel()
+                } label: {
+                    Label("PDF Estudo", systemImage: "doc.richtext")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.brass.opacity(0.55), lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.exportSnapshotPNGPanel()
+                } label: {
+                    Label("PNG 2x", systemImage: "photo")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.lineStrong, lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
                 Spacer()
 
-                Text("\(state.motifSteps.count) nota(s) · Pitch Bend ±2 st (14-bit) · Quarter-tone <alter>")
-                    .font(.system(size: 10.5, design: .monospaced))
+                Text("\(state.motifSteps.count) nota(s) · Pitch Bend ±2 st · <alter> 24-TET")
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(p.muted)
             }
         }

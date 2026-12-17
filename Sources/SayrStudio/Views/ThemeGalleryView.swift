@@ -16,13 +16,14 @@ struct ThemeGalleryView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Header
                 HStack(alignment: .center) {
+                    SayrBrandMedallionView(palette: p, size: 30)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("GALERIA DE ATMOSFERAS · WCAG AA/AAA")
+                        Text("GALERIA DE PALETAS & MOTIVOS · WCAG AA/AAA")
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.brass)
-                        Text("16 Paletas de Luthieria & 4 Arquiteturas")
-                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                        Text("16 Paletas × 16 Motivos Geométricos × 4 Arquiteturas")
+                            .font(.system(size: 19, weight: .semibold, design: arch.headingDesign))
                             .foregroundStyle(p.ink)
                     }
 
@@ -47,45 +48,45 @@ struct ThemeGalleryView: View {
                         Button {
                             state.selectArchitecture(item)
                         } label: {
-                            Text(item.label)
-                                .font(.system(size: 11.5, weight: selected ? .bold : .medium))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 5)
-                                .background(
-                                    RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 20 : arch.controlRadius)
-                                        .fill(selected ? p.brass : p.elevated)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 20 : arch.controlRadius)
-                                        .stroke(selected ? p.brass : p.line, lineWidth: 1)
-                                )
-                                .foregroundStyle(selected ? p.ground : p.ink)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.label)
+                                    .font(.system(size: 11.5, weight: selected ? .bold : .medium))
+                                Text(item.subtitle)
+                                    .font(.system(size: 8.5))
+                                    .opacity(0.82)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                RoundedRectangle(cornerRadius: item.controlRadius == 999 ? 16 : item.controlRadius)
+                                    .fill(selected ? p.brass : p.elevated)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: item.controlRadius == 999 ? 16 : item.controlRadius)
+                                    .stroke(selected ? p.brass : p.line, lineWidth: 1)
+                            )
+                            .foregroundStyle(selected ? p.ground : p.ink)
                         }
                         .buttonStyle(.plain)
                     }
 
                     Spacer()
-
-                    Text("Ativo: \(p.fullTitle)")
-                        .font(.system(size: 11, weight: .medium, design: .serif))
-                        .foregroundStyle(p.muted)
                 }
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        // 8 Escuros
                         sectionHeader(title: "8 PALETAS NOTURNAS · ATELIÊ ESCURO", palette: p)
                         LazyVGrid(columns: cols, spacing: 10) {
                             ForEach(SayrPalette.darkThemes) { theme in
-                                themeCard(theme, current: p, arch: arch)
+                                themeCard(theme, arch: arch)
                             }
                         }
 
-                        // 8 Claros
                         sectionHeader(title: "8 PALETAS DIURNAS · PERGAMINHO & MÁRMORE", palette: p)
                         LazyVGrid(columns: cols, spacing: 10) {
                             ForEach(SayrPalette.lightThemes) { theme in
-                                themeCard(theme, current: p, arch: arch)
+                                themeCard(theme, arch: arch)
                             }
                         }
                     }
@@ -93,16 +94,8 @@ struct ThemeGalleryView: View {
                 }
             }
             .padding(20)
-            .frame(maxWidth: 900, maxHeight: 640)
-            .background(
-                RoundedRectangle(cornerRadius: arch.panelRadius)
-                    .fill(p.panel.opacity(0.97))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: arch.panelRadius)
-                    .stroke(p.brass.opacity(0.45), lineWidth: 1.2)
-            )
-            .shadow(color: p.stageShadow, radius: 34, y: 16)
+            .frame(maxWidth: 920, maxHeight: 660)
+            .sayrStageWell(palette: p, arch: arch)
             .padding(24)
         }
     }
@@ -114,13 +107,12 @@ struct ThemeGalleryView: View {
             .foregroundStyle(p.brass)
     }
 
-    private func themeCard(_ theme: SayrPalette, current p: SayrPalette, arch: SayrArchitecture) -> some View {
+    private func themeCard(_ theme: SayrPalette, arch: SayrArchitecture) -> some View {
         let isActive = state.paletteId == theme.id
         return Button {
             state.selectPalette(theme.id)
         } label: {
             VStack(alignment: .leading, spacing: 8) {
-                // Miniature Instrument Material Strip
                 HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(
@@ -136,7 +128,7 @@ struct ThemeGalleryView: View {
                     ForEach(Array(theme.swatches.enumerated()), id: \.offset) { _, swatch in
                         Circle()
                             .fill(swatch)
-                            .frame(width: 12, height: 12)
+                            .frame(width: 11, height: 11)
                             .overlay(Circle().stroke(theme.ink.opacity(0.22), lineWidth: 0.7))
                     }
 
@@ -150,7 +142,7 @@ struct ThemeGalleryView: View {
                 }
 
                 Text(theme.fullTitle)
-                    .font(.system(size: 12.5, weight: .semibold, design: .serif))
+                    .font(.system(size: 12.5, weight: .semibold, design: arch.headingDesign))
                     .foregroundStyle(theme.ink)
                     .lineLimit(1)
 
@@ -160,32 +152,22 @@ struct ThemeGalleryView: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack {
+                HStack(spacing: 5) {
                     Text(theme.ornamentTag.uppercased())
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(theme.brass)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(theme.brass.opacity(0.14)))
+                    Text(theme.material.labelPt)
+                        .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(theme.muted)
                     Spacer()
                 }
             }
             .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: arch.cardRadius)
-                    .fill(
-                        LinearGradient(
-                            colors: [theme.elevated, theme.ground],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: arch.cardRadius)
-                    .stroke(isActive ? theme.brass : theme.line, lineWidth: isActive ? 1.8 : 1.0)
-            )
+            .sayrCardSurface(palette: theme, arch: arch, highlighted: isActive, showPurfling: true)
         }
         .buttonStyle(.plain)
     }

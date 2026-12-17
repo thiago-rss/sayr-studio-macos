@@ -26,8 +26,10 @@ typedef enum {
 typedef struct {
     int32_t activeVoices;
     float peakLevel;
+    float rmsLevel;
     float cpuLoadEstimate;
     int32_t irLengthTaps;
+    int32_t isCustomIR;
 } SayrDSPTelemetry;
 
 SayrDSPKernel* sayr_dsp_create(double sampleRate);
@@ -38,7 +40,14 @@ void sayr_dsp_enqueue_pluck(SayrDSPKernel* kernel, double frequencyHz, double ve
 void sayr_dsp_enqueue_drum(SayrDSPKernel* kernel, int32_t drumKind, double velocity);
 void sayr_dsp_set_acoustic_model(SayrDSPKernel* kernel, int32_t timbreId, double rishaPosition, double roomAmbience, double irMix);
 void sayr_dsp_set_drone(SayrDSPKernel* kernel, int32_t enabled, double rootHz, double volume);
+void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double droneBusGain, double percussionGain);
+void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain, double kaGain, double riqqGain);
+void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, double highDb);
 void sayr_dsp_panic(SayrDSPKernel* kernel);
+
+/* Phase 3: External .wav Impulse Response convolution loader (up to 4096 taps via Accelerate vDSP) */
+int32_t sayr_dsp_load_custom_ir(SayrDSPKernel* kernel, const float* samples, int32_t count);
+void sayr_dsp_reset_ir(SayrDSPKernel* kernel);
 
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);

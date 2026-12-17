@@ -1,7 +1,21 @@
 import SwiftUI
 
+private struct FretHoverInfo {
+    let note: String
+    let fret: Int
+    let hz: Double
+    let role: String
+}
+
+private final class FretPortalUIState: ObservableObject {
+    @Published var hoverInfo: FretHoverInfo? = nil
+    @Published var hoverPoint: CGPoint = .zero
+    var workbenchDragStartH: CGFloat? = nil
+}
+
 struct FretLabPortalView: View {
     @ObservedObject var state: StudioState
+    @StateObject private var ui = FretPortalUIState()
 
     private let fretCount = 15
 
@@ -12,14 +26,14 @@ struct FretLabPortalView: View {
         let tuning = state.currentGuitarTuning
 
         VStack(spacing: 6) {
-            // Editorial Atelier Header + CAGED Position Filter & Controls
-            HStack(alignment: .center, spacing: 8) {
+            // Editorial Atelier Header + CAGED + Intiqal Controls
+            HStack(alignment: .center, spacing: 7) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Sayr FretLab · \(maqam.name) (\(state.currentRoot.label))")
-                        .font(.system(size: 19, weight: .semibold, design: .serif))
+                        .font(.system(size: 18.5, weight: .semibold, design: arch.headingDesign))
                         .tracking(arch.titleTracking)
                         .foregroundStyle(p.ink)
-                    Text("Escala trastejada 12-TET · Posições CAGED, acordes modais e bends -50¢")
+                    Text("Escala trastejada 12-TET · CAGED, Intiqal, acordes modais e bends -50¢")
                         .font(.system(size: 11))
                         .foregroundStyle(p.muted)
                         .lineLimit(1)
@@ -27,7 +41,6 @@ struct FretLabPortalView: View {
 
                 Spacer()
 
-                // Position / CAGED Filter
                 Picker("Posição", selection: $state.fretPositionFilter) {
                     Text("Braço Todo").tag(0)
                     Text("Pos I (0–4)").tag(1)
@@ -36,7 +49,32 @@ struct FretLabPortalView: View {
                     Text("Pos IV (10–15)").tag(4)
                 }
                 .labelsHidden()
-                .frame(width: 112)
+                .frame(width: 108)
+
+                // Intiqal Modulation Overlay
+                Button {
+                    state.showIntiqalOverlay.toggle()
+                    state.persistPrefs()
+                } label: {
+                    Label("Intiqal", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(state.showIntiqalOverlay ? p.statusOk.opacity(0.22) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.showIntiqalOverlay ? p.statusOk : p.line, lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                if state.showIntiqalOverlay {
+                    Picker("Destino Intiqal", selection: $state.intiqalTargetMaqamId) {
+                        ForEach(state.allMaqamat) { m in
+                            Text("→ \(m.name)").tag(m.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                }
 
                 // Label Mode Segmented Pill
                 HStack(spacing: 2) {
@@ -78,7 +116,7 @@ struct FretLabPortalView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 148)
+                .frame(width: 140)
                 .onChange(of: state.guitarTuningId) { _, _ in state.persistPrefs() }
 
                 Button {
@@ -99,9 +137,9 @@ struct FretLabPortalView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
-            // Floating Spotlight Stage (Atelier Organic)
+            // Recessed Museum Stage Well
             GeometryReader { geo in
-                ZStack {
+                ZStack(alignment: .topLeading) {
                     Ellipse()
                         .fill(
                             RadialGradient(
@@ -112,6 +150,7 @@ struct FretLabPortalView: View {
                             )
                         )
                         .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.90)
+                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
                         .allowsHitTesting(false)
 
                     TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
@@ -132,6 +171,16 @@ struct FretLabPortalView: View {
                         }
                         .shadow(color: p.stageShadow, radius: 22, y: 12)
                         .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let loc):
+                                ui.hoverPoint = loc
+                                let pt = state.leftHandedMode ? CGPoint(x: geo.size.width - loc.x, y: loc.y) : loc
+                                ui.hoverInfo = computeHoverInfo(at: pt, in: geo.size, tuning: tuning, maqam: maqam)
+                            case .ended:
+                                ui.hoverInfo = nil
+                            }
+                        }
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onEnded { val in
@@ -140,9 +189,37 @@ struct FretLabPortalView: View {
                                 }
                         )
                     }
+
+                    if let info = ui.hoverInfo {
+                        HStack(spacing: 8) {
+                            Text(info.note)
+                                .font(.system(size: 12, weight: .bold, design: .serif))
+                                .foregroundStyle(p.brass)
+                            Text("Casa \(info.fret)")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.ink)
+                            Text(String(format: "%.1f Hz", info.hz))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(p.micro)
+                            Text(info.role)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(p.muted)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.elevated.opacity(0.96)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 1))
+                        .shadow(color: p.stageShadow, radius: 8, y: 4)
+                        .position(
+                            x: min(max(130, ui.hoverPoint.x), max(130, geo.size.width - 130)),
+                            y: max(22, ui.hoverPoint.y - 28)
+                        )
+                        .allowsHitTesting(false)
+                    }
                 }
             }
-            .padding(.horizontal, 10)
+            .sayrStageWell(palette: p, arch: arch)
+            .padding(.horizontal, 12)
 
             HStack(spacing: 12) {
                 HStack(spacing: 4) {
@@ -157,6 +234,16 @@ struct FretLabPortalView: View {
                     Image(systemName: "star.fill").font(.system(size: 8.5)).foregroundStyle(p.luthier.microGem)
                     Text("Bend -50¢").font(.system(size: 10)).foregroundStyle(p.muted)
                 }
+                if state.showIntiqalOverlay {
+                    HStack(spacing: 4) {
+                        Circle().fill(p.statusOk).frame(width: 8, height: 8)
+                        Text("Pivô Intiqal").font(.system(size: 10)).foregroundStyle(p.muted)
+                    }
+                    HStack(spacing: 4) {
+                        Circle().stroke(p.accentBlue, lineWidth: 1.5).frame(width: 8, height: 8)
+                        Text("Destino (\(state.intiqalTargetMaqam.name))").font(.system(size: 10)).foregroundStyle(p.muted)
+                    }
+                }
                 if !state.highlightedChordSteps.isEmpty {
                     HStack(spacing: 4) {
                         Rectangle().stroke(p.accentBlue, lineWidth: 1.6).frame(width: 8, height: 8).rotationEffect(.degrees(45))
@@ -169,12 +256,34 @@ struct FretLabPortalView: View {
                     .foregroundStyle(p.muted)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, state.workbenchOpen ? 2 : 8)
+            .padding(.bottom, state.workbenchOpen ? 0 : 8)
 
             if state.workbenchOpen {
+                workbenchResizeHandle(palette: p)
                 StudioWorkbenchView(state: state, instrumentKind: .fretlab)
             }
         }
+    }
+
+    private func workbenchResizeHandle(palette p: SayrPalette) -> some View {
+        ZStack {
+            Rectangle().fill(Color.clear).frame(height: 10)
+            Capsule().fill(p.brass.opacity(0.45)).frame(width: 44, height: 3)
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { val in
+                    if ui.workbenchDragStartH == nil { ui.workbenchDragStartH = state.workbenchHeight }
+                    let proposed = (ui.workbenchDragStartH ?? state.workbenchHeight) - val.translation.height
+                    state.workbenchHeight = min(440, max(175, proposed))
+                }
+                .onEnded { _ in
+                    ui.workbenchDragStartH = nil
+                    state.persistPrefs()
+                }
+        )
+        .help("Arraste para redimensionar a Bancada")
     }
 
     private func fretInPositionRange(_ fret: Int) -> Bool {
@@ -240,6 +349,48 @@ struct FretLabPortalView: View {
         return GuitarLayout(
             headLeft: headLeft, nutX: nutX, neckEndX: neckEndX, bridgeX: bridgeX, bodyRight: bodyRight,
             centerY: centerY, nutHalfH: nutHalfH, neckEndHalfH: neckEndHalfH, bodyHalfH: bodyHalfH, scaleLen: scaleLen
+        )
+    }
+
+    private func computeHoverInfo(at pt: CGPoint, in size: CGSize, tuning: InstrumentTuning, maqam: MaqamDefinition) -> FretHoverInfo? {
+        let L = computeLayout(size: size)
+        guard pt.x >= L.nutX - 18 && pt.x <= L.neckEndX + 8 else { return nil }
+        let count = tuning.openQuarterTones.count
+        guard count > 0 else { return nil }
+
+        let cx = max(L.nutX, min(L.bridgeX, pt.x))
+        var bestStr = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for i in 0..<count {
+            let sy = L.stringY(index: i, total: count, atX: cx)
+            let d = abs(pt.y - sy)
+            if d < bestDist { bestDist = d; bestStr = i }
+        }
+        guard bestDist < 20 else { return nil }
+
+        var chosenFret = 0
+        if pt.x > L.nutX {
+            for f in 1...fretCount {
+                if pt.x <= L.fretX(f) { chosenFret = f; break }
+                chosenFret = fretCount
+            }
+        }
+        let absQ = tuning.openQuarterTones[bestStr] + chosenFret * 2
+        let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(absQ), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+        let steps24 = Set(maqam.steps24)
+        let role: String
+        if relQ == 0 { role = "Tônica" }
+        else if steps24.contains(relQ) { role = "Escala" }
+        else if steps24.contains((relQ + 1) % 24) { role = "Bend -50¢" }
+        else if state.showIntiqalOverlay && state.intiqalTargetMaqam.contains(quarterToneFromRoot: relQ) { role = "Destino Intiqal" }
+        else { role = "Fora do modo" }
+
+        return FretHoverInfo(
+            note: MicrotonalTheory.noteLabel(forQuarterTone: absQ),
+            fret: chosenFret,
+            hz: hz,
+            role: role
         )
     }
 
@@ -411,6 +562,7 @@ struct FretLabPortalView: View {
         }
 
         let steps24 = Set(maqam.steps24)
+        let targetSteps24 = state.showIntiqalOverlay ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
         let ghammazRel = maqam.steps24.contains(14) ? 14 : (maqam.steps24.contains(10) ? 10 : -1)
 
         for i in 0..<count {
@@ -421,15 +573,27 @@ struct FretLabPortalView: View {
                 let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
                 let exactInScale = steps24.contains(relQ)
                 let microBendMatch = !exactInScale && steps24.contains((relQ + 1) % 24)
-                guard exactInScale || microBendMatch else { continue }
+                let inCurrent = exactInScale || microBendMatch
+                let inTarget = targetSteps24.contains(relQ) || targetSteps24.contains((relQ + 1) % 24)
+                guard inCurrent || inTarget else { continue }
 
                 let pc12 = (((absQ / 2) % 12) + 12) % 12
                 let cx = L.fretCenterX(f)
                 let cy = L.stringY(index: i, total: count, atX: max(L.nutX, cx))
                 let center = CGPoint(x: cx, y: cy)
 
+                if !inCurrent && inTarget {
+                    let r: CGFloat = 7.0
+                    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+                    ctx.fill(Path(ellipseIn: rect), with: .color(p.accentBlue.opacity(0.22)))
+                    ctx.stroke(Path(ellipseIn: rect), with: .color(p.accentBlue.opacity(0.90)), style: StrokeStyle(lineWidth: 1.3, dash: [3, 2]))
+                    drawUnflippedText(ctx: &ctx, text: MicrotonalTheory.pitchClassLabel(forQuarterTone: absQ), font: .system(size: 6.8, weight: .bold, design: .monospaced), color: p.accentBlue, at: center)
+                    continue
+                }
+
                 let isRoot = (relQ == 0)
                 let isGhammaz = (relQ == ghammazRel)
+                let isPivot = state.showIntiqalOverlay && inCurrent && inTarget
                 let isSympathetic = (state.fretLastPluckedPitchClass == pc12)
                 let isChordTone = state.highlightedChordSteps.contains(relQ)
 
@@ -440,6 +604,10 @@ struct FretLabPortalView: View {
                         let r1 = 10 + t * 26
                         ctx.stroke(Path(ellipseIn: CGRect(x: center.x - r1, y: center.y - r1, width: r1 * 2, height: r1 * 2)), with: .color((microBendMatch ? p.micro : p.brass).opacity(Double(1.0 - t) * 0.78)), lineWidth: 2.0)
                     }
+                }
+
+                if isPivot {
+                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 12, y: center.y - 12, width: 24, height: 24)), with: .color(p.statusOk.opacity(0.85)), lineWidth: 1.5)
                 }
 
                 if isChordTone {
@@ -457,43 +625,82 @@ struct FretLabPortalView: View {
                     ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 13, y: center.y - 13, width: 26, height: 26)), with: .color(p.brass.opacity(0.62)), lineWidth: 1.5)
                 }
 
-                if isRoot {
-                    let r: CGFloat = 9.5
-                    var oct = Path()
-                    for k in 0..<8 {
-                        let a = Double(k) * .pi / 4.0 + .pi / 8.0
-                        let pt = CGPoint(x: center.x + CGFloat(cos(a)) * r, y: center.y + CGFloat(sin(a)) * r)
-                        if k == 0 { oct.move(to: pt) } else { oct.addLine(to: pt) }
-                    }
-                    oct.closeSubpath()
-                    ctx.fill(oct, with: .linearGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-                    ctx.stroke(oct, with: .color(luth.rosetteRing), lineWidth: 1.4)
-                } else if microBendMatch {
-                    let r: CGFloat = 9.6
-                    var star = Path()
-                    for k in 0..<16 {
-                        let a = Double(k) * .pi / 8.0
-                        let rad = (k % 2 == 0) ? r : r * 0.65
-                        let pt = CGPoint(x: center.x + CGFloat(cos(a)) * rad, y: center.y + CGFloat(sin(a)) * rad)
-                        if k == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
-                    }
-                    star.closeSubpath()
-                    ctx.fill(star, with: .linearGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-                    ctx.stroke(star, with: .color(luth.sadaf.opacity(0.85)), lineWidth: 1.0)
-                } else if isGhammaz {
-                    let rect = CGRect(x: center.x - 9, y: center.y - 9, width: 18, height: 18)
-                    ctx.fill(Path(ellipseIn: rect), with: .linearGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), startPoint: CGPoint(x: rect.minX, y: rect.minY), endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
-                    ctx.stroke(Path(ellipseIn: rect), with: .color(luth.rosetteRing), lineWidth: 1.4)
-                } else {
-                    let rect = CGRect(x: center.x - 7.5, y: center.y - 7.5, width: 15, height: 15)
-                    ctx.fill(Path(ellipseIn: rect), with: .color(luth.ebonyDark.opacity(0.92)))
-                    ctx.stroke(Path(ellipseIn: rect), with: .color(luth.sadaf.opacity(0.92)), lineWidth: 1.5)
-                }
+                drawThemedFretNode(
+                    ctx: &ctx,
+                    center: center,
+                    isRoot: isRoot,
+                    isGhammaz: isGhammaz,
+                    isBend: microBendMatch,
+                    shape: p.fretNodeShape,
+                    luth: luth
+                )
 
                 let lbl = formattedLabel(absQ: absQ, relQ: relQ, maqam: maqam, isBend: microBendMatch)
                 drawUnflippedText(ctx: &ctx, text: lbl, font: .system(size: state.neckLabelMode == .cents ? 6.5 : 7.5, weight: .bold, design: .monospaced), color: Color(hex: 0xFFFDF8), at: center)
             }
         }
+    }
+
+    private func drawThemedFretNode(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        isRoot: Bool,
+        isGhammaz: Bool,
+        isBend: Bool,
+        shape: FretNodeShape,
+        luth: LuthierColors
+    ) {
+        if isRoot {
+            let r: CGFloat = 9.5
+            let path = polygonPath(center: center, radius: r, sides: shape == .bauhaus || shape == .hanko ? 4 : (shape == .hex ? 6 : 8), rotation: .pi / 8.0)
+            ctx.fill(path, with: .linearGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.4)
+        } else if isBend {
+            let r: CGFloat = 9.6
+            var star = Path()
+            for k in 0..<16 {
+                let a = Double(k) * .pi / 8.0
+                let rad = (k % 2 == 0) ? r : r * 0.65
+                let pt = CGPoint(x: center.x + CGFloat(cos(a)) * rad, y: center.y + CGFloat(sin(a)) * rad)
+                if k == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+            }
+            star.closeSubpath()
+            ctx.fill(star, with: .linearGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(star, with: .color(luth.sadaf.opacity(0.85)), lineWidth: 1.0)
+        } else if isGhammaz {
+            let r: CGFloat = 9.0
+            let path: Path
+            switch shape {
+            case .hex: path = polygonPath(center: center, radius: r, sides: 6, rotation: 0)
+            case .bauhaus, .hanko: path = Path(roundedRect: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), cornerRadius: shape == .hanko ? 4 : 2)
+            default: path = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+            }
+            ctx.fill(path, with: .linearGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.4)
+        } else {
+            let r: CGFloat = 7.6
+            let path: Path
+            switch shape {
+            case .hex: path = polygonPath(center: center, radius: r, sides: 6, rotation: 0)
+            case .bauhaus: path = Path(roundedRect: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), cornerRadius: 1.5)
+            case .hanko: path = Path(roundedRect: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), cornerRadius: 3.5)
+            case .ceramic: path = polygonPath(center: center, radius: r + 0.6, sides: 8, rotation: .pi / 8.0)
+            default: path = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+            }
+            ctx.fill(path, with: .color(luth.ebonyDark.opacity(0.92)))
+            ctx.stroke(path, with: .color(shape == .brassRing ? luth.rosetteRing : luth.sadaf.opacity(0.92)), lineWidth: 1.5)
+        }
+    }
+
+    private func polygonPath(center: CGPoint, radius: CGFloat, sides: Int, rotation: Double) -> Path {
+        var path = Path()
+        for k in 0..<sides {
+            let a = Double(k) * (2.0 * .pi / Double(sides)) + rotation
+            let pt = CGPoint(x: center.x + CGFloat(cos(a)) * radius, y: center.y + CGFloat(sin(a)) * radius)
+            if k == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
     }
 
     private func formattedLabel(absQ: Int, relQ: Int, maqam: MaqamDefinition, isBend: Bool) -> String {

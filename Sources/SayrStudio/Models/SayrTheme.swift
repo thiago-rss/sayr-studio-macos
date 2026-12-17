@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - 4 Canonical Structural Architectures (sayr-audio-labs)
+// MARK: - 4 Canonical Structural Architectures (sayrInstrumentarium.css)
 
 public enum SayrArchitecture: String, CaseIterable, Identifiable, Codable {
     case fluid
@@ -19,40 +19,117 @@ public enum SayrArchitecture: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    public var panelRadius: CGFloat {
+    public var subtitle: String {
         switch self {
-        case .fluid: return 18
+        case .fluid: return "Roseta Acústica · Curvas orgânicas"
+        case .faceted: return "Girih & Astrolábio · Chanfros octogonais"
+        case .editorial: return "Tezhip · Moldura dupla e serifa"
+        case .monolith: return "Kufic · Placa técnica e barra lateral"
+        }
+    }
+
+    public var stageRadius: CGFloat {
+        switch self {
+        case .fluid: return 24
         case .faceted: return 8
         case .editorial: return 14
-        case .monolith: return 4
+        case .monolith: return 5
+        }
+    }
+
+    public var panelRadius: CGFloat {
+        switch self {
+        case .fluid: return 20
+        case .faceted: return 8
+        case .editorial: return 13
+        case .monolith: return 5
         }
     }
 
     public var cardRadius: CGFloat {
         switch self {
-        case .fluid: return 14
-        case .faceted: return 7
+        case .fluid: return 18
+        case .faceted: return 4
         case .editorial: return 12
-        case .monolith: return 3
+        case .monolith: return 5
         }
     }
 
     public var controlRadius: CGFloat {
         switch self {
         case .fluid: return 999
-        case .faceted: return 10
-        case .editorial: return 14
-        case .monolith: return 4
+        case .faceted: return 6
+        case .editorial: return 999
+        case .monolith: return 5
         }
+    }
+
+    public var chamferSize: CGFloat {
+        self == .faceted ? 12 : 0
     }
 
     public var titleTracking: CGFloat {
         switch self {
         case .monolith: return 1.8
-        case .faceted: return 0.9
-        default: return 0.3
+        case .faceted: return 1.0
+        case .editorial: return 0.4
+        case .fluid: return 0.25
         }
     }
+
+    public var headingDesign: Font.Design {
+        switch self {
+        case .editorial: return .serif
+        case .monolith: return .monospaced
+        case .faceted: return .default
+        case .fluid: return .serif
+        }
+    }
+}
+
+// MARK: - 16 Cultural Geometric Motifs (4 Canonical Families from sayrInstrumentarium.css)
+
+public enum SayrMotifFamily: String, Hashable {
+    case astrolabe       // baghdad_astrolabe, bosphorus_compass, chiaroscuro_aperture
+    case diamondLattice  // sadaf_octagram, isfahan_girih, fez_zellige, samarqand_mosaic, aleppo_hexagram
+    case sunburstShamsa  // cairo_shamsa, tezhip_shamsa, istanbul_tulip, nile_lotus
+    case orthogonalGrid  // kufic_maze, levant_ablaq, cordoba_ribs, andalus_arch
+}
+
+// MARK: - 7 Luthier & Architectural Materials (sayrInstrumentarium.css)
+
+public enum SayrMaterial: String, Hashable {
+    case wood
+    case lacquer
+    case ceramic
+    case stone
+    case obsidian
+    case vellum
+    case linen
+
+    public var labelPt: String {
+        switch self {
+        case .wood: return "Madeira"
+        case .lacquer: return "Laca"
+        case .ceramic: return "Cerâmica"
+        case .stone: return "Pedra"
+        case .obsidian: return "Obsidiana"
+        case .vellum: return "Pergaminho"
+        case .linen: return "Linho"
+        }
+    }
+}
+
+// MARK: - Fretboard Node Geometry (themes.js)
+
+public enum FretNodeShape: String, Hashable {
+    case jewel
+    case brassRing
+    case bloom
+    case hex
+    case bauhaus
+    case ceramic
+    case hanko
 }
 
 // MARK: - Hex Color Helper
@@ -102,6 +179,11 @@ public struct SayrPalette: Identifiable, Hashable {
     public let subtitle: String
     public let isLight: Bool
     public let defaultArch: SayrArchitecture
+    public let motifId: String
+    public let motifFamily: SayrMotifFamily
+    public let material: SayrMaterial
+    public let oudArtisticForm: String
+    public let fretNodeShape: FretNodeShape
 
     public let ground: Color
     public let panel: Color
@@ -112,6 +194,8 @@ public struct SayrPalette: Identifiable, Hashable {
     public let brass: Color
     public let micro: Color
     public let accentBlue: Color
+    public let ambientA: Color
+    public let ambientB: Color
     public let statusOk: Color
     public let statusWarn: Color
     public let statusDanger: Color
@@ -119,6 +203,14 @@ public struct SayrPalette: Identifiable, Hashable {
     public let lineStrong: Color
     public let swatches: [Color]
     public let luthier: LuthierColors
+
+    public var specular: Color {
+        isLight ? Color.white.opacity(0.76) : Color.white.opacity(0.13)
+    }
+
+    public var specularStrong: Color {
+        isLight ? Color.white.opacity(0.92) : Color.white.opacity(0.24)
+    }
 
     public var glassVeilTop: Color {
         isLight ? Color(hex: 0xFFFDF9, alpha: 0.72) : Color(hex: 0x16141C, alpha: 0.56)
@@ -129,11 +221,11 @@ public struct SayrPalette: Identifiable, Hashable {
     }
 
     public var stageSpot: Color {
-        brass.opacity(isLight ? 0.16 : 0.22)
+        brass.opacity(isLight ? 0.14 : 0.19)
     }
 
     public var stageShadow: Color {
-        isLight ? Color(hex: 0x482E12, alpha: 0.22) : Color.black.opacity(0.62)
+        isLight ? Color(hex: 0x241A10, alpha: 0.16) : Color.black.opacity(0.54)
     }
 
     public static let darkThemes: [SayrPalette] = all.filter { !$0.isLight }
@@ -149,6 +241,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Abeto âmbar, ébano profundo, latão e ameixa",
             isLight: false,
             defaultArch: .fluid,
+            motifId: "sadaf_octagram",
+            motifFamily: .diamondLattice,
+            material: .wood,
+            oudArtisticForm: "arabesque",
+            fretNodeShape: .jewel,
             ground: Color(hex: 0x110E0B),
             panel: Color(hex: 0x191511),
             elevated: Color(hex: 0x211C17),
@@ -158,6 +255,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xDFB86C),
             micro: Color(hex: 0xC8A3DE),
             accentBlue: Color(hex: 0x7BB8DE),
+            ambientA: Color(hex: 0x2A2016),
+            ambientB: Color(hex: 0x1C171C),
             statusOk: Color(hex: 0x5BC994),
             statusWarn: Color(hex: 0xE3A452),
             statusDanger: Color(hex: 0xE07575),
@@ -183,6 +282,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Abeto claro anatólio, espelho ardósia & prata-azul",
             isLight: false,
             defaultArch: .fluid,
+            motifId: "cairo_shamsa",
+            motifFamily: .sunburstShamsa,
+            material: .lacquer,
+            oudArtisticForm: "iznik",
+            fretNodeShape: .brassRing,
             ground: Color(hex: 0x0B1017),
             panel: Color(hex: 0x121923),
             elevated: Color(hex: 0x182230),
@@ -192,6 +296,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xE3BC6B),
             micro: Color(hex: 0xC9A3DE),
             accentBlue: Color(hex: 0x73BFE3),
+            ambientA: Color(hex: 0x162436),
+            ambientB: Color(hex: 0x1E1A14),
             statusOk: Color(hex: 0x57CF98),
             statusWarn: Color(hex: 0xE6AA57),
             statusDanger: Color(hex: 0xE37878),
@@ -214,9 +320,14 @@ public struct SayrPalette: Identifiable, Hashable {
             name: "Istambul",
             fullTitle: "Istambul · Tulipa & Laca",
             ornamentTag: "Tulipa · Editorial",
-            subtitle: "Superfície carmesim profunda, ouro suave e serifa",
+            subtitle: "Superfície carmesim profunda, ouro suave e tipografia editorial",
             isLight: false,
             defaultArch: .editorial,
+            motifId: "istanbul_tulip",
+            motifFamily: .sunburstShamsa,
+            material: .lacquer,
+            oudArtisticForm: "african",
+            fretNodeShape: .bloom,
             ground: Color(hex: 0x140D10),
             panel: Color(hex: 0x1D1317),
             elevated: Color(hex: 0x26191E),
@@ -226,6 +337,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xE3B96D),
             micro: Color(hex: 0xDDA1BC),
             accentBlue: Color(hex: 0x80BDDC),
+            ambientA: Color(hex: 0x2B161D),
+            ambientB: Color(hex: 0x211B14),
             statusOk: Color(hex: 0x5DCE98),
             statusWarn: Color(hex: 0xE6A855),
             statusDanger: Color(hex: 0xE87B88),
@@ -251,6 +364,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Tampo de cedro vermelho, jacarandá, cobre & esmeralda",
             isLight: false,
             defaultArch: .faceted,
+            motifId: "baghdad_astrolabe",
+            motifFamily: .astrolabe,
+            material: .wood,
+            oudArtisticForm: "mesopotamia",
+            fretNodeShape: .hex,
             ground: Color(hex: 0x130F0B),
             panel: Color(hex: 0x1C1610),
             elevated: Color(hex: 0x251D16),
@@ -260,6 +378,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xE6AE5C),
             micro: Color(hex: 0xD1A0B6),
             accentBlue: Color(hex: 0x7ABED4),
+            ambientA: Color(hex: 0x2B1D12),
+            ambientB: Color(hex: 0x152124),
             statusOk: Color(hex: 0x5FCE96),
             statusWarn: Color(hex: 0xE6A450),
             statusDanger: Color(hex: 0xE37770),
@@ -285,6 +405,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Lápis-lazúli safávida, ouro 24k & turquesa Firuze",
             isLight: false,
             defaultArch: .faceted,
+            motifId: "isfahan_girih",
+            motifFamily: .diamondLattice,
+            material: .ceramic,
+            oudArtisticForm: "safavid",
+            fretNodeShape: .hex,
             ground: Color(hex: 0x0C121E),
             panel: Color(hex: 0x131C2E),
             elevated: Color(hex: 0x1A263D),
@@ -294,6 +419,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xE3BF6E),
             micro: Color(hex: 0xBEA6E6),
             accentBlue: Color(hex: 0x6BC9C4),
+            ambientA: Color(hex: 0x162745),
+            ambientB: Color(hex: 0x10292C),
             statusOk: Color(hex: 0x5BD19D),
             statusWarn: Color(hex: 0xE6AD5A),
             statusDanger: Color(hex: 0xE67C84),
@@ -319,6 +446,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Basalto grafite, madrepérola fria & bronze técnico",
             isLight: false,
             defaultArch: .monolith,
+            motifId: "aleppo_hexagram",
+            motifFamily: .diamondLattice,
+            material: .stone,
+            oudArtisticForm: "khatam",
+            fretNodeShape: .hex,
             ground: Color(hex: 0x0F1215),
             panel: Color(hex: 0x171B20),
             elevated: Color(hex: 0x1F252C),
@@ -328,6 +460,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xDCC07B),
             micro: Color(hex: 0xB8A8E0),
             accentBlue: Color(hex: 0x7DC0E3),
+            ambientA: Color(hex: 0x1C242C),
+            ambientB: Color(hex: 0x1D1B16),
             statusOk: Color(hex: 0x58CF98),
             statusWarn: Color(hex: 0xE3AA56),
             statusDanger: Color(hex: 0xE37878),
@@ -353,6 +487,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Preto absoluto de concerto, ouro luminoso e alto contraste",
             isLight: false,
             defaultArch: .monolith,
+            motifId: "chiaroscuro_aperture",
+            motifFamily: .astrolabe,
+            material: .obsidian,
+            oudArtisticForm: "baroque",
+            fretNodeShape: .bauhaus,
             ground: Color(hex: 0x080808),
             panel: Color(hex: 0x111111),
             elevated: Color(hex: 0x1A1A1A),
@@ -362,6 +501,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xE5C87A),
             micro: Color(hex: 0xCCAEE6),
             accentBlue: Color(hex: 0x82BFE8),
+            ambientA: Color(hex: 0x1A1A1A),
+            ambientB: Color(hex: 0x121212),
             statusOk: Color(hex: 0x5CD69A),
             statusWarn: Color(hex: 0xE8B058),
             statusDanger: Color(hex: 0xE87A7A),
@@ -387,6 +528,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Turquesa mineral profunda, ouro quente & ciano harmônico",
             isLight: false,
             defaultArch: .faceted,
+            motifId: "samarqand_mosaic",
+            motifFamily: .diamondLattice,
+            material: .ceramic,
+            oudArtisticForm: "artdeco",
+            fretNodeShape: .ceramic,
             ground: Color(hex: 0x0A1517),
             panel: Color(hex: 0x112023),
             elevated: Color(hex: 0x172B2F),
@@ -396,6 +542,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0xE3BC6D),
             micro: Color(hex: 0xC9A6E0),
             accentBlue: Color(hex: 0x70CFE0),
+            ambientA: Color(hex: 0x122E33),
+            ambientB: Color(hex: 0x211C12),
             statusOk: Color(hex: 0x5BD49E),
             statusWarn: Color(hex: 0xE6AE5A),
             statusDanger: Color(hex: 0xE67C7C),
@@ -423,6 +571,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Estuque marfim Tadelakt, ocre e azul-Fez de alta leitura",
             isLight: true,
             defaultArch: .faceted,
+            motifId: "fez_zellige",
+            motifFamily: .diamondLattice,
+            material: .ceramic,
+            oudArtisticForm: "zellij",
+            fretNodeShape: .ceramic,
             ground: Color(hex: 0xF2EDE4),
             panel: Color(hex: 0xE8E1D5),
             elevated: Color(hex: 0xF9F6F0),
@@ -432,6 +585,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x7C4D0E),
             micro: Color(hex: 0x652E8A),
             accentBlue: Color(hex: 0x165285),
+            ambientA: Color(hex: 0xE6DCCB),
+            ambientB: Color(hex: 0xDCE3EB),
             statusOk: Color(hex: 0x136641),
             statusWarn: Color(hex: 0x854A0A),
             statusDanger: Color(hex: 0x9E2424),
@@ -457,6 +612,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Papel Ahar creme, sépia caligráfica & ouro fosco",
             isLight: true,
             defaultArch: .editorial,
+            motifId: "tezhip_shamsa",
+            motifFamily: .sunburstShamsa,
+            material: .vellum,
+            oudArtisticForm: "tezhip",
+            fretNodeShape: .hanko,
             ground: Color(hex: 0xF2EADC),
             panel: Color(hex: 0xE7DDC9),
             elevated: Color(hex: 0xFAF5EB),
@@ -466,6 +626,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x7E490A),
             micro: Color(hex: 0x702A73),
             accentBlue: Color(hex: 0x175080),
+            ambientA: Color(hex: 0xE6D8BE),
+            ambientB: Color(hex: 0xE8D6D2),
             statusOk: Color(hex: 0x14663F),
             statusWarn: Color(hex: 0x82480A),
             statusDanger: Color(hex: 0x9E2328),
@@ -491,6 +653,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Linho frio ortogonal, nanquim carvão & bronze escovado",
             isLight: true,
             defaultArch: .monolith,
+            motifId: "kufic_maze",
+            motifFamily: .orthogonalGrid,
+            material: .linen,
+            oudArtisticForm: "kufic",
+            fretNodeShape: .bauhaus,
             ground: Color(hex: 0xF1F2F4),
             panel: Color(hex: 0xE6E8EC),
             elevated: Color(hex: 0xFAFAFA),
@@ -500,6 +667,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x6E4B10),
             micro: Color(hex: 0x58308C),
             accentBlue: Color(hex: 0x145082),
+            ambientA: Color(hex: 0xE2E5EA),
+            ambientB: Color(hex: 0xEAE7E1),
             statusOk: Color(hex: 0x136643),
             statusWarn: Color(hex: 0x82490A),
             statusDanger: Color(hex: 0x9E2328),
@@ -525,6 +694,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Cipreste solar, golpeador terracota & azul azulejo",
             isLight: true,
             defaultArch: .editorial,
+            motifId: "andalus_arch",
+            motifFamily: .orthogonalGrid,
+            material: .stone,
+            oudArtisticForm: "artnouveau",
+            fretNodeShape: .bloom,
             ground: Color(hex: 0xF3EAE2),
             panel: Color(hex: 0xE8DCD1),
             elevated: Color(hex: 0xFBF6F1),
@@ -534,6 +708,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x854312),
             micro: Color(hex: 0x732C70),
             accentBlue: Color(hex: 0x16537D),
+            ambientA: Color(hex: 0xE8D5C6),
+            ambientB: Color(hex: 0xE8DEC8),
             statusOk: Color(hex: 0x15633E),
             statusWarn: Color(hex: 0x85450A),
             statusDanger: Color(hex: 0x9C2424),
@@ -559,6 +735,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Calcário claro, linhas arquitetônicas & bronze suave",
             isLight: true,
             defaultArch: .editorial,
+            motifId: "cordoba_ribs",
+            motifFamily: .orthogonalGrid,
+            material: .stone,
+            oudArtisticForm: "ukiyoe",
+            fretNodeShape: .hex,
             ground: Color(hex: 0xEEECE7),
             panel: Color(hex: 0xE3E0D8),
             elevated: Color(hex: 0xF7F6F2),
@@ -568,6 +749,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x754A12),
             micro: Color(hex: 0x663182),
             accentBlue: Color(hex: 0x174E7C),
+            ambientA: Color(hex: 0xE3DDD3),
+            ambientB: Color(hex: 0xE3D9D6),
             statusOk: Color(hex: 0x156341),
             statusWarn: Color(hex: 0x82480A),
             statusDanger: Color(hex: 0x9E2424),
@@ -593,6 +776,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Papiro mineral sereno, cedro mel & leitura descansada",
             isLight: true,
             defaultArch: .fluid,
+            motifId: "nile_lotus",
+            motifFamily: .sunburstShamsa,
+            material: .vellum,
+            oudArtisticForm: "egyptian",
+            fretNodeShape: .ceramic,
             ground: Color(hex: 0xEDF2EC),
             panel: Color(hex: 0xE0E8DF),
             elevated: Color(hex: 0xF7FAF6),
@@ -602,6 +790,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x6B4D0E),
             micro: Color(hex: 0x613085),
             accentBlue: Color(hex: 0x14547A),
+            ambientA: Color(hex: 0xD8E5D8),
+            ambientB: Color(hex: 0xE6E2D3),
             statusOk: Color(hex: 0x12633C),
             statusWarn: Color(hex: 0x80480A),
             statusDanger: Color(hex: 0x9C2424),
@@ -627,6 +817,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Mármore suave, contraste violeta & ocre arquitetônico",
             isLight: true,
             defaultArch: .monolith,
+            motifId: "levant_ablaq",
+            motifFamily: .orthogonalGrid,
+            material: .stone,
+            oudArtisticForm: "bauhaus",
+            fretNodeShape: .hanko,
             ground: Color(hex: 0xF2EEF2),
             panel: Color(hex: 0xE7E1E7),
             elevated: Color(hex: 0xFAF8FA),
@@ -636,6 +831,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x754910),
             micro: Color(hex: 0x69298A),
             accentBlue: Color(hex: 0x174E82),
+            ambientA: Color(hex: 0xE5DCE5),
+            ambientB: Color(hex: 0xE6E0D8),
             statusOk: Color(hex: 0x146340),
             statusWarn: Color(hex: 0x82480A),
             statusDanger: Color(hex: 0x9C232B),
@@ -661,6 +858,11 @@ public struct SayrPalette: Identifiable, Hashable {
             subtitle: "Porcelana clara diurna, azul safira & latão solar",
             isLight: true,
             defaultArch: .fluid,
+            motifId: "bosphorus_compass",
+            motifFamily: .astrolabe,
+            material: .ceramic,
+            oudArtisticForm: "vanguarda",
+            fretNodeShape: .brassRing,
             ground: Color(hex: 0xECF1F6),
             panel: Color(hex: 0xDFE7EF),
             elevated: Color(hex: 0xF7FAFC),
@@ -670,6 +872,8 @@ public struct SayrPalette: Identifiable, Hashable {
             brass: Color(hex: 0x734A0E),
             micro: Color(hex: 0x5B2F8F),
             accentBlue: Color(hex: 0x125088),
+            ambientA: Color(hex: 0xD7E3EF),
+            ambientB: Color(hex: 0xE6E2D5),
             statusOk: Color(hex: 0x126341),
             statusWarn: Color(hex: 0x82480A),
             statusDanger: Color(hex: 0x9E2229),
@@ -690,7 +894,6 @@ public struct SayrPalette: Identifiable, Hashable {
     ]
 
     public static func find(_ id: String) -> SayrPalette {
-        // Legacy ID migration from v1/v2
         let mapped: String
         switch id {
         case "baghdad_night", "layl": mapped = "damascus_oud"

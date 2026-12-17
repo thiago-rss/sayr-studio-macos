@@ -44,11 +44,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 
     public var subtitle: String {
         switch self {
-        case .oud: return "Braço fretless 24-TET com pentagrama, acordes modais, treino auditivo e repertório."
-        case .fretlab: return "Escala trastejada com posições CAGED, acordes modais, bends -50¢ e física 60fps."
-        case .microlab: return "Teclado microtonal 24-TET, diagrama polar 360°, comparador A/B e Scala (.scl)."
-        case .melograph: return "Analisador de entonação YIN em tempo real com estatísticas de precisão (±15¢)."
-        case .iqa: return "Roda rítmica 360° editável com polirritmia Riqq, swing e exportação MIDI GM."
+        case .oud: return "Braço fretless 24-TET com Intiqal visual, dedilhado, Zahfa + vibrato e bancada completa."
+        case .fretlab: return "Escala trastejada com CAGED, sobreposição Intiqal, acordes modais, bends -50¢ e física 60fps."
+        case .microlab: return "Teclado 24-TET, editor EDO/Cents ao vivo, diagrama polar 360° e Scala (.scl / .kbm)."
+        case .melograph: return "Análise YIN em tempo real e offline (.wav/.mp3/.m4a) com zoom, scroll e cursor interativo."
+        case .iqa: return "Roda 360° com mixer por peça, variações Asl/Muzakhraf, sequenciador A→B e MIDI GM."
         }
     }
 
@@ -97,7 +97,7 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
 }
 
 public struct EarTrainerQuestion {
-    public let mode: String // "maqam" or "interval"
+    public let mode: String
     public let promptTitle: String
     public let correctId: String
     public let correctLabel: String
@@ -185,6 +185,26 @@ private struct PersistedPrefs: Codable {
     var oudTuningId: String
     var guitarTuningId: String
     var scenes: [StudyScene]
+    // v7.0 Auto-Save fields
+    var lastPortalId: String?
+    var workbenchHeight: Double?
+    var rishaPosition: Double?
+    var roomAmbience: Double?
+    var irMix: Double?
+    var instrumentGain: Double?
+    var droneBusGain: Double?
+    var percussionGain: Double?
+    var dumGain: Double?
+    var takGain: Double?
+    var kaGain: Double?
+    var riqqGain: Double?
+    var eqLowDb: Double?
+    var eqMidDb: Double?
+    var eqHighDb: Double?
+    var iqaPolyrhythmLayer: Int?
+    var iqaSwingAmount: Double?
+    var showIntiqalOverlay: Bool?
+    var showOudFingering: Bool?
 }
 
 @MainActor
@@ -210,16 +230,24 @@ public final class StudioState: ObservableObject {
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
 
-    // Instrument Stage & Workbench Controls (Web Parity)
+    // Instrument Stage & Workbench Controls (Web Parity + Onda A/B)
     @Published public var neckLabelMode: NeckLabelMode = .notes
     @Published public var showNeckGuides: Bool = true
     @Published public var leftHandedMode: Bool = false
-    @Published public var fretPositionFilter: Int = 0 // 0 = All, 1 = 0..4, 2 = 4..8, 3 = 7..11, 4 = 10..15
+    @Published public var showIntiqalOverlay: Bool = false
+    @Published public var intiqalTargetMaqamId: String = "hijaz"
+    @Published public var showOudFingering: Bool = false
+    @Published public var fretPositionFilter: Int = 0
     @Published public var workbenchOpen: Bool = true
+    @Published public var workbenchHeight: CGFloat = 268
     @Published public var activeWorkbenchTab: WorkbenchTab = .staff
     @Published public var highlightedChordId: String? = nil
     @Published public var highlightedChordSteps: Set<Int> = []
     @Published public var activeStaffPitchQ: Int? = nil
+
+    // Musical QWERTY Keyboard (Onda A)
+    @Published public var qwertyPlayEnabled: Bool = true
+    @Published public var qwertyOctaveShift: Int = 0 // -1, 0, +1
 
     // Ear Trainer 24-TET State
     @Published public var earTrainerMode: String = "maqam"
@@ -232,19 +260,50 @@ public final class StudioState: ObservableObject {
     // Playable Repertoire & Taqsim Coach State
     @Published public var playingPhraseId: String? = nil
     @Published public var activePhraseStepIndex: Int = -1
-    @Published public var taqsimActiveAct: Int = 0 // 0..3 (Istihlal, Ghammaz, Jawab, Qafla)
+    @Published public var taqsimActiveAct: Int = 0
 
-    // SayrDSP Core Phase 2: C++20 Lock-Free Engine + Accelerate vDSP Body IR Convolution
+    // SayrDSP Core Phase 3: C++20 Lock-Free Engine + Accelerate vDSP External IR + Master EQ + Mixer
     @Published public var acousticTimbre: AcousticTimbre = .oud
     @Published public var rishaPosition: Double = 0.42
     @Published public var roomAmbience: Double = 0.24
     @Published public var irMix: Double = 0.58
+    @Published public var customIRName: String? = nil
+    @Published public var customIRTaps: Int = 192
+    @Published public var instrumentGain: Double = 1.0
+    @Published public var droneBusGain: Double = 1.0
+    @Published public var percussionGain: Double = 1.0
+    @Published public var eqLowDb: Double = 0.0
+    @Published public var eqMidDb: Double = 0.0
+    @Published public var eqHighDb: Double = 0.0
+    @Published public var mixerSheetOpen: Bool = false
+    @Published public var dspPeakLevel: Float = 0.0
+    @Published public var dspRmsLevel: Float = 0.0
     @Published public var audioHardware: CoreAudioHardwareStatus = CoreAudioHAL.queryHardwareStatus()
 
-    // Expanded Portal Controls (Iqa' Polyrhythm & Swing, Melograph Freeze)
-    @Published public var iqaPolyrhythmLayer: Int = 0 // 0=Off, 1=Riqq 8ths, 2=Contratempo, 3=3:2
-    @Published public var iqaSwingAmount: Double = 0.0 // 0.0 .. 0.30
+    // Iqa' Studio Depth (Onda B: Per-Piece Mixer, Asl vs Muzakhraf, A->B Sequencer)
+    @Published public var iqaPolyrhythmLayer: Int = 0
+    @Published public var iqaSwingAmount: Double = 0.0
+    @Published public var dumGain: Double = 1.0
+    @Published public var takGain: Double = 1.0
+    @Published public var kaGain: Double = 0.90
+    @Published public var riqqGain: Double = 0.85
+    @Published public var iqaOrnamented: Bool = false // false = Asl (Básico), true = Muzakhraf (Ornamentado)
+    @Published public var iqaSequencerAB: Bool = false
+    @Published public var iqaSecondaryId: String = "baladi"
+    @Published public var iqaActiveSlotB: Bool = false
+
+    // MicroLab Depth (Onda B: .kbm Mapping + Live Custom EDO/Cents Editor)
+    @Published public var kbmMapping: ScalaKeyboardMapping = ScalaKeyboardMapping()
+    @Published public var customEdoDivisions: Int = 24
+    @Published public var customCentsTable: [Double] = [0, 200, 350, 500, 700, 900, 1050, 1200]
+    @Published public var useCustomCentsMode: Bool = false
+
+    // Melograph Depth (Onda B: Offline Audio Analysis + Zoom/Scroll + Interactive Cursor)
     @Published public var melographFrozen: Bool = false
+    @Published public var offlineAnalysis: OfflinePitchAnalysis? = nil
+    @Published public var melographZoom: Double = 1.0
+    @Published public var melographScroll: Double = 0.0
+    @Published public var melographCursorSec: Double = 0.0
 
     // Motif Studio (Capture from Neck + 14-bit Microtonal MIDI & MusicXML 4.0)
     @Published public var motifSteps: [MotifStep] = [
@@ -317,14 +376,20 @@ public final class StudioState: ObservableObject {
     public let midi = SayrMidiEngine()
     private var transportTimer: Timer?
     private var recordingTimer: Timer?
+    private var meterTimer: Timer?
+    private var keyMonitor: Any?
     private var tapTimes: [Date] = []
     private var whisperTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
-    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v4"
+    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v7"
 
     public init() {
         loadPersistedPrefs()
         syncAcousticModel()
+        syncMixerAndEQ()
+        syncDrumMix()
+        installQwertyKeyboardMonitor()
+        startTelemetryMeterTimer()
 
         audio.onMicPitch = { [weak self] sample in
             Task { @MainActor [weak self] in
@@ -360,6 +425,112 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    // MARK: - Live dBFS Telemetry Timer (18 Hz)
+
+    private func startTelemetryMeterTimer() {
+        meterTimer?.invalidate()
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.055, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let t = self.audio.dspTelemetry()
+                self.dspPeakLevel = t.peakLevel
+                self.dspRmsLevel = t.rmsLevel
+                self.customIRTaps = Int(t.irLengthTaps)
+            }
+        }
+    }
+
+    // MARK: - Musical QWERTY Keyboard Monitor (Onda A)
+
+    private func installQwertyKeyboardMonitor() {
+        if let existing = keyMonitor {
+            NSEvent.removeMonitor(existing)
+        }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            // Ignore shortcuts with Cmd/Ctrl/Option modifiers
+            let mods = event.modifierFlags.intersection([.command, .control, .option])
+            guard mods.isEmpty else { return event }
+
+            // Escape closes overlays cleanly
+            if event.keyCode == 53 {
+                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.mixerSheetOpen {
+                    self.commandMirrorOpen = false
+                    self.themeGalleryOpen = false
+                    self.studyDrawerOpen = false
+                    self.mixerSheetOpen = false
+                    return nil
+                }
+            }
+
+            // Do not intercept typing inside TextFields / TextViews
+            if let responder = NSApp.keyWindow?.firstResponder, responder is NSTextView {
+                return event
+            }
+            guard self.qwertyPlayEnabled,
+                  !self.commandMirrorOpen,
+                  !self.themeGalleryOpen,
+                  !self.studyDrawerOpen else {
+                return event
+            }
+            guard let chars = event.charactersIgnoringModifiers?.lowercased(), let ch = chars.first else {
+                return event
+            }
+
+            // Scale degrees A S D F G H J K L
+            let scaleKeys: [Character] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
+            if let degIdx = scaleKeys.firstIndex(of: ch) {
+                let steps = self.currentMaqam.steps24
+                guard !steps.isEmpty else { return event }
+                let octaveOffset = (degIdx / steps.count) * 24
+                let stepQ = steps[degIdx % steps.count]
+                let absQ = 120 + self.rootQ + (self.qwertyOctaveShift * 24) + octaveOffset + stepQ
+                self.playNote(quarterTone: absQ, velocity: 0.86)
+                self.activeStaffPitchQ = absQ
+                let pc = ((absQ % 24) + 24) % 24
+                self.oudLastPluckedPitchClassQ = pc
+                self.fretLastPluckedPitchClass = (pc / 2) % 12
+                return nil
+            }
+
+            // Octave shift Z / X
+            if ch == "z" {
+                self.qwertyOctaveShift = max(-1, self.qwertyOctaveShift - 1)
+                self.whisper("Teclado QWERTY: Oitava \(self.qwertyOctaveShift >= 0 ? "+\(self.qwertyOctaveShift)" : "\(self.qwertyOctaveShift)")")
+                return nil
+            }
+            if ch == "x" {
+                self.qwertyOctaveShift = min(1, self.qwertyOctaveShift + 1)
+                self.whisper("Teclado QWERTY: Oitava +\(self.qwertyOctaveShift)")
+                return nil
+            }
+
+            // Percussion triggers 1 2 3 4 (Dum, Tak, Ka, Riqq)
+            switch ch {
+            case "1":
+                self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+                self.lastDrumHitKind = .dum
+                self.audio.triggerDrum(.dum, velocity: 0.95)
+                return nil
+            case "2":
+                self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+                self.lastDrumHitKind = .tak
+                self.audio.triggerDrum(.tak, velocity: 0.90)
+                return nil
+            case "3":
+                self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+                self.lastDrumHitKind = .ka
+                self.audio.triggerDrum(.ka, velocity: 0.85)
+                return nil
+            case "4":
+                self.audio.triggerRiqq(velocity: 0.82)
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
     public var allMaqamat: [MaqamDefinition] {
         if let custom = customScalaMaqam {
             return [custom] + MicrotonalTheory.maqamat
@@ -371,12 +542,20 @@ public final class StudioState: ObservableObject {
         allMaqamat.first { $0.id == maqamId } ?? MicrotonalTheory.maqamat[0]
     }
 
+    public var intiqalTargetMaqam: MaqamDefinition {
+        allMaqamat.first { $0.id == intiqalTargetMaqamId } ?? MicrotonalTheory.maqamat[2]
+    }
+
     public var currentRoot: RootNote {
         MicrotonalTheory.roots.first { $0.id == rootQ } ?? MicrotonalTheory.roots[0]
     }
 
     public var currentIqa: IqaPattern {
         MicrotonalTheory.iqaPatterns.first { $0.id == iqaId } ?? MicrotonalTheory.iqaPatterns[0]
+    }
+
+    public var secondaryIqa: IqaPattern {
+        MicrotonalTheory.iqaPatterns.first { $0.id == iqaSecondaryId } ?? MicrotonalTheory.iqaPatterns[1]
     }
 
     public var currentOudTuning: InstrumentTuning {
@@ -420,7 +599,26 @@ public final class StudioState: ObservableObject {
             leftHandedMode: leftHandedMode,
             oudTuningId: oudTuningId,
             guitarTuningId: guitarTuningId,
-            scenes: scenes
+            scenes: scenes,
+            lastPortalId: activePortal.rawValue,
+            workbenchHeight: Double(workbenchHeight),
+            rishaPosition: rishaPosition,
+            roomAmbience: roomAmbience,
+            irMix: irMix,
+            instrumentGain: instrumentGain,
+            droneBusGain: droneBusGain,
+            percussionGain: percussionGain,
+            dumGain: dumGain,
+            takGain: takGain,
+            kaGain: kaGain,
+            riqqGain: riqqGain,
+            eqLowDb: eqLowDb,
+            eqMidDb: eqMidDb,
+            eqHighDb: eqHighDb,
+            iqaPolyrhythmLayer: iqaPolyrhythmLayer,
+            iqaSwingAmount: iqaSwingAmount,
+            showIntiqalOverlay: showIntiqalOverlay,
+            showOudFingering: showOudFingering
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -428,7 +626,8 @@ public final class StudioState: ObservableObject {
     }
 
     private func loadPersistedPrefs() {
-        guard let data = UserDefaults.standard.data(forKey: prefsKey),
+        let fallbackKey = "labs.sayraudio.studio.macos.prefs.v4"
+        guard let data = UserDefaults.standard.data(forKey: prefsKey) ?? UserDefaults.standard.data(forKey: fallbackKey),
               let prefs = try? JSONDecoder().decode(PersistedPrefs.self, from: data) else {
             return
         }
@@ -456,6 +655,25 @@ public final class StudioState: ObservableObject {
         if MicrotonalTheory.oudTunings.contains(where: { $0.id == prefs.oudTuningId }) { oudTuningId = prefs.oudTuningId }
         if MicrotonalTheory.guitarTunings.contains(where: { $0.id == prefs.guitarTuningId }) { guitarTuningId = prefs.guitarTuningId }
         if !prefs.scenes.isEmpty { scenes = prefs.scenes }
+        if let pId = prefs.lastPortalId, let p = PortalKind(rawValue: pId) { activePortal = p }
+        if let wh = prefs.workbenchHeight { workbenchHeight = CGFloat(max(175, min(460, wh))) }
+        if let rp = prefs.rishaPosition { rishaPosition = rp }
+        if let ra = prefs.roomAmbience { roomAmbience = ra }
+        if let im = prefs.irMix { irMix = im }
+        if let ig = prefs.instrumentGain { instrumentGain = ig }
+        if let dg = prefs.droneBusGain { droneBusGain = dg }
+        if let pg = prefs.percussionGain { percussionGain = pg }
+        if let v = prefs.dumGain { dumGain = v }
+        if let v = prefs.takGain { takGain = v }
+        if let v = prefs.kaGain { kaGain = v }
+        if let v = prefs.riqqGain { riqqGain = v }
+        if let v = prefs.eqLowDb { eqLowDb = v }
+        if let v = prefs.eqMidDb { eqMidDb = v }
+        if let v = prefs.eqHighDb { eqHighDb = v }
+        if let v = prefs.iqaPolyrhythmLayer { iqaPolyrhythmLayer = v }
+        if let v = prefs.iqaSwingAmount { iqaSwingAmount = v }
+        if let v = prefs.showIntiqalOverlay { showIntiqalOverlay = v }
+        if let v = prefs.showOudFingering { showOudFingering = v }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
@@ -544,7 +762,6 @@ public final class StudioState: ObservableObject {
 
     public func selectAndPlayChord(_ chord: ModalChord) {
         if highlightedChordId == chord.id {
-            // Replay arpeggio on second click
             playChordArpeggio(chord)
             return
         }
@@ -690,9 +907,10 @@ public final class StudioState: ObservableObject {
 
     // MARK: - String & Acoustic Physics Triggers
 
-    public func triggerOudPluck(courseIndex: Int, stepQ: Int, quarterTone q: Int) {
+    public func triggerOudPluck(courseIndex: Int, stepQ: Int, quarterTone q: Int, extraCents: Double = 0.0) {
         let now = Date().timeIntervalSinceReferenceDate
-        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+        let baseHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+        let hz = abs(extraCents) > 0.5 ? baseHz * pow(2.0, extraCents / 1200.0) : baseHz
         let pc = ((q % 24) + 24) % 24
 
         oudLastPluckedCourse = courseIndex
@@ -710,7 +928,13 @@ public final class StudioState: ObservableObject {
             amplitude: 1.0
         ))
 
-        playNote(quarterTone: q, velocity: 0.90)
+        if abs(extraCents) > 0.5 {
+            audio.playPluck(frequencyHz: hz, velocity: 0.88)
+            lastPlayedLabel = "\(MicrotonalTheory.noteLabel(forQuarterTone: q)) (\(String(format: "%+.0f¢", extraCents)))"
+            lastPlayedHz = hz
+        } else {
+            playNote(quarterTone: q, velocity: 0.90)
+        }
     }
 
     public func triggerGuitarPluck(stringIndex: Int, fret: Int, quarterTone q: Int) {
@@ -736,15 +960,37 @@ public final class StudioState: ObservableObject {
         playNote(quarterTone: q, velocity: 0.88)
     }
 
-    // MARK: - Iqa'
+    // MARK: - Iqa' (Asl vs Muzakhraf + A->B Sequencer + Per-Piece Mixer)
 
     public func selectIqa(_ id: String) {
         iqaId = id
+        iqaActiveSlotB = false
         if let pat = MicrotonalTheory.iqaPatterns.first(where: { $0.id == id }) {
-            activeIqaBeats = pat.beats
+            activeIqaBeats = iqaOrnamented ? ornamentedBeats(from: pat.beats) : pat.beats
             currentIqaStep = 0
         }
         persistPrefs()
+    }
+
+    public func toggleIqaOrnamented() {
+        iqaOrnamented.toggle()
+        let base = (iqaSequencerAB && iqaActiveSlotB) ? secondaryIqa.beats : currentIqa.beats
+        activeIqaBeats = iqaOrnamented ? ornamentedBeats(from: base) : base
+        whisper(iqaOrnamented ? "Variação Muzakhraf (Ornamentado)" : "Esqueleto Asl (Básico)")
+    }
+
+    private func ornamentedBeats(from base: [IqaBeatKind]) -> [IqaBeatKind] {
+        var out = base
+        for i in 0..<out.count {
+            if out[i] == .rest {
+                if i % 2 == 1 {
+                    out[i] = .ka
+                } else if i > 0 && out[i - 1] == .dum {
+                    out[i] = .ka
+                }
+            }
+        }
+        return out
     }
 
     public func cycleIqaBeat(at index: Int) {
@@ -758,8 +1004,10 @@ public final class StudioState: ObservableObject {
     }
 
     public func resetIqaPattern() {
+        iqaOrnamented = false
+        iqaActiveSlotB = false
         activeIqaBeats = currentIqa.beats
-        whisper("Padrão \(currentIqa.name) restaurado")
+        whisper("Padrão \(currentIqa.name) restaurado (Asl)")
     }
 
     public func whisper(_ message: String) {
@@ -779,6 +1027,7 @@ public final class StudioState: ObservableObject {
         if mirrorOpen && mirrorPortal == portal {
             mirrorPortal = portal == .melograph ? .iqa : .melograph
         }
+        persistPrefs()
     }
 
     public func showSanctuary() {
@@ -822,10 +1071,244 @@ public final class StudioState: ObservableObject {
         appendPitchSample(sample)
     }
 
-    // MARK: - SayrDSP CoreAudio Physical Modeling & HAL Controls
+    public func playCustomCents(_ cents: Double, baseOctaveQ: Int? = nil) {
+        let baseQ = Double(baseOctaveQ ?? microOctaveBaseQ) + Double(rootQ)
+        let baseHz = MicrotonalTheory.frequencyHz(forQuarterTone: baseQ, a4Hz: a4Hz)
+        let hz = baseHz * pow(2.0, cents / 1200.0)
+        audio.playPluck(frequencyHz: hz, velocity: 0.86)
+        lastPlayedLabel = String(format: "%.1f¢", cents)
+        lastPlayedHz = hz
+    }
+
+    // MARK: - SayrDSP Core Phase 3 (IR Loader, Master EQ, Mini-Mixer, Per-Drum Mix)
 
     public func syncAcousticModel() {
         audio.updateAcousticModel(timbre: acousticTimbre, rishaPosition: rishaPosition, roomAmbience: roomAmbience, irMix: irMix)
+        persistPrefs()
+    }
+
+    public func syncMixerAndEQ() {
+        audio.updateMixer(instrumentGain: instrumentGain, droneGain: droneBusGain, percussionGain: percussionGain)
+        audio.updateMasterEQ(lowDb: eqLowDb, midDb: eqMidDb, highDb: eqHighDb)
+        persistPrefs()
+    }
+
+    public func syncDrumMix() {
+        audio.updateDrumMix(dum: dumGain, tak: takGain, ka: kaGain, riqq: riqqGain)
+        persistPrefs()
+    }
+
+    public func loadCustomIRPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Carregar Impulse Response (.wav / .aiff)"
+        if panel.runModal() == .OK, let url = panel.url {
+            if let taps = audio.loadCustomImpulseResponse(from: url) {
+                customIRName = url.lastPathComponent
+                customIRTaps = taps
+                whisper("IR carregado: \(url.lastPathComponent) (\(taps) taps vDSP)")
+            } else {
+                whisper("Não foi possível ler o arquivo IR selecionado")
+            }
+        }
+    }
+
+    public func resetCustomIR() {
+        audio.resetImpulseResponse()
+        customIRName = nil
+        customIRTaps = 192
+        whisper("IR acústico interno restaurado (192 taps)")
+    }
+
+    // MARK: - MicroLab EDO / Cents & .kbm Import/Export
+
+    public func applyEdoPreset(_ divisions: Int) {
+        customEdoDivisions = divisions
+        let step = 1200.0 / Double(divisions)
+        // Build a 7-degree neutral/diatonic subset inside the chosen EDO
+        let ratios: [Double] = [0.0, 2.0/12.0, 3.5/12.0, 5.0/12.0, 7.0/12.0, 9.0/12.0, 10.5/12.0, 1.0]
+        customCentsTable = ratios.map { r in
+            let idx = round(r * Double(divisions))
+            return idx * step
+        }
+        useCustomCentsMode = true
+        whisper("MicroLab: grade \(divisions)-EDO aplicada")
+    }
+
+    public func exportKbmPanel() {
+        var map = kbmMapping
+        map.referenceFrequencyHz = a4Hz
+        map.formalOctaveDegree = max(1, currentMaqam.steps24.count)
+        let text = ScalaCodec.exportKbm(mapping: map, label: "Maqam \(currentMaqam.name) (\(currentRoot.label))")
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(currentMaqam.id).kbm"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Mapeamento .kbm exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    public func importKbmPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url,
+           let raw = try? String(contentsOf: url, encoding: .utf8),
+           let parsed = ScalaCodec.parseKbm(raw) {
+            kbmMapping = parsed
+            a4Hz = max(415, min(446, parsed.referenceFrequencyHz))
+            syncDrone()
+            whisper(".kbm importado: A4=\(String(format: "%.1fHz", a4Hz)) · \(parsed.mapSize) teclas")
+        }
+    }
+
+    // MARK: - Melograph Offline Audio Analysis
+
+    public func importAudioForMelographPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Analisar Áudio Offline no Melograph (.wav, .mp3, .m4a)"
+        if panel.runModal() == .OK, let url = panel.url {
+            whisper("Analisando curva YIN de \(url.lastPathComponent)...")
+            let refA4 = a4Hz
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let result = SayrAudioEngine.analyzeAudioFile(url: url, a4Hz: refA4)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let result, !result.samples.isEmpty {
+                        self.offlineAnalysis = result
+                        self.melographZoom = 1.0
+                        self.melographScroll = 0.0
+                        self.melographCursorSec = 0.0
+                        self.whisper("Análise concluída: \(result.samples.count) quadros (\(String(format: "%.1fs", result.durationSec)))")
+                    } else {
+                        self.whisper("Não foi possível extrair entonação do áudio selecionado")
+                    }
+                }
+            }
+        }
+    }
+
+    public func analyzeLatestTakeInMelograph() {
+        guard let take = lastTake else {
+            whisper("Grave um take primeiro para analisar no Melograph")
+            return
+        }
+        let refA4 = a4Hz
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = SayrAudioEngine.analyzeRecordedTake(take, a4Hz: refA4)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let result, !result.samples.isEmpty {
+                    self.offlineAnalysis = result
+                    self.melographZoom = 1.0
+                    self.melographScroll = 0.0
+                    self.melographCursorSec = 0.0
+                    self.whisper("Take analisado: \(result.samples.count) quadros")
+                } else {
+                    self.whisper("Take sem sinal tonal detectável")
+                }
+            }
+        }
+    }
+
+    public func clearOfflineMelograph() {
+        offlineAnalysis = nil
+        melographZoom = 1.0
+        melographScroll = 0.0
+    }
+
+    // MARK: - Vector PDF Study Sheet & High-Res PNG Snapshot Export (Onda B)
+
+    public func exportVectorPDFPanel() {
+        let modTarget: MaqamDefinition? = showIntiqalOverlay ? intiqalTargetMaqam : nil
+        guard let data = StudySheetExporter.renderVectorPDF(
+            maqam: currentMaqam,
+            root: currentRoot,
+            a4Hz: a4Hz,
+            iqa: currentIqa,
+            temperament: temperament,
+            modulationTarget: modTarget
+        ) else {
+            whisper("Erro ao gerar PDF vetorial")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-estudo-\(currentMaqam.id)-\(currentRoot.label.lowercased()).pdf"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Folha de Estudo PDF exportada: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportSnapshotPNGPanel() {
+        let p = palette
+        let maqam = currentMaqam
+        let root = currentRoot
+        let rQ = rootQ
+        let iqa = currentIqa
+        let temp = temperament
+        let portalTitle = activePortal.title.uppercased()
+        let currentBpm = bpm
+        let currentA4 = Int(a4Hz)
+
+        let snapshotView = VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SayrBrandMedallionView(palette: p, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SAYR STUDIO · \(portalTitle)")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(1.6)
+                        .foregroundStyle(p.brass)
+                    Text("Maqam \(maqam.name) (\(maqam.arabicName)) · \(root.label) · \(temp.name)")
+                        .font(.system(size: 20, weight: .bold, design: .serif))
+                        .foregroundStyle(p.ink)
+                }
+                Spacer()
+                Text("Iqa' \(iqa.name) · \(currentBpm) BPM · A4 \(currentA4)Hz")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(p.muted)
+            }
+            Text("\(maqam.ajnas) — \(maqam.character)")
+                .font(.system(size: 12))
+                .foregroundStyle(p.muted)
+            HStack(spacing: 8) {
+                ForEach(maqam.steps24, id: \.self) { step in
+                    let absQ = 96 + rQ + step
+                    VStack(spacing: 3) {
+                        Text(MicrotonalTheory.noteLabel(forQuarterTone: absQ))
+                            .font(.system(size: 13, weight: .bold, design: .serif))
+                            .foregroundStyle(p.ink)
+                        Text("+\(step * 50)¢")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(step % 2 == 1 ? p.micro : p.brass)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(step == 0 ? p.statusDanger : p.brass.opacity(0.45), lineWidth: 1))
+                }
+            }
+        }
+        .padding(24)
+        .background(p.ground)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.5), lineWidth: 1.5))
+
+        guard let pngData = StudySheetExporter.renderHighResPNG(snapshotView, width: 1040, height: 260) else {
+            whisper("Erro ao renderizar captura PNG")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(maqam.id)-\(p.id).png"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? pngData.write(to: url, options: .atomic)
+            whisper("PNG Alta Resolução exportado: \(url.lastPathComponent)")
+        }
     }
 
     public func exportIqaMidiPanel() {
@@ -1009,7 +1492,7 @@ public final class StudioState: ObservableObject {
         }
     }
 
-    // MARK: - Transport & Tap Tempo
+    // MARK: - Transport & Tap Tempo (with A->B Sequencer)
 
     public func toggleTransport() {
         if transportRunning { stopTransport() } else { startTransport() }
@@ -1042,7 +1525,13 @@ public final class StudioState: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.transportRunning else { return }
                 let beatsCount = max(1, self.activeIqaBeats.count)
-                self.currentIqaStep = (self.currentIqaStep + 1) % beatsCount
+                let nextStep = (self.currentIqaStep + 1) % beatsCount
+                if nextStep == 0 && self.iqaSequencerAB {
+                    self.iqaActiveSlotB.toggle()
+                    let target = self.iqaActiveSlotB ? self.secondaryIqa.beats : self.currentIqa.beats
+                    self.activeIqaBeats = self.iqaOrnamented ? self.ornamentedBeats(from: target) : target
+                }
+                self.currentIqaStep = nextStep
                 self.triggerCurrentBeat()
             }
         }
@@ -1175,6 +1664,15 @@ public final class StudioState: ObservableObject {
                 applyImportedScala(raw: raw, filename: url.deletingPathExtension().lastPathComponent)
                 return
             }
+            if url.pathExtension.lowercased() == "kbm",
+               let raw = try? String(contentsOf: url, encoding: .utf8),
+               let parsed = ScalaCodec.parseKbm(raw) {
+                kbmMapping = parsed
+                a4Hz = max(415, min(446, parsed.referenceFrequencyHz))
+                syncDrone()
+                whisper("Mapeamento .kbm carregado")
+                return
+            }
             if let data = try? Data(contentsOf: url),
                let doc = try? JSONDecoder().decode(SayrPackDocument.self, from: data) {
                 if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.entityId }) {
@@ -1203,7 +1701,9 @@ public final class StudioState: ObservableObject {
     }
 
     public func exportScalaPanel() {
-        let sclText = ScalaCodec.exportMaqamToScl(maqam: currentMaqam, root: currentRoot)
+        let sclText = useCustomCentsMode
+            ? ScalaCodec.exportCustomCentsToScl(name: "Sayr \(customEdoDivisions)-EDO Custom", cents: customCentsTable)
+            : ScalaCodec.exportMaqamToScl(maqam: currentMaqam, root: currentRoot)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).scl"
         panel.canCreateDirectories = true
@@ -1240,6 +1740,7 @@ public final class StudioState: ObservableObject {
         )
         customScalaMaqam = custom
         maqamId = custom.id
+        customCentsTable = [0.0] + parsed.cents
         whisper("Escala .scl carregada: \(parsed.name) (\(steps.count) graus)")
     }
 }

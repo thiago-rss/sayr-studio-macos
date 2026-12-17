@@ -14,13 +14,13 @@ struct SanctuaryShellView: View {
             let showRailLabels = state.railExpanded && !isCompact
 
             ZStack {
-                // 1. Atelier Organic + Smoke & Mirrors Atmospheric Backdrop (Light & Dark aware)
-                smokeAndMirrorsBackground(palette: p)
+                // 1. Canonical 16-Motif Geometric Atmosphere (1:1 sayrInstrumentarium.css)
+                SayrMotifAtmosphereView(palette: p, droneActive: state.droneEnabled)
 
                 // 2. Zero-Overlap 2D Native Shell
                 HStack(spacing: 0) {
                     portalRail(palette: p, arch: arch, expanded: showRailLabels, isNarrow: isNarrow)
-                        .frame(width: showRailLabels ? 198 : (isNarrow ? 58 : 68))
+                        .frame(width: showRailLabels ? 204 : (isNarrow ? 58 : 68))
 
                     VStack(spacing: 0) {
                         resonanceHeader(palette: p, arch: arch, isCompact: isCompact)
@@ -57,19 +57,25 @@ struct SanctuaryShellView: View {
                     .transition(.opacity)
                 }
 
-                // 4. Interactive Study Dossiers Overlay (⌘J)
+                // 4. Master Mini-Mixer, 3-Band EQ & External IR Overlay (⌘⇧X)
+                if state.mixerSheetOpen {
+                    masterMixerOverlay(palette: p, arch: arch)
+                        .transition(.opacity)
+                }
+
+                // 5. Interactive Study Dossiers Overlay (⌘J)
                 if state.studyDrawerOpen {
                     StudyDossiersView(state: state)
                         .transition(.opacity)
                 }
 
-                // 5. 16-Theme & 4-Architecture Gallery Overlay (⌘⇧T)
+                // 6. 16-Theme & 4-Architecture Gallery Overlay (⌘⇧T)
                 if state.themeGalleryOpen {
                     ThemeGalleryView(state: state)
                         .transition(.opacity)
                 }
 
-                // 6. Command Mirror Overlay (⌘K)
+                // 7. Command Mirror Overlay (⌘K)
                 if state.commandMirrorOpen {
                     commandMirrorOverlay(palette: p, arch: arch)
                 }
@@ -78,61 +84,42 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
             .animation(.easeInOut(duration: 0.18), value: state.themeGalleryOpen)
             .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.mixerSheetOpen)
         }
         .background(p.ground)
         .preferredColorScheme(p.isLight ? .light : .dark)
     }
 
-    // MARK: - Smoke & Mirrors Atmospheric Backdrop
-
-    private func smokeAndMirrorsBackground(palette p: SayrPalette) -> some View {
-        let boost = p.isLight ? 0.55 : 1.0
-        return ZStack {
-            p.ground.ignoresSafeArea()
-            Circle()
-                .fill(p.brass.opacity((state.droneEnabled ? 0.20 : 0.11) * boost))
-                .frame(width: 560, height: 560)
-                .blur(radius: 120)
-                .offset(x: -180, y: -240)
-            Circle()
-                .fill(p.micro.opacity((state.droneEnabled ? 0.17 : 0.09) * boost))
-                .frame(width: 480, height: 480)
-                .blur(radius: 110)
-                .offset(x: 280, y: 220)
-            Circle()
-                .fill(p.accentBlue.opacity(0.07 * boost))
-                .frame(width: 420, height: 420)
-                .blur(radius: 100)
-                .offset(x: -260, y: 180)
-        }
-        .allowsHitTesting(false)
-    }
-
-    // MARK: - Mystical Portal Rail (Left)
+    // MARK: - Left Studio Rail
 
     private func portalRail(palette p: SayrPalette, arch: SayrArchitecture, expanded: Bool, isNarrow: Bool) -> some View {
         VStack(spacing: 6) {
             Spacer().frame(height: 26)
 
-            HStack {
+            HStack(spacing: 6) {
                 Button {
                     state.showSanctuary()
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "square.grid.2x2.fill")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(p.brass)
+                        SayrBrandMedallionView(palette: p, size: 22)
                         if expanded {
-                            Text("Início")
-                                .font(.system(size: 13.5, weight: .bold, design: .serif))
-                                .foregroundStyle(p.ink)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Sayr Studio")
+                                    .font(.system(size: 13.5, weight: .bold, design: arch.headingDesign))
+                                    .tracking(arch.titleTracking * 0.4)
+                                    .foregroundStyle(p.ink)
+                                Text(p.ornamentTag)
+                                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(p.brass)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, expanded ? 10 : 4)
-                    .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).fill(state.inSanctuary ? p.brass.opacity(0.20) : Color.clear))
-                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(state.inSanctuary ? p.brass.opacity(0.6) : Color.clear, lineWidth: 1))
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, expanded ? 8 : 4)
+                    .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).fill(state.inSanctuary ? p.brass.opacity(0.20) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).stroke(state.inSanctuary ? p.brass.opacity(0.6) : Color.clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help("Tela Inicial (⌘0)")
@@ -149,7 +136,7 @@ struct SanctuaryShellView: View {
                             .padding(6)
                     }
                     .buttonStyle(.plain)
-                    .help("Recolher trilho (⌘\\)")
+                    .help("Recolher barra lateral (⌘\\)")
                 }
             }
 
@@ -165,10 +152,10 @@ struct SanctuaryShellView: View {
                         .padding(5)
                 }
                 .buttonStyle(.plain)
-                .help("Expandir trilho (⌘\\)")
+                .help("Expandir barra lateral (⌘\\)")
             }
 
-            Divider().overlay(p.line).padding(.vertical, 2)
+            SayrPurflingLine(palette: p, height: 1, opacity: 0.45).padding(.vertical, 2)
 
             if expanded {
                 Text("ESTÚDIOS")
@@ -189,10 +176,11 @@ struct SanctuaryShellView: View {
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(active ? p.brass : p.muted)
                             .frame(width: 24, height: 24)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(p.brass.opacity(active ? 0.18 : 0.08)))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.brass.opacity(active ? 0.20 : 0.08)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.brass.opacity(0.5) : Color.clear, lineWidth: 0.8))
                         if expanded {
                             Text("\(portal.numeral) · \(portal.shortTitle)")
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.system(size: 12.5, weight: active ? .bold : .semibold))
                                 .foregroundStyle(active ? p.ink : p.muted)
                                 .lineLimit(1)
                         }
@@ -200,8 +188,21 @@ struct SanctuaryShellView: View {
                     .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
                     .padding(.vertical, 7)
                     .padding(.horizontal, expanded ? 8 : 4)
-                    .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).fill(active ? p.brass.opacity(0.20) : Color.clear))
-                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(active ? p.brass.opacity(0.62) : Color.clear, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).fill(active ? p.brass.opacity(0.18) : Color.clear))
+                    .overlay(
+                        Group {
+                            if active && arch == .monolith {
+                                HStack {
+                                    Rectangle().fill(p.brass).frame(width: 3)
+                                    Spacer()
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            } else {
+                                RoundedRectangle(cornerRadius: arch.cardRadius * 0.65)
+                                    .stroke(active ? p.brass.opacity(0.62) : Color.clear, lineWidth: 1)
+                            }
+                        }
+                    )
                 }
                 .buttonStyle(.plain)
                 .help(portal.title)
@@ -248,6 +249,34 @@ struct SanctuaryShellView: View {
 
             Divider().overlay(p.line)
 
+            // Master Mini-Mixer & EQ Button (⌘⇧X)
+            Button {
+                state.mixerSheetOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "slider.vertical.3")
+                        .font(.system(size: 13))
+                        .foregroundStyle(p.statusOk)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Mixer & IR")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text(state.customIRName ?? "IR Interno · \(state.customIRTaps)t")
+                                .font(.system(size: 9.0, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 6)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Mini-Mixer Master, EQ 3 Bandas & IR Externo (⌘⇧X)")
+
             // Interactive Study Dossiers Button (⌘J)
             Button {
                 state.studyDrawerOpen = true
@@ -284,8 +313,8 @@ struct SanctuaryShellView: View {
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(p.ink)
                                 .lineLimit(1)
-                            Text("16 Temas · \(state.architecture.label)")
-                                .font(.system(size: 9.5))
+                            Text("\(state.architecture.label) · \(state.palette.material.labelPt)")
+                                .font(.system(size: 9.0))
                                 .foregroundStyle(p.muted)
                                 .lineLimit(1)
                         }
@@ -300,9 +329,14 @@ struct SanctuaryShellView: View {
         }
         .padding(.horizontal, isNarrow ? 5 : 8)
         .padding(.bottom, 10)
-        .background(p.panel.opacity(0.90))
+        .background(
+            ZStack {
+                p.panel.opacity(0.92)
+                SayrMaterialSheenOverlay(palette: p)
+            }
+        )
         .overlay(alignment: .trailing) {
-            Rectangle().fill(p.line).frame(width: 1)
+            Rectangle().fill(p.brass.opacity(0.24)).frame(width: 1)
         }
     }
 
@@ -380,7 +414,7 @@ struct SanctuaryShellView: View {
 
                 if !isCompact {
                     Slider(value: $state.droneVolume, in: 0...1)
-                        .frame(width: 56)
+                        .frame(width: 54)
                         .tint(p.brass)
                         .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
                     headerSecondaryControls(palette: p, btnR: btnR)
@@ -425,9 +459,17 @@ struct SanctuaryShellView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(p.panel.opacity(0.92))
+        .background(
+            ZStack {
+                p.panel.opacity(0.92)
+                SayrMaterialSheenOverlay(palette: p)
+            }
+        )
         .overlay(alignment: .bottom) {
-            Rectangle().fill(p.line).frame(height: 1)
+            ZStack {
+                Rectangle().fill(p.brass.opacity(0.24)).frame(height: 1)
+                SayrTopbarGildedRule(palette: p)
+            }
         }
     }
 
@@ -466,6 +508,18 @@ struct SanctuaryShellView: View {
             .tint(.green)
         }
 
+        Menu("Exportar") {
+            Button("Folha de Estudo (PDF Vetorial)...") { state.exportVectorPDFPanel() }
+            Button("Captura PNG (Alta Resolução)...") { state.exportSnapshotPNGPanel() }
+            Divider()
+            Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
+            Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
+            Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
+        }
+        .menuStyle(.borderlessButton)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(p.ink)
+
         Button("Silenciar") {
             state.panicStopAll()
         }
@@ -496,7 +550,7 @@ struct SanctuaryShellView: View {
                         portalContent(for: state.mirrorPortal)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .background(p.ground.opacity(0.5))
+                    .background(p.ground.opacity(0.45))
                 }
             } else {
                 HStack(spacing: 0) {
@@ -510,7 +564,7 @@ struct SanctuaryShellView: View {
                         portalContent(for: state.mirrorPortal)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .background(p.ground.opacity(0.5))
+                    .background(p.ground.opacity(0.45))
                 }
             }
         }
@@ -529,9 +583,9 @@ struct SanctuaryShellView: View {
 
     private func mirrorResizerHandle(palette p: SayrPalette, vertical: Bool, totalSpan: CGFloat) -> some View {
         ZStack {
-            p.ground.opacity(0.95)
+            p.ground.opacity(0.92)
             Capsule()
-                .fill(p.brass.opacity(0.55))
+                .fill(p.brass.opacity(0.62))
                 .frame(width: vertical ? 64 : 3, height: vertical ? 3 : 64)
         }
         .frame(width: vertical ? nil : 9, height: vertical ? 9 : nil)
@@ -601,7 +655,7 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - Telemetry & Scenes Footer
+    // MARK: - Telemetry, Live dBFS Meter & Scenes Footer
 
     private func telemetryFooter(palette p: SayrPalette, isNarrow: Bool) -> some View {
         HStack(spacing: 8) {
@@ -618,7 +672,7 @@ struct SanctuaryShellView: View {
                 TextField("Nova cena...", text: $state.newSceneName)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
-                    .frame(width: 130)
+                    .frame(width: 116)
                     .onSubmit {
                         state.saveCurrentScene(named: state.newSceneName)
                         state.newSceneName = ""
@@ -632,13 +686,20 @@ struct SanctuaryShellView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
 
-            Button("Abrir .sayrpack") { state.openSayrPackPanel() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-            Button("Salvar .sayrpack") { state.saveSayrPackPanel() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            Button {
+                state.qwertyPlayEnabled.toggle()
+                state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY musical ativo (A-L · 1-4)" : "Teclado QWERTY musical pausado")
+            } label: {
+                Text(state.qwertyPlayEnabled ? "QWERTY: ON" : "QWERTY: OFF")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(state.qwertyPlayEnabled ? p.statusOk : p.muted)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.elevated))
+                    .overlay(Capsule().stroke(state.qwertyPlayEnabled ? p.statusOk.opacity(0.5) : p.line, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help("Teclas A-L tocam graus 24-TET do Maqam; Z/X muda oitava; 1-4 disparam Dum/Tak/Ka/Riqq")
 
             Spacer()
 
@@ -649,11 +710,20 @@ struct SanctuaryShellView: View {
             }
 
             Text("Nota: \(state.lastPlayedLabel)\(state.lastPlayedHz > 0 ? String(format: " · %.1f Hz", state.lastPlayedHz) : "")")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            Text(String(format: "v6.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+            // Live dBFS Peak / RMS Level Meter (click opens Master Mini-Mixer)
+            Button {
+                state.mixerSheetOpen = true
+            } label: {
+                SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
+            }
+            .buttonStyle(.plain)
+            .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
+
+            Text(String(format: "v7.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(Capsule().fill(p.brass.opacity(0.16)))
@@ -664,8 +734,142 @@ struct SanctuaryShellView: View {
         .padding(.vertical, 6)
         .background(p.panel.opacity(0.94))
         .overlay(alignment: .top) {
-            Rectangle().fill(p.line).frame(height: 1)
+            Rectangle().fill(p.brass.opacity(0.24)).frame(height: 1)
         }
+    }
+
+    // MARK: - Master Mini-Mixer, 3-Band EQ & Custom IR Overlay (Onda A + Onda C)
+
+    private func masterMixerOverlay(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        ZStack {
+            Color.black.opacity(p.isLight ? 0.34 : 0.62)
+                .ignoresSafeArea()
+                .onTapGesture { state.mixerSheetOpen = false }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAYRDSP CORE FASE 3 · MIXER MASTER, EQ & CONVOLUÇÃO vDSP")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.4)
+                            .foregroundStyle(p.brass)
+                        Text("Mini-Mixer Acústico & Impulse Response Externo")
+                            .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
+                    Button("Fechar") { state.mixerSheetOpen = false }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+
+                // 3-Bus Master Mini-Mixer
+                HStack(spacing: 12) {
+                    mixerSliderCard(title: "Instrumento", value: $state.instrumentGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
+                        state.syncMixerAndEQ()
+                    }
+                    mixerSliderCard(title: "Drone 3:2", value: $state.droneBusGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
+                        state.syncMixerAndEQ()
+                    }
+                    mixerSliderCard(title: "Percussão (Iqa')", value: $state.percussionGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
+                        state.syncMixerAndEQ()
+                    }
+                }
+
+                // 3-Band Master EQ
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("EQUALIZADOR MASTER 3 BANDAS (C++20 BIQUAD)")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.3)
+                            .foregroundStyle(p.accentBlue)
+                        Spacer()
+                        Button("Resetar EQ") {
+                            state.eqLowDb = 0; state.eqMidDb = 0; state.eqHighDb = 0
+                            state.syncMixerAndEQ()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                    HStack(spacing: 12) {
+                        mixerSliderCard(title: "Graves (140 Hz)", value: $state.eqLowDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                            state.syncMixerAndEQ()
+                        }
+                        mixerSliderCard(title: "Médios (1.1 kHz)", value: $state.eqMidDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                            state.syncMixerAndEQ()
+                        }
+                        mixerSliderCard(title: "Agudos (4.8 kHz)", value: $state.eqHighDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                            state.syncMixerAndEQ()
+                        }
+                    }
+                }
+
+                // External .wav IR Convolution Loader (up to 4096 taps via Accelerate vDSP_conv)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("CONVOLUÇÃO DE CORPO ACÚSTICO (ACCELERATE vDSP)")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.3)
+                            .foregroundStyle(p.micro)
+                        Text(state.customIRName != nil
+                             ? "IR Externo ativo: \(state.customIRName!) · \(state.customIRTaps) taps"
+                             : "IR Sintético Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Button("Carregar IR (.wav)...") {
+                        state.loadCustomIRPanel()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.brass)
+                    .controlSize(.small)
+
+                    if state.customIRName != nil {
+                        Button("IR Interno") {
+                            state.resetCustomIR()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(12)
+                .sayrCardSurface(palette: p, arch: arch, highlighted: state.customIRName != nil, showPurfling: false)
+            }
+            .padding(20)
+            .frame(width: 640)
+            .sayrStageWell(palette: p, arch: arch)
+        }
+    }
+
+    private func mixerSliderCard(
+        title: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        unit: String,
+        scale: Double,
+        palette p: SayrPalette,
+        arch: SayrArchitecture,
+        onChange: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(p.ink)
+                Spacer()
+                Text(String(format: "%.0f%@", value.wrappedValue * scale, unit))
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.brass)
+            }
+            Slider(value: value, in: range)
+                .tint(p.brass)
+                .onChange(of: value.wrappedValue) { _, _ in onChange() }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
     }
 
     // MARK: - Command Mirror Overlay (⌘K)
@@ -690,7 +894,7 @@ struct SanctuaryShellView: View {
                         .controlSize(.small)
                 }
 
-                TextField("Buscar estúdio, fluxo dividido, maqam, tema ou dossiê...", text: $state.cmdQuery)
+                TextField("Buscar estúdio, fluxo dividido, maqam, tema, mixer ou PDF...", text: $state.cmdQuery)
                     .textFieldStyle(.roundedBorder)
 
                 ScrollView {
@@ -699,6 +903,18 @@ struct SanctuaryShellView: View {
                             cmdRow(title: "Galeria de 16 Temas & 4 Arquiteturas", tag: "VISUAL", palette: p) {
                                 state.commandMirrorOpen = false
                                 state.themeGalleryOpen = true
+                            }
+                        }
+                        if q.isEmpty || "mixer eq ir convolucao".contains(q) {
+                            cmdRow(title: "Mini-Mixer Master, EQ 3 Bandas & IR Externo (.wav)", tag: "DSP", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.mixerSheetOpen = true
+                            }
+                        }
+                        if q.isEmpty || "pdf exportar folha".contains(q) {
+                            cmdRow(title: "Exportar Folha de Estudo (PDF Vetorial)", tag: "EXPORT", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.exportVectorPDFPanel()
                             }
                         }
                         if q.isEmpty || "dossies estudo teoria".contains(q) {
@@ -737,10 +953,8 @@ struct SanctuaryShellView: View {
                 .frame(maxHeight: 300)
             }
             .padding(18)
-            .frame(width: 500)
-            .background(RoundedRectangle(cornerRadius: arch.panelRadius).fill(p.panel))
-            .overlay(RoundedRectangle(cornerRadius: arch.panelRadius).stroke(p.brass.opacity(0.55), lineWidth: 1))
-            .shadow(color: p.stageShadow, radius: 30, y: 12)
+            .frame(width: 520)
+            .sayrStageWell(palette: p, arch: arch)
         }
     }
 
