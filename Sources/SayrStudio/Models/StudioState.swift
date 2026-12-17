@@ -44,8 +44,8 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 
     public var subtitle: String {
         switch self {
-        case .oud: return "Braço fretless 24-TET de alta luthieria com física de cordas duplas e marchetaria."
-        case .fretlab: return "Escala trastejada com afinações modais, vibração física e incrustações minerais."
+        case .oud: return "Braço fretless 24-TET de alta luthieria, pentagrama, acordes, ouvido e repertório."
+        case .fretlab: return "Escala trastejada com posições CAGED, acordes modais, bends -50¢ e física 60fps."
         case .microlab: return "Teclado microtonal 24-TET, astrolábio 360° e import/export Scala (.scl)."
         case .melograph: return "Traçador YIN de alta precisão em tempo real (microfone, MIDI ou síntese)."
         case .iqa: return "Roda rítmica circular de 360° editável com pulso acústico em CoreAudio."
@@ -61,6 +61,45 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         case .iqa: return "circle.dashed.inset.filled"
         }
     }
+}
+
+public enum WorkbenchTab: String, CaseIterable, Identifiable {
+    case staff
+    case chords
+    case earTrainer
+    case tuner
+    case repertoire
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .staff: return "Pentagrama & Sayr"
+        case .chords: return "Acordes Modais"
+        case .earTrainer: return "Ouvido 24-TET"
+        case .tuner: return "Afinador & Temperamento"
+        case .repertoire: return "Repertório & Taqsim"
+        }
+    }
+
+    public var icon: String {
+        switch self {
+        case .staff: return "music.quarternote.3"
+        case .chords: return "square.grid.3x3.fill"
+        case .earTrainer: return "ear"
+        case .tuner: return "tuningfork"
+        case .repertoire: return "text.book.closed"
+        }
+    }
+}
+
+public struct EarTrainerQuestion {
+    public let mode: String // "maqam" or "interval"
+    public let promptTitle: String
+    public let correctId: String
+    public let correctLabel: String
+    public let options: [(id: String, label: String)]
+    public let notesQ: [Int]
 }
 
 public struct MirrorRitual: Identifiable {
@@ -126,6 +165,7 @@ public struct SayrPackDocument: Codable {
     public var iqaId: String?
     public var themeId: String?
     public var architectureId: String?
+    public var temperamentId: String?
 }
 
 private struct PersistedPrefs: Codable {
@@ -136,6 +176,9 @@ private struct PersistedPrefs: Codable {
     var iqaId: String
     var paletteId: String
     var architectureId: String?
+    var temperamentId: String?
+    var neckLabelModeId: String?
+    var leftHandedMode: Bool?
     var oudTuningId: String
     var guitarTuningId: String
     var scenes: [StudyScene]
@@ -160,8 +203,33 @@ public final class StudioState: ObservableObject {
     @Published public var activeIqaBeats: [IqaBeatKind] = MicrotonalTheory.iqaPatterns[0].beats
     @Published public var paletteId: String = "damascus_oud"
     @Published public var architecture: SayrArchitecture = .fluid
+    @Published public var temperament: TemperamentProfile = .tet24
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
+
+    // Instrument Stage & Workbench Controls (Web Parity)
+    @Published public var neckLabelMode: NeckLabelMode = .notes
+    @Published public var showNeckGuides: Bool = true
+    @Published public var leftHandedMode: Bool = false
+    @Published public var fretPositionFilter: Int = 0 // 0 = All, 1 = 0..4, 2 = 4..8, 3 = 7..11, 4 = 10..15
+    @Published public var workbenchOpen: Bool = true
+    @Published public var activeWorkbenchTab: WorkbenchTab = .staff
+    @Published public var highlightedChordId: String? = nil
+    @Published public var highlightedChordSteps: Set<Int> = []
+    @Published public var activeStaffPitchQ: Int? = nil
+
+    // Ear Trainer 24-TET State
+    @Published public var earTrainerMode: String = "maqam"
+    @Published public var earQuestion: EarTrainerQuestion? = nil
+    @Published public var earScore: Int = 0
+    @Published public var earTotal: Int = 0
+    @Published public var earStreak: Int = 0
+    @Published public var earFeedback: String? = nil
+
+    // Playable Repertoire & Taqsim Coach State
+    @Published public var playingPhraseId: String? = nil
+    @Published public var activePhraseStepIndex: Int = -1
+    @Published public var taqsimActiveAct: Int = 0 // 0..3 (Istihlal, Ghammaz, Jawab, Qafla)
 
     @Published public var droneEnabled: Bool = false
     @Published public var droneVolume: Double = 0.45
@@ -179,7 +247,7 @@ public final class StudioState: ObservableObject {
     @Published public var midiDevices: [String] = []
     @Published public var midiLiveStatus: String = "MIDI: aguardando"
 
-    // Overlays & Drawers (Zero @State macros — 100% CommandLineTools compatible)
+    // Overlays & Drawers
     @Published public var commandMirrorOpen: Bool = false
     @Published public var themeGalleryOpen: Bool = false
     @Published public var studyDrawerOpen: Bool = false
@@ -222,7 +290,7 @@ public final class StudioState: ObservableObject {
     private var tapTimes: [Date] = []
     private var whisperTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
-    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v3"
+    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v4"
 
     public init() {
         loadPersistedPrefs()
@@ -316,6 +384,9 @@ public final class StudioState: ObservableObject {
             iqaId: iqaId,
             paletteId: paletteId,
             architectureId: architecture.rawValue,
+            temperamentId: temperament.rawValue,
+            neckLabelModeId: neckLabelMode.rawValue,
+            leftHandedMode: leftHandedMode,
             oudTuningId: oudTuningId,
             guitarTuningId: guitarTuningId,
             scenes: scenes
@@ -344,12 +415,19 @@ public final class StudioState: ObservableObject {
         } else {
             architecture = SayrPalette.find(paletteId).defaultArch
         }
+        if let tempId = prefs.temperamentId, let t = TemperamentProfile(rawValue: tempId) {
+            temperament = t
+        }
+        if let lblId = prefs.neckLabelModeId, let m = NeckLabelMode(rawValue: lblId) {
+            neckLabelMode = m
+        }
+        if let lh = prefs.leftHandedMode { leftHandedMode = lh }
         if MicrotonalTheory.oudTunings.contains(where: { $0.id == prefs.oudTuningId }) { oudTuningId = prefs.oudTuningId }
         if MicrotonalTheory.guitarTunings.contains(where: { $0.id == prefs.guitarTuningId }) { guitarTuningId = prefs.guitarTuningId }
         if !prefs.scenes.isEmpty { scenes = prefs.scenes }
     }
 
-    // MARK: - Palette, Architecture & Dossiers
+    // MARK: - Palette, Architecture, Temperament & Dossiers
 
     public func selectPalette(_ id: String) {
         let target = SayrPalette.find(id)
@@ -363,6 +441,12 @@ public final class StudioState: ObservableObject {
         architecture = arch
         persistPrefs()
         whisper("Arquitetura: \(arch.label)")
+    }
+
+    public func selectTemperament(_ profile: TemperamentProfile) {
+        temperament = profile
+        persistPrefs()
+        whisper("Temperamento: \(profile.name)")
     }
 
     public func cyclePalette() {
@@ -382,6 +466,7 @@ public final class StudioState: ObservableObject {
         activePortal = dossier.portal
         inSanctuary = false
         studyDrawerOpen = false
+        clearChordHighlight()
         syncDrone()
         rescheduleTransportIfRunning()
         whisper("Dossiê aplicado: \(dossier.title)")
@@ -390,8 +475,19 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    public func modulateTo(_ targetMaqamId: String) {
+        guard let m = allMaqamat.first(where: { $0.id == targetMaqamId }) else { return }
+        maqamId = m.id
+        clearChordHighlight()
+        persistPrefs()
+        whisper("Intiqal → Maqam \(m.name)")
+        playSayrPreview()
+    }
+
     public func playSayrPreview() {
         previewTask?.cancel()
+        playingPhraseId = nil
+        activePhraseStepIndex = -1
         let baseQ = 120 + rootQ
         let steps = currentMaqam.steps24
         let sequence = steps + [24] + steps.reversed()
@@ -401,14 +497,163 @@ public final class StudioState: ObservableObject {
                 let q = baseQ + offset
                 await MainActor.run {
                     self.playNote(quarterTone: q, velocity: idx == 0 || offset == 24 ? 0.90 : 0.72)
-                    // Also resonate on the active instrument visual
+                    self.activeStaffPitchQ = q
                     let pc = ((q % 24) + 24) % 24
                     self.oudLastPluckedPitchClassQ = pc
                     self.fretLastPluckedPitchClass = (pc / 2) % 12
                 }
-                let delayNs: UInt64 = (idx == steps.count) ? 360_000_000 : 210_000_000
+                let delayNs: UInt64 = (idx == steps.count) ? 340_000_000 : 195_000_000
                 try? await Task.sleep(nanoseconds: delayNs)
             }
+            await MainActor.run { self.activeStaffPitchQ = nil }
+        }
+    }
+
+    // MARK: - Modal Chord Builder & Arpeggio Playback
+
+    public func selectAndPlayChord(_ chord: ModalChord) {
+        if highlightedChordId == chord.id {
+            // Replay arpeggio on second click
+            playChordArpeggio(chord)
+            return
+        }
+        highlightedChordId = chord.id
+        highlightedChordSteps = Set(chord.relSteps24)
+        playChordArpeggio(chord)
+    }
+
+    public func clearChordHighlight() {
+        highlightedChordId = nil
+        highlightedChordSteps = []
+    }
+
+    public func playChordArpeggio(_ chord: ModalChord) {
+        previewTask?.cancel()
+        let baseQ = 108 + rootQ
+        previewTask = Task {
+            for (i, off) in chord.voicingOffsets.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + off
+                await MainActor.run {
+                    self.playNote(quarterTone: q, velocity: 0.80 - Double(i) * 0.05)
+                    self.activeStaffPitchQ = q
+                }
+                try? await Task.sleep(nanoseconds: 85_000_000)
+            }
+        }
+    }
+
+    // MARK: - Playable Dulab & Taqsim Repertoire
+
+    public func playRepertoirePhrase(_ phrase: RepertoirePhrase) {
+        previewTask?.cancel()
+        maqamId = phrase.maqamId
+        rootQ = phrase.rootQ
+        bpm = phrase.bpm
+        selectIqa(phrase.iqaId)
+        clearChordHighlight()
+        playingPhraseId = phrase.id
+        activePhraseStepIndex = 0
+        whisper("Tocando: \(phrase.title)")
+
+        let baseQ = 108 + phrase.rootQ
+        let beatSec = 60.0 / Double(max(40, phrase.bpm))
+        previewTask = Task {
+            for (idx, item) in phrase.notes.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + item.offsetQ
+                await MainActor.run {
+                    self.activePhraseStepIndex = idx
+                    self.activeStaffPitchQ = q
+                    self.playNote(quarterTone: q, velocity: idx == 0 ? 0.90 : 0.78)
+                    let pc = ((q % 24) + 24) % 24
+                    self.oudLastPluckedPitchClassQ = pc
+                    self.fretLastPluckedPitchClass = (pc / 2) % 12
+                }
+                let ns = UInt64(max(0.12, item.beats * beatSec) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: ns)
+            }
+            await MainActor.run {
+                self.playingPhraseId = nil
+                self.activePhraseStepIndex = -1
+                self.activeStaffPitchQ = nil
+            }
+        }
+    }
+
+    // MARK: - Interactive 24-TET Ear Trainer
+
+    public func nextEarQuestion() {
+        earFeedback = nil
+        let baseQ = 120 + rootQ
+        if earTrainerMode == "maqam" {
+            let pool = Array(MicrotonalTheory.maqamat.prefix(10))
+            let chosen = pool.shuffled().prefix(4)
+            guard let target = chosen.first else { return }
+            let options = chosen.shuffled().map { (id: $0.id, label: "\($0.name) (\($0.arabicName))") }
+            let notes = target.steps24.map { baseQ + $0 } + [baseQ + 24]
+            earQuestion = EarTrainerQuestion(
+                mode: "maqam",
+                promptTitle: "Qual Maqam está soando em \(currentRoot.label)?",
+                correctId: target.id,
+                correctLabel: target.name,
+                options: options,
+                notesQ: notes
+            )
+        } else {
+            let intervals: [(id: String, label: String, q: Int)] = [
+                ("b2", "2ª Menor (100¢)", 2),
+                ("2n", "2ª Neutra Bayati (150¢)", 3),
+                ("2m", "2ª Maior (200¢)", 4),
+                ("b3", "3ª Menor (300¢)", 6),
+                ("3n", "3ª Neutra Rast (350¢)", 7),
+                ("3m", "3ª Maior (400¢)", 8),
+                ("4j", "4ª Justa (500¢)", 10),
+                ("5j", "5ª Justa Ghammaz (700¢)", 14)
+            ]
+            let chosen = intervals.shuffled().prefix(4)
+            guard let target = chosen.first else { return }
+            let options = chosen.shuffled().map { (id: $0.id, label: $0.label) }
+            earQuestion = EarTrainerQuestion(
+                mode: "interval",
+                promptTitle: "Qual intervalo 24-TET a partir de \(currentRoot.label)?",
+                correctId: target.id,
+                correctLabel: target.label,
+                options: options,
+                notesQ: [baseQ, baseQ + target.q]
+            )
+        }
+        replayEarQuestion()
+    }
+
+    public func replayEarQuestion() {
+        guard let q = earQuestion else {
+            nextEarQuestion()
+            return
+        }
+        previewTask?.cancel()
+        previewTask = Task {
+            for (idx, noteQ) in q.notesQ.enumerated() {
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    self.playNote(quarterTone: noteQ, velocity: idx == 0 ? 0.9 : 0.78)
+                }
+                let ns: UInt64 = q.mode == "interval" ? 420_000_000 : 210_000_000
+                try? await Task.sleep(nanoseconds: ns)
+            }
+        }
+    }
+
+    public func submitEarAnswer(_ optionId: String) {
+        guard let q = earQuestion else { return }
+        earTotal += 1
+        if optionId == q.correctId {
+            earScore += 1
+            earStreak += 1
+            earFeedback = "Correto! \(q.correctLabel) · Sequência: \(earStreak)"
+        } else {
+            earStreak = 0
+            earFeedback = "Quase! A resposta era \(q.correctLabel)."
         }
     }
 
@@ -416,14 +661,14 @@ public final class StudioState: ObservableObject {
 
     public func triggerOudPluck(courseIndex: Int, stepQ: Int, quarterTone q: Int) {
         let now = Date().timeIntervalSinceReferenceDate
-        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), a4Hz: a4Hz)
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         let pc = ((q % 24) + 24) % 24
 
         oudLastPluckedCourse = courseIndex
         oudLastPluckedStep = stepQ
         oudLastPluckedPitchClassQ = pc
+        activeStaffPitchQ = q
 
-        // Prune decayed events (> 2.6s) and replace active vibration on same course
         oudVibrations.removeAll { now - $0.startedAt > 2.6 || $0.stringIndex == courseIndex }
         oudVibrations.append(StringVibrationEvent(
             stringIndex: courseIndex,
@@ -439,12 +684,13 @@ public final class StudioState: ObservableObject {
 
     public func triggerGuitarPluck(stringIndex: Int, fret: Int, quarterTone q: Int) {
         let now = Date().timeIntervalSinceReferenceDate
-        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), a4Hz: a4Hz)
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         let pc12 = (((q / 2) % 12) + 12) % 12
 
         fretLastPluckedString = stringIndex
         fretLastPluckedFret = fret
         fretLastPluckedPitchClass = pc12
+        activeStaffPitchQ = q
 
         guitarVibrations.removeAll { now - $0.startedAt > 2.6 || $0.stringIndex == stringIndex }
         guitarVibrations.append(StringVibrationEvent(
@@ -525,7 +771,7 @@ public final class StudioState: ObservableObject {
     }
 
     public func playNote(quarterTone q: Int, velocity: Double = 0.85) {
-        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), a4Hz: a4Hz)
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         audio.playPluck(frequencyHz: hz, velocity: velocity)
         let label = MicrotonalTheory.noteLabel(forQuarterTone: q)
         lastPlayedLabel = label
@@ -534,7 +780,7 @@ public final class StudioState: ObservableObject {
             timestamp: Date().timeIntervalSince1970,
             frequencyHz: hz,
             quarterTone: Double(q),
-            centsDeviation: 0.0,
+            centsDeviation: temperament.centsOffset(forRelativeQ: q - rootQ),
             noteLabel: label
         )
         appendPitchSample(sample)
@@ -680,6 +926,9 @@ public final class StudioState: ObservableObject {
 
     public func panicStopAll() {
         previewTask?.cancel()
+        playingPhraseId = nil
+        activePhraseStepIndex = -1
+        activeStaffPitchQ = nil
         stopTransport()
         droneEnabled = false
         audio.panicStopAll()
@@ -740,7 +989,8 @@ public final class StudioState: ObservableObject {
                 a4Hz: a4Hz,
                 iqaId: iqaId,
                 themeId: paletteId,
-                architectureId: architecture.rawValue
+                architectureId: architecture.rawValue,
+                temperamentId: temperament.rawValue
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -777,6 +1027,9 @@ public final class StudioState: ObservableObject {
                 }
                 if let archId = doc.architectureId, let arch = SayrArchitecture(rawValue: archId) {
                     architecture = arch
+                }
+                if let tempId = doc.temperamentId, let t = TemperamentProfile(rawValue: tempId) {
+                    temperament = t
                 }
                 syncDrone()
                 rescheduleTransportIfRunning()
