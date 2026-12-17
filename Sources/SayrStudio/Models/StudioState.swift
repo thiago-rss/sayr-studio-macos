@@ -486,6 +486,7 @@ public final class StudioState: ObservableObject {
     @Published public var transportRunning: Bool = false
     @Published public var currentIqaStep: Int = 0
     @Published public var micListening: Bool = false
+    @Published public var micCaptureLatencyMs: Double = 0.0
 
     // Real-time WAV Recording State
     @Published public var isRecording: Bool = false
@@ -555,6 +556,7 @@ public final class StudioState: ObservableObject {
     private var tapTimes: [Date] = []
     private var whisperTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
+    private var lastIntonationStatsAt: TimeInterval = 0.0
     private let prefsKey = "labs.sayraudio.studio.macos.prefs.v7"
 
     public init() {
@@ -566,22 +568,29 @@ public final class StudioState: ObservableObject {
         startTelemetryMeterTimer()
 
         audio.onMicPitch = { [weak self] sample in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.appendPitchSample(sample)
             }
         }
+        audio.onMicLatencyUpdated = { [weak self] latencyMs in
+            MainActor.assumeIsolated {
+                self?.micCaptureLatencyMs = latencyMs
+            }
+        }
         audio.onMicError = { [weak self] message in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 self.micListening = false
+                self.micCaptureLatencyMs = 0.0
                 self.whisper(message)
             }
         }
         audio.onMicStateChanged = { [weak self] active in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 self.micListening = active
-                self.whisper(active ? "Microfone YIN ativo" : "Microfone pausado")
+                if !active { self.micCaptureLatencyMs = 0.0 }
+                self.whisper(active ? "Microfone YIN de baixa latência ativo" : "Microfone pausado")
             }
         }
 
@@ -2458,10 +2467,14 @@ public final class StudioState: ObservableObject {
         }
         guard !melographFrozen else { return }
         pitchHistory.append(sample)
-        if pitchHistory.count > 120 {
-            pitchHistory.removeFirst(pitchHistory.count - 120)
+        if pitchHistory.count > 180 {
+            pitchHistory.removeFirst(pitchHistory.count - 180)
         }
-        recomputeIntonationStats()
+        let now = Date().timeIntervalSinceReferenceDate
+        if now - lastIntonationStatsAt >= 0.20 {
+            lastIntonationStatsAt = now
+            recomputeIntonationStats()
+        }
     }
 
     public func recomputeIntonationStats() {

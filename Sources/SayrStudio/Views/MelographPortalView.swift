@@ -157,7 +157,7 @@ struct MelographPortalView: View {
                                     .fill(state.micListening ? p.statusDanger : p.muted.opacity(0.55))
                                     .frame(width: 7, height: 7)
                                     .shadow(color: state.micListening ? p.statusDanger.opacity(0.75) : .clear, radius: 4)
-                                Text(state.micListening ? "Mic Ativo" : "Ativar Mic")
+                                Text(state.micListening ? (state.micCaptureLatencyMs > 0.5 ? "Mic Ativo · \(Int(round(state.micCaptureLatencyMs))) ms" : "Mic Ativo") : "Ativar Mic")
                                     .font(.system(size: 11, weight: .semibold))
                             }
                             .padding(.horizontal, 13)

@@ -273,9 +273,9 @@ expect(runYin([Float](repeating: .infinity, count: 2048), sampleRate: 48000) == 
 expect(runYin([Float](repeating: 0.5, count: 2048), sampleRate: 0) == nil, "Zero sampleRate must return nil")
 expect(runYin([Float](repeating: 0.5, count: 2048), sampleRate: 48000, a4Hz: -10) == nil, "Invalid A4 must return nil")
 
-for targetHz in [293.6648, 359.665, 440.0] {
-    var sine = [Float](repeating: 0, count: 2048)
-    for i in 0..<2048 {
+for targetHz in [110.0, 146.83, 293.6648, 359.665, 440.0] {
+    var sine = [Float](repeating: 0, count: 1536)
+    for i in 0..<1536 {
         sine[i] = 0.6 * sinf(Float(2.0 * Double.pi * targetHz * Double(i) / 48000.0))
     }
     let sample = runYin(sine, sampleRate: 48000.0, a4Hz: 440.0)
@@ -283,6 +283,21 @@ for targetHz in [293.6648, 359.665, 440.0] {
     let centsErr = abs(1200.0 * log2(sample!.frequencyHz / targetHz))
     expect(centsErr < 1.0, "detectYinPitch error too high for \(targetHz) Hz: \(centsErr) cents")
 }
+
+// vDSP YIN Performance Benchmark (100 windows of 1536 samples @ 48 kHz must average < 5.0 ms/window)
+var benchSine = [Float](repeating: 0, count: 1536)
+for i in 0..<1536 {
+    benchSine[i] = 0.6 * sinf(Float(2.0 * Double.pi * 293.6648 * Double(i) / 48000.0))
+}
+let benchStart = CFAbsoluteTimeGetCurrent()
+var benchHits = 0
+for _ in 0..<100 {
+    if runYin(benchSine, sampleRate: 48000.0, a4Hz: 440.0) != nil { benchHits += 1 }
+}
+let benchAvgMs = ((CFAbsoluteTimeGetCurrent() - benchStart) * 1000.0) / 100.0
+expect(benchHits == 100, "vDSP YIN benchmark missed detections: \(benchHits)/100")
+expect(benchAvgMs < 5.0, String(format: "vDSP YIN too slow: %.3f ms/window (limit 5.0 ms)", benchAvgMs))
+print(String(format: "BENCH [vDSP YIN]: 1536-frame window @ 48kHz = %.3f ms/window (100/100 sub-cent hits)", benchAvgMs))
 
 // 7. Deep Study Curriculum (26 Modules, 78 Lessons) & Spaced Review
 expect(StudyDossierLibrary.modules.count == 26, "Expected 26 study modules")

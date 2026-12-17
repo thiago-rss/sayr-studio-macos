@@ -126,6 +126,8 @@ public struct CoreAudioHardwareStatus: Equatable {
     public var sampleRate: Double = 48000.0
     public var bufferFrames: UInt32 = 256
     public var latencyMs: Double = 5.3
+    public var inputBufferFrames: UInt32 = 256
+    public var inputLatencyMs: Double = 5.3
 }
 
 /// Real-time CoreAudio HAL Inspector & Low-Latency Buffer Controller
@@ -140,6 +142,86 @@ public enum CoreAudioHAL {
         )
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
         return status == noErr ? deviceID : AudioDeviceID(kAudioObjectUnknown)
+    }
+
+    public static func defaultInputDeviceID() -> AudioDeviceID {
+        var deviceID = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
+        return status == noErr ? deviceID : AudioDeviceID(kAudioObjectUnknown)
+    }
+
+    /// Requests a low-latency I/O buffer size on the default CoreAudio input device (clamped to hardware range).
+    @discardableResult
+    public static func setInputBufferFrames(_ targetFrames: UInt32) -> (frames: UInt32, sampleRate: Double, latencyMs: Double) {
+        let devID = defaultInputDeviceID()
+        guard devID != AudioDeviceID(kAudioObjectUnknown) else {
+            return (targetFrames, 48000.0, (Double(targetFrames) / 48000.0) * 1000.0)
+        }
+
+        var sr: Double = 48000.0
+        var srSize = UInt32(MemoryLayout<Double>.size)
+        var srAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        _ = AudioObjectGetPropertyData(devID, &srAddr, 0, nil, &srSize, &sr)
+        if !sr.isFinite || sr < 8000.0 { sr = 48000.0 }
+
+        var clampedFrames = targetFrames
+        var range = AudioValueRange(mMinimum: 64.0, mMaximum: 4096.0)
+        var rangeSize = UInt32(MemoryLayout<AudioValueRange>.size)
+        var rangeAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyBufferFrameSizeRange,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        if AudioObjectGetPropertyData(devID, &rangeAddr, 0, nil, &rangeSize, &range) == noErr {
+            let minF = UInt32(max(32.0, range.mMinimum))
+            let maxF = UInt32(min(4096.0, max(range.mMinimum, range.mMaximum)))
+            clampedFrames = max(minF, min(maxF, targetFrames))
+        }
+
+        var framesToSet = clampedFrames
+        let fSize = UInt32(MemoryLayout<UInt32>.size)
+        var fAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyBufferFrameSize,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        _ = AudioObjectSetPropertyData(devID, &fAddr, 0, nil, fSize, &framesToSet)
+
+        var actualFrames: UInt32 = clampedFrames
+        var actualSize = UInt32(MemoryLayout<UInt32>.size)
+        _ = AudioObjectGetPropertyData(devID, &fAddr, 0, nil, &actualSize, &actualFrames)
+
+        var hwLatencyFrames: UInt32 = 0
+        var latSize = UInt32(MemoryLayout<UInt32>.size)
+        var latAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyLatency,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        _ = AudioObjectGetPropertyData(devID, &latAddr, 0, nil, &latSize, &hwLatencyFrames)
+
+        var safetyFrames: UInt32 = 0
+        var safSize = UInt32(MemoryLayout<UInt32>.size)
+        var safAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertySafetyOffset,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        _ = AudioObjectGetPropertyData(devID, &safAddr, 0, nil, &safSize, &safetyFrames)
+
+        let totalInputFrames = Double(actualFrames + hwLatencyFrames + safetyFrames)
+        let latMs = (totalInputFrames / sr) * 1000.0
+        return (actualFrames, sr, latMs)
     }
 
     public static func queryHardwareStatus() -> CoreAudioHardwareStatus {
@@ -181,8 +263,29 @@ public enum CoreAudioHAL {
         )
         _ = AudioObjectGetPropertyData(devID, &fAddr, 0, nil, &fSize, &frames)
 
-        let latMs = (Double(frames) / max(8000.0, sr)) * 1000.0
-        return CoreAudioHardwareStatus(deviceName: name, sampleRate: sr, bufferFrames: frames, latencyMs: latMs)
+        var inFrames: UInt32 = frames
+        let inDev = defaultInputDeviceID()
+        if inDev != AudioDeviceID(kAudioObjectUnknown) {
+            var inSize = UInt32(MemoryLayout<UInt32>.size)
+            var inAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyBufferFrameSize,
+                mScope: kAudioObjectPropertyScopeInput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectGetPropertyData(inDev, &inAddr, 0, nil, &inSize, &inFrames)
+        }
+
+        let safeSr = max(8000.0, sr)
+        let latMs = (Double(frames) / safeSr) * 1000.0
+        let inLatMs = (Double(inFrames) / safeSr) * 1000.0
+        return CoreAudioHardwareStatus(
+            deviceName: name,
+            sampleRate: sr,
+            bufferFrames: frames,
+            latencyMs: latMs,
+            inputBufferFrames: inFrames,
+            inputLatencyMs: inLatMs
+        )
     }
 
     @discardableResult
@@ -198,6 +301,7 @@ public enum CoreAudioHAL {
             )
             _ = AudioObjectSetPropertyData(devID, &fAddr, 0, nil, fSize, &frames)
         }
+        _ = setInputBufferFrames(targetFrames)
         return queryHardwareStatus()
     }
 }
