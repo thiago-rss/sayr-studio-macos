@@ -1,8 +1,14 @@
+import Combine
 import SwiftUI
+
+private final class MelographPortalUI: ObservableObject {
+    @Published var lens: Int = 0 // 0 = Linear, 1 = Polar 360°, 2 = Microscópio ±105¢
+}
 
 struct MelographPortalView: View {
     @ObservedObject var state: StudioState
     @StateObject private var capsule = SayrCapsuleController()
+    @StateObject private var ui = MelographPortalUI()
 
     var body: some View {
         let p = state.palette
@@ -25,20 +31,21 @@ struct MelographPortalView: View {
         let avgAbsCents = samplesCount > 0
             ? activeSamples.reduce(0.0) { $0 + abs($1.centsDeviation) } / Double(samplesCount)
             : 0.0
+        let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !isOffline
 
         VStack(alignment: .leading, spacing: 10) {
+            // Compact Editorial Header
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isOffline
-                         ? "ANÁLISE OFFLINE YIN (\(state.offlineAnalysis?.fileName.uppercased() ?? ""))"
-                         : "ANALISADOR DE ENTONAÇÃO YIN EM TEMPO REAL (SUB-CENT)")
+                         ? "ANÁLISE OFFLINE YIN · \(state.offlineAnalysis?.fileName.uppercased() ?? "")"
+                         : "SAYR MELOGRAPH · CORREDORES ±15¢ DE \(maqam.name.uppercased()) EM \(state.currentRoot.label.uppercased())")
                         .font(.system(size: 10, weight: .bold))
-                        .tracking(1.4)
+                        .tracking(1.3)
                         .foregroundStyle(p.brass)
-                    Text("Sayr Melograph · Corredores ±15¢ de \(maqam.name) em \(state.currentRoot.label)")
-                        .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
-                        .tracking(arch.titleTracking)
-                        .foregroundStyle(p.ink)
+                    Text("Detector sub-cent YIN em tempo real e offline · 3 lentes ópticas")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.muted)
                 }
                 Spacer()
                 if isOffline {
@@ -49,11 +56,11 @@ struct MelographPortalView: View {
                     Button {
                         state.toggleMic()
                     } label: {
-                        Label(state.micListening ? "Mic Ativo" : "Microfone", systemImage: state.micListening ? "mic.fill" : "mic")
+                        Label(state.micListening ? "Mic Ativo" : "Ativar Mic", systemImage: state.micListening ? "mic.fill" : "mic")
                             .font(.system(size: 11, weight: .semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.28) : p.elevated))
+                            .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.24) : p.elevated))
                             .overlay(Capsule().stroke(state.micListening ? p.statusDanger : p.brass.opacity(0.5), lineWidth: 1))
                             .foregroundStyle(p.ink)
                     }
@@ -61,7 +68,7 @@ struct MelographPortalView: View {
                 }
             }
 
-            // Central 4-Selector Floating Command Capsule
+            // Central 4-Selector Floating Command Capsule (Web-parity dropdowns, zero button walls)
             SayrCommandCapsuleBar(
                 palette: p,
                 architecture: arch,
@@ -75,290 +82,649 @@ struct MelographPortalView: View {
             ) { idx in
                 melographPopoverContent(index: idx, isOffline: isOffline, palette: p)
             }
+            .zIndex(50)
 
-            // Telemetry Strip Card
+            // Telemetry + Strobe Deviation Ribbon Card
             HStack(spacing: 14) {
-                centsGauge(cents: cents, palette: p)
-                    .frame(width: 118, height: 60)
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text("NOTA")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(cursorSample?.noteLabel ?? state.lastPlayedLabel)
-                        .font(.system(size: 22, weight: .bold, design: arch.headingDesign))
+                        .font(.system(size: 21, weight: .bold, design: arch.headingDesign))
                         .foregroundStyle(p.brass)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FREQUÊNCIA")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(cursorSample != nil ? String(format: "%.2f Hz", cursorSample!.frequencyHz) : (state.lastPlayedHz > 0 ? String(format: "%.2f Hz", state.lastPlayedHz) : "— Hz"))
-                        .font(.system(size: 14.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(p.ink)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DESVIO")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(String(format: "%+.1f ¢", cents))
-                        .font(.system(size: 14.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(abs(cents) <= 12 ? p.statusOk : p.micro)
                 }
 
-                Divider().frame(height: 36).overlay(p.line)
+                // Strobe Deviation Ribbon (Web #strobe-hud parity)
+                strobeDeviationRibbon(cents: cents, active: cursorSample != nil, palette: p)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+
+                Divider().frame(height: 32).overlay(p.line)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PRECISÃO (±15¢)")
-                        .font(.system(size: 9, weight: .bold))
+                    Text("PRECISÃO ±15¢")
+                        .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(samplesCount > 0 ? "\(accuracyPct)%" : "—")
-                        .font(.system(size: 17, weight: .bold, design: .monospaced))
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
                         .foregroundStyle(accuracyPct >= 75 ? p.statusOk : p.brass)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ERRO MÉDIO")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(p.muted)
-                    Text(samplesCount > 0 ? String(format: "±%.1f ¢", avgAbsCents) : "—")
-                        .font(.system(size: 14.5, weight: .semibold, design: .monospaced))
+                    Text(samplesCount > 0 ? String(format: "±%.1f¢", avgAbsCents) : "—")
+                        .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(p.ink)
-                }
-
-                Spacer()
-
-                if isOffline || state.melographFrozen {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(String(format: "Zoom %.1fx", state.melographZoom))
-                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(p.muted)
-                            Slider(value: $state.melographZoom, in: 1.0...6.0)
-                                .frame(width: 88)
-                                .tint(p.brass)
-                        }
-                        if state.melographZoom > 1.05 {
-                            HStack(spacing: 6) {
-                                Text("Janela")
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(p.muted)
-                                Slider(value: $state.melographScroll, in: 0.0...1.0)
-                                    .frame(width: 88)
-                                    .tint(p.micro)
-                            }
-                        }
-                    }
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: true)
+            .zIndex(10)
 
-            // Recessed Pitch Plot Stage
-            GeometryReader { geo in
-                Canvas { ctx, size in
-                    let minQ = 96.0 + Double(state.rootQ)
-                    let maxQ = minQ + 36.0
-                    let padL: CGFloat = 54
-                    let padR: CGFloat = 14
-                    let padV: CGFloat = 18
-                    let plotW = max(10, size.width - padL - padR)
-                    let plotH = max(10, size.height - padV * 2)
-                    let bandH = max(4, plotH * CGFloat(0.6 / (maxQ - minQ)))
-
-                    for qInt in Int(minQ)...Int(maxQ) {
-                        let rel = ((qInt - state.rootQ) % 24 + 24) % 24
-                        guard maqam.contains(quarterToneFromRoot: rel) else { continue }
-                        let normY = (Double(qInt) - minQ) / (maxQ - minQ)
-                        let y = padV + plotH * CGFloat(1.0 - normY)
-                        let isRoot = rel == 0
-                        let isMicro = rel % 2 != 0
-
-                        let corridor = Path(CGRect(x: padL, y: y - bandH / 2, width: plotW, height: bandH))
-                        ctx.fill(corridor, with: .color((isRoot ? p.brass : (isMicro ? p.micro : p.accentBlue)).opacity(p.isLight ? 0.13 : 0.09)))
-
-                        var line = Path()
-                        line.move(to: CGPoint(x: padL, y: y))
-                        line.addLine(to: CGPoint(x: padL + plotW, y: y))
-                        ctx.stroke(
-                            line,
-                            with: .color(isRoot ? p.brass.opacity(0.70) : (isMicro ? p.micro.opacity(0.48) : p.ink.opacity(0.18))),
-                            style: StrokeStyle(lineWidth: isRoot ? 1.5 : 1, dash: isMicro ? [4, 4] : [])
-                        )
-
-                        ctx.draw(
-                            Text(MicrotonalTheory.noteLabel(forQuarterTone: qInt))
-                                .font(.system(size: 9.5, weight: isRoot ? .bold : .medium, design: .monospaced))
-                                .foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.muted)),
-                            at: CGPoint(x: 26, y: y)
-                        )
-                    }
-
-                    let totalCount = activeSamples.count
-                    guard totalCount >= 1 else { return }
-                    let visibleCount = max(2, Int(round(Double(totalCount) / max(1.0, state.melographZoom))))
-                    let maxStart = max(0, totalCount - visibleCount)
-                    let startIdx = Int(round(Double(maxStart) * state.melographScroll))
-                    let endIdx = min(totalCount, startIdx + visibleCount)
-                    let pts = Array(activeSamples[startIdx..<endIdx])
-                    guard !pts.isEmpty else { return }
-
-                    var curve = Path()
-                    var area = Path()
-                    for (i, sample) in pts.enumerated() {
-                        let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
-                        let clampedQ = max(minQ, min(maxQ, sample.quarterTone))
-                        let y = padV + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
-                        if i == 0 {
-                            curve.move(to: CGPoint(x: x, y: y))
-                            area.move(to: CGPoint(x: x, y: padV + plotH))
-                            area.addLine(to: CGPoint(x: x, y: y))
-                        } else {
-                            curve.addLine(to: CGPoint(x: x, y: y))
-                            area.addLine(to: CGPoint(x: x, y: y))
-                        }
-                        if i == pts.count - 1 {
-                            area.addLine(to: CGPoint(x: x, y: padV + plotH))
-                            area.closeSubpath()
-                        }
-                    }
-                    ctx.fill(area, with: .linearGradient(
-                        Gradient(colors: [p.brass.opacity(0.24), Color.clear]),
-                        startPoint: CGPoint(x: 0, y: padV),
-                        endPoint: CGPoint(x: 0, y: padV + plotH)
-                    ))
-                    ctx.stroke(curve, with: .color(p.brass.opacity(0.32)), lineWidth: 6.5)
-                    ctx.stroke(curve, with: .color(p.brass), lineWidth: 2.3)
-
-                    if isOffline, let firstT = pts.first?.timestamp, let lastT = pts.last?.timestamp, lastT > firstT {
-                        let normC = (state.melographCursorSec - firstT) / (lastT - firstT)
-                        if normC >= 0.0 && normC <= 1.0 {
-                            let cx = padL + plotW * CGFloat(normC)
-                            var curLine = Path()
-                            curLine.move(to: CGPoint(x: cx, y: padV))
-                            curLine.addLine(to: CGPoint(x: cx, y: padV + plotH))
-                            ctx.stroke(curLine, with: .color(p.micro), style: StrokeStyle(lineWidth: 1.6, dash: [4, 3]))
-                            ctx.draw(
-                                Text(String(format: "%.2fs", state.melographCursorSec))
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(p.micro),
-                                at: CGPoint(x: min(size.width - 28, max(padL + 24, cx)), y: 10)
-                            )
-                        }
-                    } else if let last = pts.last {
-                        let x = padL + plotW
-                        let clampedQ = max(minQ, min(maxQ, last.quarterTone))
-                        let y = padV + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
-                        let head = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
-                        ctx.fill(head, with: .color(p.ink))
-                        ctx.stroke(head, with: .color(p.brass), lineWidth: 2)
+            // Recessed Optical Stage (3 Lenses: Linear, Polar 360°, Microscópio ±105¢)
+            ZStack {
+                Group {
+                    switch ui.lens {
+                    case 1:
+                        polarLensView(maqam: maqam, activeSamples: activeSamples, cursorSample: cursorSample, palette: p)
+                    case 2:
+                        microscopeLensView(activeSamples: activeSamples, cursorSample: cursorSample, palette: p)
+                    default:
+                        linearLensView(maqam: maqam, activeSamples: activeSamples, isOffline: isOffline, palette: p)
                     }
                 }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { val in
-                            handleCanvasScrub(at: val.location, in: geo.size, samples: activeSamples, audition: false)
-                        }
-                        .onEnded { val in
-                            handleCanvasScrub(at: val.location, in: geo.size, samples: activeSamples, audition: true)
-                        }
-                )
-            }
-            .frame(minHeight: 220)
-            .sayrStageWell(palette: p, arch: arch)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if isOffline {
-                Text("Clique ou arraste sobre o traçado para posicionar o cursor e ouvir a frequência exata detectada")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(p.muted)
+                // Idle Quick-Start Overlay (Web #idle-overlay parity)
+                if showIdleOverlay {
+                    VStack(spacing: 10) {
+                        Text("PRONTO PARA MEDIÇÃO SUB-CENT")
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(1.5)
+                            .foregroundStyle(p.brass)
+                        Text("Ative o microfone, toque a escala de referência ou importe um arquivo de áudio.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(p.muted)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 380)
+                        HStack(spacing: 8) {
+                            Button {
+                                state.toggleMic()
+                            } label: {
+                                Label("Ativar Microfone", systemImage: "mic.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(p.brass)
+                            .controlSize(.small)
+
+                            Button {
+                                state.playSayrPreview()
+                            } label: {
+                                Label("Ouvir Escala", systemImage: "play.fill")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                            Button {
+                                state.importAudioForMelographPanel()
+                            } label: {
+                                Label("Importar Áudio", systemImage: "waveform.badge.plus")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 16)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(p.panel.opacity(0.92)))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.brass.opacity(0.45), lineWidth: 1))
+                    .shadow(color: p.stageShadow, radius: 16, y: 6)
+                }
+            }
+            .frame(minHeight: 220, maxHeight: .infinity)
+            .sayrStageWell(palette: p, arch: arch)
+            .zIndex(5)
+
+            // Bottom Liquid-Glass Floating Dock (Web #glass-dock parity)
+            HStack(spacing: 10) {
+                // 3 Optical Lens Switcher
+                HStack(spacing: 2) {
+                    lensPill("Linear", icon: "waveform.path.ecg", active: ui.lens == 0, palette: p) { ui.lens = 0 }
+                    lensPill("Polar 360°", icon: "circle.dashed", active: ui.lens == 1, palette: p) { ui.lens = 1 }
+                    lensPill("Microscópio ±105¢", icon: "scope", active: ui.lens == 2, palette: p) { ui.lens = 2 }
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 8).fill(p.control))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line, lineWidth: 1))
+
+                Spacer()
+
+                if ui.lens == 0 && (isOffline || state.melographFrozen) {
+                    HStack(spacing: 6) {
+                        Text(String(format: "Zoom %.1fx", state.melographZoom))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Slider(value: $state.melographZoom, in: 1.0...6.0)
+                            .frame(width: 80)
+                            .tint(p.brass)
+                        if state.melographZoom > 1.05 {
+                            Slider(value: $state.melographScroll, in: 0.0...1.0)
+                                .frame(width: 72)
+                                .tint(p.micro)
+                        }
+                    }
+                }
+
+                Button {
+                    state.melographFrozen.toggle()
+                } label: {
+                    Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "pause.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(state.melographFrozen ? p.accentBlue.opacity(0.22) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.melographFrozen ? p.accentBlue : p.line, lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.pitchHistory.removeAll()
+                } label: {
+                    Label("Limpar", systemImage: "trash")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.line, lineWidth: 1))
+                        .foregroundStyle(p.muted)
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(16)
     }
 
+    // MARK: - Lens 0: Linear Corridors
+
+    private func linearLensView(
+        maqam: MaqamDefinition,
+        activeSamples: [PitchSample],
+        isOffline: Bool,
+        palette p: SayrPalette
+    ) -> some View {
+        GeometryReader { geo in
+            Canvas { ctx, size in
+                let minQ = 96.0 + Double(state.rootQ)
+                let maxQ = minQ + 36.0
+                let padL: CGFloat = 54
+                let padR: CGFloat = 14
+                let padV: CGFloat = 18
+                let plotW = max(10, size.width - padL - padR)
+                let plotH = max(10, size.height - padV * 2)
+                let bandH = max(4, plotH * CGFloat(0.6 / (maxQ - minQ)))
+
+                for qInt in Int(minQ)...Int(maxQ) {
+                    let rel = ((qInt - state.rootQ) % 24 + 24) % 24
+                    guard maqam.contains(quarterToneFromRoot: rel) else { continue }
+                    let normY = (Double(qInt) - minQ) / (maxQ - minQ)
+                    let y = padV + plotH * CGFloat(1.0 - normY)
+                    let isRoot = rel == 0
+                    let isMicro = rel % 2 != 0
+
+                    let corridor = Path(CGRect(x: padL, y: y - bandH / 2, width: plotW, height: bandH))
+                    ctx.fill(corridor, with: .color((isRoot ? p.brass : (isMicro ? p.micro : p.accentBlue)).opacity(p.isLight ? 0.13 : 0.09)))
+
+                    var line = Path()
+                    line.move(to: CGPoint(x: padL, y: y))
+                    line.addLine(to: CGPoint(x: padL + plotW, y: y))
+                    ctx.stroke(
+                        line,
+                        with: .color(isRoot ? p.brass.opacity(0.70) : (isMicro ? p.micro.opacity(0.48) : p.ink.opacity(0.18))),
+                        style: StrokeStyle(lineWidth: isRoot ? 1.5 : 1, dash: isMicro ? [4, 4] : [])
+                    )
+
+                    ctx.draw(
+                        Text(MicrotonalTheory.noteLabel(forQuarterTone: qInt))
+                            .font(.system(size: 9.5, weight: isRoot ? .bold : .medium, design: .monospaced))
+                            .foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.muted)),
+                        at: CGPoint(x: 26, y: y)
+                    )
+                }
+
+                let totalCount = activeSamples.count
+                guard totalCount >= 1 else { return }
+                let visibleCount = max(2, Int(round(Double(totalCount) / max(1.0, state.melographZoom))))
+                let maxStart = max(0, totalCount - visibleCount)
+                let startIdx = Int(round(Double(maxStart) * state.melographScroll))
+                let endIdx = min(totalCount, startIdx + visibleCount)
+                let pts = Array(activeSamples[startIdx..<endIdx])
+                guard !pts.isEmpty else { return }
+
+                var curve = Path()
+                var area = Path()
+                for (i, sample) in pts.enumerated() {
+                    let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
+                    let clampedQ = max(minQ, min(maxQ, sample.quarterTone))
+                    let y = padV + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
+                    if i == 0 {
+                        curve.move(to: CGPoint(x: x, y: y))
+                        area.move(to: CGPoint(x: x, y: padV + plotH))
+                        area.addLine(to: CGPoint(x: x, y: y))
+                    } else {
+                        curve.addLine(to: CGPoint(x: x, y: y))
+                        area.addLine(to: CGPoint(x: x, y: y))
+                    }
+                    if i == pts.count - 1 {
+                        area.addLine(to: CGPoint(x: x, y: padV + plotH))
+                        area.closeSubpath()
+                    }
+                }
+                ctx.fill(area, with: .linearGradient(
+                    Gradient(colors: [p.brass.opacity(0.24), Color.clear]),
+                    startPoint: CGPoint(x: 0, y: padV),
+                    endPoint: CGPoint(x: 0, y: padV + plotH)
+                ))
+                ctx.stroke(curve, with: .color(p.brass.opacity(0.32)), lineWidth: 6.5)
+                ctx.stroke(curve, with: .color(p.brass), lineWidth: 2.3)
+
+                if isOffline, let firstT = pts.first?.timestamp, let lastT = pts.last?.timestamp, lastT > firstT {
+                    let normC = (state.melographCursorSec - firstT) / (lastT - firstT)
+                    if normC >= 0.0 && normC <= 1.0 {
+                        let cx = padL + plotW * CGFloat(normC)
+                        var curLine = Path()
+                        curLine.move(to: CGPoint(x: cx, y: padV))
+                        curLine.addLine(to: CGPoint(x: cx, y: padV + plotH))
+                        ctx.stroke(curLine, with: .color(p.micro), style: StrokeStyle(lineWidth: 1.6, dash: [4, 3]))
+                        ctx.draw(
+                            Text(String(format: "%.2fs", state.melographCursorSec))
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.micro),
+                            at: CGPoint(x: min(size.width - 28, max(padL + 24, cx)), y: 10)
+                        )
+                    }
+                } else if let last = pts.last {
+                    let x = padL + plotW
+                    let clampedQ = max(minQ, min(maxQ, last.quarterTone))
+                    let y = padV + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
+                    let head = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
+                    ctx.fill(head, with: .color(p.ink))
+                    ctx.stroke(head, with: .color(p.brass), lineWidth: 2)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { val in
+                        handleCanvasScrub(at: val.location, in: geo.size, samples: activeSamples, audition: false)
+                    }
+                    .onEnded { val in
+                        handleCanvasScrub(at: val.location, in: geo.size, samples: activeSamples, audition: true)
+                    }
+            )
+        }
+    }
+
+    // MARK: - Lens 1: Polar 360° 24-TET Optical Compass
+
+    private func polarLensView(
+        maqam: MaqamDefinition,
+        activeSamples: [PitchSample],
+        cursorSample: PitchSample?,
+        palette p: SayrPalette
+    ) -> some View {
+        Canvas { ctx, sz in
+            let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
+            let radius = min(sz.width, sz.height) * 0.39
+
+            for frac in [0.55, 0.78, 1.0] {
+                let r = radius * frac
+                let ring = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+                ctx.stroke(ring, with: .color(p.lineStrong.opacity(frac == 1.0 ? 0.85 : 0.35)), style: StrokeStyle(lineWidth: frac == 1.0 ? 1.5 : 1, dash: frac < 1.0 ? [4, 4] : []))
+            }
+
+            // Maqam polygon
+            var poly = Path()
+            for (idx, step) in maqam.steps24.enumerated() {
+                let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
+                let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+                if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
+            }
+            poly.closeSubpath()
+            ctx.fill(poly, with: .color(p.brass.opacity(0.10)))
+            ctx.stroke(poly, with: .color(p.brass.opacity(0.60)), lineWidth: 1.4)
+
+            // 24-TET Degree Ticks
+            for step in 0..<24 {
+                let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
+                let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+                let inScale = maqam.contains(quarterToneFromRoot: step)
+                let isRoot = step == 0
+                let isMicro = step % 2 != 0
+                let dotR: CGFloat = isRoot ? 7.5 : (inScale ? 5.5 : 2.5)
+                let dot = Path(ellipseIn: CGRect(x: pt.x - dotR, y: pt.y - dotR, width: dotR * 2, height: dotR * 2))
+                ctx.fill(dot, with: .color(isRoot ? p.luthier.rootGem : (inScale ? (isMicro ? p.luthier.microGem : p.ink) : p.muted.opacity(0.32))))
+
+                if inScale {
+                    let lblPt = CGPoint(x: center.x + cos(angle) * (radius + 18), y: center.y + sin(angle) * (radius + 18))
+                    let lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step)
+                    ctx.draw(Text(lbl).font(.system(size: 10, weight: .bold)).foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)), at: lblPt)
+                }
+            }
+
+            // Recent trail dots
+            for (idx, s) in activeSamples.suffix(24).enumerated() {
+                let relQ = (s.quarterTone - Double(state.rootQ)).truncatingRemainder(dividingBy: 24.0)
+                let normQ = relQ < 0 ? relQ + 24.0 : relQ
+                let angle = -Double.pi / 2.0 + (normQ / 24.0) * 2.0 * Double.pi
+                let rTrail = radius * (0.62 + 0.30 * CGFloat(idx) / 24.0)
+                let pt = CGPoint(x: center.x + cos(angle) * rTrail, y: center.y + sin(angle) * rTrail)
+                let alpha = Double(idx + 1) / 25.0
+                ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 3, y: pt.y - 3, width: 6, height: 6)), with: .color(p.brass.opacity(alpha * 0.7)))
+            }
+
+            // Live Pitch Vector Needle
+            if let cur = cursorSample {
+                let relQ = (cur.quarterTone - Double(state.rootQ)).truncatingRemainder(dividingBy: 24.0)
+                let normQ = relQ < 0 ? relQ + 24.0 : relQ
+                let angle = -Double.pi / 2.0 + (normQ / 24.0) * 2.0 * Double.pi
+                let tip = CGPoint(x: center.x + cos(angle) * (radius * 0.94), y: center.y + sin(angle) * (radius * 0.94))
+                let inTune = abs(cur.centsDeviation) <= 15.0
+
+                var ray = Path()
+                ray.move(to: center)
+                ray.addLine(to: tip)
+                ctx.stroke(ray, with: .color(inTune ? p.statusOk : p.micro), lineWidth: 2.6)
+                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 6, y: tip.y - 6, width: 12, height: 12)), with: .color(inTune ? p.statusOk : p.micro))
+            }
+
+            ctx.draw(
+                Text(cursorSample?.noteLabel ?? maqam.name)
+                    .font(.system(size: 16, weight: .bold, design: .serif))
+                    .foregroundStyle(p.brass),
+                at: CGPoint(x: center.x, y: center.y - 7)
+            )
+            ctx.draw(
+                Text(cursorSample != nil ? String(format: "%+.1f¢", cursorSample!.centsDeviation) : "POLAR 24-TET")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.muted),
+                at: CGPoint(x: center.x, y: center.y + 13)
+            )
+        }
+    }
+
+    // MARK: - Lens 2: Sub-Cent Microscope (±105¢ Scope)
+
+    private func microscopeLensView(
+        activeSamples: [PitchSample],
+        cursorSample: PitchSample?,
+        palette p: SayrPalette
+    ) -> some View {
+        Canvas { ctx, sz in
+            let padL: CGFloat = 56
+            let padR: CGFloat = 18
+            let padV: CGFloat = 22
+            let plotW = max(10, sz.width - padL - padR)
+            let plotH = max(10, sz.height - padV * 2)
+            let maxRange = 105.0
+
+            // ±15¢ green tolerance corridor
+            let yTop15 = padV + plotH * CGFloat(0.5 - 15.0 / (2.0 * maxRange))
+            let yBot15 = padV + plotH * CGFloat(0.5 + 15.0 / (2.0 * maxRange))
+            ctx.fill(
+                Path(CGRect(x: padL, y: yTop15, width: plotW, height: yBot15 - yTop15)),
+                with: .color(p.statusOk.opacity(p.isLight ? 0.16 : 0.12))
+            )
+
+            // Reference ticks: +100, +50, +15, 0, -15, -50, -100
+            for tick in [100.0, 50.0, 15.0, 0.0, -15.0, -50.0, -100.0] {
+                let y = padV + plotH * CGFloat(0.5 - tick / (2.0 * maxRange))
+                var line = Path()
+                line.move(to: CGPoint(x: padL, y: y))
+                line.addLine(to: CGPoint(x: padL + plotW, y: y))
+                let isZero = tick == 0.0
+                let isTol = abs(tick) == 15.0
+                ctx.stroke(
+                    line,
+                    with: .color(isZero ? p.statusOk : (isTol ? p.statusOk.opacity(0.45) : p.line)),
+                    style: StrokeStyle(lineWidth: isZero ? 1.8 : 1, dash: isZero ? [] : [4, 4])
+                )
+                ctx.draw(
+                    Text(String(format: "%+.0f¢", tick))
+                        .font(.system(size: 9.5, weight: isZero ? .bold : .medium, design: .monospaced))
+                        .foregroundStyle(isZero ? p.statusOk : p.muted),
+                    at: CGPoint(x: 28, y: y)
+                )
+            }
+
+            let pts = Array(activeSamples.suffix(80))
+            guard !pts.isEmpty else { return }
+
+            var path = Path()
+            for (i, sample) in pts.enumerated() {
+                let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
+                let clamped = max(-maxRange, min(maxRange, sample.centsDeviation))
+                let y = padV + plotH * CGFloat(0.5 - clamped / (2.0 * maxRange))
+                if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            ctx.stroke(path, with: .color(p.brass.opacity(0.30)), lineWidth: 6)
+            ctx.stroke(path, with: .color(p.brass), lineWidth: 2.3)
+
+            if let cur = cursorSample {
+                let clamped = max(-maxRange, min(maxRange, cur.centsDeviation))
+                let y = padV + plotH * CGFloat(0.5 - clamped / (2.0 * maxRange))
+                let inTune = abs(cur.centsDeviation) <= 15.0
+                let head = Path(ellipseIn: CGRect(x: padL + plotW - 6, y: y - 6, width: 12, height: 12))
+                ctx.fill(head, with: .color(inTune ? p.statusOk : p.micro))
+                ctx.stroke(head, with: .color(p.ink), lineWidth: 1.5)
+            }
+        }
+    }
+
+    // MARK: - Strobe Deviation Ribbon
+
+    private func strobeDeviationRibbon(cents: Double, active: Bool, palette p: SayrPalette) -> some View {
+        Canvas { ctx, sz in
+            let w = sz.width
+            let h = sz.height
+            let midX = w / 2
+            let trackRect = CGRect(x: 8, y: h * 0.36, width: max(20, w - 16), height: h * 0.28)
+            ctx.fill(Path(roundedRect: trackRect, cornerRadius: 4), with: .color(p.control))
+
+            // ±15¢ green center zone
+            let tolW = trackRect.width * (30.0 / 100.0)
+            let tolRect = CGRect(x: midX - tolW / 2, y: trackRect.minY, width: tolW, height: trackRect.height)
+            ctx.fill(Path(roundedRect: tolRect, cornerRadius: 3), with: .color(p.statusOk.opacity(0.28)))
+
+            // Center tick
+            var midLine = Path()
+            midLine.move(to: CGPoint(x: midX, y: 4))
+            midLine.addLine(to: CGPoint(x: midX, y: h - 4))
+            ctx.stroke(midLine, with: .color(p.statusOk.opacity(0.85)), lineWidth: 1.6)
+
+            // Indicator needle
+            if active {
+                let clamped = max(-50.0, min(50.0, cents))
+                let nx = midX + CGFloat(clamped / 50.0) * (trackRect.width / 2)
+                let inTune = abs(clamped) <= 15.0
+                let glow = Path(ellipseIn: CGRect(x: nx - 7, y: h / 2 - 7, width: 14, height: 14))
+                ctx.fill(glow, with: .color((inTune ? p.statusOk : p.micro).opacity(0.32)))
+                let dot = Path(ellipseIn: CGRect(x: nx - 4.5, y: h / 2 - 4.5, width: 9, height: 9))
+                ctx.fill(dot, with: .color(inTune ? p.statusOk : p.micro))
+            }
+
+            ctx.draw(Text("-50¢").font(.system(size: 8, design: .monospaced)).foregroundStyle(p.muted), at: CGPoint(x: 18, y: h - 6))
+            ctx.draw(Text("0¢").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(p.statusOk), at: CGPoint(x: midX, y: 6))
+            ctx.draw(Text("+50¢").font(.system(size: 8, design: .monospaced)).foregroundStyle(p.muted), at: CGPoint(x: w - 18, y: h - 6))
+        }
+    }
+
+    // MARK: - 4 Clean Web-Parity Floating Popovers (Zero Chip Walls)
+
     @ViewBuilder
     private func melographPopoverContent(index: Int, isOffline: Bool, palette p: SayrPalette) -> some View {
         switch index {
         case 0: // Escala & Tônica
-            VStack(alignment: .leading, spacing: 12) {
-                SayrPopoverSection("Corredores de Maqam", palette: p) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6)], spacing: 6) {
+            HStack(spacing: 12) {
+                SayrPopoverField("Corredores de Maqam", palette: p) {
+                    Picker("Maqam", selection: Binding(
+                        get: { state.maqamId },
+                        set: { state.maqamId = $0; state.persistPrefs() }
+                    )) {
                         ForEach(state.allMaqamat) { m in
-                            SayrPopoverChip(m.name, isActive: state.maqamId == m.id, palette: p) {
-                                state.maqamId = m.id
-                                state.persistPrefs()
-                            }
+                            Text(m.name).tag(m.id)
                         }
                     }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                 }
-                SayrPopoverSection("Nota Tônica", palette: p) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 6)], spacing: 6) {
+                SayrPopoverField("Nota Tônica", palette: p) {
+                    Picker("Tônica", selection: Binding(
+                        get: { state.rootQ },
+                        set: { state.rootQ = $0; state.syncDrone() }
+                    )) {
                         ForEach(MicrotonalTheory.roots) { r in
-                            SayrPopoverChip(r.label, isActive: state.rootQ == r.id, palette: p) {
-                                state.rootQ = r.id
-                                state.syncDrone()
-                            }
+                            Text("\(r.label) (\(r.arabic))").tag(r.id)
                         }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("REFERÊNCIA")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(p.muted)
+                    HStack(spacing: 6) {
+                        Button("Tradicional") {
+                            state.rootQ = state.currentMaqam.traditionalRootQ
+                            state.syncDrone()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button("Ouvir Escala") {
+                            state.playSayrPreview()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.brass)
+                        .controlSize(.small)
                     }
                 }
             }
         case 1: // Sistema & A4
-            HStack(spacing: 16) {
-                SayrPopoverSection("Temperamento", palette: p) {
-                    HStack(spacing: 6) {
+            HStack(spacing: 14) {
+                SayrPopoverField("Temperamento", palette: p) {
+                    Picker("Temperamento", selection: Binding(
+                        get: { state.temperament },
+                        set: { state.selectTemperament($0) }
+                    )) {
                         ForEach(TemperamentProfile.allCases) { prof in
-                            SayrPopoverChip(prof.name, isActive: state.temperament == prof, palette: p) {
-                                state.selectTemperament(prof)
-                            }
+                            Text(prof.name).tag(prof)
                         }
                     }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                 }
-                SayrPopoverSection("Calibração A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
+                SayrPopoverField("Calibração A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
                     Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                        .frame(width: 160)
+                        .tint(p.brass)
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
             }
         case 2: // Captura & Análise
-            HStack(spacing: 10) {
-                SayrPopoverChip(state.micListening ? "Pausar Microfone" : "Ativar Microfone", isActive: state.micListening, palette: p, accent: p.statusDanger) {
-                    state.toggleMic()
-                }
-                SayrPopoverChip(state.melographFrozen ? "Retomar Traçado" : "Congelar Traçado", isActive: state.melographFrozen, palette: p, accent: p.accentBlue) {
-                    state.melographFrozen.toggle()
-                }
-                SayrPopoverChip("Importar Áudio (.wav/.mp3/.m4a)", isActive: isOffline, palette: p) {
+            HStack(spacing: 12) {
+                Toggle("Microfone YIN", isOn: Binding(
+                    get: { state.micListening },
+                    set: { _ in state.toggleMic() }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                Toggle("Congelar Traçado", isOn: $state.melographFrozen)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                Spacer()
+
+                Button("Importar Áudio...") {
+                    capsule.close()
                     state.importAudioForMelographPanel()
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
                 if state.lastTake != nil {
-                    SayrPopoverChip("Analisar Último Take", isActive: false, palette: p) {
+                    Button("Analisar Último Take") {
+                        capsule.close()
                         state.analyzeLatestTakeInMelograph()
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                SayrPopoverChip("Limpar Traçado", isActive: false, palette: p) {
+
+                Button("Limpar") {
                     state.pitchHistory.removeAll()
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
         default: // Drone & Exportar
-            HStack(spacing: 10) {
-                SayrPopoverChip(state.droneEnabled ? "Drone 3:2 Ativo" : "Ativar Drone 3:2", isActive: state.droneEnabled, palette: p, accent: p.accentBlue) {
-                    state.toggleDrone()
-                }
-                SayrPopoverChip("Exportar PDF de Estudo", isActive: false, palette: p) {
-                    state.exportVectorPDFPanel()
-                }
-                SayrPopoverChip("Exportar PNG Alta Res.", isActive: false, palette: p) {
-                    state.exportSnapshotPNGPanel()
-                }
+            HStack(spacing: 12) {
+                Toggle("Drone 3:2", isOn: Binding(
+                    get: { state.droneEnabled },
+                    set: { _ in state.toggleDrone() }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                Spacer()
+
+                Button("PDF de Estudo") { capsule.close(); state.exportVectorPDFPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("PNG Alta Res.") { capsule.close(); state.exportSnapshotPNGPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 if state.lastTake != nil {
-                    SayrPopoverChip("Exportar Take WAV", isActive: false, palette: p) {
-                        state.exportWavPanel()
-                    }
+                    Button("Take WAV") { capsule.close(); state.exportWavPanel() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.brass)
+                        .controlSize(.small)
                 }
             }
         }
+    }
+
+    private func lensPill(_ title: String, icon: String, active: Bool, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4.5)
+                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : Color.clear))
+                .foregroundStyle(active ? p.ground : p.ink)
+        }
+        .buttonStyle(.plain)
     }
 
     private func handleCanvasScrub(at loc: CGPoint, in size: CGSize, samples: [PitchSample], audition: Bool) {
@@ -377,33 +743,6 @@ struct MelographPortalView: View {
         state.melographCursorSec = sample.timestamp
         if audition {
             state.audio.playPluck(frequencyHz: sample.frequencyHz, velocity: 0.80)
-        }
-    }
-
-    private func centsGauge(cents: Double, palette p: SayrPalette) -> some View {
-        Canvas { ctx, sz in
-            let cx = sz.width / 2
-            let cy = sz.height - 6
-            let r = min(sz.width * 0.45, sz.height * 0.85)
-
-            var arc = Path()
-            arc.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
-            ctx.stroke(arc, with: .color(p.line), lineWidth: 6)
-
-            var okArc = Path()
-            okArc.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(248), endAngle: .degrees(292), clockwise: false)
-            ctx.stroke(okArc, with: .color(p.statusOk.opacity(0.78)), lineWidth: 6)
-
-            let clamped = max(-50.0, min(50.0, cents))
-            let deg = 270.0 + (clamped / 50.0) * 82.0
-            let rad = deg * Double.pi / 180.0
-            var needle = Path()
-            needle.move(to: CGPoint(x: cx, y: cy))
-            needle.addLine(to: CGPoint(x: cx + cos(rad) * (r - 4), y: cy + sin(rad) * (r - 4)))
-            ctx.stroke(needle, with: .color(abs(clamped) <= 12 ? p.statusOk : p.brass), lineWidth: 2.4)
-
-            let pivot = Path(ellipseIn: CGRect(x: cx - 4, y: cy - 4, width: 8, height: 8))
-            ctx.fill(pivot, with: .color(p.brass))
         }
     }
 }

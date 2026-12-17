@@ -1,8 +1,16 @@
+import Combine
 import SwiftUI
+
+private final class MicroLabPortalUI: ObservableObject {
+    @Published var focusKeyboard: Bool = false
+    @Published var showStaff: Bool = false
+    @Published var showDeck: Bool = false
+}
 
 struct MicroLabPortalView: View {
     @ObservedObject var state: StudioState
     @StateObject private var capsule = SayrCapsuleController()
+    @StateObject private var ui = MicroLabPortalUI()
 
     private let whiteOffsets: [Int] = [0, 4, 8, 10, 14, 18, 22, 24, 28, 32, 34, 38, 42, 46, 48]
     private let blackKeys: [(q: Int, pos: CGFloat)] = [
@@ -22,19 +30,39 @@ struct MicroLabPortalView: View {
         let maqam = state.currentMaqam
 
         VStack(alignment: .leading, spacing: 10) {
+            // Compact Editorial Header + Web Stage Toggles
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("LABORATÓRIO MICROTONAL · DIAGRAMA POLAR 360° & TECLADO 24-TET")
+                    Text("SAYR MICROLAB · \(maqam.name.uppercased()) EM \(state.currentRoot.label.uppercased())")
                         .font(.system(size: 10, weight: .bold))
-                        .tracking(1.4)
+                        .tracking(1.3)
                         .foregroundStyle(p.brass)
-                    Text("Sayr MicroLab · \(maqam.name) em \(state.currentRoot.label)")
-                        .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
-                        .tracking(arch.titleTracking)
-                        .foregroundStyle(p.ink)
+                    Text("\(maqam.ajnas) · \(state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name)")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.muted)
+                        .lineLimit(1)
                 }
+
                 Spacer()
+
+                // Live Readout Pill
                 HStack(spacing: 6) {
+                    Text(state.lastPlayedLabel)
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.brass)
+                    if state.lastPlayedHz > 0 {
+                        Text(String(format: "%.1f Hz", state.lastPlayedHz))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                    }
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4.5)
+                .background(Capsule().fill(p.control))
+                .overlay(Capsule().stroke(p.line, lineWidth: 1))
+
+                // Octave Controls
+                HStack(spacing: 4) {
                     Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -45,9 +73,19 @@ struct MicroLabPortalView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
+
+                togglePill("Foco Teclado", icon: "pianokeys", active: ui.focusKeyboard, palette: p) {
+                    withAnimation(.easeInOut(duration: 0.16)) { ui.focusKeyboard.toggle() }
+                }
+                togglePill("Pauta", icon: "music.note", active: ui.showStaff, palette: p) {
+                    withAnimation(.easeInOut(duration: 0.16)) { ui.showStaff.toggle() }
+                }
+                togglePill("Teoria", icon: "book", active: ui.showDeck, palette: p) {
+                    withAnimation(.easeInOut(duration: 0.16)) { ui.showDeck.toggle() }
+                }
             }
 
-            // Central 4-Selector Floating Command Capsule
+            // Central 4-Selector Floating Command Capsule (Web-parity native dropdowns)
             SayrCommandCapsuleBar(
                 palette: p,
                 architecture: arch,
@@ -55,90 +93,100 @@ struct MicroLabPortalView: View {
                     SayrCommandSegment(id: 0, icon: "hexagon", kicker: "Sistema & EDO", value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "Escala & Tônica", value: "\(maqam.name) · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "doc.text", kicker: "Scala (.scl/.kbm)", value: "A4 \(Int(state.a4Hz))Hz · \(state.kbmMapping.mapSize) teclas"),
-                    SayrCommandSegment(id: 3, icon: "waveform", kicker: "Timbre & Som", value: state.droneEnabled ? "Drone Ativo" : "Palheta \(Int(state.rishaPosition * 100))%")
+                    SayrCommandSegment(id: 3, icon: "waveform", kicker: "Timbre & Som", value: state.droneEnabled ? "Drone Ativo" : state.acousticTimbre.name)
                 ],
                 controller: capsule
             ) { idx in
                 microPopoverContent(index: idx, palette: p)
             }
+            .zIndex(50)
 
+            // Optional Separated 24-TET Musical Staff (Web #staff-stage-dock parity)
+            if ui.showStaff {
+                MusicalStaffView(state: state)
+                    .zIndex(15)
+            }
+
+            // Main Stage: Polar Diagram + Custom EDO Strip + 24-TET Sculptural Keyboard
             GeometryReader { geo in
-                let polarH = max(168, min(geo.size.height * (state.useCustomCentsMode ? 0.43 : 0.49), 255))
+                let polarH = max(158, min(geo.size.height * (state.useCustomCentsMode ? 0.40 : 0.46), 240))
                 VStack(spacing: 10) {
-                    HStack(spacing: 16) {
-                        polarDiagramView(size: polarH - 16, palette: p, maqam: maqam)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("ESTRUTURA MODAL · \(maqam.ajnas.uppercased())")
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(1.3)
-                                .foregroundStyle(p.brass)
-                            Text(maqam.character)
-                                .font(.system(size: 12))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(2)
+                    if !ui.focusKeyboard {
+                        HStack(spacing: 16) {
+                            polarDiagramView(size: polarH - 16, palette: p, maqam: maqam)
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("ESTRUTURA MODAL · \(maqam.ajnas.uppercased())")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .tracking(1.3)
+                                    .foregroundStyle(p.brass)
+                                Text(maqam.character)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(p.ink)
+                                    .lineLimit(2)
 
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(maqam.steps24, id: \.self) { step in
-                                        let q = state.microOctaveBaseQ + state.rootQ + step
-                                        let isRoot = step == 0
-                                        let isMicro = step % 2 != 0
-                                        let adjCents = Double(step * 50) + state.temperament.centsOffset(forRelativeQ: step)
-                                        Button {
-                                            state.playNote(quarterTone: q)
-                                        } label: {
-                                            VStack(spacing: 2) {
-                                                Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
-                                                    .font(.system(size: 12, weight: .bold))
-                                                Text(String(format: "%.0f¢", adjCents))
-                                                    .font(.system(size: 9, design: .monospaced))
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach(maqam.steps24, id: \.self) { step in
+                                            let q = state.microOctaveBaseQ + state.rootQ + step
+                                            let isRoot = step == 0
+                                            let isMicro = step % 2 != 0
+                                            let adjCents = Double(step * 50) + state.temperament.centsOffset(forRelativeQ: step)
+                                            Button {
+                                                state.playNote(quarterTone: q)
+                                            } label: {
+                                                VStack(spacing: 2) {
+                                                    Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
+                                                        .font(.system(size: 12, weight: .bold))
+                                                    Text(String(format: "%.0f¢", adjCents))
+                                                        .font(.system(size: 9, design: .monospaced))
+                                                }
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).fill(isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : p.elevated)))
+                                                .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).stroke(isRoot ? p.brass : (isMicro ? p.micro : p.line), lineWidth: 1))
+                                                .foregroundStyle((isRoot || isMicro) ? Color(hex: 0xFFFDF8) : p.ink)
                                             }
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 6)
-                                            .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).fill(isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : p.elevated)))
-                                            .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).stroke(isRoot ? p.brass : (isMicro ? p.micro : p.line), lineWidth: 1))
-                                            .foregroundStyle((isRoot || isMicro) ? Color(hex: 0xFFFDF8) : p.ink)
+                                            .buttonStyle(.plain)
                                         }
-                                        .buttonStyle(.plain)
                                     }
                                 }
-                            }
 
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("COMPARADOR A/B DE TEMPERAMENTO · DÍADE TÔNICA + GRAU CARACTERÍSTICO")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .tracking(1.1)
-                                    .foregroundStyle(p.muted)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text("COMPARADOR A/B DE TEMPERAMENTO · DÍADE TÔNICA + GRAU CARACTERÍSTICO")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .tracking(1.1)
+                                        .foregroundStyle(p.muted)
 
-                                HStack(spacing: 6) {
-                                    ForEach(TemperamentProfile.allCases) { prof in
-                                        let active = state.temperament == prof
-                                        Button {
-                                            state.selectTemperament(prof)
-                                            let baseQ = state.microOctaveBaseQ + state.rootQ
-                                            let targetStep = maqam.steps24.first { $0 % 2 != 0 } ?? (maqam.steps24.count > 2 ? maqam.steps24[2] : 7)
-                                            state.playNote(quarterTone: baseQ, velocity: 0.78, recordToMotif: false)
-                                            state.playNote(quarterTone: baseQ + targetStep, velocity: 0.88, recordToMotif: false)
-                                        } label: {
-                                            Text(prof.name)
-                                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                                                .padding(.horizontal, 9)
-                                                .padding(.vertical, 5)
-                                                .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.micro : p.elevated))
-                                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.micro : p.line, lineWidth: 1))
-                                                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                                    HStack(spacing: 6) {
+                                        ForEach(TemperamentProfile.allCases) { prof in
+                                            let active = state.temperament == prof
+                                            Button {
+                                                state.selectTemperament(prof)
+                                                let baseQ = state.microOctaveBaseQ + state.rootQ
+                                                let targetStep = maqam.steps24.first { $0 % 2 != 0 } ?? (maqam.steps24.count > 2 ? maqam.steps24[2] : 7)
+                                                state.playNote(quarterTone: baseQ, velocity: 0.78, recordToMotif: false)
+                                                state.playNote(quarterTone: baseQ + targetStep, velocity: 0.88, recordToMotif: false)
+                                            } label: {
+                                                Text(prof.name)
+                                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 5)
+                                                    .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.micro : p.elevated))
+                                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.micro : p.line, lineWidth: 1))
+                                                    .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                                            }
+                                            .buttonStyle(.plain)
                                         }
-                                        .buttonStyle(.plain)
                                     }
                                 }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .frame(height: polarH)
+                        .sayrStageWell(palette: p, arch: arch)
                     }
-                    .padding(12)
-                    .frame(height: polarH)
-                    .sayrStageWell(palette: p, arch: arch)
 
                     if state.useCustomCentsMode {
                         customEdoEditorStrip(palette: p, arch: arch)
@@ -149,102 +197,173 @@ struct MicroLabPortalView: View {
                         .shadow(color: p.stageShadow, radius: 18, y: 8)
                 }
             }
+            .zIndex(5)
+
+            // Optional Collapsible Theory Deck (Web #atelier-studio-deck parity)
+            if ui.showDeck {
+                StudioWorkbenchView(state: state, instrumentKind: .microlab)
+                    .frame(height: 210)
+                    .zIndex(10)
+            }
         }
         .padding(16)
     }
+
+    // MARK: - 4 Clean Web-Parity Floating Popovers (Zero Chip Walls)
 
     @ViewBuilder
     private func microPopoverContent(index: Int, palette p: SayrPalette) -> some View {
         switch index {
         case 0: // Sistema & EDO
-            VStack(alignment: .leading, spacing: 12) {
-                SayrPopoverSection("Divisão de Oitava (EDO)", palette: p) {
-                    HStack(spacing: 6) {
-                        ForEach([19, 24, 31, 53], id: \.self) { edo in
-                            SayrPopoverChip("\(edo)-EDO", isActive: state.useCustomCentsMode && state.customEdoDivisions == edo, palette: p) {
-                                state.applyEdoPreset(edo)
-                            }
-                        }
-                        SayrPopoverChip(state.useCustomCentsMode ? "Fechar Editor Cents" : "Abrir Editor Cents", isActive: state.useCustomCentsMode, palette: p, accent: p.micro) {
-                            state.useCustomCentsMode.toggle()
-                        }
-                    }
-                }
-                SayrPopoverSection("Perfil de Temperamento", palette: p) {
-                    HStack(spacing: 6) {
+            HStack(spacing: 14) {
+                SayrPopoverField("Perfil de Temperamento", palette: p) {
+                    Picker("Temperamento", selection: Binding(
+                        get: { state.temperament },
+                        set: { state.selectTemperament($0) }
+                    )) {
                         ForEach(TemperamentProfile.allCases) { prof in
-                            SayrPopoverChip(prof.name, isActive: state.temperament == prof, palette: p) {
-                                state.selectTemperament(prof)
-                            }
+                            Text(prof.name).tag(prof)
                         }
                     }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                 }
+                SayrPopoverField("Divisão de Oitava (EDO)", palette: p) {
+                    Picker("EDO", selection: Binding(
+                        get: { state.customEdoDivisions },
+                        set: { state.applyEdoPreset($0) }
+                    )) {
+                        Text("19-EDO").tag(19)
+                        Text("24-TET (Padrão)").tag(24)
+                        Text("31-EDO").tag(31)
+                        Text("53-EDO").tag(53)
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                }
+                Toggle("Editor de Cents ao Vivo", isOn: $state.useCustomCentsMode)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .padding(.top, 14)
             }
         case 1: // Escala & Tônica
-            VStack(alignment: .leading, spacing: 12) {
-                SayrPopoverSection("Maqam / Escala", palette: p) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6)], spacing: 6) {
+            HStack(spacing: 12) {
+                SayrPopoverField("Maqam / Escala", palette: p) {
+                    Picker("Maqam", selection: Binding(
+                        get: { state.maqamId },
+                        set: { state.maqamId = $0; state.persistPrefs() }
+                    )) {
                         ForEach(state.allMaqamat) { m in
-                            SayrPopoverChip(m.name, isActive: state.maqamId == m.id, palette: p) {
-                                state.maqamId = m.id
-                                state.persistPrefs()
-                            }
+                            Text(m.name).tag(m.id)
                         }
                     }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                 }
-                SayrPopoverSection("Nota Tônica", palette: p) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 6)], spacing: 6) {
+                SayrPopoverField("Nota Tônica", palette: p) {
+                    Picker("Tônica", selection: Binding(
+                        get: { state.rootQ },
+                        set: { state.rootQ = $0; state.syncDrone() }
+                    )) {
                         ForEach(MicrotonalTheory.roots) { r in
-                            SayrPopoverChip(r.label, isActive: state.rootQ == r.id, palette: p) {
-                                state.rootQ = r.id
-                                state.syncDrone()
-                            }
+                            Text("\(r.label) (\(r.arabic))").tag(r.id)
                         }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("AÇÕES")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(p.muted)
+                    HStack(spacing: 6) {
+                        Button("Tradicional") {
+                            state.rootQ = state.currentMaqam.traditionalRootQ
+                            state.syncDrone()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button("Ouvir Escala") {
+                            state.playSayrPreview()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.brass)
+                        .controlSize(.small)
                     }
                 }
             }
         case 2: // Scala (.scl / .kbm)
             HStack(spacing: 10) {
-                SayrPopoverChip("Importar .scl", isActive: false, palette: p) { state.importScalaPanel() }
-                SayrPopoverChip("Exportar .scl", isActive: false, palette: p) { state.exportScalaPanel() }
-                SayrPopoverChip("Importar .kbm", isActive: false, palette: p) { state.importKbmPanel() }
-                SayrPopoverChip("Exportar .kbm", isActive: false, palette: p) { state.exportKbmPanel() }
+                Button("Importar .scl") { capsule.close(); state.importScalaPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Exportar .scl") { capsule.close(); state.exportScalaPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Importar .kbm") { capsule.close(); state.importKbmPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Exportar .kbm") { capsule.close(); state.exportKbmPanel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 Spacer()
                 HStack(spacing: 6) {
                     Text("A4 \(Int(state.a4Hz)) Hz")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.ink)
                     Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                        .frame(width: 120)
+                        .frame(width: 115)
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
             }
         default: // Timbre & Som
             HStack(spacing: 14) {
-                SayrPopoverChip(state.droneEnabled ? "Drone 3:2 Ativo" : "Ativar Drone 3:2", isActive: state.droneEnabled, palette: p, accent: p.accentBlue) {
-                    state.toggleDrone()
+                Toggle("Drone 3:2", isOn: Binding(
+                    get: { state.droneEnabled },
+                    set: { _ in state.toggleDrone() }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                SayrPopoverField("Timbre Acústico", palette: p) {
+                    Picker("Timbre", selection: Binding(
+                        get: { state.acousticTimbre },
+                        set: { state.acousticTimbre = $0; state.syncAcousticModel() }
+                    )) {
+                        ForEach(AcousticTimbre.allCases) { t in
+                            Text(t.name).tag(t)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                 }
-                SayrPopoverChip("Ouvir Escala", isActive: false, palette: p) {
-                    state.playSayrPreview()
-                }
-                HStack(spacing: 6) {
-                    Text("Posição da Palheta")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(p.muted)
+
+                SayrPopoverField("Palheta (\(Int(state.rishaPosition * 100))%)", palette: p) {
                     Slider(value: $state.rishaPosition, in: 0.1...0.9)
-                        .frame(width: 120)
                         .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
                 }
-                HStack(spacing: 6) {
-                    Text("Sala")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(p.muted)
+
+                SayrPopoverField("Sala (\(Int(state.roomAmbience * 100))%)", palette: p) {
                     Slider(value: $state.roomAmbience, in: 0.0...0.85)
-                        .frame(width: 100)
                         .onChange(of: state.roomAmbience) { _, _ in state.syncAcousticModel() }
                 }
             }
         }
+    }
+
+    private func togglePill(_ title: String, icon: String, active: Bool, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.brass.opacity(0.20) : p.elevated))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.brass : p.line, lineWidth: 1))
+                .foregroundStyle(active ? p.brass : p.ink)
+        }
+        .buttonStyle(.plain)
     }
 
     private func customEdoEditorStrip(palette p: SayrPalette, arch: SayrArchitecture) -> some View {

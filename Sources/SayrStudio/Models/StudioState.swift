@@ -230,6 +230,7 @@ public final class StudioState: ObservableObject {
     @Published public var mirrorAxisPref: MirrorAxisPreference = .auto
     @Published public var mirrorRatio: CGFloat = 0.54
     @Published public var railExpanded: Bool = true
+    @Published public var zenMode: Bool = false
 
     @Published public var entityMode: EntityMode = .maqam
     @Published public var maqamId: String = "rast"
@@ -474,13 +475,14 @@ public final class StudioState: ObservableObject {
             let mods = event.modifierFlags.intersection([.command, .control, .option])
             guard mods.isEmpty else { return event }
 
-            // Escape closes overlays cleanly
+            // Escape closes overlays or exits Zen Mode cleanly
             if event.keyCode == 53 {
-                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.mixerSheetOpen {
+                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.mixerSheetOpen || self.zenMode {
                     self.commandMirrorOpen = false
                     self.themeGalleryOpen = false
                     self.studyDrawerOpen = false
                     self.mixerSheetOpen = false
+                    self.zenMode = false
                     return nil
                 }
             }

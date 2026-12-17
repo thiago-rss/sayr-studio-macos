@@ -17,25 +17,53 @@ struct SanctuaryShellView: View {
                 // 1. Canonical 16-Motif Geometric Atmosphere (1:1 sayrInstrumentarium.css)
                 SayrMotifAtmosphereView(palette: p, droneActive: state.droneEnabled)
 
-                // 2. Zero-Overlap 2D Native Shell
+                // 2. Zero-Overlap 2D Native Shell (with Web-parity Modo Zen)
                 HStack(spacing: 0) {
-                    portalRail(palette: p, arch: arch, expanded: showRailLabels, isNarrow: isNarrow)
-                        .frame(width: showRailLabels ? 204 : (isNarrow ? 58 : 68))
+                    if !state.zenMode {
+                        portalRail(palette: p, arch: arch, expanded: showRailLabels, isNarrow: isNarrow)
+                            .frame(width: showRailLabels ? 204 : (isNarrow ? 58 : 68))
+                    }
 
                     VStack(spacing: 0) {
-                        studioHeader(palette: p, arch: arch, isCompact: isCompact)
+                        if !state.zenMode {
+                            studioHeader(palette: p, arch: arch, isCompact: isCompact)
+                        }
 
                         // Central Unobstructed Stage
-                        Group {
-                            if state.inSanctuary {
-                                SanctuaryHomeView(state: state)
-                            } else {
-                                stageView(palette: p)
+                        ZStack(alignment: .topTrailing) {
+                            Group {
+                                if state.inSanctuary {
+                                    SanctuaryHomeView(state: state)
+                                } else {
+                                    stageView(palette: p)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                            if state.zenMode {
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        state.zenMode = false
+                                    }
+                                } label: {
+                                    Label("Sair do Zen", systemImage: "arrow.down.right.and.arrow.up.left")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(p.panel.opacity(0.92)))
+                                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 1))
+                                        .foregroundStyle(p.ink)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.top, 10)
+                                .padding(.trailing, 14)
+                                .zIndex(90)
                             }
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        telemetryFooter(palette: p, isNarrow: isNarrow)
+                        if !state.zenMode {
+                            telemetryFooter(palette: p, isNarrow: isNarrow)
+                        }
                     }
                 }
 
@@ -359,7 +387,7 @@ struct SanctuaryShellView: View {
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
 
-                        Text("v9.0")
+                        Text("v9.1")
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(p.brass)
                             .padding(.horizontal, 6)
@@ -510,6 +538,13 @@ struct SanctuaryShellView: View {
 
                 // Unified Overflow Menu (⋯)
                 Menu {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            state.zenMode.toggle()
+                        }
+                    } label: {
+                        Label(state.zenMode ? "Sair do Modo Zen" : "Modo Zen (Foco Total)", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
                     Button {
                         state.toggleMirror()
                     } label: {
@@ -768,7 +803,7 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v9.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v9.1 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
