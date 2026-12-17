@@ -652,7 +652,7 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            Text("v3.0 · COREAUDIO")
+            Text("v5.0 · COREAUDIO DSP")
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)

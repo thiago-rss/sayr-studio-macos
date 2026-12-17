@@ -1,0 +1,221 @@
+import Foundation
+
+public struct MotifStep: Identifiable, Codable, Hashable {
+    public let id: UUID
+    /// Quarter-tone offset relative to current rootQ (can be negative or >24)
+    public var offsetQ: Int
+    /// Beat duration (0.5 = eighth, 1.0 = quarter, 1.5 = dotted quarter, 2.0 = half)
+    public var beats: Double
+    public var velocity: Double
+
+    public init(offsetQ: Int, beats: Double = 1.0, velocity: Double = 0.85) {
+        self.id = UUID()
+        self.offsetQ = offsetQ
+        self.beats = beats
+        self.velocity = velocity
+    }
+
+    public var durationGlyph: String {
+        if beats <= 0.55 { return "♪" }
+        if beats <= 1.15 { return "♩" }
+        if beats <= 1.65 { return "♩." }
+        return "𝅗𝅥"
+    }
+}
+
+/// Standard MIDI File (SMF Format 0) with 14-bit Microtonal Pitch Bend + MusicXML 4.0 Quarter-Tone Exporter
+public enum MotifExporter {
+
+    // MARK: - Standard MIDI File (.mid) with ±2 Semitone Microtonal Pitch Bend
+
+    public static func exportMIDI(
+        steps: [MotifStep],
+        rootQ: Int,
+        bpm: Int,
+        temperament: TemperamentProfile,
+        title: String
+    ) -> Data {
+        let ppq: UInt16 = 480
+        var track = Data()
+
+        func appendVLQ(_ value: UInt32, to data: inout Data) {
+            var v = value
+            var bytes: [UInt8] = [UInt8(v & 0x7F)]
+            v >>= 7
+            while v > 0 {
+                bytes.insert(UInt8((v & 0x7F) | 0x80), at: 0)
+                v >>= 7
+            }
+            data.append(contentsOf: bytes)
+        }
+
+        // Track name meta-event
+        let nameBytes = Array(title.utf8)
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [0xFF, 0x03])
+        appendVLQ(UInt32(nameBytes.count), to: &track)
+        track.append(contentsOf: nameBytes)
+
+        // Tempo meta-event (microseconds per quarter note)
+        let usPerBeat = UInt32(60_000_000 / max(40, min(220, bpm)))
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [
+            0xFF, 0x51, 0x03,
+            UInt8((usPerBeat >> 16) & 0xFF),
+            UInt8((usPerBeat >> 8) & 0xFF),
+            UInt8(usPerBeat & 0xFF)
+        ])
+
+        // Program Change: Acoustic Guitar / Oud-like nylon (GM 24)
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [0xC0, 24])
+
+        let baseQ = 120 + rootQ // C4 = 120 (MIDI 60 * 2)
+        for step in steps {
+            let absQ = baseQ + step.offsetQ
+            let extraCents = temperament.centsOffset(forRelativeQ: step.offsetQ)
+            let totalSemitones = (Double(absQ) / 2.0) + (extraCents / 100.0)
+            let midiNote = UInt8(max(24, min(108, Int(round(totalSemitones)))))
+            let bendSemitones = totalSemitones - Double(midiNote) // -0.5 .. +0.5 typically
+            // Standard GM pitch bend range is ±2 semitones (8192 = center)
+            let bendVal = max(0, min(16383, Int(round(8192.0 + (bendSemitones / 2.0) * 8192.0))))
+            let lsb = UInt8(bendVal & 0x7F)
+            let msb = UInt8((bendVal >> 7) & 0x7F)
+            let vel = UInt8(max(20, min(127, Int(round(step.velocity * 120.0)))))
+            let durTicks = UInt32(max(60, Int(round(step.beats * Double(ppq)))))
+
+            // Pitch Bend before Note On
+            appendVLQ(0, to: &track)
+            track.append(contentsOf: [0xE0, lsb, msb])
+
+            // Note On
+            appendVLQ(0, to: &track)
+            track.append(contentsOf: [0x90, midiNote, vel])
+
+            // Note Off
+            appendVLQ(durTicks, to: &track)
+            track.append(contentsOf: [0x80, midiNote, 0])
+        }
+
+        // End of Track
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [0xFF, 0x2F, 0x00])
+
+        // Assemble SMF Header + MTrk
+        var file = Data()
+        file.append(contentsOf: "MThd".utf8)
+        file.append(contentsOf: [0x00, 0x00, 0x00, 0x06]) // Header length = 6
+        file.append(contentsOf: [0x00, 0x00])             // Format 0
+        file.append(contentsOf: [0x00, 0x01])             // 1 track
+        file.append(contentsOf: [UInt8((ppq >> 8) & 0xFF), UInt8(ppq & 0xFF)])
+
+        file.append(contentsOf: "MTrk".utf8)
+        let len = UInt32(track.count)
+        file.append(contentsOf: [
+            UInt8((len >> 24) & 0xFF),
+            UInt8((len >> 16) & 0xFF),
+            UInt8((len >> 8) & 0xFF),
+            UInt8(len & 0xFF)
+        ])
+        file.append(track)
+        return file
+    }
+
+    // MARK: - MusicXML 4.0 (.musicxml) with Quarter-Tone Microtonal <alter>
+
+    public static func exportMusicXML(
+        steps: [MotifStep],
+        rootQ: Int,
+        bpm: Int,
+        title: String,
+        maqamName: String
+    ) -> String {
+        let baseQ = 120 + rootQ
+        let divisions = 4 // 1 quarter note = 4 divisions
+
+        // Map 24-TET pitch class to (step, alter, accidental)
+        let pitchMap: [(step: String, alter: Double, acc: String?)] = [
+            ("C", 0.0, nil),
+            ("C", 0.5, "quarter-sharp"),
+            ("C", 1.0, "sharp"),
+            ("D", -0.5, "quarter-flat"),
+            ("D", 0.0, nil),
+            ("D", 0.5, "quarter-sharp"),
+            ("E", -1.0, "flat"),
+            ("E", -0.5, "quarter-flat"),
+            ("E", 0.0, nil),
+            ("E", 0.5, "quarter-sharp"),
+            ("F", 0.0, nil),
+            ("F", 0.5, "quarter-sharp"),
+            ("F", 1.0, "sharp"),
+            ("G", -0.5, "quarter-flat"),
+            ("G", 0.0, nil),
+            ("G", 0.5, "quarter-sharp"),
+            ("A", -1.0, "flat"),
+            ("A", -0.5, "quarter-flat"),
+            ("A", 0.0, nil),
+            ("A", 0.5, "quarter-sharp"),
+            ("B", -1.0, "flat"),
+            ("B", -0.5, "quarter-flat"),
+            ("B", 0.0, nil),
+            ("B", 0.5, "quarter-sharp")
+        ]
+
+        var notesXML = ""
+        for step in steps {
+            let absQ = baseQ + step.offsetQ
+            let pc = ((absQ % 24) + 24) % 24
+            let octave = (absQ / 24) - 1
+            let mapped = pitchMap[pc]
+            let durDiv = max(1, Int(round(step.beats * Double(divisions))))
+            let typeStr = step.beats <= 0.6 ? "eighth" : (step.beats <= 1.4 ? "quarter" : "half")
+
+            notesXML += "      <note>\n"
+            notesXML += "        <pitch>\n"
+            notesXML += "          <step>\(mapped.step)</step>\n"
+            if abs(mapped.alter) > 0.01 {
+                notesXML += "          <alter>\(mapped.alter)</alter>\n"
+            }
+            notesXML += "          <octave>\(octave)</octave>\n"
+            notesXML += "        </pitch>\n"
+            notesXML += "        <duration>\(durDiv)</duration>\n"
+            notesXML += "        <type>\(typeStr)</type>\n"
+            if let acc = mapped.acc {
+                notesXML += "        <accidental>\(acc)</accidental>\n"
+            }
+            notesXML += "      </note>\n"
+        }
+
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN"
+          "http://www.musicxml.org/dtds/partwise.dtd">
+        <score-partwise version="4.0">
+          <work>
+            <work-title>\(title) — Maqam \(maqamName)</work-title>
+          </work>
+          <identification>
+            <creator type="composer">Sayr Studio macOS</creator>
+          </identification>
+          <part-list>
+            <score-part id="P1">
+              <part-name>Oud / 24-TET</part-name>
+            </score-part>
+          </part-list>
+          <part id="P1">
+            <measure number="1">
+              <attributes>
+                <divisions>\(divisions)</divisions>
+                <key><fifths>0</fifths></key>
+                <time><beats>4</beats><beat-type>4</beat-type></time>
+                <clef><sign>G</sign><line>2</line></clef>
+              </attributes>
+              <direction placement="above">
+                <sound tempo="\(bpm)"/>
+              </direction>
+        \(notesXML)    </measure>
+          </part>
+        </score-partwise>
+        """
+    }
+}

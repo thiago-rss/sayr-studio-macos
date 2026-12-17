@@ -69,6 +69,7 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
     case earTrainer
     case tuner
     case repertoire
+    case motif
 
     public var id: String { rawValue }
 
@@ -77,8 +78,9 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
         case .staff: return "Pentagrama & Sayr"
         case .chords: return "Acordes Modais"
         case .earTrainer: return "Ouvido 24-TET"
-        case .tuner: return "Afinador & Temperamento"
+        case .tuner: return "CoreAudio & Afinador"
         case .repertoire: return "Repertório & Taqsim"
+        case .motif: return "Motif & MIDI/XML"
         }
     }
 
@@ -89,6 +91,7 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
         case .earTrainer: return "ear"
         case .tuner: return "tuningfork"
         case .repertoire: return "text.book.closed"
+        case .motif: return "square.and.arrow.up"
         }
     }
 }
@@ -231,6 +234,27 @@ public final class StudioState: ObservableObject {
     @Published public var activePhraseStepIndex: Int = -1
     @Published public var taqsimActiveAct: Int = 0 // 0..3 (Istihlal, Ghammaz, Jawab, Qafla)
 
+    // SayrDSP Core: Proprietary Physical-Modeling & CoreAudio HAL State
+    @Published public var acousticTimbre: AcousticTimbre = .oud
+    @Published public var rishaPosition: Double = 0.42
+    @Published public var roomAmbience: Double = 0.24
+    @Published public var audioHardware: CoreAudioHardwareStatus = CoreAudioHAL.queryHardwareStatus()
+
+    // Motif Studio (Capture from Neck + 14-bit Microtonal MIDI & MusicXML 4.0)
+    @Published public var motifSteps: [MotifStep] = [
+        MotifStep(offsetQ: 0, beats: 1.0),
+        MotifStep(offsetQ: 4, beats: 0.5),
+        MotifStep(offsetQ: 7, beats: 0.5),
+        MotifStep(offsetQ: 10, beats: 1.0),
+        MotifStep(offsetQ: 14, beats: 1.0),
+        MotifStep(offsetQ: 10, beats: 0.5),
+        MotifStep(offsetQ: 7, beats: 0.5),
+        MotifStep(offsetQ: 4, beats: 1.0),
+        MotifStep(offsetQ: 0, beats: 2.0)
+    ]
+    @Published public var motifRecording: Bool = false
+    @Published public var motifStepDuration: Double = 1.0
+
     @Published public var droneEnabled: Bool = false
     @Published public var droneVolume: Double = 0.45
     @Published public var transportRunning: Bool = false
@@ -294,6 +318,7 @@ public final class StudioState: ObservableObject {
 
     public init() {
         loadPersistedPrefs()
+        syncAcousticModel()
 
         audio.onMicPitch = { [weak self] sample in
             Task { @MainActor [weak self] in
@@ -496,7 +521,7 @@ public final class StudioState: ObservableObject {
                 if Task.isCancelled { return }
                 let q = baseQ + offset
                 await MainActor.run {
-                    self.playNote(quarterTone: q, velocity: idx == 0 || offset == 24 ? 0.90 : 0.72)
+                    self.playNote(quarterTone: q, velocity: idx == 0 || offset == 24 ? 0.90 : 0.72, recordToMotif: false)
                     self.activeStaffPitchQ = q
                     let pc = ((q % 24) + 24) % 24
                     self.oudLastPluckedPitchClassQ = pc
@@ -535,7 +560,7 @@ public final class StudioState: ObservableObject {
                 if Task.isCancelled { return }
                 let q = baseQ + off
                 await MainActor.run {
-                    self.playNote(quarterTone: q, velocity: 0.80 - Double(i) * 0.05)
+                    self.playNote(quarterTone: q, velocity: 0.80 - Double(i) * 0.05, recordToMotif: false)
                     self.activeStaffPitchQ = q
                 }
                 try? await Task.sleep(nanoseconds: 85_000_000)
@@ -565,7 +590,7 @@ public final class StudioState: ObservableObject {
                 await MainActor.run {
                     self.activePhraseStepIndex = idx
                     self.activeStaffPitchQ = q
-                    self.playNote(quarterTone: q, velocity: idx == 0 ? 0.90 : 0.78)
+                    self.playNote(quarterTone: q, velocity: idx == 0 ? 0.90 : 0.78, recordToMotif: false)
                     let pc = ((q % 24) + 24) % 24
                     self.oudLastPluckedPitchClassQ = pc
                     self.fretLastPluckedPitchClass = (pc / 2) % 12
@@ -636,7 +661,7 @@ public final class StudioState: ObservableObject {
             for (idx, noteQ) in q.notesQ.enumerated() {
                 if Task.isCancelled { return }
                 await MainActor.run {
-                    self.playNote(quarterTone: noteQ, velocity: idx == 0 ? 0.9 : 0.78)
+                    self.playNote(quarterTone: noteQ, velocity: idx == 0 ? 0.9 : 0.78, recordToMotif: false)
                 }
                 let ns: UInt64 = q.mode == "interval" ? 420_000_000 : 210_000_000
                 try? await Task.sleep(nanoseconds: ns)
@@ -770,12 +795,17 @@ public final class StudioState: ObservableObject {
         }
     }
 
-    public func playNote(quarterTone q: Int, velocity: Double = 0.85) {
+    public func playNote(quarterTone q: Int, velocity: Double = 0.85, recordToMotif: Bool = true) {
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         audio.playPluck(frequencyHz: hz, velocity: velocity)
         let label = MicrotonalTheory.noteLabel(forQuarterTone: q)
         lastPlayedLabel = label
         lastPlayedHz = hz
+        if recordToMotif && motifRecording {
+            let relQ = q - (120 + rootQ)
+            motifSteps.append(MotifStep(offsetQ: relQ, beats: motifStepDuration, velocity: velocity))
+            if motifSteps.count > 64 { motifSteps.removeFirst() }
+        }
         let sample = PitchSample(
             timestamp: Date().timeIntervalSince1970,
             frequencyHz: hz,
@@ -784,6 +814,101 @@ public final class StudioState: ObservableObject {
             noteLabel: label
         )
         appendPitchSample(sample)
+    }
+
+    // MARK: - SayrDSP CoreAudio Physical Modeling & HAL Controls
+
+    public func syncAcousticModel() {
+        audio.updateAcousticModel(timbre: acousticTimbre, rishaPosition: rishaPosition, roomAmbience: roomAmbience)
+    }
+
+    public func refreshAudioHardware() {
+        audioHardware = CoreAudioHAL.queryHardwareStatus()
+    }
+
+    public func setAudioBufferFrames(_ frames: UInt32) {
+        audioHardware = CoreAudioHAL.setBufferFrames(frames)
+        whisper(String(format: "CoreAudio Buffer: %u frames (%.1f ms)", audioHardware.bufferFrames, audioHardware.latencyMs))
+    }
+
+    // MARK: - Motif Studio & 14-bit MIDI / MusicXML 4.0 Export
+
+    public func loadMotifFromCurrentMaqam() {
+        let steps = currentMaqam.steps24
+        motifSteps = steps.map { MotifStep(offsetQ: $0, beats: 0.5, velocity: 0.82) } + [MotifStep(offsetQ: 24, beats: 1.5, velocity: 0.92)]
+        whisper("Motif preenchido com Maqam \(currentMaqam.name)")
+    }
+
+    public func undoMotifStep() {
+        if !motifSteps.isEmpty { motifSteps.removeLast() }
+    }
+
+    public func clearMotif() {
+        motifSteps.removeAll()
+        whisper("Motif limpo")
+    }
+
+    public func playMotif() {
+        guard !motifSteps.isEmpty else { return }
+        previewTask?.cancel()
+        let stepsSnapshot = motifSteps
+        let baseQ = 120 + rootQ
+        let beatSec = 60.0 / Double(max(40, bpm))
+        previewTask = Task {
+            for step in stepsSnapshot {
+                if Task.isCancelled { return }
+                let q = baseQ + step.offsetQ
+                await MainActor.run {
+                    self.playNote(quarterTone: q, velocity: step.velocity, recordToMotif: false)
+                    self.activeStaffPitchQ = q
+                }
+                let ns = UInt64(max(0.10, step.beats * beatSec) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: ns)
+            }
+            await MainActor.run { self.activeStaffPitchQ = nil }
+        }
+    }
+
+    public func exportMotifMidiPanel() {
+        guard !motifSteps.isEmpty else {
+            whisper("Adicione notas ao Motif antes de exportar")
+            return
+        }
+        let midiData = MotifExporter.exportMIDI(
+            steps: motifSteps,
+            rootQ: rootQ,
+            bpm: bpm,
+            temperament: temperament,
+            title: "Sayr Motif - \(currentMaqam.name)"
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-motif-\(currentMaqam.id)-\(bpm)bpm.mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? midiData.write(to: url, options: .atomic)
+            whisper("MIDI 14-bit exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportMotifMusicXmlPanel() {
+        guard !motifSteps.isEmpty else {
+            whisper("Adicione notas ao Motif antes de exportar")
+            return
+        }
+        let xml = MotifExporter.exportMusicXML(
+            steps: motifSteps,
+            rootQ: rootQ,
+            bpm: bpm,
+            title: "Sayr Motif",
+            maqamName: currentMaqam.name
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-motif-\(currentMaqam.id)-\(bpm)bpm.musicxml"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? xml.write(to: url, atomically: true, encoding: .utf8)
+            whisper("MusicXML 4.0 exportado: \(url.lastPathComponent)")
+        }
     }
 
     public func appendPitchSample(_ sample: PitchSample) {

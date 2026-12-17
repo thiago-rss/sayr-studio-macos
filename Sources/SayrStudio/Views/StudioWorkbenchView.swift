@@ -86,6 +86,8 @@ struct StudioWorkbenchView: View {
                     tunerAndTemperamentPanel(palette: p, arch: arch)
                 case .repertoire:
                     repertoireAndTaqsimPanel(palette: p, arch: arch)
+                case .motif:
+                    motifStudioPanel(palette: p, arch: arch)
                 }
             }
             .padding(.horizontal, 14)
@@ -240,29 +242,30 @@ struct StudioWorkbenchView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Tab 4: Precision String Tuner & Regional Temperament Selector
+    // MARK: - Tab 4: SayrDSP CoreAudio Physical Modeling, HAL Buffer & String Tuner
 
     private func tunerAndTemperamentPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let tuning = instrumentKind == .fretlab ? state.currentGuitarTuning : state.currentOudTuning
         let latest = state.pitchHistory.last
         let cents = latest?.centsDeviation ?? 0.0
+        let hw = state.audioHardware
 
-        return HStack(spacing: 16) {
-            // Left: Open Strings Reference & Live Mic Tuner
-            VStack(alignment: .leading, spacing: 8) {
+        return HStack(spacing: 14) {
+            // Column 1: Open Strings Tuner & Regional Temperament
+            VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text("AFINADOR POR CORDA · \(tuning.name.uppercased())")
+                    Text("AFINADOR · \(tuning.name.uppercased())")
                         .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.3)
+                        .tracking(1.2)
                         .foregroundStyle(p.brass)
                     Spacer()
                     Button {
                         state.toggleMic()
                     } label: {
-                        Label(state.micListening ? "Mic Ativo" : "Ativar Mic", systemImage: state.micListening ? "mic.fill" : "mic")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                        Label(state.micListening ? "Mic Ativo" : "Mic", systemImage: state.micListening ? "mic.fill" : "mic")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
                             .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.25) : p.elevated))
                             .overlay(Capsule().stroke(state.micListening ? p.statusDanger : p.lineStrong, lineWidth: 1))
                             .foregroundStyle(p.ink)
@@ -270,7 +273,7 @@ struct StudioWorkbenchView: View {
                     .buttonStyle(.plain)
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     ForEach(tuning.courses) { course in
                         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(course.openQ), a4Hz: state.a4Hz)
                         Button {
@@ -280,59 +283,36 @@ struct StudioWorkbenchView: View {
                                 state.triggerOudPluck(courseIndex: course.id, stepQ: 0, quarterTone: course.openQ)
                             }
                         } label: {
-                            VStack(spacing: 2) {
+                            VStack(spacing: 1) {
                                 Text(course.name)
-                                    .font(.system(size: 12.5, weight: .bold, design: .serif))
+                                    .font(.system(size: 11.5, weight: .bold, design: .serif))
                                     .foregroundStyle(p.ink)
-                                Text(String(format: "%.0fHz", hz))
-                                    .font(.system(size: 9, design: .monospaced))
+                                Text(String(format: "%.0f", hz))
+                                    .font(.system(size: 8.5, design: .monospaced))
                                     .foregroundStyle(p.muted)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).fill(p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(p.lineStrong, lineWidth: 1))
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.lineStrong, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                HStack(spacing: 12) {
-                    Text("Leitura: \(latest?.noteLabel ?? state.lastPlayedLabel)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.brass)
-                    Text(String(format: "%+.1f ¢", cents))
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundStyle(abs(cents) <= 10 ? p.statusOk : p.micro)
-                    Text(String(format: "A4 = %.0f Hz", state.a4Hz))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Divider().overlay(p.line)
-
-            // Right: 5 Regional Temperament Profiles
-            VStack(alignment: .leading, spacing: 7) {
-                Text("TEMPERAMENTO & ESCOLA DE ENTONAÇÃO")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.3)
-                    .foregroundStyle(p.micro)
-
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         ForEach(TemperamentProfile.allCases) { prof in
                             let active = state.temperament == prof
                             Button {
                                 state.selectTemperament(prof)
                             } label: {
                                 Text(prof.name)
-                                    .font(.system(size: 11, weight: active ? .bold : .medium))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(active ? p.micro : p.elevated))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? p.micro : p.line, lineWidth: 1))
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.micro : p.line, lineWidth: 1))
                                     .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
                             }
                             .buttonStyle(.plain)
@@ -340,12 +320,125 @@ struct StudioWorkbenchView: View {
                     }
                 }
 
-                Text(state.temperament.subtitle)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(p.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Text("Leitura: \(latest?.noteLabel ?? state.lastPlayedLabel)")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.brass)
+                    Text(String(format: "%+.1f ¢", cents))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(abs(cents) <= 10 ? p.statusOk : p.micro)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            Divider().overlay(p.line)
+
+            // Column 2: SayrDSP Core Physical Modeling (Waveguide + Body Formants + Chamber Reverb)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("MOTOR SAYRDSP CORE · MODELAGEM FÍSICA")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(p.brass)
+
+                HStack(spacing: 5) {
+                    ForEach(AcousticTimbre.allCases) { timbre in
+                        let active = state.acousticTimbre == timbre
+                        Button {
+                            state.acousticTimbre = timbre
+                            state.syncAcousticModel()
+                            state.whisper("Timbre físico: \(timbre.name)")
+                        } label: {
+                            Text(timbre.shortName)
+                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5)
+                                .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.brass : p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.brass : p.line, lineWidth: 1))
+                                .foregroundStyle(active ? p.ground : p.ink)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Text("Risha")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 44, alignment: .leading)
+                    Slider(value: $state.rishaPosition, in: 0...1)
+                        .tint(p.brass)
+                        .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
+                    Text(state.rishaPosition < 0.35 ? "Roseta" : (state.rishaPosition > 0.68 ? "Cavalete" : "Centro"))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 54, alignment: .trailing)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Sala")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 44, alignment: .leading)
+                    Slider(value: $state.roomAmbience, in: 0...0.85)
+                        .tint(p.micro)
+                        .onChange(of: state.roomAmbience) { _, _ in state.syncAcousticModel() }
+                    Text(String(format: "%.0f%%", state.roomAmbience * 100))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 54, alignment: .trailing)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Divider().overlay(p.line)
+
+            // Column 3: CoreAudio HAL Live Telemetry & Low-Latency Buffer Selector
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("COREAUDIO HAL")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.2)
+                        .foregroundStyle(p.micro)
+                    Spacer()
+                    Button {
+                        state.refreshAudioHardware()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10))
+                            .foregroundStyle(p.muted)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Atualizar dispositivo CoreAudio")
+                }
+
+                Text(hw.deviceName)
+                    .font(.system(size: 11.5, weight: .bold, design: .serif))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(1)
+
+                Text(String(format: "%.1f kHz · %u frames · %.1f ms", hw.sampleRate / 1000.0, hw.bufferFrames, hw.latencyMs))
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(p.brass)
+
+                HStack(spacing: 4) {
+                    ForEach([UInt32(64), 128, 256, 512], id: \.self) { size in
+                        let active = hw.bufferFrames == size
+                        Button {
+                            state.setAudioBufferFrames(size)
+                        } label: {
+                            Text("\(size)")
+                                .font(.system(size: 10, weight: active ? .bold : .medium, design: .monospaced))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.micro : p.line, lineWidth: 1))
+                                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(width: 225, alignment: .leading)
         }
     }
 
@@ -435,6 +528,147 @@ struct StudioWorkbenchView: View {
                 }
             }
             .frame(width: 280, alignment: .leading)
+        }
+    }
+
+    // MARK: - Tab 6: Motif Studio + 14-Bit Microtonal MIDI & MusicXML 4.0 Exporter
+
+    private func motifStudioPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let durations: [(val: Double, glyph: String)] = [(0.5, "♪"), (1.0, "♩"), (1.5, "♩."), (2.0, "𝅗𝅥")]
+        let baseQ = 120 + state.rootQ
+
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Text("MOTIF STUDIO · EXPORTAÇÃO MICROTONAL 24-TET")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(p.brass)
+
+                Button {
+                    state.motifRecording.toggle()
+                    state.whisper(state.motifRecording ? "Captura ativa: toque no braço para gravar notas" : "Captura pausada")
+                } label: {
+                    HStack(spacing: 4) {
+                        Circle().fill(state.motifRecording ? p.statusDanger : p.muted).frame(width: 7, height: 7)
+                        Text(state.motifRecording ? "Capturando do Braço..." : "Capturar do Braço")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(state.motifRecording ? p.statusDanger.opacity(0.22) : p.elevated))
+                    .overlay(Capsule().stroke(state.motifRecording ? p.statusDanger : p.lineStrong, lineWidth: 1))
+                    .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 3) {
+                    ForEach(durations, id: \.val) { d in
+                        let active = abs(state.motifStepDuration - d.val) < 0.05
+                        Button {
+                            state.motifStepDuration = d.val
+                        } label: {
+                            Text(d.glyph)
+                                .font(.system(size: 12, weight: .bold))
+                                .frame(width: 26, height: 22)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.elevated))
+                                .foregroundStyle(active ? p.ground : p.ink)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    state.playMotif()
+                } label: {
+                    Label("Tocar", systemImage: "play.fill")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(p.brass))
+                        .foregroundStyle(p.ground)
+                }
+                .buttonStyle(.plain)
+
+                Button("Carregar Maqam") { state.loadMotifFromCurrentMaqam() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Desfazer") { state.undoMotifStep() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Limpar") { state.clearMotif() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if state.motifSteps.isEmpty {
+                        Text("Ative 'Capturar do Braço' e clique nas cordas do Oud/Guitarra ou carregue a escala do Maqam atual.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(p.muted)
+                            .padding(.vertical, 14)
+                    } else {
+                        ForEach(Array(state.motifSteps.enumerated()), id: \.element.id) { idx, step in
+                            let q = baseQ + step.offsetQ
+                            let label = MicrotonalTheory.noteLabel(forQuarterTone: q)
+                            let isQuarter = (abs(step.offsetQ) % 2) == 1
+                            Button {
+                                state.playNote(quarterTone: q, velocity: step.velocity, recordToMotif: false)
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Text("\(idx + 1)")
+                                        .font(.system(size: 8.5, design: .monospaced))
+                                        .foregroundStyle(p.muted)
+                                    Text(label)
+                                        .font(.system(size: 12, weight: .bold, design: .serif))
+                                        .foregroundStyle(isQuarter ? p.micro : p.ink)
+                                    Text(step.durationGlyph)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(p.brass)
+                                }
+                                .frame(width: 52, height: 56)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isQuarter ? p.micro.opacity(0.6) : p.lineStrong, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    state.exportMotifMidiPanel()
+                } label: {
+                    Label("Exportar MIDI 14-bit (.mid)", systemImage: "pianokeys")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                        .foregroundStyle(p.ground)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.exportMotifMusicXmlPanel()
+                } label: {
+                    Label("Exportar MusicXML 4.0 (.musicxml)", systemImage: "doc.text.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(p.micro))
+                        .foregroundStyle(Color(hex: 0xFFFDF8))
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Text("\(state.motifSteps.count) nota(s) · Pitch Bend ±2 st (14-bit) · Quarter-tone <alter>")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(p.muted)
+            }
         }
     }
 }

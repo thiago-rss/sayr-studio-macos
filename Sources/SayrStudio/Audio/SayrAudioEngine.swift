@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreAudio
 import Foundation
 import os
 
@@ -18,14 +19,6 @@ public struct RecordedTake {
     public let markers: [Double]
 }
 
-private struct PluckVoice {
-    var frequency: Double
-    var phase: Double
-    var amplitude: Double
-    var decayRate: Double
-    var brightness: Double
-}
-
 private struct DrumVoice {
     var kind: IqaBeatKind
     var age: Double
@@ -35,6 +28,9 @@ private struct DrumVoice {
 
 private struct SynthRenderState {
     var sampleRate: Double = 48000.0
+    var timbre: AcousticTimbre = .oud
+    var rishaPosition: Double = 0.35
+    var roomAmbience: Double = 0.32
     var droneEnabled: Bool = false
     var droneGain: Double = 0.0
     var droneTargetGain: Double = 0.22
@@ -42,10 +38,11 @@ private struct SynthRenderState {
     var dronePhase1: Double = 0.0
     var dronePhase2: Double = 0.0
     var dronePhase3: Double = 0.0
-    var plucks: [PluckVoice] = []
+    var voices: [KarplusStrongVoice] = []
+    var bodyResonator: AcousticBodyResonator = AcousticBodyResonator(sampleRate: 48000.0)
+    var chamberReverb: AtelierChamberReverb = AtelierChamberReverb(sampleRate: 48000.0)
     var drums: [DrumVoice] = []
     var rngState: UInt64 = 0x5A72_A0D1_0123_4567
-    // Real-time PCM 16-bit recording buffer (interleaved mono -> stereo WAV)
     var isRecording: Bool = false
     var recordedSamples: [Int16] = []
     var recordingMarkers: [Double] = []
@@ -67,7 +64,11 @@ public final class SayrAudioEngine {
     private func setupAudioGraph() {
         let outputFormat = engine.outputNode.outputFormat(forBus: 0)
         let sr = outputFormat.sampleRate > 8000 ? outputFormat.sampleRate : 48000.0
-        renderState.withLock { $0.sampleRate = sr }
+        renderState.withLock {
+            $0.sampleRate = sr
+            $0.bodyResonator = AcousticBodyResonator(sampleRate: sr)
+            $0.chamberReverb = AtelierChamberReverb(sampleRate: sr)
+        }
 
         guard let renderFormat = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else {
             return
@@ -83,13 +84,28 @@ public final class SayrAudioEngine {
                 let sr = st.sampleRate
                 let invSr = 1.0 / sr
                 let twoPi = 2.0 * Double.pi
-                // Cap recording at 10 minutes (~28.8M samples) to guard memory
                 let maxRecSamples = Int(sr * 600.0)
 
                 for frame in 0..<Int(frameCount) {
-                    var sample = 0.0
+                    var stringSum = 0.0
 
-                    // 1. Warm 3:2 Master Drone (Tonic + Perfect 5th + Soft Octave)
+                    // 1. Polyphonic Physical-Modeling Karplus-Strong Voices
+                    if !st.voices.isEmpty {
+                        var idx = st.voices.count - 1
+                        while idx >= 0 {
+                            let s = st.voices[idx].nextSample()
+                            stringSum += s
+                            if !st.voices[idx].active {
+                                st.voices.remove(at: idx)
+                            }
+                            idx -= 1
+                        }
+                    }
+
+                    // Pass plucked strings through 3-mode Biquad Acoustic Body Resonator
+                    var sample = st.bodyResonator.process(stringSum)
+
+                    // 2. Warm 3:2 Master Drone (Tonic + Perfect 5th + Soft Octave)
                     let target = st.droneEnabled ? st.droneTargetGain : 0.0
                     st.droneGain += (target - st.droneGain) * 0.0018
                     if st.droneGain > 0.0001 {
@@ -103,29 +119,7 @@ public final class SayrAudioEngine {
                             + 0.24 * sin(st.dronePhase1 * 2.0)
                             + 0.30 * sin(st.dronePhase2)
                             + 0.14 * sin(st.dronePhase3)
-                        sample += d * st.droneGain * 0.45
-                    }
-
-                    // 2. Polyphonic 24-TET Plucked String / Oud Voices
-                    if !st.plucks.isEmpty {
-                        var idx = st.plucks.count - 1
-                        while idx >= 0 {
-                            var v = st.plucks[idx]
-                            v.phase = (v.phase + twoPi * v.frequency * invSr).truncatingRemainder(dividingBy: twoPi)
-                            let h1 = sin(v.phase)
-                            let h2 = 0.46 * sin(v.phase * 2.0) * v.brightness
-                            let h3 = 0.24 * sin(v.phase * 3.0) * v.brightness * v.brightness
-                            let h4 = 0.11 * sin(v.phase * 4.0) * v.brightness * v.brightness
-                            sample += (h1 + h2 + h3 + h4) * v.amplitude * 0.24
-                            v.amplitude *= v.decayRate
-                            v.brightness = max(0.22, v.brightness * 0.99993)
-                            if v.amplitude < 0.0006 {
-                                st.plucks.remove(at: idx)
-                            } else {
-                                st.plucks[idx] = v
-                            }
-                            idx -= 1
-                        }
+                        sample += d * st.droneGain * 0.42
                     }
 
                     // 3. Iqa' Percussion Synth (Dum / Tak / Ka)
@@ -168,13 +162,16 @@ public final class SayrAudioEngine {
                         }
                     }
 
-                    let limited = Float(tanh(sample))
-                    leftPtr?[frame] = limited
-                    rightPtr?[frame] = limited
+                    // 4. Stereo Atelier Chamber Reverb + Soft-Clip Limiter
+                    let (wetL, wetR) = st.chamberReverb.process(sample, wet: st.roomAmbience)
+                    let outL = Float(tanh(wetL))
+                    let outR = Float(tanh(wetR))
+                    leftPtr?[frame] = outL
+                    rightPtr?[frame] = outR
 
                     if st.isRecording && st.recordedSamples.count < maxRecSamples {
-                        let clamped = max(-1.0, min(1.0, Double(limited)))
-                        st.recordedSamples.append(Int16(clamped * 32767.0))
+                        let mono = max(-1.0, min(1.0, Double(outL + outR) * 0.5))
+                        st.recordedSamples.append(Int16(mono * 32767.0))
                     }
                 }
             }
@@ -196,22 +193,48 @@ public final class SayrAudioEngine {
         }
     }
 
+    public func updateAcousticModel(timbre: AcousticTimbre, rishaPosition: Double, roomAmbience: Double) {
+        renderState.withLock { st in
+            st.timbre = timbre
+            st.rishaPosition = max(0.0, min(1.0, rishaPosition))
+            st.roomAmbience = max(0.0, min(1.0, roomAmbience))
+            st.bodyResonator.setTimbre(timbre)
+        }
+    }
+
     public func playPluck(frequencyHz: Double, velocity: Double = 0.85) {
         ensureStarted()
-        guard frequencyHz > 30.0 && frequencyHz < 4200.0 else { return }
+        guard frequencyHz > 35.0 && frequencyHz < 3800.0 else { return }
         renderState.withLock { st in
             let sr = st.sampleRate
-            let decayPerSample = pow(0.001, 1.0 / (sr * 1.45))
-            if st.plucks.count >= 16 {
-                st.plucks.removeFirst()
+            let vel = max(0.1, min(1.0, velocity))
+            if st.voices.count >= 20 {
+                st.voices.removeFirst(2)
             }
-            st.plucks.append(PluckVoice(
-                frequency: frequencyHz,
-                phase: 0.0,
-                amplitude: max(0.1, min(1.0, velocity)),
-                decayRate: decayPerSample,
-                brightness: 1.0
-            ))
+            // Primary waveguide string
+            let v1 = KarplusStrongVoice(
+                frequencyHz: frequencyHz,
+                sampleRate: sr,
+                velocity: vel,
+                timbre: st.timbre,
+                rishaPosition: st.rishaPosition,
+                rng: &st.rngState
+            )
+            st.voices.append(v1)
+
+            // Double-course sympathetic string for Oud & Qanun (organic chorus shimmer)
+            if st.timbre == .oud || st.timbre == .qanun {
+                let detuneFactor = st.timbre == .qanun ? 1.0018 : 1.0011
+                let v2 = KarplusStrongVoice(
+                    frequencyHz: frequencyHz * detuneFactor,
+                    sampleRate: sr,
+                    velocity: vel * 0.78,
+                    timbre: st.timbre,
+                    rishaPosition: min(1.0, st.rishaPosition + 0.08),
+                    rng: &st.rngState
+                )
+                st.voices.append(v2)
+            }
         }
     }
 
@@ -239,7 +262,7 @@ public final class SayrAudioEngine {
         renderState.withLock { st in
             st.droneEnabled = false
             st.droneGain = 0.0
-            st.plucks.removeAll()
+            st.voices.removeAll()
             st.drums.removeAll()
         }
     }
@@ -295,8 +318,8 @@ public final class SayrAudioEngine {
         appendLE(chunkSize)
         data.append(contentsOf: "WAVE".utf8)
         data.append(contentsOf: "fmt ".utf8)
-        appendLE(UInt32(16)) // PCM fmt chunk size
-        appendLE(UInt16(1))  // PCM format
+        appendLE(UInt32(16))
+        appendLE(UInt16(1))
         appendLE(numChannels)
         appendLE(UInt32(sampleRate))
         appendLE(byteRate)
@@ -336,12 +359,10 @@ public final class SayrAudioEngine {
                 let minTau = max(16, Int(sr / 1200.0))
                 guard minTau + 2 < half else { return }
 
-                // Step 1 & 2: YIN Difference Function + Cumulative Mean Normalized Difference (CMNDF)
                 var diff = [Float](repeating: 0, count: half)
                 for tau in 1..<half {
                     var sum: Float = 0
-                    let limit = half
-                    for i in 0..<limit {
+                    for i in 0..<half {
                         let d = ch[i] - ch[i + tau]
                         sum += d * d
                     }
@@ -355,7 +376,6 @@ public final class SayrAudioEngine {
                     cmndf[tau] = runningSum > 1e-8 ? diff[tau] * Float(tau) / runningSum : 1.0
                 }
 
-                // Step 3: Absolute threshold (0.14)
                 var bestTau = -1
                 for tau in minTau..<(half - 1) {
                     if cmndf[tau] < 0.14 {
@@ -369,7 +389,6 @@ public final class SayrAudioEngine {
                 }
                 guard bestTau > 0 else { return }
 
-                // Step 4: Parabolic interpolation for sub-sample / sub-cent precision
                 let s0 = cmndf[bestTau - 1]
                 let s1 = cmndf[bestTau]
                 let s2 = cmndf[bestTau + 1]

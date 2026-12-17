@@ -1,0 +1,316 @@
+import CoreAudio
+import Foundation
+
+// MARK: - SayrDSP Core: Proprietary Physical-Modeling & CoreAudio HAL Engine
+
+public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
+    case oud
+    case guitar
+    case qanun
+
+    public var id: String { rawValue }
+
+    public var name: String {
+        switch self {
+        case .oud: return "Oud (Cordas Duplas)"
+        case .guitar: return "Violão / Guitarra"
+        case .qanun: return "Qanun (Cítara)"
+        }
+    }
+
+    public var shortName: String {
+        switch self {
+        case .oud: return "Oud"
+        case .guitar: return "Guitarra"
+        case .qanun: return "Qanun"
+        }
+    }
+}
+
+public struct CoreAudioHardwareStatus: Equatable {
+    public var deviceName: String = "CoreAudio Padrão"
+    public var sampleRate: Double = 48000.0
+    public var bufferFrames: UInt32 = 256
+    public var latencyMs: Double = 5.3
+}
+
+/// Real-time CoreAudio HAL Inspector & Low-Latency Buffer Controller
+public enum CoreAudioHAL {
+    public static func defaultOutputDeviceID() -> AudioDeviceID {
+        var deviceID = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
+        return status == noErr ? deviceID : AudioDeviceID(kAudioObjectUnknown)
+    }
+
+    public static func queryHardwareStatus() -> CoreAudioHardwareStatus {
+        let devID = defaultOutputDeviceID()
+        guard devID != AudioDeviceID(kAudioObjectUnknown) else {
+            return CoreAudioHardwareStatus()
+        }
+
+        var name = "CoreAudio Output"
+        var unmanagedName: Unmanaged<CFString>? = nil
+        var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        var nameAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceNameCFString,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let nameStatus = withUnsafeMutablePointer(to: &unmanagedName) { ptr in
+            AudioObjectGetPropertyData(devID, &nameAddr, 0, nil, &nameSize, ptr)
+        }
+        if nameStatus == noErr, let cf = unmanagedName?.takeRetainedValue() {
+            name = cf as String
+        }
+
+        var sr: Double = 48000.0
+        var srSize = UInt32(MemoryLayout<Double>.size)
+        var srAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        _ = AudioObjectGetPropertyData(devID, &srAddr, 0, nil, &srSize, &sr)
+
+        var frames: UInt32 = 256
+        var fSize = UInt32(MemoryLayout<UInt32>.size)
+        var fAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyBufferFrameSize,
+            mScope: kAudioObjectPropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        _ = AudioObjectGetPropertyData(devID, &fAddr, 0, nil, &fSize, &frames)
+
+        let latMs = (Double(frames) / max(8000.0, sr)) * 1000.0
+        return CoreAudioHardwareStatus(deviceName: name, sampleRate: sr, bufferFrames: frames, latencyMs: latMs)
+    }
+
+    @discardableResult
+    public static func setBufferFrames(_ targetFrames: UInt32) -> CoreAudioHardwareStatus {
+        let devID = defaultOutputDeviceID()
+        if devID != AudioDeviceID(kAudioObjectUnknown) {
+            var frames = targetFrames
+            let fSize = UInt32(MemoryLayout<UInt32>.size)
+            var fAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyBufferFrameSize,
+                mScope: kAudioObjectPropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectSetPropertyData(devID, &fAddr, 0, nil, fSize, &frames)
+        }
+        return queryHardwareStatus()
+    }
+}
+
+// MARK: - Fractional-Delay Karplus-Strong Waveguide String (Allocation-Free during Render)
+
+public struct KarplusStrongVoice {
+    public var buffer: [Double]
+    public var delayLength: Double
+    public var writeIndex: Int = 0
+    public var lpState: Double = 0.0
+    public var damping: Double
+    public var decayFeedback: Double
+    public var gain: Double
+    public var ageSamples: Int = 0
+    public var maxSamples: Int
+    public var active: Bool = true
+
+    public init(
+        frequencyHz: Double,
+        sampleRate: Double,
+        velocity: Double,
+        timbre: AcousticTimbre,
+        rishaPosition: Double, // 0.0 = Rosette (warm), 1.0 = Bridge (bright)
+        rng: inout UInt64
+    ) {
+        let clampedFreq = max(45.0, min(3600.0, frequencyHz))
+        let exactDelay = max(8.0, (sampleRate / clampedFreq) - 0.5)
+        let bufLen = Int(ceil(exactDelay)) + 4
+        var buf = [Double](repeating: 0.0, count: bufLen)
+
+        // Excitation burst shaped by timbre & Risha/pick position
+        let pickFrac = 0.08 + (1.0 - max(0.0, min(1.0, rishaPosition))) * 0.40
+        let combOffset = max(1, Int(exactDelay * pickFrac))
+        var raw = [Double](repeating: 0.0, count: bufLen)
+        var smooth = 0.0
+        let excSmooth: Double = timbre == .qanun ? 0.18 : (timbre == .guitar ? 0.36 : 0.48)
+
+        for i in 0..<bufLen {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let white = (Double(Int64(bitPattern: rng) >> 33) / Double(1 << 30))
+            smooth = smooth * excSmooth + white * (1.0 - excSmooth)
+            raw[i] = smooth
+        }
+
+        // Comb-filter by Risha plucking point along the string
+        for i in 0..<bufLen {
+            let delayed = i >= combOffset ? raw[i - combOffset] : 0.0
+            buf[i] = (raw[i] - delayed * 0.68) * velocity
+        }
+
+        self.buffer = buf
+        self.delayLength = exactDelay
+        self.damping = timbre == .qanun ? 0.24 : (timbre == .guitar ? 0.38 : 0.46)
+        self.decayFeedback = timbre == .qanun ? 0.9968 : (timbre == .guitar ? 0.9962 : 0.9945)
+        self.gain = timbre == .qanun ? 0.38 : 0.44
+        self.maxSamples = Int(sampleRate * (timbre == .qanun ? 3.2 : 2.6))
+    }
+
+    public mutating func nextSample() -> Double {
+        let len = buffer.count
+        var readPos = Double(writeIndex) - delayLength
+        while readPos < 0 { readPos += Double(len) }
+        let idx0 = Int(readPos) % len
+        let idx1 = (idx0 + 1) % len
+        let frac = readPos - floor(readPos)
+
+        // Linear fractional-delay interpolation for sub-cent microtonal precision
+        let delayed = buffer[idx0] * (1.0 - frac) + buffer[idx1] * frac
+
+        // One-pole lowpass string damping filter
+        lpState = lpState * damping + delayed * (1.0 - damping)
+        let nextVal = lpState * decayFeedback
+
+        buffer[writeIndex] = nextVal
+        writeIndex += 1
+        if writeIndex >= len { writeIndex = 0 }
+
+        ageSamples += 1
+        if ageSamples > maxSamples {
+            active = false
+        }
+        return delayed * gain
+    }
+}
+
+// MARK: - 3-Mode Biquad Acoustic Body Resonator (Oud / Guitar / Qanun Formants)
+
+public struct BiquadBandpass {
+    private var b0: Double = 0
+    private var b1: Double = 0
+    private var b2: Double = 0
+    private var a1: Double = 0
+    private var a2: Double = 0
+    private var z1: Double = 0
+    private var z2: Double = 0
+
+    public init(freq: Double, q: Double, sampleRate: Double) {
+        configure(freq: freq, q: q, sampleRate: sampleRate)
+    }
+
+    public mutating func configure(freq: Double, q: Double, sampleRate: Double) {
+        let w0 = 2.0 * Double.pi * max(30.0, min(sampleRate * 0.42, freq)) / max(8000.0, sampleRate)
+        let alpha = sin(w0) / (2.0 * max(0.3, q))
+        let a0 = 1.0 + alpha
+        b0 = alpha / a0
+        b1 = 0.0
+        b2 = -alpha / a0
+        a1 = (-2.0 * cos(w0)) / a0
+        a2 = (1.0 - alpha) / a0
+    }
+
+    public mutating func process(_ x: Double) -> Double {
+        let y = b0 * x + z1
+        z1 = b1 * x - a1 * y + z2
+        z2 = b2 * x - a2 * y
+        return y
+    }
+}
+
+public struct AcousticBodyResonator {
+    private var mode1: BiquadBandpass
+    private var mode2: BiquadBandpass
+    private var mode3: BiquadBandpass
+    private var currentTimbre: AcousticTimbre = .oud
+    private var sampleRate: Double
+
+    public init(sampleRate: Double) {
+        self.sampleRate = sampleRate
+        self.mode1 = BiquadBandpass(freq: 105, q: 3.4, sampleRate: sampleRate)
+        self.mode2 = BiquadBandpass(freq: 245, q: 4.2, sampleRate: sampleRate)
+        self.mode3 = BiquadBandpass(freq: 680, q: 3.0, sampleRate: sampleRate)
+    }
+
+    public mutating func setTimbre(_ timbre: AcousticTimbre) {
+        guard timbre != currentTimbre else { return }
+        currentTimbre = timbre
+        switch timbre {
+        case .oud:
+            mode1.configure(freq: 105, q: 3.4, sampleRate: sampleRate)
+            mode2.configure(freq: 245, q: 4.2, sampleRate: sampleRate)
+            mode3.configure(freq: 680, q: 3.0, sampleRate: sampleRate)
+        case .guitar:
+            mode1.configure(freq: 98, q: 3.2, sampleRate: sampleRate)
+            mode2.configure(freq: 210, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 1150, q: 2.6, sampleRate: sampleRate)
+        case .qanun:
+            mode1.configure(freq: 320, q: 2.8, sampleRate: sampleRate)
+            mode2.configure(freq: 1450, q: 3.5, sampleRate: sampleRate)
+            mode3.configure(freq: 3100, q: 3.2, sampleRate: sampleRate)
+        }
+    }
+
+    public mutating func process(_ x: Double) -> Double {
+        let r1 = mode1.process(x)
+        let r2 = mode2.process(x)
+        let r3 = mode3.process(x)
+        return x * 0.72 + (r1 * 0.55 + r2 * 0.45 + r3 * 0.25)
+    }
+}
+
+// MARK: - Zero-Allocation Atelier Chamber Reverb (4 Parallel Comb + 2 Allpass)
+
+public struct AtelierChamberReverb {
+    private var c1: [Double]
+    private var c2: [Double]
+    private var c3: [Double]
+    private var c4: [Double]
+    private var i1 = 0, i2 = 0, i3 = 0, i4 = 0
+    private var lp1 = 0.0, lp2 = 0.0, lp3 = 0.0, lp4 = 0.0
+
+    public init(sampleRate: Double) {
+        let scale = sampleRate / 48000.0
+        c1 = [Double](repeating: 0.0, count: max(64, Int(1557.0 * scale)))
+        c2 = [Double](repeating: 0.0, count: max(64, Int(1617.0 * scale)))
+        c3 = [Double](repeating: 0.0, count: max(64, Int(1491.0 * scale)))
+        c4 = [Double](repeating: 0.0, count: max(64, Int(1422.0 * scale)))
+    }
+
+    public mutating func process(_ x: Double, wet: Double) -> (Double, Double) {
+        guard wet > 0.002 else { return (x, x) }
+        let fb = 0.76
+        let damp = 0.34
+
+        let o1 = c1[i1]
+        lp1 = o1 * (1.0 - damp) + lp1 * damp
+        c1[i1] = x + lp1 * fb
+        i1 = (i1 + 1) % c1.count
+
+        let o2 = c2[i2]
+        lp2 = o2 * (1.0 - damp) + lp2 * damp
+        c2[i2] = x + lp2 * fb
+        i2 = (i2 + 1) % c2.count
+
+        let o3 = c3[i3]
+        lp3 = o3 * (1.0 - damp) + lp3 * damp
+        c3[i3] = x + lp3 * fb
+        i3 = (i3 + 1) % c3.count
+
+        let o4 = c4[i4]
+        lp4 = o4 * (1.0 - damp) + lp4 * damp
+        c4[i4] = x + lp4 * fb
+        i4 = (i4 + 1) % c4.count
+
+        let leftWet = (o1 + o3) * 0.32
+        let rightWet = (o2 + o4) * 0.32
+        let dry = 1.0 - wet * 0.35
+        return (x * dry + leftWet * wet, x * dry + rightWet * wet)
+    }
+}
