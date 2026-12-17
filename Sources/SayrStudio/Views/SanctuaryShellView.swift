@@ -131,7 +131,13 @@ struct SanctuaryShellView: View {
                         .transition(.opacity)
                 }
 
-                // 7. Command Mirror Overlay (⌘K)
+                // 7. Interactive Intiqal Modulation Constellation Map (⌘⇧I)
+                if state.intiqalMapOpen {
+                    intiqalConstellationOverlay(palette: p, arch: arch)
+                        .transition(.opacity)
+                }
+
+                // 8. Command Mirror Overlay (⌘K)
                 if state.commandMirrorOpen {
                     commandMirrorOverlay(palette: p, arch: arch)
                 }
@@ -141,6 +147,7 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.themeGalleryOpen)
             .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
             .animation(.easeInOut(duration: 0.18), value: state.mixerSheetOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.intiqalMapOpen)
         }
         .background(p.ground)
         .preferredColorScheme(p.isLight ? .light : .dark)
@@ -336,7 +343,7 @@ struct SanctuaryShellView: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(p.accentBlue)
                     if expanded {
-                        Text("Dossiês (14)")
+                        Text("Dossiês (\(StudyDossierLibrary.all.count))")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
@@ -824,7 +831,7 @@ struct SanctuaryShellView: View {
             .buttonStyle(.plain)
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v9.2 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v15.0 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -900,27 +907,40 @@ struct SanctuaryShellView: View {
                         .buttonStyle(.plain)
                     }
 
-                    // Visualizers Row: Metal GPU Oscilloscope / FFT Spectrum + Live 3-Band EQ Frequency Response Curve
+                    // Visualizers Row: Metal GPU Oscilloscope / FFT Spectrum / 2.5D Waterfall + Live 3-Band EQ Curve
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 6) {
                                 Button {
+                                    state.visualizerMode = 0
                                     state.visualizerShowSpectrum = false
                                 } label: {
                                     Text("OSCILOSCÓPIO")
                                         .font(.system(size: 8.5, weight: .bold))
                                         .tracking(1.0)
-                                        .foregroundStyle(!state.visualizerShowSpectrum ? p.brass : p.muted)
+                                        .foregroundStyle(state.visualizerMode == 0 ? p.brass : p.muted)
                                 }
                                 .buttonStyle(.plain)
                                 Text("·").font(.system(size: 9)).foregroundStyle(p.muted.opacity(0.5))
                                 Button {
+                                    state.visualizerMode = 1
                                     state.visualizerShowSpectrum = true
                                 } label: {
-                                    Text("ESPECTRO FFT")
+                                    Text("ESPECTRO")
                                         .font(.system(size: 8.5, weight: .bold))
                                         .tracking(1.0)
-                                        .foregroundStyle(state.visualizerShowSpectrum ? p.micro : p.muted)
+                                        .foregroundStyle(state.visualizerMode == 1 ? p.micro : p.muted)
+                                }
+                                .buttonStyle(.plain)
+                                Text("·").font(.system(size: 9)).foregroundStyle(p.muted.opacity(0.5))
+                                Button {
+                                    state.visualizerMode = 2
+                                    state.visualizerShowSpectrum = true
+                                } label: {
+                                    Text("WATERFALL")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .tracking(1.0)
+                                        .foregroundStyle(state.visualizerMode == 2 ? p.accentBlue : p.muted)
                                 }
                                 .buttonStyle(.plain)
                                 Spacer()
@@ -928,7 +948,34 @@ struct SanctuaryShellView: View {
                                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(p.muted)
                             }
-                            if state.visualizerShowSpectrum {
+                            if state.visualizerMode == 2 {
+                                Canvas { ctx, size in
+                                    let frames = state.dspSpectrumHistory
+                                    guard !frames.isEmpty else { return }
+                                    let rows = frames.count
+                                    let rowStepY = (size.height - 14) / CGFloat(max(1, rows))
+                                    for (rIdx, bins) in frames.enumerated() {
+                                        let depth = CGFloat(rIdx) / CGFloat(max(1, rows - 1))
+                                        let yBase = 10 + CGFloat(rIdx) * rowStepY
+                                        let insetX = (1.0 - depth) * 18.0
+                                        let spanW = max(10, size.width - insetX * 2.0)
+                                        let stepX = spanW / CGFloat(max(1, bins.count - 1))
+                                        var path = Path()
+                                        for (i, v) in bins.enumerated() {
+                                            let x = insetX + CGFloat(i) * stepX
+                                            let lift = CGFloat(max(0.0, min(1.0, v))) * (12.0 + depth * 10.0)
+                                            let pt = CGPoint(x: x, y: yBase - lift)
+                                            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+                                        }
+                                        let strokeColor = depth > 0.72 ? p.brass : (depth > 0.38 ? p.micro : p.accentBlue)
+                                        ctx.stroke(path, with: .color(strokeColor.opacity(0.22 + depth * 0.72)), lineWidth: 0.8 + depth * 0.9)
+                                    }
+                                }
+                                .drawingGroup()
+                                .frame(height: 76)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(p.ground.opacity(p.isLight ? 0.55 : 0.72)))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
+                            } else if state.visualizerMode == 1 {
                                 Canvas { ctx, size in
                                     let bins = state.dspSpectrum
                                     guard !bins.isEmpty else { return }
@@ -943,6 +990,7 @@ struct SanctuaryShellView: View {
                                         ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(col.opacity(0.85)))
                                     }
                                 }
+                                .drawingGroup()
                                 .frame(height: 76)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(p.ground.opacity(p.isLight ? 0.55 : 0.70)))
                                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
@@ -970,14 +1018,14 @@ struct SanctuaryShellView: View {
                         .frame(maxWidth: .infinity)
                     }
 
-                    // Physical Model (5 Timbres) + Drone Texture (3 Textures)
-                    HStack(spacing: 12) {
+                    // Physical Model (8 Timbres in 4x2 Grid) + Drone Texture (3 Textures)
+                    HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("MODELAGEM FÍSICA (5 INSTRUMENTOS)")
+                            Text("MODELAGEM FÍSICA (\(AcousticTimbre.allCases.count) INSTRUMENTOS)")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .tracking(1.2)
                                 .foregroundStyle(p.brass)
-                            HStack(spacing: 5) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
                                 ForEach(AcousticTimbre.allCases) { timbre in
                                     let active = state.acousticTimbre == timbre
                                     Button {
@@ -990,6 +1038,7 @@ struct SanctuaryShellView: View {
                                                 .font(.system(size: 9.5))
                                             Text(timbre.shortName)
                                                 .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                                .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 6)
@@ -1288,6 +1337,12 @@ struct SanctuaryShellView: View {
                                 state.studyDrawerOpen = true
                             }
                         }
+                        if q.isEmpty || "intiqal mapa constelacao modulacao".contains(q) {
+                            cmdRow(title: "Mapa Constelação de Modulação (Intiqal)", tag: "MODULAÇÃO", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.intiqalMapOpen = true
+                            }
+                        }
                         ForEach(PortalKind.allCases.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { portal in
                             cmdRow(title: "\(portal.numeral) · \(portal.title)", tag: "ESTÚDIO", palette: p) {
                                 state.enterPortal(portal)
@@ -1342,5 +1397,140 @@ struct SanctuaryShellView: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Interactive Intiqal Modulation Constellation Map (v15.3)
+
+    private func intiqalConstellationOverlay(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let current = state.currentMaqam
+        let currentSet = Set(current.steps24.map { (($0 % 24) + 24) % 24 })
+        var seenIds = Set<String>([current.id])
+        var uniqueNeighbors: [(maqam: MaqamDefinition, shared: Int)] = []
+        for candidate in state.allMaqamat {
+            guard !seenIds.contains(candidate.id) else { continue }
+            seenIds.insert(candidate.id)
+            let candSet = Set(candidate.steps24.map { (($0 % 24) + 24) % 24 })
+            let overlap = currentSet.intersection(candSet).count
+            uniqueNeighbors.append((maqam: candidate, shared: overlap))
+        }
+        let topNeighbors = Array(
+            uniqueNeighbors
+                .sorted { $0.shared == $1.shared ? $0.maqam.name < $1.maqam.name : $0.shared > $1.shared }
+                .prefix(8)
+        )
+
+        return ZStack {
+            Color.black.opacity(p.isLight ? 0.30 : 0.62)
+                .ignoresSafeArea()
+                .onTapGesture { state.intiqalMapOpen = false }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("MAPA CONSTELAÇÃO DE MODULAÇÃO · INTIQAL 24-TET")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.6)
+                            .foregroundStyle(p.brass)
+                        Text("Pontes harmônicas a partir de \(current.name)")
+                            .font(.system(size: 18, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Button {
+                        state.intiqalMapOpen = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(p.ink.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                GeometryReader { geo in
+                    let center = CGPoint(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                    let radiusX = min(geo.size.width * 0.36, 215)
+                    let radiusY = min(geo.size.height * 0.36, 148)
+
+                    ZStack {
+                        Canvas { ctx, _ in
+                            let ringRect = CGRect(x: center.x - radiusX, y: center.y - radiusY, width: radiusX * 2, height: radiusY * 2)
+                            ctx.stroke(Path(ellipseIn: ringRect), with: .color(p.brass.opacity(0.18)), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+                            for (idx, item) in topNeighbors.enumerated() {
+                                let angle = (Double(idx) / Double(max(1, topNeighbors.count))) * (.pi * 2.0) - (.pi * 0.5)
+                                let pt = CGPoint(x: center.x + CGFloat(cos(angle)) * radiusX, y: center.y + CGFloat(sin(angle)) * radiusY)
+                                var line = Path()
+                                line.move(to: center)
+                                line.addLine(to: pt)
+                                let alpha = 0.18 + Double(min(7, item.shared)) * 0.08
+                                ctx.stroke(line, with: .color(p.micro.opacity(alpha)), lineWidth: item.shared >= 6 ? 1.8 : 1.0)
+                            }
+                        }
+                        .drawingGroup()
+
+                        // Center Active Maqam Node
+                        VStack(spacing: 3) {
+                            Text(current.name)
+                                .font(.system(size: 14, weight: .bold, design: .serif))
+                                .foregroundStyle(p.ink)
+                            Text("\(state.currentRoot.label) · \(current.steps24.count) graus")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.22 : 0.28)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.75), lineWidth: 1.2))
+                        .shadow(color: p.brass.opacity(0.32), radius: 14)
+                        .position(center)
+
+                        // Orbiting Modulation Targets
+                        ForEach(Array(topNeighbors.enumerated()), id: \.element.maqam.id) { idx, item in
+                            let angle = (Double(idx) / Double(max(1, topNeighbors.count))) * (.pi * 2.0) - (.pi * 0.5)
+                            let pt = CGPoint(x: center.x + CGFloat(cos(angle)) * radiusX, y: center.y + CGFloat(sin(angle)) * radiusY)
+                            Button {
+                                state.maqamId = item.maqam.id
+                                state.entityMode = .maqam
+                                let pivotQ = 96 + state.rootQ + item.maqam.ghammazQ
+                                state.playNote(quarterTone: pivotQ, velocity: 0.85, recordToMotif: false)
+                                state.whisper("Intiqal → \(item.maqam.name) (\(item.shared) graus comuns)")
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Text(item.maqam.name)
+                                        .font(.system(size: 11.5, weight: .semibold, design: .serif))
+                                        .foregroundStyle(p.ink)
+                                        .lineLimit(1)
+                                    Text("\(item.shared) comuns · Ghammaz")
+                                        .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(p.micro)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.88 : 0.82)))
+                                .overlay(Capsule().stroke(p.micro.opacity(0.45), lineWidth: 0.9))
+                            }
+                            .buttonStyle(.plain)
+                            .position(pt)
+                        }
+                    }
+                }
+                .frame(height: 370)
+
+                Text("Clique em qualquer satélite para modular imediatamente (Intiqal) e ouvir a nota pivô (Ghammaz) no motor acústico.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(p.muted)
+            }
+            .padding(22)
+            .frame(width: 640)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.78 : 0.72,
+                borderAccent: p.brass.opacity(0.35),
+                shadowRadius: 34
+            )
+        }
     }
 }

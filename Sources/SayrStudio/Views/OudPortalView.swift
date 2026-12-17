@@ -981,6 +981,18 @@ struct OudPortalView: View {
                     } else {
                         ctx.stroke(wavePath, with: .color(p.brass.opacity(0.42 * decay)), lineWidth: thickness + 5.0)
                         ctx.stroke(wavePath, with: .color(baseColor), lineWidth: thickness + 0.4)
+                        // Harmonic standing-wave nodal shimmer (2nd & 3rd partials)
+                        if sub > 0 && decay > 0.18 {
+                            for nodeU in [0.333, 0.50, 0.667] as [CGFloat] {
+                                let nx = xStart + (vRosetteX - xStart) * nodeU
+                                let ny = yStart + (yEnd - yStart) * nodeU - pairGap * 0.5
+                                let nr: CGFloat = nodeU == 0.50 ? 3.2 : 2.3
+                                ctx.fill(
+                                    Path(ellipseIn: CGRect(x: nx - nr, y: ny - nr, width: nr * 2, height: nr * 2)),
+                                    with: .color((nodeU == 0.50 ? p.brass : p.accentBlue).opacity(0.55 * decay))
+                                )
+                            }
+                        }
                     }
                 } else {
                     var restPath = Path()

@@ -358,8 +358,11 @@ public final class StudioState: ObservableObject {
     @Published public var dspCpuLoad: Float = 0.0
     @Published public var dspWaveform: [Float] = [Float](repeating: 0.0, count: 128)
     @Published public var dspSpectrum: [Float] = [Float](repeating: 0.0, count: 32)
+    @Published public var dspSpectrumHistory: [[Float]] = []
     @Published public var selectedIRPresetId: Int = 0
     @Published public var visualizerShowSpectrum: Bool = false
+    @Published public var visualizerMode: Int = 0 // 0 = Osciloscópio, 1 = Espectro FFT, 2 = Waterfall
+    @Published public var intiqalMapOpen: Bool = false
     @Published public var audioHardware: CoreAudioHardwareStatus = CoreAudioHAL.queryHardwareStatus()
 
     // Iqa' Studio Depth (Onda B: Per-Piece Mixer, Asl vs Muzakhraf, A->B Sequencer)
@@ -547,7 +550,12 @@ public final class StudioState: ObservableObject {
                 if self.mixerSheetOpen || t.peakLevel > 0.002 {
                     self.dspWaveform = self.audio.copyWaveform(count: 128)
                     if self.mixerSheetOpen && self.visualizerShowSpectrum {
-                        self.dspSpectrum = self.audio.copySpectrum(bins: 32)
+                        let spec = self.audio.copySpectrum(bins: 32)
+                        self.dspSpectrum = spec
+                        self.dspSpectrumHistory.append(spec)
+                        if self.dspSpectrumHistory.count > 24 {
+                            self.dspSpectrumHistory.removeFirst(self.dspSpectrumHistory.count - 24)
+                        }
                     }
                 }
             }

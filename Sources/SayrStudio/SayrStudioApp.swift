@@ -120,6 +120,18 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("j", modifiers: .command)
 
+                Button("Mapa Constelação de Modulação (Intiqal)") {
+                    state.intiqalMapOpen.toggle()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                Button("Modo Palco / Zen Full-Bleed") {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        state.zenMode.toggle()
+                    }
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+
                 Button("Alternar Tela Dividida") {
                     state.toggleMirror()
                 }

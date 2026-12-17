@@ -6,7 +6,7 @@ MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$MACOS_DIR/build"
 APP_BUNDLE="$BUILD_DIR/Sayr Studio.app"
 ARCH="$(uname -m)"
-VERSION="14.0.0"
+VERSION="15.0.0"
 DMG_STAGING="$BUILD_DIR/dmg-staging"
 DMG_OUT="$BUILD_DIR/Sayr-Studio-v${VERSION}-macOS-${ARCH}.dmg"
 
