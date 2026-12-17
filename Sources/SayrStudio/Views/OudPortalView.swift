@@ -43,7 +43,7 @@ struct OudPortalView: View {
     var body: some View {
         let p = state.palette
         let arch = state.architecture
-        let maqam = state.currentMaqam
+        let entity = state.activeEntity
         let tuning = state.currentOudTuning
         let activeFormId = state.effectiveOudFormId
         let formOption = SayrArtisticFormCatalog.option(for: activeFormId)
@@ -52,11 +52,11 @@ struct OudPortalView: View {
             // Compact Editorial Mode Strip + Separate Staff & Workbench Toggles
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Maqam \(maqam.name) · \(state.currentRoot.label)")
+                    Text("\(entity.title) · \(state.currentRoot.label)")
                         .font(.system(size: 17, weight: .semibold, design: arch.headingDesign))
                         .tracking(arch.titleTracking * 0.5)
                         .foregroundStyle(p.ink)
-                    Text("\(maqam.lowerJins) · \(state.temperament.name) · Forma \(formOption.label)")
+                    Text("\(entity.subtitle) · \(state.temperament.name) · Forma \(formOption.label)")
                         .font(.system(size: 10.5))
                         .foregroundStyle(p.muted)
                         .lineLimit(1)
@@ -103,7 +103,7 @@ struct OudPortalView: View {
                 architecture: arch,
                 segments: [
                     SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Tônica", value: "\(tuning.name) · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "Escala & Modo", value: state.showIntiqalOverlay ? "\(maqam.name) → \(state.intiqalTargetMaqam.name)" : maqam.name),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: entity.mode.label, value: state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(formOption.label) · \(state.neckLabelMode.label)"),
                     SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
                 ],
@@ -112,152 +112,163 @@ struct OudPortalView: View {
                 oudPopoverContent(index: idx, palette: p)
             }
             .padding(.horizontal, 16)
-            .zIndex(50)
+            .zIndex(60)
 
-            // Separated Interactive Musical Staff (Web layout: above the instrument neck, zero overflow)
-            if state.showStaffAboveNeck {
-                MusicalStaffView(state: state)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
-                            .fill(p.panel.opacity(0.86))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
-                            .stroke(p.brass.opacity(0.26), lineWidth: 1)
-                    )
-                    .clipped()
-                    .padding(.horizontal, 14)
-                    .zIndex(10)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            // Recessed Instrument Stage Well — Exact 1:1 Web SVG 1120×430 Scaled Canvas
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    Ellipse()
-                        .fill(
-                            RadialGradient(
-                                colors: [p.stageSpot, p.stageSpot.opacity(0.20), Color.clear],
-                                center: .center,
-                                startRadius: 24,
-                                endRadius: max(geo.size.width, geo.size.height) * 0.56
+            // Scrollable Instrument Stage + Staff + Cadence Strip + Theory Deck (never crushes neck)
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 8) {
+                    // Separated Interactive Musical Staff (Web layout: above the instrument neck, zero overflow)
+                    if state.showStaffAboveNeck {
+                        MusicalStaffView(state: state)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
+                                    .fill(p.panel.opacity(0.86))
                             )
-                        )
-                        .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.94)
-                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
-                        .allowsHitTesting(false)
-
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                        let now = timeline.date.timeIntervalSinceReferenceDate
-                        Canvas { ctx, size in
-                            let xf = virtualTransform(in: size)
-                            ctx.translateBy(x: xf.offsetX, y: xf.offsetY)
-                            ctx.scaleBy(x: xf.scale, y: xf.scale)
-                            if state.leftHandedMode {
-                                ctx.translateBy(x: vW, y: 0)
-                                ctx.scaleBy(x: -1, y: 1)
-                            }
-                            drawVirtualOud(
-                                ctx: &ctx,
-                                now: now,
-                                palette: p,
-                                maqam: maqam,
-                                tuning: tuning,
-                                formId: activeFormId
+                            .overlay(
+                                RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
+                                    .stroke(p.brass.opacity(0.26), lineWidth: 1)
                             )
-                        }
-                        .shadow(color: p.stageShadow, radius: 18, y: 10)
-                        .contentShape(Rectangle())
-                        .onContinuousHover { phase in
-                            switch phase {
-                            case .active(let loc):
-                                ui.hoverPoint = loc
-                                let vPt = screenToVirtual(loc, in: geo.size)
-                                ui.hoverInfo = computeHoverInfo(at: vPt, tuning: tuning, maqam: maqam)
-                            case .ended:
-                                ui.hoverInfo = nil
-                            }
-                        }
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { val in
-                                    if ui.dragOriginY == nil {
-                                        ui.dragOriginY = val.location.y
-                                        ui.lastVibratoBucket = 0
+                            .clipped()
+                            .padding(.horizontal, 14)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                    // Recessed Instrument Stage Well — Exact 1:1 Web SVG 1120×430 Scaled Canvas
+                    GeometryReader { geo in
+                        ZStack(alignment: .topLeading) {
+                            Ellipse()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [p.stageSpot, p.stageSpot.opacity(0.20), Color.clear],
+                                        center: .center,
+                                        startRadius: 24,
+                                        endRadius: max(geo.size.width, geo.size.height) * 0.56
+                                    )
+                                )
+                                .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.94)
+                                .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                                .allowsHitTesting(false)
+
+                            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                                let now = timeline.date.timeIntervalSinceReferenceDate
+                                Canvas { ctx, size in
+                                    let xf = virtualTransform(in: size)
+                                    ctx.translateBy(x: xf.offsetX, y: xf.offsetY)
+                                    ctx.scaleBy(x: xf.scale, y: xf.scale)
+                                    if state.leftHandedMode {
+                                        ctx.translateBy(x: vW, y: 0)
+                                        ctx.scaleBy(x: -1, y: 1)
                                     }
-                                    let dy = (ui.dragOriginY ?? val.location.y) - val.location.y
-                                    let extraCents = max(-45.0, min(45.0, Double(dy) * 1.1))
-                                    let vPt = screenToVirtual(val.location, in: geo.size)
-                                    handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: true, extraCents: extraCents)
+                                    drawVirtualOud(
+                                        ctx: &ctx,
+                                        now: now,
+                                        palette: p,
+                                        entity: entity,
+                                        tuning: tuning,
+                                        formId: activeFormId
+                                    )
                                 }
-                                .onEnded { val in
-                                    ui.dragOriginY = nil
-                                    ui.lastVibratoBucket = 0
-                                    let vPt = screenToVirtual(val.location, in: geo.size)
-                                    handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: false, extraCents: 0.0)
+                                .shadow(color: p.stageShadow, radius: 18, y: 10)
+                                .contentShape(Rectangle())
+                                .onContinuousHover { phase in
+                                    switch phase {
+                                    case .active(let loc):
+                                        ui.hoverPoint = loc
+                                        let vPt = screenToVirtual(loc, in: geo.size)
+                                        ui.hoverInfo = computeHoverInfo(at: vPt, tuning: tuning, entity: entity)
+                                    case .ended:
+                                        ui.hoverInfo = nil
+                                    }
                                 }
-                        )
-                    }
+                                .gesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { val in
+                                            if ui.dragOriginY == nil {
+                                                ui.dragOriginY = val.location.y
+                                                ui.lastVibratoBucket = 0
+                                            }
+                                            let dy = (ui.dragOriginY ?? val.location.y) - val.location.y
+                                            let extraCents = max(-45.0, min(45.0, Double(dy) * 1.1))
+                                            let vPt = screenToVirtual(val.location, in: geo.size)
+                                            handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: true, extraCents: extraCents)
+                                        }
+                                        .onEnded { val in
+                                            ui.dragOriginY = nil
+                                            ui.lastVibratoBucket = 0
+                                            let vPt = screenToVirtual(val.location, in: geo.size)
+                                            handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: false, extraCents: 0.0)
+                                        }
+                                )
+                            }
 
-                    // Hover Tooltip Pill
-                    if let info = ui.hoverInfo {
-                        HStack(spacing: 8) {
-                            Text(info.note)
-                                .font(.system(size: 12, weight: .bold, design: .serif))
-                                .foregroundStyle(p.brass)
-                            Text(String(format: "%.1f Hz", info.hz))
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(p.ink)
-                            Text(String(format: "+%.0f¢", info.cents))
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(p.micro)
-                            Text(info.role)
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(p.muted)
+                            // Hover Tooltip Pill
+                            if let info = ui.hoverInfo {
+                                HStack(spacing: 8) {
+                                    Text(info.note)
+                                        .font(.system(size: 12, weight: .bold, design: .serif))
+                                        .foregroundStyle(p.brass)
+                                    Text(String(format: "%.1f Hz", info.hz))
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(p.ink)
+                                    Text(String(format: "+%.0f¢", info.cents))
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(p.micro)
+                                    Text(info.role)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(p.muted)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(p.elevated.opacity(0.96)))
+                                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 1))
+                                .shadow(color: p.stageShadow, radius: 8, y: 4)
+                                .position(
+                                    x: min(max(130, ui.hoverPoint.x), max(130, geo.size.width - 130)),
+                                    y: max(22, ui.hoverPoint.y - 28)
+                                )
+                                .allowsHitTesting(false)
+                            }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(p.elevated.opacity(0.96)))
-                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 1))
-                        .shadow(color: p.stageShadow, radius: 8, y: 4)
-                        .position(
-                            x: min(max(130, ui.hoverPoint.x), max(130, geo.size.width - 130)),
-                            y: max(22, ui.hoverPoint.y - 28)
-                        )
-                        .allowsHitTesting(false)
+                    }
+                    .frame(height: 360)
+                    .sayrStageWell(palette: p, arch: arch)
+                    .padding(.horizontal, 14)
+
+                    // Inline Interactive Cadence Step Bar (when entityMode == .cadence)
+                    if entity.mode == .cadence, let cad = entity.cadence {
+                        cadenceStepBar(cadence: cad, palette: p)
+                            .padding(.horizontal, 14)
+                    }
+
+                    // Compact Contemporary Portuguese Legend Strip
+                    HStack(spacing: 12) {
+                        legendBadge(shape: .octagon, color: p.luthier.rootGem, label: "Tônica", palette: p)
+                        legendBadge(shape: .circle, color: p.luthier.ghammazGem, label: "Dominante (5ª)", palette: p)
+                        legendBadge(shape: .star, color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", palette: p)
+                        legendBadge(shape: .ring, color: p.luthier.sadaf, label: "Escala", palette: p)
+                        if state.showIntiqalOverlay && entity.mode == .maqam {
+                            legendBadge(shape: .circle, color: p.statusOk, label: "Nota Pivô", palette: p)
+                            legendBadge(shape: .ring, color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", palette: p)
+                        }
+                        if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
+                            legendBadge(shape: .diamond, color: p.accentBlue, label: "Acorde", palette: p)
+                        }
+                        Spacer()
+                        Text("Clique nas tarraxas, cordas ou abertura focal · Arraste vertical (±45¢)")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, state.workbenchOpen ? 0 : 12)
+
+                    if state.workbenchOpen {
+                        workbenchResizeHandle(palette: p)
+                        StudioWorkbenchView(state: state, instrumentKind: .oud)
+                            .padding(.bottom, 12)
                     }
                 }
-            }
-            .frame(minHeight: 220)
-            .sayrStageWell(palette: p, arch: arch)
-            .padding(.horizontal, 14)
-
-            // Compact Contemporary Portuguese Legend Strip
-            HStack(spacing: 12) {
-                legendBadge(shape: .octagon, color: p.luthier.rootGem, label: "Tônica", palette: p)
-                legendBadge(shape: .circle, color: p.luthier.ghammazGem, label: "Dominante (5ª)", palette: p)
-                legendBadge(shape: .star, color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", palette: p)
-                legendBadge(shape: .ring, color: p.luthier.sadaf, label: "Escala", palette: p)
-                if state.showIntiqalOverlay {
-                    legendBadge(shape: .circle, color: p.statusOk, label: "Nota Pivô", palette: p)
-                    legendBadge(shape: .ring, color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", palette: p)
-                }
-                if !state.highlightedChordSteps.isEmpty {
-                    legendBadge(shape: .diamond, color: p.accentBlue, label: "Acorde", palette: p)
-                }
-                Spacer()
-                Text("Clique nas tarraxas, cordas ou abertura focal · Arraste vertical (±45¢)")
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(p.muted)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, state.workbenchOpen ? 0 : 8)
-
-            if state.workbenchOpen {
-                workbenchResizeHandle(palette: p)
-                StudioWorkbenchView(state: state, instrumentKind: .oud)
             }
         }
     }
@@ -342,12 +353,12 @@ struct OudPortalView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                             Button("Tradicional") {
-                                state.rootQ = state.currentMaqam.traditionalRootQ
+                                state.rootQ = state.activeEntity.traditionalRootQ
                                 state.syncDrone()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                            .help("Voltar à tônica tradicional do modo atual")
+                            .help("Voltar à tônica tradicional da entidade atual")
                         }
                     }
                 }
@@ -416,6 +427,8 @@ struct OudPortalView: View {
                                 get: { state.selectedJinsId },
                                 set: { id in
                                     state.selectedJinsId = id
+                                    state.clearChordHighlight()
+                                    state.persistPrefs()
                                     if let j = MicrotonalTheory.ajnasList.first(where: { $0.id == id }) {
                                         state.whisper("\(j.name) — \(j.degrees.joined(separator: " · "))")
                                     }
@@ -432,11 +445,10 @@ struct OudPortalView: View {
                                 get: { state.selectedScaleId },
                                 set: { id in
                                     state.selectedScaleId = id
+                                    state.clearChordHighlight()
+                                    state.persistPrefs()
                                     if let sc = MicrotonalTheory.scalesCatalog.first(where: { $0.id == id }) {
-                                        if state.allMaqamat.contains(where: { $0.id == sc.bridgeMaqamId }) {
-                                            state.maqamId = sc.bridgeMaqamId
-                                        }
-                                        state.whisper("\(sc.name) → ponte \(sc.bridgeText)")
+                                        state.whisper("\(sc.name) · \(sc.degrees.joined(separator: " "))")
                                     }
                                 }
                             )) {
@@ -451,6 +463,7 @@ struct OudPortalView: View {
                                 get: { state.selectedChordId },
                                 set: { id in
                                     state.selectedChordId = id
+                                    state.persistPrefs()
                                     if let ch = MicrotonalTheory.chordsCatalog.first(where: { $0.id == id }) {
                                         state.highlightedChordId = ch.id
                                         state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
@@ -470,10 +483,9 @@ struct OudPortalView: View {
                                 get: { state.selectedCadenceId },
                                 set: { id in
                                     state.selectedCadenceId = id
+                                    state.selectCadenceStep(0, play: false)
+                                    state.persistPrefs()
                                     if let cad = MicrotonalTheory.cadencesCatalog.first(where: { $0.id == id }) {
-                                        if state.allMaqamat.contains(where: { $0.id == cad.bridgeMaqamId }) {
-                                            state.maqamId = cad.bridgeMaqamId
-                                        }
                                         state.whisper("\(cad.name): \(cad.steps.map(\.roman).joined(separator: " → "))")
                                     }
                                 }
@@ -676,9 +688,63 @@ struct OudPortalView: View {
         .help("Arraste para redimensionar o bloco teórico")
     }
 
+    private func cadenceStepBar(cadence: CadenceDefinition, palette p: SayrPalette) -> some View {
+        HStack(spacing: 8) {
+            Label("Cadência · \(cadence.name)", systemImage: "music.note.list")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(p.brass)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(cadence.steps.enumerated()), id: \.offset) { idx, step in
+                        let active = state.activeCadenceStepIndex == idx
+                        let ch = MicrotonalTheory.chordsCatalog.first { $0.id == step.chordId }
+                        let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step.offsetQ)
+                        Button {
+                            state.selectCadenceStep(idx, play: true)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(step.roman)
+                                    .font(.system(size: 11, weight: .bold, design: .serif))
+                                Text("\(rootLbl)\(ch?.shortSymbol ?? "")")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .opacity(0.85)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.brass : p.elevated))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.brass : p.line, lineWidth: 1))
+                            .foregroundStyle(active ? p.ground : p.ink)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            Button {
+                state.playActiveCadence()
+            } label: {
+                Label("Tocar Progressão", systemImage: "play.fill")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(p.brass.opacity(0.18)))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.brass.opacity(0.55), lineWidth: 1))
+                    .foregroundStyle(p.brass)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9).fill(p.panel.opacity(0.88)))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(p.brass.opacity(0.28), lineWidth: 1))
+    }
+
     // MARK: - Hit Testing & Hover in Virtual 1120×430 Space
 
-    private func computeHoverInfo(at pt: CGPoint, tuning: InstrumentTuning, maqam: MaqamDefinition) -> OudHoverNoteInfo? {
+    private func computeHoverInfo(at pt: CGPoint, tuning: InstrumentTuning, entity: ActiveEntitySnapshot) -> OudHoverNoteInfo? {
         guard pt.x >= vNutX - 18 && pt.x <= vNeckEndX + 18 else { return nil }
         let courses = tuning.openQuarterTones.count
         guard courses > 0 else { return nil }
@@ -706,15 +772,15 @@ struct OudPortalView: View {
         let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(absQ), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
         let cents = Double(relQ * 50) + state.temperament.centsOffset(forRelativeQ: relQ)
-        let inScale = maqam.contains(quarterToneFromRoot: relQ)
-        let inTarget = state.showIntiqalOverlay && state.intiqalTargetMaqam.contains(quarterToneFromRoot: relQ)
+        let inScale = entity.contains(quarterToneFromRoot: relQ)
+        let inTarget = state.showIntiqalOverlay && entity.mode == .maqam && state.intiqalTargetMaqam.contains(quarterToneFromRoot: relQ)
         let role: String
-        if relQ == 0 { role = "Tônica" }
-        else if relQ == maqam.ghammazQ { role = "Dominante" }
+        if relQ == entity.activeRootOffsetQ { role = "Tônica" }
+        else if relQ == entity.ghammazQ { role = "Dominante" }
         else if inScale && inTarget { role = "Nota Pivô" }
         else if !inScale && inTarget { role = "Destino" }
         else if relQ % 2 != 0 { role = "Quarto de Tom" }
-        else if inScale { role = "Escala" }
+        else if inScale { role = entity.mode.label }
         else { role = "Cromática" }
 
         return OudHoverNoteInfo(
@@ -809,7 +875,7 @@ struct OudPortalView: View {
         ctx: inout GraphicsContext,
         now: TimeInterval,
         palette p: SayrPalette,
-        maqam: MaqamDefinition,
+        entity: ActiveEntitySnapshot,
         tuning: InstrumentTuning,
         formId: String
     ) {
@@ -913,7 +979,7 @@ struct OudPortalView: View {
         drawVirtualDoubleCourses(ctx: &ctx, now: now, tuning: tuning, luth: luth, palette: p)
 
         // 6. Crisp, Large, Highly Readable Marquetry Inlays
-        drawVirtualInlays(ctx: &ctx, now: now, maqam: maqam, tuning: tuning, luth: luth, palette: p)
+        drawVirtualInlays(ctx: &ctx, now: now, entity: entity, tuning: tuning, luth: luth, palette: p)
 
         if state.micListening, let live = state.pitchHistory.last {
             for c in 0..<courses {
@@ -1011,15 +1077,15 @@ struct OudPortalView: View {
     private func drawVirtualInlays(
         ctx: inout GraphicsContext,
         now: TimeInterval,
-        maqam: MaqamDefinition,
+        entity: ActiveEntitySnapshot,
         tuning: InstrumentTuning,
         luth: LuthierColors,
         palette p: SayrPalette
     ) {
         let courses = tuning.openQuarterTones.count
-        let scaleSteps = Set(maqam.steps24)
-        let targetSteps = state.showIntiqalOverlay ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
-        let ghammazRel = maqam.steps24.contains(maqam.ghammazQ) ? maqam.ghammazQ : (maqam.steps24.contains(14) ? 14 : (maqam.steps24.contains(10) ? 10 : -1))
+        let scaleSteps = Set(entity.steps24)
+        let targetSteps = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
+        let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
 
         for c in 0..<courses {
             let openQ = tuning.openQuarterTones[c]
@@ -1044,12 +1110,12 @@ struct OudPortalView: View {
                     continue
                 }
 
-                let isRoot = (relQ == 0)
-                let isGhammaz = (relQ == ghammazRel)
+                let isRoot = (relQ == entity.activeRootOffsetQ)
+                let isGhammaz = (relQ == ghammazRel && !isRoot)
                 let isMicro = (relQ % 2 != 0)
-                let isPivot = state.showIntiqalOverlay && inCurrent && inTarget
+                let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
                 let isSympathetic = (state.oudLastPluckedPitchClassQ == pcQ)
-                let isChordTone = state.highlightedChordSteps.contains(relQ)
+                let isChordTone = state.highlightedChordSteps.contains(relQ) || entity.mode == .chord || entity.mode == .cadence
 
                 if let vib = state.oudVibrations.first(where: { $0.stringIndex == c && $0.stepIndex == q }) {
                     let dt = now - vib.startedAt
@@ -1102,7 +1168,7 @@ struct OudPortalView: View {
                     ctx.stroke(Path(ellipseIn: rect), with: .color(luth.sadaf.opacity(0.95)), style: q == 0 ? StrokeStyle(lineWidth: 2.0, dash: [4, 3]) : StrokeStyle(lineWidth: 2.0))
                 }
 
-                let lbl = formattedMarkerLabel(absQ: absQ, relQ: relQ, maqam: maqam)
+                let lbl = formattedMarkerLabel(absQ: absQ, relQ: relQ, entity: entity)
                 drawUnflippedText(
                     ctx: &ctx,
                     text: lbl,
@@ -1122,12 +1188,11 @@ struct OudPortalView: View {
         }
     }
 
-    private func formattedMarkerLabel(absQ: Int, relQ: Int, maqam: MaqamDefinition) -> String {
+    private func formattedMarkerLabel(absQ: Int, relQ: Int, entity: ActiveEntitySnapshot) -> String {
         switch state.neckLabelMode {
         case .notes: return MicrotonalTheory.pitchClassLabel(forQuarterTone: absQ)
         case .degrees:
-            if let idx = maqam.degreeIndex(forRelativeQ: relQ) { return "\(idx + 1)" + (relQ % 2 != 0 ? "-" : "") }
-            return "•"
+            return entity.degreeLabel(forRelativeQ: relQ) ?? "•"
         case .cents: return "\(relQ * 50)"
         case .intervals: return MicrotonalTheory.intervalShortLabel(forRelativeQ: relQ)
         }

@@ -148,22 +148,23 @@ struct StudioWorkbenchView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Core Tab 1: Sobre a Escala (Web .studio-deck parity)
+    // MARK: - Core Tab 1: Sobre a Entidade Ativa (Web .studio-deck parity · 5-Entity Aware)
 
     private func aboutScalePanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let entity = state.activeEntity
         let m = state.currentMaqam
-        let ghammazLabel = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + m.ghammazQ)
-        let linkedCadence = m.linkedCadenceId.flatMap { cid in MicrotonalTheory.cadencesCatalog.first { $0.id == cid } }
-        let descDiffers = m.intervalsDesc24 != m.steps24
+        let ghammazLabel = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + entity.ghammazQ)
+        let descDiffers = entity.mode == .maqam && m.intervalsDesc24 != m.steps24
 
         return ScrollView(.vertical, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
                 // Left: Character & Identity
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Maqam \(m.name)")
+                        Text(entity.title)
                             .font(.system(size: 15.5, weight: .bold, design: arch.headingDesign))
                             .foregroundStyle(p.ink)
+                            .lineLimit(1)
                         Text("· \(state.currentRoot.label)")
                             .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(p.brass)
@@ -181,47 +182,109 @@ struct StudioWorkbenchView: View {
                         .buttonStyle(.plain)
                     }
 
-                    Text(m.character)
+                    Text(entity.description)
                         .font(.system(size: 11.5))
                         .foregroundStyle(p.muted)
                         .lineSpacing(2)
 
                     HStack(spacing: 6) {
                         metaPill(kicker: "Tônica", value: state.currentRoot.label, color: p.luthier.rootGem, palette: p)
-                        metaPill(kicker: "Dominante", value: ghammazLabel, color: p.luthier.ghammazGem, palette: p)
+                        metaPill(kicker: entity.mode == .chord ? "Apoio" : "Dominante", value: ghammazLabel, color: p.luthier.ghammazGem, palette: p)
                     }
 
-                    if let cad = linkedCadence {
-                        HStack(spacing: 6) {
-                            Text("Cadência:")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(p.muted)
-                            Text(cad.steps.map(\.roman).joined(separator: " → "))
-                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    if let bridgeId = entity.bridgeMaqamId, let bridgeLabel = entity.bridgeText {
+                        Button {
+                            state.entityMode = .maqam
+                            state.modulateTo(bridgeId)
+                        } label: {
+                            Label("Explorar ponte: \(bridgeLabel)", systemImage: "arrow.right.circle.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(p.accentBlue)
                         }
+                        .buttonStyle(.plain)
+                    } else if let cad = entity.cadence, entity.mode == .maqam {
+                        Button {
+                            state.selectedCadenceId = cad.id
+                            state.activeCadenceStepIndex = 0
+                            state.entityMode = .cadence
+                            state.playActiveCadence()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("Cadência:")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(p.muted)
+                                Text(cad.steps.map(\.roman).joined(separator: " → "))
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.accentBlue)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .frame(minWidth: 195, maxWidth: .infinity, alignment: .leading)
 
                 Divider().overlay(p.line)
 
-                // Center: Tetrachords / Structural Blocks
+                // Center: Structural Blocks / Cadence Progression / Bridge Context
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("BLOCOS ESTRUTURAIS")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.1)
-                        .foregroundStyle(p.brass)
+                    if entity.mode == .cadence, let cad = entity.cadence {
+                        Text("PROGRESSÃO INTERATIVA")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.brass)
 
-                    blockCard(tag: "Inferior", text: m.lowerJins, palette: p, arch: arch)
-                    if !m.upperJinsAsc.isEmpty {
-                        blockCard(tag: "Superior (Subida)", text: m.upperJinsAsc, palette: p, arch: arch)
-                    }
-                    if descDiffers && !m.upperJinsDesc.isEmpty {
-                        blockCard(tag: "Superior (Descida)", text: m.upperJinsDesc, palette: p, arch: arch)
+                        ForEach(Array(cad.steps.enumerated()), id: \.offset) { sIdx, step in
+                            let isActive = state.activeCadenceStepIndex == sIdx
+                            Button {
+                                state.selectCadenceStep(sIdx)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(step.roman)
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(isActive ? p.ground : p.brass)
+                                        .frame(width: 40, alignment: .leading)
+                                    Text(step.role)
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(isActive ? p.ground.opacity(0.92) : p.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(isActive ? p.brass : p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(isActive ? p.brass : p.line, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else if entity.mode == .maqam {
+                        Text("BLOCOS ESTRUTURAIS")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.brass)
+
+                        blockCard(tag: "Inferior", text: m.lowerJins, palette: p, arch: arch)
+                        if !m.upperJinsAsc.isEmpty {
+                            blockCard(tag: "Superior (Subida)", text: m.upperJinsAsc, palette: p, arch: arch)
+                        }
+                        if descDiffers && !m.upperJinsDesc.isEmpty {
+                            blockCard(tag: "Superior (Descida)", text: m.upperJinsDesc, palette: p, arch: arch)
+                        }
+                    } else {
+                        Text("ESTRUTURA & FÓRMULA")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.brass)
+
+                        blockCard(tag: entity.mode.label, text: entity.subtitle, palette: p, arch: arch)
+                        blockCard(
+                            tag: "Tônica Tradicional",
+                            text: MicrotonalTheory.pitchClassLabel(forQuarterTone: entity.traditionalRootQ),
+                            palette: p,
+                            arch: arch
+                        )
                     }
                 }
-                .frame(minWidth: 185, maxWidth: 255, alignment: .leading)
+                .frame(minWidth: 185, maxWidth: 265, alignment: .leading)
 
                 Divider().overlay(p.line)
 
@@ -233,10 +296,10 @@ struct StudioWorkbenchView: View {
                         .foregroundStyle(p.micro)
 
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 5)], spacing: 5) {
-                        ForEach(Array(m.steps24.enumerated()), id: \.offset) { idx, q in
+                        ForEach(Array(entity.steps24.enumerated()), id: \.offset) { idx, q in
                             let note = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + q)
-                            let deg = idx < m.degreesAsc.count ? m.degreesAsc[idx] : "\(idx + 1)"
-                            let dev = m.centsDev[q] ?? 0
+                            let deg = idx < entity.degrees.count ? entity.degrees[idx] : "\(idx + 1)"
+                            let dev = entity.centsDev[q] ?? 0
                             let isMicro = q % 2 != 0
                             Button {
                                 state.playNote(quarterTone: 120 + state.rootQ + q, velocity: 0.85, recordToMotif: false)

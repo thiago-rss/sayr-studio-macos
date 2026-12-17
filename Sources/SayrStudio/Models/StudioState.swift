@@ -221,6 +221,39 @@ private struct PersistedPrefs: Codable {
     var artisticFormOverride: String?
 }
 
+public struct ActiveEntitySnapshot {
+    public let mode: EntityMode
+    public let title: String
+    public let shortName: String
+    public let subtitle: String
+    public let description: String
+    public let steps24: [Int]
+    public let orderedIntervalsQ: [Int]
+    public let degrees: [String]
+    public let ghammazQ: Int
+    public let traditionalRootQ: Int
+    public let centsDev: [Int: Double]
+    public let bridgeMaqamId: String?
+    public let bridgeText: String?
+    public let cadence: CadenceDefinition?
+    public let activeCadenceStep: CadenceStep?
+    public let activeRootOffsetQ: Int
+
+    public func contains(quarterToneFromRoot q: Int) -> Bool {
+        let mod = ((q % 24) + 24) % 24
+        return steps24.contains(mod)
+    }
+
+    public func degreeLabel(forRelativeQ relQ: Int) -> String? {
+        let mod = ((relQ % 24) + 24) % 24
+        if let idx = steps24.firstIndex(of: mod) {
+            if idx < degrees.count { return degrees[idx] }
+            return "\(idx + 1)" + (mod % 2 != 0 ? "-" : "")
+        }
+        return nil
+    }
+}
+
 @MainActor
 public final class StudioState: ObservableObject {
     @Published public var inSanctuary: Bool = true
@@ -238,6 +271,7 @@ public final class StudioState: ObservableObject {
     @Published public var selectedScaleId: String = "scale_ionian"
     @Published public var selectedChordId: String = "chord_neutral"
     @Published public var selectedCadenceId: String = "cad_rast_classic"
+    @Published public var activeCadenceStepIndex: Int = 0
     @Published public var customScalaMaqam: MaqamDefinition? = nil
     @Published public var rootQ: Int = 0
     @Published public var bpm: Int = 108
@@ -504,7 +538,7 @@ public final class StudioState: ObservableObject {
             // Scale degrees A S D F G H J K L
             let scaleKeys: [Character] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
             if let degIdx = scaleKeys.firstIndex(of: ch) {
-                let steps = self.currentMaqam.steps24
+                let steps = self.activeEntity.steps24
                 guard !steps.isEmpty else { return event }
                 let octaveOffset = (degIdx / steps.count) * 24
                 let stepQ = steps[degIdx % steps.count]
@@ -564,6 +598,141 @@ public final class StudioState: ObservableObject {
 
     public var currentMaqam: MaqamDefinition {
         allMaqamat.first { $0.id == maqamId } ?? MicrotonalTheory.maqamat[0]
+    }
+
+    public var currentJins: JinsDefinition {
+        MicrotonalTheory.ajnasList.first { $0.id == selectedJinsId } ?? MicrotonalTheory.ajnasList[0]
+    }
+
+    public var currentScale: ScaleModeDefinition {
+        MicrotonalTheory.scalesCatalog.first { $0.id == selectedScaleId } ?? MicrotonalTheory.scalesCatalog[0]
+    }
+
+    public var currentChord: ChordDefinition {
+        MicrotonalTheory.chordsCatalog.first { $0.id == selectedChordId } ?? MicrotonalTheory.chordsCatalog[0]
+    }
+
+    public var currentCadence: CadenceDefinition {
+        MicrotonalTheory.cadencesCatalog.first { $0.id == selectedCadenceId } ?? MicrotonalTheory.cadencesCatalog[0]
+    }
+
+    public var activeEntity: ActiveEntitySnapshot {
+        switch entityMode {
+        case .maqam:
+            let m = currentMaqam
+            return ActiveEntitySnapshot(
+                mode: .maqam,
+                title: "Maqam \(m.name)",
+                shortName: m.name,
+                subtitle: m.lowerJins,
+                description: m.character,
+                steps24: m.steps24,
+                orderedIntervalsQ: m.steps24 + [24],
+                degrees: m.degreesAsc,
+                ghammazQ: m.ghammazQ,
+                traditionalRootQ: m.traditionalRootQ,
+                centsDev: m.centsDev,
+                bridgeMaqamId: nil,
+                bridgeText: nil,
+                cadence: m.linkedCadenceId.flatMap { cid in MicrotonalTheory.cadencesCatalog.first { $0.id == cid } },
+                activeCadenceStep: nil,
+                activeRootOffsetQ: 0
+            )
+        case .jins:
+            let j = currentJins
+            let norm = j.intervalsQ.map { (($0 % 24) + 24) % 24 }
+            var devs: [Int: Double] = [:]
+            for (i, q) in j.intervalsQ.enumerated() where i < j.centsDev.count && j.centsDev[i] != 0 {
+                devs[q % 24] = j.centsDev[i]
+            }
+            return ActiveEntitySnapshot(
+                mode: .jins,
+                title: j.name,
+                shortName: j.name,
+                subtitle: j.degrees.joined(separator: " – "),
+                description: j.description,
+                steps24: norm,
+                orderedIntervalsQ: j.intervalsQ,
+                degrees: j.degrees,
+                ghammazQ: j.ghammazQ,
+                traditionalRootQ: j.traditionalRootQ,
+                centsDev: devs,
+                bridgeMaqamId: nil,
+                bridgeText: nil,
+                cadence: nil,
+                activeCadenceStep: nil,
+                activeRootOffsetQ: 0
+            )
+        case .scale:
+            let sc = currentScale
+            let steps = sc.intervalsQ.filter { $0 < 24 }
+            return ActiveEntitySnapshot(
+                mode: .scale,
+                title: sc.name,
+                shortName: sc.name,
+                subtitle: "Ponte: \(sc.bridgeText) · \(sc.degrees.prefix(steps.count).joined(separator: " – "))",
+                description: sc.description,
+                steps24: steps,
+                orderedIntervalsQ: sc.intervalsQ,
+                degrees: sc.degrees,
+                ghammazQ: sc.ghammazQ.first ?? 14,
+                traditionalRootQ: sc.traditionalRootQ,
+                centsDev: [:],
+                bridgeMaqamId: sc.bridgeMaqamId,
+                bridgeText: sc.bridgeText,
+                cadence: nil,
+                activeCadenceStep: nil,
+                activeRootOffsetQ: 0
+            )
+        case .chord:
+            let ch = currentChord
+            let steps = ch.intervalsQ.map { (($0 % 24) + 24) % 24 }
+            return ActiveEntitySnapshot(
+                mode: .chord,
+                title: "\(ch.name) (\(ch.shortSymbol.isEmpty ? "Maj" : ch.shortSymbol))",
+                shortName: ch.name,
+                subtitle: "Voicing: \(ch.degrees.joined(separator: " – ")) · Ponte: \(ch.bridgeText)",
+                description: ch.description,
+                steps24: steps,
+                orderedIntervalsQ: ch.intervalsQ,
+                degrees: ch.degrees,
+                ghammazQ: steps.contains(14) ? 14 : (steps.last ?? 0),
+                traditionalRootQ: ch.traditionalRootQ,
+                centsDev: ch.centsDev,
+                bridgeMaqamId: ch.bridgeMaqamId,
+                bridgeText: ch.bridgeText,
+                cadence: nil,
+                activeCadenceStep: nil,
+                activeRootOffsetQ: 0
+            )
+        case .cadence:
+            let cad = currentCadence
+            let safeIdx = max(0, min(max(0, cad.steps.count - 1), activeCadenceStepIndex))
+            let step = cad.steps.isEmpty ? nil : cad.steps[safeIdx]
+            let stepChord = step.flatMap { st in MicrotonalTheory.chordsCatalog.first { $0.id == st.chordId } } ?? MicrotonalTheory.chordsCatalog[0]
+            let offset = step?.offsetQ ?? 0
+            let transposed = stepChord.intervalsQ.map { ((($0 + offset) % 24) + 24) % 24 }
+            let ordered = stepChord.intervalsQ.map { $0 + offset }
+            let chordRootName = MicrotonalTheory.pitchClassLabel(forQuarterTone: rootQ + offset)
+            return ActiveEntitySnapshot(
+                mode: .cadence,
+                title: cad.name,
+                shortName: "\(cad.name) · \(step?.roman ?? "I")",
+                subtitle: "Passo \(safeIdx + 1)/\(cad.steps.count): \(step?.roman ?? "I") (\(chordRootName)\(stepChord.shortSymbol)) — \(step?.role ?? "")",
+                description: cad.description,
+                steps24: transposed,
+                orderedIntervalsQ: ordered,
+                degrees: stepChord.degrees,
+                ghammazQ: ((offset + (stepChord.intervalsQ.contains(14) ? 14 : 0)) % 24),
+                traditionalRootQ: cad.traditionalRootQ,
+                centsDev: stepChord.centsDev,
+                bridgeMaqamId: cad.bridgeMaqamId,
+                bridgeText: cad.bridgeText,
+                cadence: cad,
+                activeCadenceStep: step,
+                activeRootOffsetQ: offset
+            )
+        }
     }
 
     public var intiqalTargetMaqam: MaqamDefinition {
@@ -773,25 +942,76 @@ public final class StudioState: ObservableObject {
         playSayrPreview()
     }
 
+    public func selectCadenceStep(_ index: Int, play: Bool = true) {
+        let cad = currentCadence
+        guard index >= 0 && index < cad.steps.count else { return }
+        activeCadenceStepIndex = index
+        let step = cad.steps[index]
+        if let ch = MicrotonalTheory.chordsCatalog.first(where: { $0.id == step.chordId }) {
+            let offsets = ch.intervalsQ.map { $0 + step.offsetQ }
+            if play {
+                let voicing = ModalChord(id: ch.id, degreeRoman: step.roman, name: ch.name, quality: ch.name, relSteps24: offsets.map { $0 % 24 }, voicingOffsets: offsets)
+                playChordArpeggio(voicing)
+            }
+        }
+    }
+
+    public func playActiveCadence() {
+        previewTask?.cancel()
+        let cad = currentCadence
+        let baseQ = 108 + rootQ
+        previewTask = Task {
+            for (idx, step) in cad.steps.enumerated() {
+                if Task.isCancelled { return }
+                await MainActor.run { self.activeCadenceStepIndex = idx }
+                let ch = MicrotonalTheory.chordsCatalog.first { $0.id == step.chordId } ?? MicrotonalTheory.chordsCatalog[0]
+                for (nIdx, iv) in ch.intervalsQ.enumerated() {
+                    if Task.isCancelled { return }
+                    let q = baseQ + step.offsetQ + iv
+                    await MainActor.run {
+                        self.playNote(quarterTone: q, velocity: 0.84 - Double(nIdx) * 0.04, recordToMotif: false)
+                        self.activeStaffPitchQ = q
+                        let pc = ((q % 24) + 24) % 24
+                        self.oudLastPluckedPitchClassQ = pc
+                        self.fretLastPluckedPitchClass = (pc / 2) % 12
+                    }
+                    try? await Task.sleep(nanoseconds: 72_000_000)
+                }
+                try? await Task.sleep(nanoseconds: 620_000_000)
+            }
+            await MainActor.run { self.activeStaffPitchQ = nil }
+        }
+    }
+
     public func playSayrPreview() {
+        if entityMode == .cadence {
+            playActiveCadence()
+            return
+        }
         previewTask?.cancel()
         playingPhraseId = nil
         activePhraseStepIndex = -1
-        let baseQ = 120 + rootQ
-        let steps = currentMaqam.steps24
-        let sequence = steps + [24] + steps.reversed()
+        let entity = activeEntity
+        let baseQ = (entity.mode == .chord ? 108 : 120) + rootQ
+        let ordered = entity.orderedIntervalsQ
+        let sequence: [Int]
+        if entity.mode == .chord {
+            sequence = ordered + ordered.reversed().dropFirst()
+        } else {
+            sequence = ordered + ordered.reversed().dropFirst()
+        }
         previewTask = Task {
             for (idx, offset) in sequence.enumerated() {
                 if Task.isCancelled { return }
                 let q = baseQ + offset
                 await MainActor.run {
-                    self.playNote(quarterTone: q, velocity: idx == 0 || offset == 24 ? 0.90 : 0.72, recordToMotif: false)
+                    self.playNote(quarterTone: q, velocity: idx == 0 || offset == 24 ? 0.90 : 0.74, recordToMotif: false)
                     self.activeStaffPitchQ = q
                     let pc = ((q % 24) + 24) % 24
                     self.oudLastPluckedPitchClassQ = pc
                     self.fretLastPluckedPitchClass = (pc / 2) % 12
                 }
-                let delayNs: UInt64 = (idx == steps.count) ? 340_000_000 : 195_000_000
+                let delayNs: UInt64 = entity.mode == .chord ? 110_000_000 : ((idx == ordered.count - 1) ? 320_000_000 : 195_000_000)
                 try? await Task.sleep(nanoseconds: delayNs)
             }
             await MainActor.run { self.activeStaffPitchQ = nil }

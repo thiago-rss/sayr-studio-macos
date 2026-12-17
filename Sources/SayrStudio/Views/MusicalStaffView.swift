@@ -6,19 +6,19 @@ struct MusicalStaffView: View {
     var body: some View {
         let p = state.palette
         let arch = state.architecture
-        let maqam = state.currentMaqam
-        let baseQ = 120 + state.rootQ
-        let scaleNotes: [(offset: Int, absQ: Int)] = (maqam.steps24 + [24]).map { ($0, baseQ + $0) }
+        let entity = state.activeEntity
+        let baseQ = (entity.mode == .chord || entity.mode == .cadence ? 108 : 120) + state.rootQ
+        let scaleNotes: [(offset: Int, absQ: Int)] = entity.orderedIntervalsQ.map { ($0, baseQ + $0) }
 
         VStack(alignment: .leading, spacing: 6) {
-            // Compact single-row header (no overflow, contemporary Portuguese)
+            // Compact single-row header (no overflow, contemporary Portuguese, 5-entity aware)
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Text("PAUTA 24-TET")
                         .font(.system(size: 9.5, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(p.brass)
-                    Text("· \(maqam.ajnas) · \(state.temperament.name)")
+                    Text("· \(entity.shortName) · \(state.temperament.name)")
                         .font(.system(size: 10.5))
                         .foregroundStyle(p.muted)
                         .lineLimit(1)
@@ -27,22 +27,38 @@ struct MusicalStaffView: View {
 
                 Spacer(minLength: 6)
 
-                HStack(spacing: 5) {
-                    Text("MODULAR:")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.micro)
-                    ForEach(modulationTargets(for: maqam.id), id: \.id) { target in
-                        Button("→ \(target.label)") {
-                            state.modulateTo(target.id)
+                if entity.mode == .maqam {
+                    HStack(spacing: 5) {
+                        Text("MODULAR:")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.micro)
+                        ForEach(modulationTargets(for: state.currentMaqam.id), id: \.id) { target in
+                            Button("→ \(target.label)") {
+                                state.modulateTo(target.id)
+                            }
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).fill(p.micro.opacity(0.16)))
+                            .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).stroke(p.micro.opacity(0.45), lineWidth: 1))
+                            .foregroundStyle(p.ink)
+                            .buttonStyle(.plain)
                         }
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).fill(p.micro.opacity(0.16)))
-                        .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).stroke(p.micro.opacity(0.45), lineWidth: 1))
-                        .foregroundStyle(p.ink)
-                        .buttonStyle(.plain)
                     }
+                } else if let bridgeId = entity.bridgeMaqamId, let bridgeLabel = entity.bridgeText {
+                    Button {
+                        state.entityMode = .maqam
+                        state.modulateTo(bridgeId)
+                    } label: {
+                        Text("Ponte → \(bridgeLabel)")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).fill(p.accentBlue.opacity(0.16)))
+                            .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 12 : arch.controlRadius).stroke(p.accentBlue.opacity(0.45), lineWidth: 1))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -88,13 +104,14 @@ struct MusicalStaffView: View {
                     let stepX = usableW / CGFloat(max(1, scaleNotes.count - 1))
 
                     for (idx, item) in scaleNotes.enumerated() {
-                        let nx = padL + 12 + CGFloat(idx) * stepX
+                        let nx = scaleNotes.count == 1 ? (padL + usableW * 0.5) : (padL + 12 + CGFloat(idx) * stepX)
                         let (diatonicStep, accidental) = staffPosition(forQuarterTone: item.absQ)
                         let stepsAboveE4 = CGFloat(diatonicStep - 28)
                         let ny = botStaffY - stepsAboveE4 * (lineSpacing * 0.5)
 
-                        let isRoot = (item.offset == 0 || item.offset == 24)
-                        let isGhammaz = (item.offset == 14)
+                        let relMod = ((item.offset % 24) + 24) % 24
+                        let isRoot = (relMod == entity.activeRootOffsetQ || item.offset == 0 || item.offset == 24)
+                        let isGhammaz = (relMod == entity.ghammazQ && !isRoot)
                         let isMicro = (item.offset % 2 != 0)
                         let isPlaying = (state.activeStaffPitchQ == item.absQ)
 

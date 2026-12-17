@@ -24,7 +24,7 @@ struct SanctuaryHomeView: View {
                     VStack(spacing: 12) {
                         SayrBrandMedallionView(palette: p, size: 54, animateFloat: true)
 
-                        Text("SAYR AUDIO LABS · LUTHIERIA DIGITAL & ACÚSTICA MICROTONAL")
+                        Text("SAYR STUDIO · LUTHIERIA DIGITAL & ACÚSTICA MICROTONAL")
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.8)
                             .foregroundStyle(p.brass)
@@ -34,17 +34,17 @@ struct SanctuaryHomeView: View {
                             .tracking(arch.titleTracking)
                             .foregroundStyle(p.ink)
 
-                        Text("Suíte nativa em SwiftUI, Metal 60fps e SayrDSP Core (C++20 + Accelerate vDSP) com 16 paletas WCAG, 16 formas abstratas de instrumentos, menu central de 4 seletores e 14 dossiês interativos.")
+                        Text("Cinco estúdios integrados para exploração modal 24-TET, braços interativos de Oud e Guitarra, teclado microtonal, entonação em tempo real e percussão cíclica.")
                             .font(.system(size: 13))
                             .foregroundStyle(p.muted)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 660)
+                            .frame(maxWidth: 640)
 
                         HStack(spacing: 8) {
-                            statusPill(icon: "cpu", text: "SayrDSP C++20 · \(state.customIRTaps)t IR", color: p.brass, palette: p)
+                            statusPill(icon: "music.note", text: "\(state.activeEntity.title) · \(state.currentRoot.label)", color: p.brass, palette: p)
+                            statusPill(icon: "metronome", text: "\(state.currentIqa.name) · \(state.bpm) BPM", color: p.accentBlue, palette: p)
+                            statusPill(icon: "paintpalette", text: "\(p.name) · \(arch.label)", color: p.statusOk, palette: p)
                             statusPill(icon: "waveform", text: String(format: "%.1f kHz · %.1f ms", hw.sampleRate / 1000.0, hw.latencyMs), color: p.micro, palette: p)
-                            statusPill(icon: "music.note", text: "Maqam \(state.currentMaqam.name) (\(state.currentRoot.label))", color: p.accentBlue, palette: p)
-                            statusPill(icon: "paintpalette", text: "\(p.name) · \(arch.label) · \(p.material.labelPt)", color: p.statusOk, palette: p)
                         }
                         .padding(.top, 2)
                     }
