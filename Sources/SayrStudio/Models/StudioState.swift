@@ -44,11 +44,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 
     public var subtitle: String {
         switch self {
-        case .oud: return "Braço fretless 24-TET interativo com 4 afinações tradicionais e síntese CoreAudio."
-        case .fretlab: return "Escala trastejada com afinações modais (Standard/DADGAD/Drop D) e A4."
+        case .oud: return "Braço fretless 24-TET de alta luthieria com física de cordas duplas e marchetaria."
+        case .fretlab: return "Escala trastejada com afinações modais, vibração física e incrustações minerais."
         case .microlab: return "Teclado microtonal 24-TET, astrolábio 360° e import/export Scala (.scl)."
         case .melograph: return "Traçador YIN de alta precisão em tempo real (microfone, MIDI ou síntese)."
-        case .iqa: return "Roda rítmica circular de 360° editável (10 Iqa'at · Dum/Tak/Ka) em CoreAudio."
+        case .iqa: return "Roda rítmica circular de 360° editável com pulso acústico em CoreAudio."
         }
     }
 
@@ -96,6 +96,26 @@ public enum MirrorAxisPreference: String {
     case vertical
 }
 
+public struct StringVibrationEvent: Identifiable, Hashable {
+    public let id: UUID
+    public let stringIndex: Int
+    public let stepIndex: Int
+    public let pitchClassQ: Int
+    public let frequencyHz: Double
+    public let startedAt: TimeInterval
+    public let amplitude: Double
+
+    public init(stringIndex: Int, stepIndex: Int, pitchClassQ: Int, frequencyHz: Double, startedAt: TimeInterval, amplitude: Double = 1.0) {
+        self.id = UUID()
+        self.stringIndex = stringIndex
+        self.stepIndex = stepIndex
+        self.pitchClassQ = pitchClassQ
+        self.frequencyHz = frequencyHz
+        self.startedAt = startedAt
+        self.amplitude = amplitude
+    }
+}
+
 public struct SayrPackDocument: Codable {
     public var schema: String = "sayrpack/v1"
     public var source: String = "sayr-macos-native"
@@ -105,6 +125,7 @@ public struct SayrPackDocument: Codable {
     public var a4Hz: Double
     public var iqaId: String?
     public var themeId: String?
+    public var architectureId: String?
 }
 
 private struct PersistedPrefs: Codable {
@@ -114,6 +135,7 @@ private struct PersistedPrefs: Codable {
     var a4Hz: Double
     var iqaId: String
     var paletteId: String
+    var architectureId: String?
     var oudTuningId: String
     var guitarTuningId: String
     var scenes: [StudyScene]
@@ -136,7 +158,8 @@ public final class StudioState: ObservableObject {
     @Published public var a4Hz: Double = 440.0
     @Published public var iqaId: String = "maqsum"
     @Published public var activeIqaBeats: [IqaBeatKind] = MicrotonalTheory.iqaPatterns[0].beats
-    @Published public var paletteId: String = "baghdad_night"
+    @Published public var paletteId: String = "damascus_oud"
+    @Published public var architecture: SayrArchitecture = .fluid
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
 
@@ -156,17 +179,32 @@ public final class StudioState: ObservableObject {
     @Published public var midiDevices: [String] = []
     @Published public var midiLiveStatus: String = "MIDI: aguardando"
 
+    // Overlays & Drawers (Zero @State macros — 100% CommandLineTools compatible)
     @Published public var commandMirrorOpen: Bool = false
+    @Published public var themeGalleryOpen: Bool = false
+    @Published public var studyDrawerOpen: Bool = false
+    @Published public var selectedDossierId: String = StudyDossierLibrary.all[0].id
+    @Published public var studyChapterFilter: String = "Todos"
+
     @Published public var whisperMessage: String? = nil
     @Published public var lastPlayedLabel: String = "—"
     @Published public var lastPlayedHz: Double = 0.0
     @Published public var pitchHistory: [PitchSample] = []
 
-    // UI interaction state (100% CommandLineTools-compatible without SwiftUIMacros)
+    // 60fps Animated String & Acoustic Physics State
     @Published public var oudLastPluckedCourse: Int = -1
     @Published public var oudLastPluckedStep: Int = -1
+    @Published public var oudLastPluckedPitchClassQ: Int = -1
+    @Published public var oudVibrations: [StringVibrationEvent] = []
+
     @Published public var fretLastPluckedString: Int = -1
     @Published public var fretLastPluckedFret: Int = -1
+    @Published public var fretLastPluckedPitchClass: Int = -1
+    @Published public var guitarVibrations: [StringVibrationEvent] = []
+
+    @Published public var lastDrumHitAt: TimeInterval = 0
+    @Published public var lastDrumHitKind: IqaBeatKind = .dum
+
     @Published public var microOctaveBaseQ: Int = 120
     @Published public var newSceneName: String = ""
     @Published public var cmdQuery: String = ""
@@ -183,7 +221,8 @@ public final class StudioState: ObservableObject {
     private var recordingTimer: Timer?
     private var tapTimes: [Date] = []
     private var whisperTask: Task<Void, Never>?
-    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v2"
+    private var previewTask: Task<Void, Never>?
+    private let prefsKey = "labs.sayraudio.studio.macos.prefs.v3"
 
     public init() {
         loadPersistedPrefs()
@@ -253,6 +292,15 @@ public final class StudioState: ObservableObject {
         SayrPalette.find(paletteId)
     }
 
+    public var selectedDossier: StudyDossier {
+        StudyDossierLibrary.all.first { $0.id == selectedDossierId } ?? StudyDossierLibrary.all[0]
+    }
+
+    public var filteredDossiers: [StudyDossier] {
+        if studyChapterFilter == "Todos" { return StudyDossierLibrary.all }
+        return StudyDossierLibrary.all.filter { $0.chapter == studyChapterFilter }
+    }
+
     public var formattedRecordingTime: String {
         let mins = recordingSeconds / 60
         let secs = recordingSeconds % 60
@@ -267,6 +315,7 @@ public final class StudioState: ObservableObject {
             a4Hz: a4Hz,
             iqaId: iqaId,
             paletteId: paletteId,
+            architectureId: architecture.rawValue,
             oudTuningId: oudTuningId,
             guitarTuningId: guitarTuningId,
             scenes: scenes
@@ -289,11 +338,128 @@ public final class StudioState: ObservableObject {
             iqaId = pat.id
             activeIqaBeats = pat.beats
         }
-        if SayrPalette.all.contains(where: { $0.id == prefs.paletteId }) { paletteId = prefs.paletteId }
+        paletteId = SayrPalette.find(prefs.paletteId).id
+        if let archId = prefs.architectureId, let arch = SayrArchitecture(rawValue: archId) {
+            architecture = arch
+        } else {
+            architecture = SayrPalette.find(paletteId).defaultArch
+        }
         if MicrotonalTheory.oudTunings.contains(where: { $0.id == prefs.oudTuningId }) { oudTuningId = prefs.oudTuningId }
         if MicrotonalTheory.guitarTunings.contains(where: { $0.id == prefs.guitarTuningId }) { guitarTuningId = prefs.guitarTuningId }
         if !prefs.scenes.isEmpty { scenes = prefs.scenes }
     }
+
+    // MARK: - Palette, Architecture & Dossiers
+
+    public func selectPalette(_ id: String) {
+        let target = SayrPalette.find(id)
+        paletteId = target.id
+        architecture = target.defaultArch
+        persistPrefs()
+        whisper("Tema: \(target.fullTitle)")
+    }
+
+    public func selectArchitecture(_ arch: SayrArchitecture) {
+        architecture = arch
+        persistPrefs()
+        whisper("Arquitetura: \(arch.label)")
+    }
+
+    public func cyclePalette() {
+        let all = SayrPalette.all
+        if let idx = all.firstIndex(where: { $0.id == paletteId }) {
+            let next = all[(idx + 1) % all.count]
+            selectPalette(next.id)
+        }
+    }
+
+    public func applyDossier(_ dossier: StudyDossier, playPreview: Bool = true) {
+        maqamId = dossier.maqamId
+        rootQ = dossier.rootQ
+        bpm = dossier.bpm
+        oudTuningId = dossier.oudTuningId
+        selectIqa(dossier.iqaId)
+        activePortal = dossier.portal
+        inSanctuary = false
+        studyDrawerOpen = false
+        syncDrone()
+        rescheduleTransportIfRunning()
+        whisper("Dossiê aplicado: \(dossier.title)")
+        if playPreview {
+            playSayrPreview()
+        }
+    }
+
+    public func playSayrPreview() {
+        previewTask?.cancel()
+        let baseQ = 120 + rootQ
+        let steps = currentMaqam.steps24
+        let sequence = steps + [24] + steps.reversed()
+        previewTask = Task {
+            for (idx, offset) in sequence.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + offset
+                await MainActor.run {
+                    self.playNote(quarterTone: q, velocity: idx == 0 || offset == 24 ? 0.90 : 0.72)
+                    // Also resonate on the active instrument visual
+                    let pc = ((q % 24) + 24) % 24
+                    self.oudLastPluckedPitchClassQ = pc
+                    self.fretLastPluckedPitchClass = (pc / 2) % 12
+                }
+                let delayNs: UInt64 = (idx == steps.count) ? 360_000_000 : 210_000_000
+                try? await Task.sleep(nanoseconds: delayNs)
+            }
+        }
+    }
+
+    // MARK: - String & Acoustic Physics Triggers
+
+    public func triggerOudPluck(courseIndex: Int, stepQ: Int, quarterTone q: Int) {
+        let now = Date().timeIntervalSinceReferenceDate
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), a4Hz: a4Hz)
+        let pc = ((q % 24) + 24) % 24
+
+        oudLastPluckedCourse = courseIndex
+        oudLastPluckedStep = stepQ
+        oudLastPluckedPitchClassQ = pc
+
+        // Prune decayed events (> 2.6s) and replace active vibration on same course
+        oudVibrations.removeAll { now - $0.startedAt > 2.6 || $0.stringIndex == courseIndex }
+        oudVibrations.append(StringVibrationEvent(
+            stringIndex: courseIndex,
+            stepIndex: stepQ,
+            pitchClassQ: pc,
+            frequencyHz: hz,
+            startedAt: now,
+            amplitude: 1.0
+        ))
+
+        playNote(quarterTone: q, velocity: 0.90)
+    }
+
+    public func triggerGuitarPluck(stringIndex: Int, fret: Int, quarterTone q: Int) {
+        let now = Date().timeIntervalSinceReferenceDate
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), a4Hz: a4Hz)
+        let pc12 = (((q / 2) % 12) + 12) % 12
+
+        fretLastPluckedString = stringIndex
+        fretLastPluckedFret = fret
+        fretLastPluckedPitchClass = pc12
+
+        guitarVibrations.removeAll { now - $0.startedAt > 2.6 || $0.stringIndex == stringIndex }
+        guitarVibrations.append(StringVibrationEvent(
+            stringIndex: stringIndex,
+            stepIndex: fret,
+            pitchClassQ: pc12 * 2,
+            frequencyHz: hz,
+            startedAt: now,
+            amplitude: 1.0
+        ))
+
+        playNote(quarterTone: q, velocity: 0.88)
+    }
+
+    // MARK: - Iqa'
 
     public func selectIqa(_ id: String) {
         iqaId = id
@@ -308,6 +474,8 @@ public final class StudioState: ObservableObject {
         guard index >= 0 && index < activeIqaBeats.count else { return }
         activeIqaBeats[index] = activeIqaBeats[index].next
         if activeIqaBeats[index] != .rest {
+            lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+            lastDrumHitKind = activeIqaBeats[index]
             audio.triggerDrum(activeIqaBeats[index])
         }
     }
@@ -353,16 +521,6 @@ public final class StudioState: ObservableObject {
         mirrorOpen.toggle()
         if mirrorOpen && mirrorPortal == activePortal {
             mirrorPortal = activePortal == .melograph ? .iqa : .melograph
-        }
-    }
-
-    public func cyclePalette() {
-        let all = SayrPalette.all
-        if let idx = all.firstIndex(where: { $0.id == paletteId }) {
-            let next = all[(idx + 1) % all.count]
-            paletteId = next.id
-            persistPrefs()
-            whisper("Paleta: \(next.name)")
         }
     }
 
@@ -498,6 +656,10 @@ public final class StudioState: ObservableObject {
     private func triggerCurrentBeat() {
         guard !activeIqaBeats.isEmpty else { return }
         let kind = activeIqaBeats[currentIqaStep % activeIqaBeats.count]
+        if kind != .rest {
+            lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+            lastDrumHitKind = kind
+        }
         audio.triggerDrum(kind)
     }
 
@@ -517,6 +679,7 @@ public final class StudioState: ObservableObject {
     }
 
     public func panicStopAll() {
+        previewTask?.cancel()
         stopTransport()
         droneEnabled = false
         audio.panicStopAll()
@@ -576,7 +739,8 @@ public final class StudioState: ObservableObject {
                 bpm: bpm,
                 a4Hz: a4Hz,
                 iqaId: iqaId,
-                themeId: paletteId
+                themeId: paletteId,
+                architectureId: architecture.rawValue
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -608,8 +772,11 @@ public final class StudioState: ObservableObject {
                 if let iqa = doc.iqaId, MicrotonalTheory.iqaPatterns.contains(where: { $0.id == iqa }) {
                     selectIqa(iqa)
                 }
-                if let th = doc.themeId, SayrPalette.all.contains(where: { $0.id == th }) {
-                    paletteId = th
+                if let th = doc.themeId {
+                    paletteId = SayrPalette.find(th).id
+                }
+                if let archId = doc.architectureId, let arch = SayrArchitecture(rawValue: archId) {
+                    architecture = arch
                 }
                 syncDrone()
                 rescheduleTransportIfRunning()

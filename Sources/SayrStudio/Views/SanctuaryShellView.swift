@@ -5,6 +5,7 @@ struct SanctuaryShellView: View {
 
     var body: some View {
         let p = state.palette
+        let arch = state.architecture
 
         GeometryReader { rootGeo in
             let winW = rootGeo.size.width
@@ -13,16 +14,16 @@ struct SanctuaryShellView: View {
             let showRailLabels = state.railExpanded && !isCompact
 
             ZStack {
-                // 1. Smoke & Mirrors Atmospheric Backdrop (always behind UI)
+                // 1. Atelier Organic + Smoke & Mirrors Atmospheric Backdrop (Light & Dark aware)
                 smokeAndMirrorsBackground(palette: p)
 
                 // 2. Zero-Overlap 2D Native Shell
                 HStack(spacing: 0) {
-                    portalRail(palette: p, expanded: showRailLabels, isNarrow: isNarrow)
-                        .frame(width: showRailLabels ? 196 : (isNarrow ? 58 : 68))
+                    portalRail(palette: p, arch: arch, expanded: showRailLabels, isNarrow: isNarrow)
+                        .frame(width: showRailLabels ? 198 : (isNarrow ? 58 : 68))
 
                     VStack(spacing: 0) {
-                        resonanceHeader(palette: p, isCompact: isCompact)
+                        resonanceHeader(palette: p, arch: arch, isCompact: isCompact)
 
                         // Central Unobstructed Stage
                         Group {
@@ -46,9 +47,9 @@ struct SanctuaryShellView: View {
                             .foregroundStyle(p.ink)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
-                            .background(Capsule().fill(p.panel.opacity(0.95)))
-                            .overlay(Capsule().stroke(p.brass.opacity(0.65), lineWidth: 1))
-                            .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                            .background(Capsule().fill(p.panel.opacity(0.96)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.68), lineWidth: 1))
+                            .shadow(color: p.stageShadow, radius: 14, y: 6)
                             .padding(.top, 58)
                         Spacer()
                     }
@@ -56,34 +57,50 @@ struct SanctuaryShellView: View {
                     .transition(.opacity)
                 }
 
-                // 4. Command Mirror Overlay (⌘K)
+                // 4. Interactive Study Dossiers Overlay (⌘J)
+                if state.studyDrawerOpen {
+                    StudyDossiersView(state: state)
+                        .transition(.opacity)
+                }
+
+                // 5. 16-Theme & 4-Architecture Gallery Overlay (⌘⇧T)
+                if state.themeGalleryOpen {
+                    ThemeGalleryView(state: state)
+                        .transition(.opacity)
+                }
+
+                // 6. Command Mirror Overlay (⌘K)
                 if state.commandMirrorOpen {
-                    commandMirrorOverlay(palette: p)
+                    commandMirrorOverlay(palette: p, arch: arch)
                 }
             }
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
+            .animation(.easeInOut(duration: 0.18), value: state.themeGalleryOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
         }
         .background(p.ground)
+        .preferredColorScheme(p.isLight ? .light : .dark)
     }
 
     // MARK: - Smoke & Mirrors Atmospheric Backdrop
 
     private func smokeAndMirrorsBackground(palette p: SayrPalette) -> some View {
-        ZStack {
+        let boost = p.isLight ? 0.55 : 1.0
+        return ZStack {
             p.ground.ignoresSafeArea()
             Circle()
-                .fill(p.brass.opacity(state.droneEnabled ? 0.20 : 0.11))
+                .fill(p.brass.opacity((state.droneEnabled ? 0.20 : 0.11) * boost))
                 .frame(width: 560, height: 560)
                 .blur(radius: 120)
                 .offset(x: -180, y: -240)
             Circle()
-                .fill(p.micro.opacity(state.droneEnabled ? 0.18 : 0.09))
+                .fill(p.micro.opacity((state.droneEnabled ? 0.17 : 0.09) * boost))
                 .frame(width: 480, height: 480)
                 .blur(radius: 110)
                 .offset(x: 280, y: 220)
             Circle()
-                .fill(p.accentBlue.opacity(0.07))
+                .fill(p.accentBlue.opacity(0.07 * boost))
                 .frame(width: 420, height: 420)
                 .blur(radius: 100)
                 .offset(x: -260, y: 180)
@@ -93,9 +110,8 @@ struct SanctuaryShellView: View {
 
     // MARK: - Mystical Portal Rail (Left)
 
-    private func portalRail(palette p: SayrPalette, expanded: Bool, isNarrow: Bool) -> some View {
+    private func portalRail(palette p: SayrPalette, arch: SayrArchitecture, expanded: Bool, isNarrow: Bool) -> some View {
         VStack(spacing: 6) {
-            // Traffic-light breathing room for hiddenTitleBar
             Spacer().frame(height: 26)
 
             HStack {
@@ -108,15 +124,15 @@ struct SanctuaryShellView: View {
                             .foregroundStyle(p.brass)
                         if expanded {
                             Text("Santuário")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.system(size: 13.5, weight: .bold, design: .serif))
                                 .foregroundStyle(p.ink)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
                     .padding(.vertical, 8)
                     .padding(.horizontal, expanded ? 10 : 4)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(state.inSanctuary ? p.brass.opacity(0.20) : Color.clear))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(state.inSanctuary ? p.brass.opacity(0.6) : Color.clear, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).fill(state.inSanctuary ? p.brass.opacity(0.20) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(state.inSanctuary ? p.brass.opacity(0.6) : Color.clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help("Santuário dos Portais (⌘0)")
@@ -158,7 +174,7 @@ struct SanctuaryShellView: View {
                 Text("PORTAIS")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.6)
-                    .foregroundStyle(p.brass.opacity(0.85))
+                    .foregroundStyle(p.brass.opacity(0.88))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
             }
@@ -184,8 +200,8 @@ struct SanctuaryShellView: View {
                     .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
                     .padding(.vertical, 7)
                     .padding(.horizontal, expanded ? 8 : 4)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(active ? p.brass.opacity(0.20) : Color.clear))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? p.brass.opacity(0.62) : Color.clear, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).fill(active ? p.brass.opacity(0.20) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(active ? p.brass.opacity(0.62) : Color.clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help(portal.title)
@@ -197,7 +213,7 @@ struct SanctuaryShellView: View {
                 Text("ESPELHOS")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.6)
-                    .foregroundStyle(p.micro.opacity(0.9))
+                    .foregroundStyle(p.micro.opacity(0.92))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
             }
@@ -232,39 +248,70 @@ struct SanctuaryShellView: View {
 
             Divider().overlay(p.line)
 
+            // Interactive Study Dossiers Button (⌘J)
             Button {
-                state.cyclePalette()
+                state.studyDrawerOpen = true
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "paintpalette")
+                    Image(systemName: "book.closed.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(p.brass)
+                        .foregroundStyle(p.accentBlue)
                     if expanded {
-                        Text(state.palette.name)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(p.muted)
+                        Text("Dossiês (14)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(p.ink)
                             .lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .padding(.horizontal, expanded ? 8 : 4)
             }
             .buttonStyle(.plain)
-            .help("Alternar Paleta WCAG (⌘⇧T)")
+            .help("Dossiês de Estudo Interativos (⌘J)")
+
+            // 16-Theme & 4-Architecture Gallery Button (⌘⇧T)
+            Button {
+                state.themeGalleryOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "paintpalette.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(p.brass)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(state.palette.name)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("16 Temas · \(state.architecture.label)")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 6)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Galeria de 16 Paletas & 4 Arquiteturas (⌘⇧T)")
         }
         .padding(.horizontal, isNarrow ? 5 : 8)
         .padding(.bottom, 10)
-        .background(p.panel.opacity(0.86))
+        .background(p.panel.opacity(0.90))
         .overlay(alignment: .trailing) {
-            Rectangle().fill(p.brass.opacity(0.22)).frame(width: 1)
+            Rectangle().fill(p.line).frame(width: 1)
         }
     }
 
-    // MARK: - Top Living Resonance Header (Fluidly wraps when narrow — zero clipping)
+    // MARK: - Top Living Resonance Header
 
-    private func resonanceHeader(palette p: SayrPalette, isCompact: Bool) -> some View {
-        VStack(spacing: 6) {
+    private func resonanceHeader(palette p: SayrPalette, arch: SayrArchitecture, isCompact: Bool) -> some View {
+        let btnR: CGFloat = arch.controlRadius == 999 ? 16 : arch.controlRadius
+
+        return VStack(spacing: 6) {
             HStack(spacing: 7) {
                 Picker("Maqam", selection: $state.maqamId) {
                     ForEach(state.allMaqamat) { m in
@@ -313,7 +360,7 @@ struct SanctuaryShellView: View {
                         .font(.system(size: 11.5, weight: .bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(state.transportRunning ? p.micro : p.brass))
+                        .background(RoundedRectangle(cornerRadius: btnR).fill(state.transportRunning ? p.micro : p.brass))
                         .foregroundStyle(p.ground)
                 }
                 .buttonStyle(.plain)
@@ -325,8 +372,8 @@ struct SanctuaryShellView: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(state.droneEnabled ? p.brass.opacity(0.28) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.droneEnabled ? p.brass : p.line, lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: btnR).fill(state.droneEnabled ? p.brass.opacity(0.28) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: btnR).stroke(state.droneEnabled ? p.brass : p.line, lineWidth: 1))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -336,7 +383,7 @@ struct SanctuaryShellView: View {
                         .frame(width: 56)
                         .tint(p.brass)
                         .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
-                    headerSecondaryControls(palette: p)
+                    headerSecondaryControls(palette: p, btnR: btnR)
                 }
 
                 Spacer(minLength: 4)
@@ -348,8 +395,8 @@ struct SanctuaryShellView: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(state.mirrorOpen ? p.brass.opacity(0.25) : p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.mirrorOpen ? p.brass : p.line, lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: btnR).fill(state.mirrorOpen ? p.brass.opacity(0.25) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: btnR).stroke(state.mirrorOpen ? p.brass : p.line, lineWidth: 1))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -360,7 +407,7 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                .background(RoundedRectangle(cornerRadius: btnR).fill(p.brass))
                 .foregroundStyle(p.ground)
                 .buttonStyle(.plain)
             }
@@ -371,33 +418,33 @@ struct SanctuaryShellView: View {
                         .frame(width: 68)
                         .tint(p.brass)
                         .onChange(of: state.droneVolume) { _, _ in state.syncDrone() }
-                    headerSecondaryControls(palette: p)
+                    headerSecondaryControls(palette: p, btnR: btnR)
                     Spacer()
                 }
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(p.panel.opacity(0.88))
+        .background(p.panel.opacity(0.92))
         .overlay(alignment: .bottom) {
-            Rectangle().fill(p.brass.opacity(0.22)).frame(height: 1)
+            Rectangle().fill(p.line).frame(height: 1)
         }
     }
 
     @ViewBuilder
-    private func headerSecondaryControls(palette p: SayrPalette) -> some View {
+    private func headerSecondaryControls(palette p: SayrPalette, btnR: CGFloat) -> some View {
         Button {
             state.toggleRecording()
         } label: {
             HStack(spacing: 4) {
-                Circle().fill(state.isRecording ? Color.red : p.muted).frame(width: 7, height: 7)
+                Circle().fill(state.isRecording ? p.statusDanger : p.muted).frame(width: 7, height: 7)
                 Text(state.isRecording ? state.formattedRecordingTime : "Gravar")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 8).fill(state.isRecording ? Color.red.opacity(0.25) : p.elevated))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.isRecording ? Color.red.opacity(0.75) : p.line, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: btnR).fill(state.isRecording ? p.statusDanger.opacity(0.22) : p.elevated))
+            .overlay(RoundedRectangle(cornerRadius: btnR).stroke(state.isRecording ? p.statusDanger : p.line, lineWidth: 1))
             .foregroundStyle(p.ink)
         }
         .buttonStyle(.plain)
@@ -427,7 +474,7 @@ struct SanctuaryShellView: View {
         .tint(.red)
     }
 
-    // MARK: - Stage View (Primary Portal + Adaptive Horizontal/Vertical Mirror Split)
+    // MARK: - Stage View
 
     private func stageView(palette p: SayrPalette) -> some View {
         GeometryReader { geo in
@@ -525,7 +572,6 @@ struct SanctuaryShellView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Alternar divisão Horizontal / Vertical")
 
             Button {
                 let oldPrimary = state.activePortal
@@ -537,7 +583,6 @@ struct SanctuaryShellView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Trocar Portal Principal e Espelho")
 
             Button {
                 state.mirrorOpen = false
@@ -547,11 +592,10 @@ struct SanctuaryShellView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Fechar Espelho")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(p.panel.opacity(0.92))
+        .background(p.panel.opacity(0.94))
         .overlay(alignment: .bottom) {
             Rectangle().fill(p.line).frame(height: 1)
         }
@@ -608,7 +652,7 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            Text("COREAUDIO · COREMIDI")
+            Text("v3.0 · COREAUDIO")
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -618,19 +662,19 @@ struct SanctuaryShellView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(p.panel.opacity(0.92))
+        .background(p.panel.opacity(0.94))
         .overlay(alignment: .top) {
-            Rectangle().fill(p.brass.opacity(0.20)).frame(height: 1)
+            Rectangle().fill(p.line).frame(height: 1)
         }
     }
 
     // MARK: - Command Mirror Overlay (⌘K)
 
-    private func commandMirrorOverlay(palette p: SayrPalette) -> some View {
+    private func commandMirrorOverlay(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let q = state.cmdQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         return ZStack {
-            Color.black.opacity(0.62)
+            Color.black.opacity(p.isLight ? 0.34 : 0.62)
                 .ignoresSafeArea()
                 .onTapGesture { state.commandMirrorOpen = false }
 
@@ -646,11 +690,23 @@ struct SanctuaryShellView: View {
                         .controlSize(.small)
                 }
 
-                TextField("Ir para portal, ritual, maqam ou ação...", text: $state.cmdQuery)
+                TextField("Ir para portal, ritual, maqam, tema ou dossiê...", text: $state.cmdQuery)
                     .textFieldStyle(.roundedBorder)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
+                        if q.isEmpty || "temas paletas galeria".contains(q) {
+                            cmdRow(title: "Galeria de 16 Temas & 4 Arquiteturas", tag: "VISUAL", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.themeGalleryOpen = true
+                            }
+                        }
+                        if q.isEmpty || "dossies estudo teoria".contains(q) {
+                            cmdRow(title: "Abrir Dossiês de Estudo Interativos (14)", tag: "ESTUDO", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.studyDrawerOpen = true
+                            }
+                        }
                         ForEach(PortalKind.allCases.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { portal in
                             cmdRow(title: "\(portal.numeral) · \(portal.title)", tag: "PORTAL", palette: p) {
                                 state.enterPortal(portal)
@@ -670,15 +726,21 @@ struct SanctuaryShellView: View {
                                 state.whisper("Maqam \(m.name)")
                             }
                         }
+                        ForEach(SayrPalette.all.filter { !q.isEmpty && $0.fullTitle.lowercased().contains(q) }) { th in
+                            cmdRow(title: th.fullTitle, tag: "TEMA", palette: p) {
+                                state.selectPalette(th.id)
+                                state.commandMirrorOpen = false
+                            }
+                        }
                     }
                 }
-                .frame(maxHeight: 280)
+                .frame(maxHeight: 300)
             }
             .padding(18)
-            .frame(width: 480)
-            .background(RoundedRectangle(cornerRadius: 16).fill(p.panel))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.55), lineWidth: 1))
-            .shadow(color: .black.opacity(0.6), radius: 30, y: 12)
+            .frame(width: 500)
+            .background(RoundedRectangle(cornerRadius: arch.panelRadius).fill(p.panel))
+            .overlay(RoundedRectangle(cornerRadius: arch.panelRadius).stroke(p.brass.opacity(0.55), lineWidth: 1))
+            .shadow(color: p.stageShadow, radius: 30, y: 12)
         }
     }
 
@@ -691,7 +753,7 @@ struct SanctuaryShellView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated.opacity(0.75)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated.opacity(0.85)))
         }
         .buttonStyle(.plain)
     }

@@ -5,6 +5,7 @@ struct SanctuaryHomeView: View {
 
     var body: some View {
         let p = state.palette
+        let arch = state.architecture
 
         GeometryReader { geo in
             let w = geo.size.width
@@ -13,7 +14,6 @@ struct SanctuaryHomeView: View {
 
             ScrollView {
                 VStack(spacing: 22) {
-                    // Astrolabe Crown (native TimelineView 60/120Hz smooth rotation)
                     VStack(spacing: 8) {
                         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
                             let angle = (tl.date.timeIntervalSinceReferenceDate * 8.5).truncatingRemainder(dividingBy: 360.0)
@@ -34,27 +34,27 @@ struct SanctuaryHomeView: View {
                             .rotationEffect(.degrees(angle))
                         }
 
-                        Text("SAYR AUDIO LABS · MACOS NATIVE INSTRUMENTARIUM")
+                        Text("SAYR AUDIO LABS · ATELIÊ ACÚSTICO & ALTA LUTHIERIA DIGITAL")
                             .font(.system(size: 10, weight: .bold))
                             .tracking(2.0)
                             .foregroundStyle(p.brass)
 
                         Text("Sayr Studio")
-                            .font(.system(size: 30, weight: .bold, design: .serif))
+                            .font(.system(size: 32, weight: .semibold, design: .serif))
+                            .tracking(arch.titleTracking)
                             .foregroundStyle(p.ink)
 
-                        Text("Santuário nativo em SwiftUI, Metal e CoreAudio 24-TET — sem navegador encapsulado, sem sobreposições e sensível a qualquer tamanho de janela.")
+                        Text("Instrumentário nativo em SwiftUI, Metal 60fps e CoreAudio 24-TET com 16 paletas WCAG, 4 arquiteturas e dossiês interativos.")
                             .font(.system(size: 13))
                             .foregroundStyle(p.muted)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 600)
+                            .frame(maxWidth: 620)
                     }
                     .padding(.top, 12)
 
-                    // 5 Arched Portal Gateways
                     LazyVGrid(columns: cols, spacing: 14) {
                         ForEach(PortalKind.allCases) { portal in
-                            portalCard(portal, palette: p)
+                            portalCard(portal, palette: p, arch: arch)
                         }
                     }
 
@@ -80,12 +80,41 @@ struct SanctuaryHomeView: View {
                                     }
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
-                                    .background(Capsule().fill(p.panel.opacity(0.82)))
+                                    .background(Capsule().fill(p.panel.opacity(0.88)))
                                     .overlay(Capsule().stroke(p.micro.opacity(0.38), lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
+                    }
+
+                    // Quick Curatorial Triggers: 16 Themes + 14 Interactive Study Dossiers
+                    HStack(spacing: 12) {
+                        Button {
+                            state.studyDrawerOpen = true
+                        } label: {
+                            Label("Explorar 14 Dossiês de Estudo (⌘J)", systemImage: "book.closed.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(p.accentBlue.opacity(0.45), lineWidth: 1))
+                                .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            state.themeGalleryOpen = true
+                        } label: {
+                            Label("Galeria de 16 Paletas & 4 Arquiteturas (⌘⇧T)", systemImage: "paintpalette.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(p.brass.opacity(0.45), lineWidth: 1))
+                                .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.bottom, 16)
                 }
@@ -96,8 +125,11 @@ struct SanctuaryHomeView: View {
         }
     }
 
-    private func portalCard(_ portal: PortalKind, palette p: SayrPalette) -> some View {
-        VStack(spacing: 10) {
+    private func portalCard(_ portal: PortalKind, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let topR: CGFloat = arch == .monolith ? 6 : (arch == .faceted ? 14 : 42)
+        let botR: CGFloat = arch.cardRadius
+
+        return VStack(spacing: 10) {
             Text(portal.numeral)
                 .font(.system(size: 11, weight: .bold, design: .serif))
                 .tracking(2.0)
@@ -116,7 +148,7 @@ struct SanctuaryHomeView: View {
             }
 
             Text(portal.title)
-                .font(.system(size: 15, weight: .bold, design: .serif))
+                .font(.system(size: 15.5, weight: .semibold, design: .serif))
                 .foregroundStyle(p.ink)
                 .multilineTextAlignment(.center)
 
@@ -134,7 +166,7 @@ struct SanctuaryHomeView: View {
                 .font(.system(size: 11.5, weight: .bold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 16 : arch.controlRadius).fill(p.brass))
                 .foregroundStyle(p.ground)
                 .buttonStyle(.plain)
 
@@ -148,8 +180,8 @@ struct SanctuaryHomeView: View {
                 .font(.system(size: 11.5, weight: .semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 16 : arch.controlRadius).fill(p.elevated))
+                .overlay(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 16 : arch.controlRadius).stroke(p.line, lineWidth: 1))
                 .foregroundStyle(p.ink)
                 .buttonStyle(.plain)
             }
@@ -160,21 +192,21 @@ struct SanctuaryHomeView: View {
         .frame(maxWidth: .infinity)
         .background(
             UnevenRoundedRectangle(
-                topLeadingRadius: 42,
-                bottomLeadingRadius: 18,
-                bottomTrailingRadius: 18,
-                topTrailingRadius: 42
+                topLeadingRadius: topR,
+                bottomLeadingRadius: botR,
+                bottomTrailingRadius: botR,
+                topTrailingRadius: topR
             )
-            .fill(p.panel.opacity(0.84))
+            .fill(p.panel.opacity(0.88))
         )
         .overlay(
             UnevenRoundedRectangle(
-                topLeadingRadius: 42,
-                bottomLeadingRadius: 18,
-                bottomTrailingRadius: 18,
-                topTrailingRadius: 42
+                topLeadingRadius: topR,
+                bottomLeadingRadius: botR,
+                bottomTrailingRadius: botR,
+                topTrailingRadius: topR
             )
-            .stroke(p.brass.opacity(0.28), lineWidth: 1)
+            .stroke(p.brass.opacity(0.32), lineWidth: 1)
         )
         .onTapGesture {
             state.enterPortal(portal)

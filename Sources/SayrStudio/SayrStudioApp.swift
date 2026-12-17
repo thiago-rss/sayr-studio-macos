@@ -6,15 +6,13 @@ struct SayrStudioApp: App {
     private let state = StudioState()
 
     init() {
-        // Ensure standard macOS app activation even when launched from swift run
         NSApplication.shared.setActivationPolicy(.regular)
     }
 
     var body: some Scene {
-        WindowGroup("Sayr Desktop Studio") {
+        WindowGroup("Sayr Studio") {
             SanctuaryShellView(state: state)
                 .frame(minWidth: 720, minHeight: 540)
-                .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
@@ -70,6 +68,11 @@ struct SayrStudioApp: App {
 
                 Divider()
 
+                Button("Dossiês de Estudo Interativos") {
+                    state.studyDrawerOpen.toggle()
+                }
+                .keyboardShortcut("j", modifiers: .command)
+
                 Button("Alternar Modo Espelho") {
                     state.toggleMirror()
                 }
@@ -94,6 +97,11 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut(.space, modifiers: [])
 
+                Button("Ouvir Jins / Sayr Atual") {
+                    state.playSayrPreview()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
                 Button(state.droneEnabled ? "Desligar Drone 3:2" : "Ligar Drone 3:2") {
                     state.toggleDrone()
                 }
@@ -106,10 +114,15 @@ struct SayrStudioApp: App {
 
                 Divider()
 
-                Button("Alternar Paleta") {
-                    state.cyclePalette()
+                Button("Galeria de 16 Paletas & 4 Arquiteturas") {
+                    state.themeGalleryOpen.toggle()
                 }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
+
+                Button("Próxima Paleta WCAG") {
+                    state.cyclePalette()
+                }
+                .keyboardShortcut("t", modifiers: [.command, .option])
             }
         }
     }

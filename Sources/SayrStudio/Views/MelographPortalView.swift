@@ -5,6 +5,7 @@ struct MelographPortalView: View {
 
     var body: some View {
         let p = state.palette
+        let arch = state.architecture
         let maqam = state.currentMaqam
         let latest = state.pitchHistory.last
         let cents = latest?.centsDeviation ?? 0.0
@@ -17,7 +18,8 @@ struct MelographPortalView: View {
                         .tracking(1.5)
                         .foregroundStyle(p.brass)
                     Text("Sayr Melograph · Corredores ±15¢ de \(maqam.name) em \(state.currentRoot.label)")
-                        .font(.system(size: 18, weight: .bold, design: .serif))
+                        .font(.system(size: 19, weight: .semibold, design: .serif))
+                        .tracking(arch.titleTracking)
                         .foregroundStyle(p.ink)
                 }
                 Spacer()
@@ -28,8 +30,8 @@ struct MelographPortalView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(state.micListening ? Color.red.opacity(0.32) : p.elevated))
-                        .overlay(Capsule().stroke(state.micListening ? Color.red.opacity(0.8) : p.brass.opacity(0.5), lineWidth: 1))
+                        .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.28) : p.elevated))
+                        .overlay(Capsule().stroke(state.micListening ? p.statusDanger : p.brass.opacity(0.5), lineWidth: 1))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -41,7 +43,6 @@ struct MelographPortalView: View {
                 .controlSize(.small)
             }
 
-            // Analog-Digital Cents Gauge + Live Pitch Readout
             HStack(spacing: 18) {
                 centsGauge(cents: cents, palette: p)
                     .frame(width: 136, height: 68)
@@ -68,20 +69,19 @@ struct MelographPortalView: View {
                         .foregroundStyle(p.muted)
                     Text(String(format: "%+.1f ¢", cents))
                         .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(abs(cents) <= 12 ? Color.green : p.micro)
+                        .foregroundStyle(abs(cents) <= 12 ? p.statusOk : p.micro)
                 }
                 Spacer()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(p.panel.opacity(0.90)))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.brass.opacity(0.28), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.panel.opacity(0.92)))
+            .overlay(RoundedRectangle(cornerRadius: arch.cardRadius).stroke(p.lineStrong, lineWidth: 1))
 
-            // Illuminated Pitch Contour Ribbon Canvas with Shaded ±15¢ Maqam Corridors
             Canvas { ctx, size in
                 let rect = CGRect(origin: .zero, size: size)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: 14), with: .color(p.ground.opacity(0.94)))
-                ctx.stroke(Path(roundedRect: rect, cornerRadius: 14), with: .color(p.brass.opacity(0.32)), lineWidth: 1)
+                ctx.fill(Path(roundedRect: rect, cornerRadius: arch.cardRadius), with: .color(p.elevated.opacity(p.isLight ? 0.85 : 0.92)))
+                ctx.stroke(Path(roundedRect: rect, cornerRadius: arch.cardRadius), with: .color(p.lineStrong), lineWidth: 1)
 
                 let minQ = 96.0 + Double(state.rootQ)
                 let maxQ = minQ + 36.0
@@ -90,9 +90,8 @@ struct MelographPortalView: View {
                 let padV: CGFloat = 18
                 let plotW = max(10, size.width - padL - padR)
                 let plotH = max(10, size.height - padV * 2)
-                let bandH = max(4, plotH * CGFloat(0.6 / (maxQ - minQ))) // ±15¢ corridor
+                let bandH = max(4, plotH * CGFloat(0.6 / (maxQ - minQ)))
 
-                // Maqam tolerance corridors + gridlines
                 for qInt in Int(minQ)...Int(maxQ) {
                     let rel = ((qInt - state.rootQ) % 24 + 24) % 24
                     guard maqam.contains(quarterToneFromRoot: rel) else { continue }
@@ -102,14 +101,14 @@ struct MelographPortalView: View {
                     let isMicro = rel % 2 != 0
 
                     let corridor = Path(CGRect(x: padL, y: y - bandH / 2, width: plotW, height: bandH))
-                    ctx.fill(corridor, with: .color((isRoot ? p.brass : (isMicro ? p.micro : p.accentBlue)).opacity(0.08)))
+                    ctx.fill(corridor, with: .color((isRoot ? p.brass : (isMicro ? p.micro : p.accentBlue)).opacity(p.isLight ? 0.13 : 0.09)))
 
                     var line = Path()
                     line.move(to: CGPoint(x: padL, y: y))
                     line.addLine(to: CGPoint(x: padL + plotW, y: y))
                     ctx.stroke(
                         line,
-                        with: .color(isRoot ? p.brass.opacity(0.65) : (isMicro ? p.micro.opacity(0.45) : p.ink.opacity(0.18))),
+                        with: .color(isRoot ? p.brass.opacity(0.70) : (isMicro ? p.micro.opacity(0.48) : p.ink.opacity(0.18))),
                         style: StrokeStyle(lineWidth: isRoot ? 1.5 : 1, dash: isMicro ? [4, 4] : [])
                     )
 
@@ -121,7 +120,6 @@ struct MelographPortalView: View {
                     )
                 }
 
-                // Glowing pitch ribbon
                 let pts = state.pitchHistory
                 guard pts.count >= 1 else { return }
                 var curve = Path()
@@ -144,7 +142,7 @@ struct MelographPortalView: View {
                     }
                 }
                 ctx.fill(area, with: .linearGradient(
-                    Gradient(colors: [p.brass.opacity(0.22), Color.clear]),
+                    Gradient(colors: [p.brass.opacity(0.24), Color.clear]),
                     startPoint: CGPoint(x: 0, y: padV),
                     endPoint: CGPoint(x: 0, y: padV + plotH)
                 ))
@@ -156,7 +154,7 @@ struct MelographPortalView: View {
                     let clampedQ = max(minQ, min(maxQ, last.quarterTone))
                     let y = padV + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
                     let head = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
-                    ctx.fill(head, with: .color(Color.white))
+                    ctx.fill(head, with: .color(p.ink))
                     ctx.stroke(head, with: .color(p.brass), lineWidth: 2)
                 }
             }
@@ -171,24 +169,21 @@ struct MelographPortalView: View {
             let cy = sz.height - 6
             let r = min(sz.width * 0.45, sz.height * 0.85)
 
-            // Outer arc (-50¢ .. +50¢)
             var arc = Path()
             arc.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
             ctx.stroke(arc, with: .color(p.line), lineWidth: 6)
 
-            // Green ±12¢ sanctuary zone
             var okArc = Path()
             okArc.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(248), endAngle: .degrees(292), clockwise: false)
-            ctx.stroke(okArc, with: .color(Color.green.opacity(0.75)), lineWidth: 6)
+            ctx.stroke(okArc, with: .color(p.statusOk.opacity(0.78)), lineWidth: 6)
 
-            // Needle
             let clamped = max(-50.0, min(50.0, cents))
             let deg = 270.0 + (clamped / 50.0) * 82.0
             let rad = deg * Double.pi / 180.0
             var needle = Path()
             needle.move(to: CGPoint(x: cx, y: cy))
             needle.addLine(to: CGPoint(x: cx + cos(rad) * (r - 4), y: cy + sin(rad) * (r - 4)))
-            ctx.stroke(needle, with: .color(abs(clamped) <= 12 ? Color.green : p.brass), lineWidth: 2.4)
+            ctx.stroke(needle, with: .color(abs(clamped) <= 12 ? p.statusOk : p.brass), lineWidth: 2.4)
 
             let pivot = Path(ellipseIn: CGRect(x: cx - 4, y: cy - 4, width: 8, height: 8))
             ctx.fill(pivot, with: .color(p.brass))

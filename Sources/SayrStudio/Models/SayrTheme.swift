@@ -1,87 +1,705 @@
 import SwiftUI
 
+// MARK: - 4 Canonical Structural Architectures (sayr-audio-labs)
+
+public enum SayrArchitecture: String, CaseIterable, Identifiable, Codable {
+    case fluid
+    case faceted
+    case editorial
+    case monolith
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .fluid: return "Fluido"
+        case .faceted: return "Facetado"
+        case .editorial: return "Editorial"
+        case .monolith: return "Monolito"
+        }
+    }
+
+    public var panelRadius: CGFloat {
+        switch self {
+        case .fluid: return 18
+        case .faceted: return 8
+        case .editorial: return 14
+        case .monolith: return 4
+        }
+    }
+
+    public var cardRadius: CGFloat {
+        switch self {
+        case .fluid: return 14
+        case .faceted: return 7
+        case .editorial: return 12
+        case .monolith: return 3
+        }
+    }
+
+    public var controlRadius: CGFloat {
+        switch self {
+        case .fluid: return 999
+        case .faceted: return 10
+        case .editorial: return 14
+        case .monolith: return 4
+        }
+    }
+
+    public var titleTracking: CGFloat {
+        switch self {
+        case .monolith: return 1.8
+        case .faceted: return 0.9
+        default: return 0.3
+        }
+    }
+}
+
+// MARK: - Hex Color Helper
+
+public extension Color {
+    init(hex: UInt32, alpha: Double = 1.0) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: alpha)
+    }
+}
+
+// MARK: - Luthier Instrument Palette (Synced 1:1 with web themes.js)
+
+public struct LuthierColors: Hashable {
+    public let soundboard: Color
+    public let soundboardEdge: Color
+    public let ebony: Color
+    public let ebonyLight: Color
+    public let ebonyDark: Color
+    public let rosetteRing: Color
+    public let inlayStripe: Color
+    public let sadaf: Color
+    public let raqma: Color
+    public let bassString: Color
+    public let trebleString: Color
+    public let pegWoodLight: Color
+    public let pegWoodDark: Color
+    public let pegCollar: Color
+    public let rootGem: Color
+    public let rootGemDark: Color
+    public let ghammazGem: Color
+    public let ghammazGemDark: Color
+    public let fixedGem: Color
+    public let microGem: Color
+    public let microGemDark: Color
+}
+
+// MARK: - 16 Canonical WCAG AA/AAA Themes (8 Dark + 8 Light)
+
 public struct SayrPalette: Identifiable, Hashable {
     public let id: String
     public let name: String
+    public let fullTitle: String
+    public let ornamentTag: String
+    public let subtitle: String
+    public let isLight: Bool
+    public let defaultArch: SayrArchitecture
+
     public let ground: Color
     public let panel: Color
     public let elevated: Color
+    public let control: Color
     public let ink: Color
     public let muted: Color
     public let brass: Color
     public let micro: Color
     public let accentBlue: Color
+    public let statusOk: Color
+    public let statusWarn: Color
+    public let statusDanger: Color
     public let line: Color
+    public let lineStrong: Color
+    public let swatches: [Color]
+    public let luthier: LuthierColors
+
+    public var glassVeilTop: Color {
+        isLight ? Color(hex: 0xFFFDF9, alpha: 0.72) : Color(hex: 0x16141C, alpha: 0.56)
+    }
+
+    public var glassVeilBottom: Color {
+        isLight ? Color(hex: 0xEFE7DA, alpha: 0.80) : Color(hex: 0x0A080D, alpha: 0.72)
+    }
+
+    public var stageSpot: Color {
+        brass.opacity(isLight ? 0.16 : 0.22)
+    }
+
+    public var stageShadow: Color {
+        isLight ? Color(hex: 0x482E12, alpha: 0.22) : Color.black.opacity(0.62)
+    }
+
+    public static let darkThemes: [SayrPalette] = all.filter { !$0.isLight }
+    public static let lightThemes: [SayrPalette] = all.filter { $0.isLight }
 
     public static let all: [SayrPalette] = [
+        // ==================== 8 ESCUROS ====================
         SayrPalette(
-            id: "baghdad_night",
-            name: "Baghdad Night",
-            ground: Color(red: 0.067, green: 0.055, blue: 0.043),
-            panel: Color(red: 0.105, green: 0.088, blue: 0.071),
-            elevated: Color(red: 0.145, green: 0.122, blue: 0.098),
-            ink: Color(red: 0.949, green: 0.918, blue: 0.875),
-            muted: Color(red: 0.749, green: 0.702, blue: 0.639),
-            brass: Color(red: 0.875, green: 0.722, blue: 0.424),
-            micro: Color(red: 0.784, green: 0.639, blue: 0.871),
-            accentBlue: Color(red: 0.482, green: 0.722, blue: 0.871),
-            line: Color.white.opacity(0.13)
+            id: "damascus_oud",
+            name: "Damasco",
+            fullTitle: "Damasco · Sadaf & Nogueira",
+            ornamentTag: "Sadaf · Fluido",
+            subtitle: "Abeto âmbar, ébano profundo, latão e ameixa",
+            isLight: false,
+            defaultArch: .fluid,
+            ground: Color(hex: 0x110E0B),
+            panel: Color(hex: 0x191511),
+            elevated: Color(hex: 0x211C17),
+            control: Color(hex: 0x2B241E),
+            ink: Color(hex: 0xF2EADF),
+            muted: Color(hex: 0xBFB3A3),
+            brass: Color(hex: 0xDFB86C),
+            micro: Color(hex: 0xC8A3DE),
+            accentBlue: Color(hex: 0x7BB8DE),
+            statusOk: Color(hex: 0x5BC994),
+            statusWarn: Color(hex: 0xE3A452),
+            statusDanger: Color(hex: 0xE07575),
+            line: Color(hex: 0xF2EADF, alpha: 0.12),
+            lineStrong: Color(hex: 0xDFB86C, alpha: 0.36),
+            swatches: [Color(hex: 0x110E0B), Color(hex: 0x211C17), Color(hex: 0xDFB86C), Color(hex: 0x7BB8DE), Color(hex: 0xC8A3DE)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xBD8D57), soundboardEdge: Color(hex: 0x744C26),
+                ebony: Color(hex: 0x17120F), ebonyLight: Color(hex: 0x29201B), ebonyDark: Color(hex: 0x0B0807),
+                rosetteRing: Color(hex: 0xD4A64E), inlayStripe: Color(hex: 0xECE2CF), sadaf: Color(hex: 0xEFE5D4),
+                raqma: Color(hex: 0x2B1C14), bassString: Color(hex: 0xCF9342), trebleString: Color(hex: 0xDDE5EF),
+                pegWoodLight: Color(hex: 0x573924), pegWoodDark: Color(hex: 0x140B06), pegCollar: Color(hex: 0xE1B760),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
         ),
         SayrPalette(
-            id: "andalusia_obsidian",
-            name: "Andalusia Obsidian",
-            ground: Color(red: 0.045, green: 0.058, blue: 0.078),
-            panel: Color(red: 0.078, green: 0.098, blue: 0.132),
-            elevated: Color(red: 0.115, green: 0.142, blue: 0.188),
-            ink: Color(red: 0.935, green: 0.950, blue: 0.975),
-            muted: Color(red: 0.670, green: 0.725, blue: 0.805),
-            brass: Color(red: 0.918, green: 0.765, blue: 0.455),
-            micro: Color(red: 0.560, green: 0.835, blue: 0.760),
-            accentBlue: Color(red: 0.495, green: 0.745, blue: 0.960),
-            line: Color.white.opacity(0.14)
+            id: "cairo_night",
+            name: "Cairo",
+            fullTitle: "Cairo · Shamsa & Índigo",
+            ornamentTag: "Shamsa · Fluido",
+            subtitle: "Abeto claro anatólio, espelho ardósia & prata-azul",
+            isLight: false,
+            defaultArch: .fluid,
+            ground: Color(hex: 0x0B1017),
+            panel: Color(hex: 0x121923),
+            elevated: Color(hex: 0x182230),
+            control: Color(hex: 0x202D3F),
+            ink: Color(hex: 0xEDF2F7),
+            muted: Color(hex: 0xA8B7C9),
+            brass: Color(hex: 0xE3BC6B),
+            micro: Color(hex: 0xC9A3DE),
+            accentBlue: Color(hex: 0x73BFE3),
+            statusOk: Color(hex: 0x57CF98),
+            statusWarn: Color(hex: 0xE6AA57),
+            statusDanger: Color(hex: 0xE37878),
+            line: Color(hex: 0xDCEAF8, alpha: 0.12),
+            lineStrong: Color(hex: 0xE3BC6B, alpha: 0.36),
+            swatches: [Color(hex: 0x0B1017), Color(hex: 0x182230), Color(hex: 0xE3BC6B), Color(hex: 0x73BFE3), Color(hex: 0xC9A3DE)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xD9C6A3), soundboardEdge: Color(hex: 0x85704E),
+                ebony: Color(hex: 0x101826), ebonyLight: Color(hex: 0x1F2D45), ebonyDark: Color(hex: 0x070C14),
+                rosetteRing: Color(hex: 0xE2BD6D), inlayStripe: Color(hex: 0xDFEEF9), sadaf: Color(hex: 0xA9D4EA),
+                raqma: Color(hex: 0x182334), bassString: Color(hex: 0xD8B26A), trebleString: Color(hex: 0xE4F0FB),
+                pegWoodLight: Color(hex: 0x2B3E5A), pegWoodDark: Color(hex: 0x0A101A), pegCollar: Color(hex: 0xA9D4EA),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
         ),
         SayrPalette(
-            id: "damascus_cedar",
-            name: "Damascus Cedar",
-            ground: Color(red: 0.092, green: 0.055, blue: 0.048),
-            panel: Color(red: 0.138, green: 0.086, blue: 0.074),
-            elevated: Color(red: 0.188, green: 0.118, blue: 0.102),
-            ink: Color(red: 0.968, green: 0.922, blue: 0.878),
-            muted: Color(red: 0.785, green: 0.680, blue: 0.625),
-            brass: Color(red: 0.935, green: 0.685, blue: 0.405),
-            micro: Color(red: 0.885, green: 0.590, blue: 0.695),
-            accentBlue: Color(red: 0.585, green: 0.785, blue: 0.840),
-            line: Color.white.opacity(0.14)
+            id: "istanbul_ebony",
+            name: "Istambul",
+            fullTitle: "Istambul · Tulipa & Laca",
+            ornamentTag: "Tulipa · Editorial",
+            subtitle: "Superfície carmesim profunda, ouro suave e serifa",
+            isLight: false,
+            defaultArch: .editorial,
+            ground: Color(hex: 0x140D10),
+            panel: Color(hex: 0x1D1317),
+            elevated: Color(hex: 0x26191E),
+            control: Color(hex: 0x312027),
+            ink: Color(hex: 0xF5ECEE),
+            muted: Color(hex: 0xC9B2B9),
+            brass: Color(hex: 0xE3B96D),
+            micro: Color(hex: 0xDDA1BC),
+            accentBlue: Color(hex: 0x80BDDC),
+            statusOk: Color(hex: 0x5DCE98),
+            statusWarn: Color(hex: 0xE6A855),
+            statusDanger: Color(hex: 0xE87B88),
+            line: Color(hex: 0xF5E4EA, alpha: 0.13),
+            lineStrong: Color(hex: 0xE3B96D, alpha: 0.36),
+            swatches: [Color(hex: 0x140D10), Color(hex: 0x26191E), Color(hex: 0xE3B96D), Color(hex: 0x80BDDC), Color(hex: 0xDDA1BC)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xC78C6C), soundboardEdge: Color(hex: 0x6E322E),
+                ebony: Color(hex: 0x1E0E14), ebonyLight: Color(hex: 0x331823), ebonyDark: Color(hex: 0x0E0609),
+                rosetteRing: Color(hex: 0xEBB65E), inlayStripe: Color(hex: 0xF5E2E8), sadaf: Color(hex: 0xF5DCE4),
+                raqma: Color(hex: 0x3A1624), bassString: Color(hex: 0xDB9C58), trebleString: Color(hex: 0xF2E8EC),
+                pegWoodLight: Color(hex: 0x6B293B), pegWoodDark: Color(hex: 0x1B080E), pegCollar: Color(hex: 0xF2C374),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x9B4B86), microGemDark: Color(hex: 0x4E1B42)
+            )
         ),
         SayrPalette(
-            id: "istanbul_bosphorus",
-            name: "Istanbul Bosphorus",
-            ground: Color(red: 0.045, green: 0.078, blue: 0.082),
-            panel: Color(red: 0.074, green: 0.122, blue: 0.128),
-            elevated: Color(red: 0.108, green: 0.168, blue: 0.176),
-            ink: Color(red: 0.925, green: 0.962, blue: 0.955),
-            muted: Color(red: 0.665, green: 0.765, blue: 0.755),
-            brass: Color(red: 0.895, green: 0.760, blue: 0.450),
-            micro: Color(red: 0.745, green: 0.685, blue: 0.925),
-            accentBlue: Color(red: 0.440, green: 0.840, blue: 0.820),
-            line: Color.white.opacity(0.14)
+            id: "baghdad_cedar",
+            name: "Bagdá",
+            fullTitle: "Bagdá · Astrolábio & Cedro",
+            ornamentTag: "Astrolábio · Facetado",
+            subtitle: "Tampo de cedro vermelho, jacarandá, cobre & esmeralda",
+            isLight: false,
+            defaultArch: .faceted,
+            ground: Color(hex: 0x130F0B),
+            panel: Color(hex: 0x1C1610),
+            elevated: Color(hex: 0x251D16),
+            control: Color(hex: 0x30261D),
+            ink: Color(hex: 0xF4ECE2),
+            muted: Color(hex: 0xC7B5A3),
+            brass: Color(hex: 0xE6AE5C),
+            micro: Color(hex: 0xD1A0B6),
+            accentBlue: Color(hex: 0x7ABED4),
+            statusOk: Color(hex: 0x5FCE96),
+            statusWarn: Color(hex: 0xE6A450),
+            statusDanger: Color(hex: 0xE37770),
+            line: Color(hex: 0xF4E8DA, alpha: 0.13),
+            lineStrong: Color(hex: 0xE6AE5C, alpha: 0.36),
+            swatches: [Color(hex: 0x130F0B), Color(hex: 0x251D16), Color(hex: 0xE6AE5C), Color(hex: 0x7ABED4), Color(hex: 0xD1A0B6)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xBA6C42), soundboardEdge: Color(hex: 0x683219),
+                ebony: Color(hex: 0x1E1410), ebonyLight: Color(hex: 0x302019), ebonyDark: Color(hex: 0x0E0806),
+                rosetteRing: Color(hex: 0xE49D5D), inlayStripe: Color(hex: 0xE8DCC8), sadaf: Color(hex: 0x7CDCB2),
+                raqma: Color(hex: 0x182820), bassString: Color(hex: 0xE09452), trebleString: Color(hex: 0xE8E3D8),
+                pegWoodLight: Color(hex: 0x65331D), pegWoodDark: Color(hex: 0x1C0C06), pegCollar: Color(hex: 0xE8A86A),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
         ),
         SayrPalette(
-            id: "cairo_velvet",
-            name: "Cairo Velvet",
-            ground: Color(red: 0.078, green: 0.052, blue: 0.095),
-            panel: Color(red: 0.118, green: 0.082, blue: 0.145),
-            elevated: Color(red: 0.162, green: 0.115, blue: 0.198),
-            ink: Color(red: 0.955, green: 0.925, blue: 0.975),
-            muted: Color(red: 0.745, green: 0.690, blue: 0.800),
-            brass: Color(red: 0.915, green: 0.745, blue: 0.455),
-            micro: Color(red: 0.875, green: 0.605, blue: 0.865),
-            accentBlue: Color(red: 0.560, green: 0.740, blue: 0.945),
-            line: Color.white.opacity(0.14)
+            id: "isfahan_lapis",
+            name: "Isfahan",
+            fullTitle: "Isfahan · Girih & Lápis",
+            ornamentTag: "Girih · Facetado",
+            subtitle: "Lápis-lazúli safávida, ouro 24k & turquesa Firuze",
+            isLight: false,
+            defaultArch: .faceted,
+            ground: Color(hex: 0x0C121E),
+            panel: Color(hex: 0x131C2E),
+            elevated: Color(hex: 0x1A263D),
+            control: Color(hex: 0x22314F),
+            ink: Color(hex: 0xEDF2FA),
+            muted: Color(hex: 0xAABBD4),
+            brass: Color(hex: 0xE3BF6E),
+            micro: Color(hex: 0xBEA6E6),
+            accentBlue: Color(hex: 0x6BC9C4),
+            statusOk: Color(hex: 0x5BD19D),
+            statusWarn: Color(hex: 0xE6AD5A),
+            statusDanger: Color(hex: 0xE67C84),
+            line: Color(hex: 0xDAE6FA, alpha: 0.14),
+            lineStrong: Color(hex: 0x6BC9C4, alpha: 0.36),
+            swatches: [Color(hex: 0x0C121E), Color(hex: 0x1A263D), Color(hex: 0xE3BF6E), Color(hex: 0x6BC9C4), Color(hex: 0xBEA6E6)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xB89054), soundboardEdge: Color(hex: 0x5C4223),
+                ebony: Color(hex: 0x0E182C), ebonyLight: Color(hex: 0x1C2D4F), ebonyDark: Color(hex: 0x060C18),
+                rosetteRing: Color(hex: 0xE5B95A), inlayStripe: Color(hex: 0x6FD1D4), sadaf: Color(hex: 0xF2E5C6),
+                raqma: Color(hex: 0x1B2C4C), bassString: Color(hex: 0xD9A44A), trebleString: Color(hex: 0xDFEEF7),
+                pegWoodLight: Color(hex: 0x264275), pegWoodDark: Color(hex: 0x091224), pegCollar: Color(hex: 0x6FD1D4),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
+        ),
+        SayrPalette(
+            id: "aleppo_obsidian",
+            name: "Alepo",
+            fullTitle: "Alepo · Hexagrama & Basalto",
+            ornamentTag: "Hexagrama · Monolito",
+            subtitle: "Basalto grafite, madrepérola fria & bronze técnico",
+            isLight: false,
+            defaultArch: .monolith,
+            ground: Color(hex: 0x0F1215),
+            panel: Color(hex: 0x171B20),
+            elevated: Color(hex: 0x1F252C),
+            control: Color(hex: 0x293038),
+            ink: Color(hex: 0xEFF3F6),
+            muted: Color(hex: 0xAEB9C4),
+            brass: Color(hex: 0xDCC07B),
+            micro: Color(hex: 0xB8A8E0),
+            accentBlue: Color(hex: 0x7DC0E3),
+            statusOk: Color(hex: 0x58CF98),
+            statusWarn: Color(hex: 0xE3AA56),
+            statusDanger: Color(hex: 0xE37878),
+            line: Color(hex: 0xE2ECF5, alpha: 0.12),
+            lineStrong: Color(hex: 0xDCC07B, alpha: 0.34),
+            swatches: [Color(hex: 0x0F1215), Color(hex: 0x1F252C), Color(hex: 0xDCC07B), Color(hex: 0x7DC0E3), Color(hex: 0xB8A8E0)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0x8A929E), soundboardEdge: Color(hex: 0x414954),
+                ebony: Color(hex: 0x14191F), ebonyLight: Color(hex: 0x242D36), ebonyDark: Color(hex: 0x090C0F),
+                rosetteRing: Color(hex: 0xE0BC6C), inlayStripe: Color(hex: 0xE4ECF2), sadaf: Color(hex: 0xE4EDF5),
+                raqma: Color(hex: 0x252C36), bassString: Color(hex: 0xCFA862), trebleString: Color(hex: 0xE4EDF6),
+                pegWoodLight: Color(hex: 0x36414C), pegWoodDark: Color(hex: 0x0E1217), pegCollar: Color(hex: 0xD6E2EC),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
+        ),
+        SayrPalette(
+            id: "chiaroscuro",
+            name: "Chiaroscuro",
+            fullTitle: "Chiaroscuro · Abertura & Ébano",
+            ornamentTag: "Abertura · Monolito",
+            subtitle: "Preto absoluto de concerto, ouro luminoso e alto contraste",
+            isLight: false,
+            defaultArch: .monolith,
+            ground: Color(hex: 0x080808),
+            panel: Color(hex: 0x111111),
+            elevated: Color(hex: 0x1A1A1A),
+            control: Color(hex: 0x242424),
+            ink: Color(hex: 0xF5F5F5),
+            muted: Color(hex: 0xB5B5B5),
+            brass: Color(hex: 0xE5C87A),
+            micro: Color(hex: 0xCCAEE6),
+            accentBlue: Color(hex: 0x82BFE8),
+            statusOk: Color(hex: 0x5CD69A),
+            statusWarn: Color(hex: 0xE8B058),
+            statusDanger: Color(hex: 0xE87A7A),
+            line: Color.white.opacity(0.13),
+            lineStrong: Color(hex: 0xE5C87A, alpha: 0.38),
+            swatches: [Color(hex: 0x080808), Color(hex: 0x1A1A1A), Color(hex: 0xE5C87A), Color(hex: 0x82BFE8), Color(hex: 0xCCAEE6)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0x302C2A), soundboardEdge: Color(hex: 0x121114),
+                ebony: Color(hex: 0x070709), ebonyLight: Color(hex: 0x18181F), ebonyDark: Color(hex: 0x010102),
+                rosetteRing: Color(hex: 0xF4C86A), inlayStripe: Color(hex: 0xF5EBD4), sadaf: Color(hex: 0xF4C86A),
+                raqma: Color(hex: 0x131116), bassString: Color(hex: 0xF0B956), trebleString: Color(hex: 0xF2F5FA),
+                pegWoodLight: Color(hex: 0x292830), pegWoodDark: Color(hex: 0x060608), pegCollar: Color(hex: 0xF7D078),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
+        ),
+        SayrPalette(
+            id: "samarqand_teal",
+            name: "Samarqand",
+            fullTitle: "Samarqand · Mosaico & Turquesa",
+            ornamentTag: "Mosaico · Facetado",
+            subtitle: "Turquesa mineral profunda, ouro quente & ciano harmônico",
+            isLight: false,
+            defaultArch: .faceted,
+            ground: Color(hex: 0x0A1517),
+            panel: Color(hex: 0x112023),
+            elevated: Color(hex: 0x172B2F),
+            control: Color(hex: 0x1F383D),
+            ink: Color(hex: 0xEAF4F4),
+            muted: Color(hex: 0xA3BEBE),
+            brass: Color(hex: 0xE3BC6D),
+            micro: Color(hex: 0xC9A6E0),
+            accentBlue: Color(hex: 0x70CFE0),
+            statusOk: Color(hex: 0x5BD49E),
+            statusWarn: Color(hex: 0xE6AE5A),
+            statusDanger: Color(hex: 0xE67C7C),
+            line: Color(hex: 0xD6F0F0, alpha: 0.14),
+            lineStrong: Color(hex: 0x70CFE0, alpha: 0.36),
+            swatches: [Color(hex: 0x0A1517), Color(hex: 0x172B2F), Color(hex: 0xE3BC6D), Color(hex: 0x70CFE0), Color(hex: 0xC9A6E0)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0x2D8084), soundboardEdge: Color(hex: 0x124246),
+                ebony: Color(hex: 0x0B2024), ebonyLight: Color(hex: 0x15363C), ebonyDark: Color(hex: 0x051113),
+                rosetteRing: Color(hex: 0xF2C45E), inlayStripe: Color(hex: 0xD4F5F2), sadaf: Color(hex: 0x94ECE6),
+                raqma: Color(hex: 0x122E33), bassString: Color(hex: 0xE4B054), trebleString: Color(hex: 0xE0F7F6),
+                pegWoodLight: Color(hex: 0x1B4F54), pegWoodDark: Color(hex: 0x071A1C), pegCollar: Color(hex: 0x7AE3DC),
+                rootGem: Color(hex: 0xB92B2B), rootGemDark: Color(hex: 0x6E1616),
+                ghammazGem: Color(hex: 0xC6831C), ghammazGemDark: Color(hex: 0x6D4309),
+                fixedGem: Color(hex: 0x3B5984), microGem: Color(hex: 0x8B4DB8), microGemDark: Color(hex: 0x481E6B)
+            )
+        ),
+
+        // ==================== 8 CLAROS ====================
+        SayrPalette(
+            id: "fez_ivory",
+            name: "Fez",
+            fullTitle: "Fez · Zellige & Marfim",
+            ornamentTag: "Zellige · Facetado",
+            subtitle: "Estuque marfim Tadelakt, ocre e azul-Fez de alta leitura",
+            isLight: true,
+            defaultArch: .faceted,
+            ground: Color(hex: 0xF2EDE4),
+            panel: Color(hex: 0xE8E1D5),
+            elevated: Color(hex: 0xF9F6F0),
+            control: Color(hex: 0xDCD3C3),
+            ink: Color(hex: 0x1C1712),
+            muted: Color(hex: 0x52493F),
+            brass: Color(hex: 0x7C4D0E),
+            micro: Color(hex: 0x652E8A),
+            accentBlue: Color(hex: 0x165285),
+            statusOk: Color(hex: 0x136641),
+            statusWarn: Color(hex: 0x854A0A),
+            statusDanger: Color(hex: 0x9E2424),
+            line: Color(hex: 0x1C1712, alpha: 0.14),
+            lineStrong: Color(hex: 0x7C4D0E, alpha: 0.38),
+            swatches: [Color(hex: 0xF2EDE4), Color(hex: 0xF9F6F0), Color(hex: 0x7C4D0E), Color(hex: 0x165285), Color(hex: 0x652E8A)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xD6A464), soundboardEdge: Color(hex: 0x95612C),
+                ebony: Color(hex: 0x241711), ebonyLight: Color(hex: 0x39251B), ebonyDark: Color(hex: 0x130B07),
+                rosetteRing: Color(hex: 0xB87D2A), inlayStripe: Color(hex: 0xF6ECD8), sadaf: Color(hex: 0xF2E4C8),
+                raqma: Color(hex: 0x452718), bassString: Color(hex: 0xC98634), trebleString: Color(hex: 0xF4EFE6),
+                pegWoodLight: Color(hex: 0x784523), pegWoodDark: Color(hex: 0x241207), pegCollar: Color(hex: 0xE3B254),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "tezhip_parchment",
+            name: "Tezhip",
+            fullTitle: "Tezhip · Iluminura & Pergaminho",
+            ornamentTag: "Iluminura · Editorial",
+            subtitle: "Papel Ahar creme, sépia caligráfica & ouro fosco",
+            isLight: true,
+            defaultArch: .editorial,
+            ground: Color(hex: 0xF2EADC),
+            panel: Color(hex: 0xE7DDC9),
+            elevated: Color(hex: 0xFAF5EB),
+            control: Color(hex: 0xDBD0B8),
+            ink: Color(hex: 0x21180E),
+            muted: Color(hex: 0x574835),
+            brass: Color(hex: 0x7E490A),
+            micro: Color(hex: 0x702A73),
+            accentBlue: Color(hex: 0x175080),
+            statusOk: Color(hex: 0x14663F),
+            statusWarn: Color(hex: 0x82480A),
+            statusDanger: Color(hex: 0x9E2328),
+            line: Color(hex: 0x21180E, alpha: 0.15),
+            lineStrong: Color(hex: 0x7E490A, alpha: 0.40),
+            swatches: [Color(hex: 0xF2EADC), Color(hex: 0xFAF5EB), Color(hex: 0x7E490A), Color(hex: 0x175080), Color(hex: 0x702A73)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xE4D3B3), soundboardEdge: Color(hex: 0xB09164),
+                ebony: Color(hex: 0x1D2530), ebonyLight: Color(hex: 0x2F3C4E), ebonyDark: Color(hex: 0x10151C),
+                rosetteRing: Color(hex: 0xC48D2D), inlayStripe: Color(hex: 0xFAF3E4), sadaf: Color(hex: 0xFCF7EC),
+                raqma: Color(hex: 0x4A241D), bassString: Color(hex: 0xC88D32), trebleString: Color(hex: 0xE8EFF7),
+                pegWoodLight: Color(hex: 0x384F6E), pegWoodDark: Color(hex: 0x111A27), pegCollar: Color(hex: 0xE0AC44),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "kufic_linen",
+            name: "Kufic",
+            fullTitle: "Kufic · Labirinto & Linho",
+            ornamentTag: "Labirinto · Monolito",
+            subtitle: "Linho frio ortogonal, nanquim carvão & bronze escovado",
+            isLight: true,
+            defaultArch: .monolith,
+            ground: Color(hex: 0xF1F2F4),
+            panel: Color(hex: 0xE6E8EC),
+            elevated: Color(hex: 0xFAFAFA),
+            control: Color(hex: 0xD8DCE3),
+            ink: Color(hex: 0x14171C),
+            muted: Color(hex: 0x4A515C),
+            brass: Color(hex: 0x6E4B10),
+            micro: Color(hex: 0x58308C),
+            accentBlue: Color(hex: 0x145082),
+            statusOk: Color(hex: 0x136643),
+            statusWarn: Color(hex: 0x82490A),
+            statusDanger: Color(hex: 0x9E2328),
+            line: Color(hex: 0x14171C, alpha: 0.15),
+            lineStrong: Color(hex: 0x14171C, alpha: 0.34),
+            swatches: [Color(hex: 0xF1F2F4), Color(hex: 0xFAFAFA), Color(hex: 0x6E4B10), Color(hex: 0x145082), Color(hex: 0x58308C)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xE6DFD0), soundboardEdge: Color(hex: 0xBEB095),
+                ebony: Color(hex: 0x232730), ebonyLight: Color(hex: 0x363C4A), ebonyDark: Color(hex: 0x12151A),
+                rosetteRing: Color(hex: 0x8C5A20), inlayStripe: Color(hex: 0xF5F5F2), sadaf: Color(hex: 0xD2DCE8),
+                raqma: Color(hex: 0x353942), bassString: Color(hex: 0xA6753D), trebleString: Color(hex: 0xEEF2F6),
+                pegWoodLight: Color(hex: 0x404654), pegWoodDark: Color(hex: 0x12141A), pegCollar: Color(hex: 0xC49558),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "andalus_sand",
+            name: "Andalus",
+            fullTitle: "Andalus · Arco & Terracota",
+            ornamentTag: "Arco · Editorial",
+            subtitle: "Cipreste solar, golpeador terracota & azul azulejo",
+            isLight: true,
+            defaultArch: .editorial,
+            ground: Color(hex: 0xF3EAE2),
+            panel: Color(hex: 0xE8DCD1),
+            elevated: Color(hex: 0xFBF6F1),
+            control: Color(hex: 0xDBCCBE),
+            ink: Color(hex: 0x221610),
+            muted: Color(hex: 0x59463B),
+            brass: Color(hex: 0x854312),
+            micro: Color(hex: 0x732C70),
+            accentBlue: Color(hex: 0x16537D),
+            statusOk: Color(hex: 0x15633E),
+            statusWarn: Color(hex: 0x85450A),
+            statusDanger: Color(hex: 0x9C2424),
+            line: Color(hex: 0x221610, alpha: 0.15),
+            lineStrong: Color(hex: 0x854312, alpha: 0.38),
+            swatches: [Color(hex: 0xF3EAE2), Color(hex: 0xFBF6F1), Color(hex: 0x854312), Color(hex: 0x16537D), Color(hex: 0x732C70)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xE5C696), soundboardEdge: Color(hex: 0xAA7745),
+                ebony: Color(hex: 0x2D1C15), ebonyLight: Color(hex: 0x452C21), ebonyDark: Color(hex: 0x180E0A),
+                rosetteRing: Color(hex: 0xB8502E), inlayStripe: Color(hex: 0xF8F0E2), sadaf: Color(hex: 0x6CA0CF),
+                raqma: Color(hex: 0x6B2F1C), bassString: Color(hex: 0xCC7A3D), trebleString: Color(hex: 0xF7F3EB),
+                pegWoodLight: Color(hex: 0x8A4227), pegWoodDark: Color(hex: 0x2B1209), pegCollar: Color(hex: 0xE09A5C),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "cordoba_stone",
+            name: "Córdoba",
+            fullTitle: "Córdoba · Nervuras & Calcário",
+            ornamentTag: "Nervuras · Editorial",
+            subtitle: "Calcário claro, linhas arquitetônicas & bronze suave",
+            isLight: true,
+            defaultArch: .editorial,
+            ground: Color(hex: 0xEEECE7),
+            panel: Color(hex: 0xE3E0D8),
+            elevated: Color(hex: 0xF7F6F2),
+            control: Color(hex: 0xD6D2C7),
+            ink: Color(hex: 0x1C1A17),
+            muted: Color(hex: 0x504C45),
+            brass: Color(hex: 0x754A12),
+            micro: Color(hex: 0x663182),
+            accentBlue: Color(hex: 0x174E7C),
+            statusOk: Color(hex: 0x156341),
+            statusWarn: Color(hex: 0x82480A),
+            statusDanger: Color(hex: 0x9E2424),
+            line: Color(hex: 0x1C1A17, alpha: 0.15),
+            lineStrong: Color(hex: 0x754A12, alpha: 0.36),
+            swatches: [Color(hex: 0xEEECE7), Color(hex: 0xF7F6F2), Color(hex: 0x754A12), Color(hex: 0x174E7C), Color(hex: 0x663182)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xC9975A), soundboardEdge: Color(hex: 0x7A4D22),
+                ebony: Color(hex: 0x231812), ebonyLight: Color(hex: 0x38271D), ebonyDark: Color(hex: 0x120C08),
+                rosetteRing: Color(hex: 0xB36E28), inlayStripe: Color(hex: 0xF2E6D0), sadaf: Color(hex: 0xF4EAD8),
+                raqma: Color(hex: 0x3F2214), bassString: Color(hex: 0xC78538), trebleString: Color(hex: 0xF2EBE0),
+                pegWoodLight: Color(hex: 0x694022), pegWoodDark: Color(hex: 0x1D1007), pegCollar: Color(hex: 0xDFA450),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "nile_papyrus",
+            name: "Nilo",
+            fullTitle: "Nilo · Lótus & Papiro",
+            ornamentTag: "Lótus · Fluido",
+            subtitle: "Papiro mineral sereno, cedro mel & leitura descansada",
+            isLight: true,
+            defaultArch: .fluid,
+            ground: Color(hex: 0xEDF2EC),
+            panel: Color(hex: 0xE0E8DF),
+            elevated: Color(hex: 0xF7FAF6),
+            control: Color(hex: 0xD2DDD0),
+            ink: Color(hex: 0x141E16),
+            muted: Color(hex: 0x425446),
+            brass: Color(hex: 0x6B4D0E),
+            micro: Color(hex: 0x613085),
+            accentBlue: Color(hex: 0x14547A),
+            statusOk: Color(hex: 0x12633C),
+            statusWarn: Color(hex: 0x80480A),
+            statusDanger: Color(hex: 0x9C2424),
+            line: Color(hex: 0x141E16, alpha: 0.14),
+            lineStrong: Color(hex: 0x12633C, alpha: 0.36),
+            swatches: [Color(hex: 0xEDF2EC), Color(hex: 0xF7FAF6), Color(hex: 0x6B4D0E), Color(hex: 0x14547A), Color(hex: 0x613085)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xCFA266), soundboardEdge: Color(hex: 0x855A2C),
+                ebony: Color(hex: 0x162720), ebonyLight: Color(hex: 0x254035), ebonyDark: Color(hex: 0x0B1611),
+                rosetteRing: Color(hex: 0x187C64), inlayStripe: Color(hex: 0xF3ECDC), sadaf: Color(hex: 0xF5F0E2),
+                raqma: Color(hex: 0x1D453B), bassString: Color(hex: 0xC2863A), trebleString: Color(hex: 0xF4F2EA),
+                pegWoodLight: Color(hex: 0x245749), pegWoodDark: Color(hex: 0x0A1C17), pegCollar: Color(hex: 0xD9A857),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "levant_marble",
+            name: "Levante",
+            fullTitle: "Levante · Ablaq & Mármore",
+            ornamentTag: "Ablaq · Monolito",
+            subtitle: "Mármore suave, contraste violeta & ocre arquitetônico",
+            isLight: true,
+            defaultArch: .monolith,
+            ground: Color(hex: 0xF2EEF2),
+            panel: Color(hex: 0xE7E1E7),
+            elevated: Color(hex: 0xFAF8FA),
+            control: Color(hex: 0xDAD2DA),
+            ink: Color(hex: 0x1E161E),
+            muted: Color(hex: 0x534653),
+            brass: Color(hex: 0x754910),
+            micro: Color(hex: 0x69298A),
+            accentBlue: Color(hex: 0x174E82),
+            statusOk: Color(hex: 0x146340),
+            statusWarn: Color(hex: 0x82480A),
+            statusDanger: Color(hex: 0x9C232B),
+            line: Color(hex: 0x1E161E, alpha: 0.14),
+            lineStrong: Color(hex: 0x69298A, alpha: 0.36),
+            swatches: [Color(hex: 0xF2EEF2), Color(hex: 0xFAF8FA), Color(hex: 0x754910), Color(hex: 0x174E82), Color(hex: 0x69298A)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xD5C6D4), soundboardEdge: Color(hex: 0x8F798E),
+                ebony: Color(hex: 0x241826), ebonyLight: Color(hex: 0x3A273D), ebonyDark: Color(hex: 0x120B14),
+                rosetteRing: Color(hex: 0x8C4E96), inlayStripe: Color(hex: 0xF5EEF5), sadaf: Color(hex: 0xEFE4F2),
+                raqma: Color(hex: 0x382132), bassString: Color(hex: 0xB8844C), trebleString: Color(hex: 0xF4EEF7),
+                pegWoodLight: Color(hex: 0x57365C), pegWoodDark: Color(hex: 0x180D1A), pegCollar: Color(hex: 0xD6A468),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
+        ),
+        SayrPalette(
+            id: "bosphorus_day",
+            name: "Bósforo",
+            fullTitle: "Bósforo · Rosa Náutica & Safira",
+            ornamentTag: "Rosa Náutica · Fluido",
+            subtitle: "Porcelana clara diurna, azul safira & latão solar",
+            isLight: true,
+            defaultArch: .fluid,
+            ground: Color(hex: 0xECF1F6),
+            panel: Color(hex: 0xDFE7EF),
+            elevated: Color(hex: 0xF7FAFC),
+            control: Color(hex: 0xD0DCE8),
+            ink: Color(hex: 0x121C26),
+            muted: Color(hex: 0x415263),
+            brass: Color(hex: 0x734A0E),
+            micro: Color(hex: 0x5B2F8F),
+            accentBlue: Color(hex: 0x125088),
+            statusOk: Color(hex: 0x126341),
+            statusWarn: Color(hex: 0x82480A),
+            statusDanger: Color(hex: 0x9E2229),
+            line: Color(hex: 0x121C26, alpha: 0.14),
+            lineStrong: Color(hex: 0x125088, alpha: 0.36),
+            swatches: [Color(hex: 0xECF1F6), Color(hex: 0xF7FAFC), Color(hex: 0x734A0E), Color(hex: 0x125088), Color(hex: 0x5B2F8F)],
+            luthier: LuthierColors(
+                soundboard: Color(hex: 0xDFD0B4), soundboardEdge: Color(hex: 0xAB8B5E),
+                ebony: Color(hex: 0x162436), ebonyLight: Color(hex: 0x263C57), ebonyDark: Color(hex: 0x0C1521),
+                rosetteRing: Color(hex: 0x1F5DA8), inlayStripe: Color(hex: 0xF5F2EA), sadaf: Color(hex: 0xF8F5EE),
+                raqma: Color(hex: 0x1D3557), bassString: Color(hex: 0xC77D1E), trebleString: Color(hex: 0xDCE6F2),
+                pegWoodLight: Color(hex: 0x2C4C78), pegWoodDark: Color(hex: 0x0E1B2E), pegCollar: Color(hex: 0xE3A634),
+                rootGem: Color(hex: 0xB82828), rootGemDark: Color(hex: 0x6E1414),
+                ghammazGem: Color(hex: 0xBD7915), ghammazGemDark: Color(hex: 0x693E06),
+                fixedGem: Color(hex: 0x345480), microGem: Color(hex: 0x7B3FA8), microGemDark: Color(hex: 0x431B63)
+            )
         )
     ]
 
     public static func find(_ id: String) -> SayrPalette {
-        all.first { $0.id == id } ?? all[0]
+        // Legacy ID migration from v1/v2
+        let mapped: String
+        switch id {
+        case "baghdad_night", "layl": mapped = "damascus_oud"
+        case "andalusia_obsidian": mapped = "cairo_night"
+        case "damascus_cedar": mapped = "baghdad_cedar"
+        case "istanbul_bosphorus": mapped = "samarqand_teal"
+        case "cairo_velvet": mapped = "istanbul_ebony"
+        default: mapped = id
+        }
+        return all.first { $0.id == mapped } ?? all[0]
     }
 }

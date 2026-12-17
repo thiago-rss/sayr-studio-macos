@@ -73,6 +73,10 @@ public struct InstrumentTuning: Identifiable, Hashable {
     public let id: String
     public let name: String
     public let courses: [StringCourse]
+
+    public var openQuarterTones: [Int] {
+        courses.map { $0.openQ }
+    }
 }
 
 public enum MicrotonalTheory {
