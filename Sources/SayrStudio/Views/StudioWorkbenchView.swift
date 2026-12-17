@@ -96,7 +96,7 @@ struct StudioWorkbenchView: View {
 
                 // Compact pill collapse button
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
                         if let onCollapse = onCollapse {
                             onCollapse()
                         } else {
@@ -148,34 +148,13 @@ struct StudioWorkbenchView: View {
             .padding(.vertical, 13)
             .frame(height: contentHeight)
         }
-        .background(
-            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            p.panel.opacity(p.isLight ? 0.82 : 0.68),
-                            p.elevated.opacity(p.isLight ? 0.68 : 0.54)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: sheetRadius,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.62 : 0.52,
+            shadowRadius: 22
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            p.isLight ? Color.white.opacity(0.75) : Color.white.opacity(0.14),
-                            p.line.opacity(0.45)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.9
-                )
-        )
-        .shadow(color: p.stageShadow.opacity(p.isLight ? 0.22 : 0.45), radius: 22, y: 10)
     }
 
     private func tabPill(_ tab: WorkbenchTab, palette p: SayrPalette, arch: SayrArchitecture) -> some View {

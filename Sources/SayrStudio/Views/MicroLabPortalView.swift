@@ -69,8 +69,13 @@ struct MicroLabPortalView: View {
                                     labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
                                 }
                                 .padding(2)
-                                .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.58 : 0.42)))
-                                .overlay(Capsule().stroke(p.ink.opacity(0.11), lineWidth: 0.8))
+                                .sayrSmokeGlass(
+                                    palette: p,
+                                    cornerRadius: 999,
+                                    material: .hudWindow,
+                                    tintOpacity: p.isLight ? 0.54 : 0.42,
+                                    shadowRadius: 8
+                                )
 
                                 Spacer()
 
@@ -154,8 +159,13 @@ struct MicroLabPortalView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5.5)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.60 : 0.44)))
-                    .overlay(Capsule().stroke(p.ink.opacity(0.11), lineWidth: 0.8))
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.56 : 0.44,
+                        shadowRadius: 10
+                    )
 
                     // Borderless Sculptural 24-TET Concert Keyboard
                     sculpturalMicrotonalKeyboard(palette: p, entity: entity)
@@ -175,7 +185,7 @@ struct MicroLabPortalView: View {
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { ui.showDeck = true }
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) { ui.showDeck = true }
                 } label: {
                     HStack(spacing: 10) {
                         Text("Sobre a Escala · Acordes · Dossiês")
@@ -191,8 +201,14 @@ struct MicroLabPortalView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.70 : 0.54)))
-                    .overlay(Capsule().stroke(p.brass.opacity(0.32), lineWidth: 0.9))
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.60 : 0.48,
+                        borderAccent: p.brass.opacity(0.36),
+                        shadowRadius: 14
+                    )
                 }
                 .buttonStyle(.plain)
             }
@@ -867,6 +883,7 @@ struct MicroLabPortalView: View {
                     at: CGPoint(x: center.x, y: center.y + 12)
                 )
             }
+            .drawingGroup()
             .frame(width: size, height: size)
             .contentShape(Circle())
             .gesture(

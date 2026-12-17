@@ -112,6 +112,7 @@ struct OudPortalView: View {
                                         formId: activeFormId
                                     )
                                 }
+                                .drawingGroup()
                                 .shadow(color: p.stageShadow, radius: 20, y: 12)
                                 .contentShape(Rectangle())
                                 .onContinuousHover { phase in
@@ -163,9 +164,14 @@ struct OudPortalView: View {
                                 }
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 5.5)
-                                .background(Capsule().fill(p.panel.opacity(0.94)))
-                                .overlay(Capsule().stroke(p.brass.opacity(0.48), lineWidth: 0.9))
-                                .shadow(color: p.stageShadow, radius: 10, y: 4)
+                                .sayrSmokeGlass(
+                                    palette: p,
+                                    cornerRadius: 999,
+                                    material: .popover,
+                                    tintOpacity: p.isLight ? 0.72 : 0.64,
+                                    borderAccent: p.brass.opacity(0.48),
+                                    shadowRadius: 10
+                                )
                                 .position(
                                     x: min(max(130, ui.hoverPoint.x), max(130, geo.size.width - 130)),
                                     y: max(22, ui.hoverPoint.y - 28)
@@ -181,7 +187,7 @@ struct OudPortalView: View {
                     // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar)
                     HStack(spacing: 6) {
                         stageToolbarPill("Pauta", icon: "music.quarternote.3", active: state.showStaffAboveNeck, palette: p) {
-                            withAnimation(.easeInOut(duration: 0.18)) { state.showStaffAboveNeck.toggle() }
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                         }
                         stageToolbarPill("Guias 24-TET", icon: "ruler", active: state.showNeckGuides, palette: p) {
                             state.showNeckGuides.toggle()
@@ -193,13 +199,18 @@ struct OudPortalView: View {
                             state.leftHandedMode.toggle(); state.persistPrefs()
                         }
                         stageToolbarPill(state.workbenchOpen ? "Ocultar Teoria" : "Teoria", icon: "book", active: state.workbenchOpen, palette: p) {
-                            withAnimation(.easeInOut(duration: 0.18)) { state.workbenchOpen.toggle() }
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.workbenchOpen.toggle() }
                         }
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.62 : 0.44)))
-                    .overlay(Capsule().stroke(p.ink.opacity(p.isLight ? 0.10 : 0.12), lineWidth: 0.85))
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.54 : 0.42,
+                        shadowRadius: 10
+                    )
 
                     // Inline Interactive Cadence Step Bar (when entityMode == .cadence)
                     if entity.mode == .cadence, let cad = entity.cadence {
@@ -233,7 +244,7 @@ struct OudPortalView: View {
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                     } else {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
                                 state.workbenchOpen = true
                             }
                         } label: {
@@ -251,9 +262,14 @@ struct OudPortalView: View {
                             }
                             .padding(.horizontal, 18)
                             .padding(.vertical, 9)
-                            .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.70 : 0.54)))
-                            .overlay(Capsule().stroke(p.brass.opacity(0.32), lineWidth: 0.9))
-                            .shadow(color: Color.black.opacity(p.isLight ? 0.08 : 0.28), radius: 14, y: 6)
+                            .sayrSmokeGlass(
+                                palette: p,
+                                cornerRadius: 999,
+                                material: .hudWindow,
+                                tintOpacity: p.isLight ? 0.60 : 0.48,
+                                borderAccent: p.brass.opacity(0.36),
+                                shadowRadius: 14
+                            )
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 4)
@@ -742,8 +758,13 @@ struct OudPortalView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.56 : 0.42)))
-        .overlay(Capsule().stroke(p.line.opacity(0.42), lineWidth: 0.8))
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: 999,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.52 : 0.40,
+            shadowRadius: 10
+        )
     }
 
     // MARK: - Hit Testing & Hover in Virtual 1120×430 Space
