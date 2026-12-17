@@ -119,11 +119,11 @@ struct SanctuaryShellView: View {
                     state.showSanctuary()
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 14, weight: .semibold))
+                        Image(systemName: "square.grid.2x2.fill")
+                            .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(p.brass)
                         if expanded {
-                            Text("Santuário")
+                            Text("Início")
                                 .font(.system(size: 13.5, weight: .bold, design: .serif))
                                 .foregroundStyle(p.ink)
                         }
@@ -135,7 +135,7 @@ struct SanctuaryShellView: View {
                     .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(state.inSanctuary ? p.brass.opacity(0.6) : Color.clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .help("Santuário dos Portais (⌘0)")
+                .help("Tela Inicial (⌘0)")
 
                 if expanded {
                     Button {
@@ -171,9 +171,9 @@ struct SanctuaryShellView: View {
             Divider().overlay(p.line).padding(.vertical, 2)
 
             if expanded {
-                Text("PORTAIS")
+                Text("ESTÚDIOS")
                     .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.6)
+                    .tracking(1.5)
                     .foregroundStyle(p.brass.opacity(0.88))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
@@ -210,27 +210,27 @@ struct SanctuaryShellView: View {
             Divider().overlay(p.line).padding(.vertical, 4)
 
             if expanded {
-                Text("ESPELHOS")
+                Text("TELA DIVIDIDA")
                     .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.6)
+                    .tracking(1.5)
                     .foregroundStyle(p.micro.opacity(0.92))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
             }
 
-            ForEach(MirrorRitual.presets) { ritual in
+            ForEach(MirrorRitual.presets) { preset in
                 Button {
-                    state.launchRitual(ritual)
+                    state.launchRitual(preset)
                 } label: {
                     HStack(spacing: 8) {
-                        Text(ritual.code)
+                        Text(preset.code)
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(p.micro)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
                             .background(RoundedRectangle(cornerRadius: 5).stroke(p.micro.opacity(0.45), lineWidth: 1))
                         if expanded {
-                            Text(ritual.title)
+                            Text(preset.title)
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(p.muted)
                                 .lineLimit(1)
@@ -241,7 +241,7 @@ struct SanctuaryShellView: View {
                     .padding(.horizontal, expanded ? 8 : 2)
                 }
                 .buttonStyle(.plain)
-                .help("Ritual \(ritual.title)")
+                .help("Tela dividida: \(preset.title)")
             }
 
             Spacer()
@@ -391,7 +391,7 @@ struct SanctuaryShellView: View {
                 Button {
                     state.toggleMirror()
                 } label: {
-                    Label("Espelho", systemImage: "rectangle.split.2x1")
+                    Label("Dividir", systemImage: "rectangle.split.2x1")
                         .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
@@ -549,12 +549,12 @@ struct SanctuaryShellView: View {
 
     private func mirrorBar(palette p: SayrPalette, isVertical: Bool) -> some View {
         HStack(spacing: 8) {
-            Text("ESPELHO")
+            Text("PAINEL SECUNDÁRIO")
                 .font(.system(size: 10, weight: .bold))
-                .tracking(1.4)
+                .tracking(1.3)
                 .foregroundStyle(p.brass)
 
-            Picker("Espelho", selection: $state.mirrorPortal) {
+            Picker("Painel Secundário", selection: $state.mirrorPortal) {
                 ForEach(PortalKind.allCases) { portal in
                     Text("\(portal.numeral) · \(portal.title)").tag(portal)
                 }
@@ -652,7 +652,7 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            Text("v5.0 · COREAUDIO DSP")
+            Text(String(format: "v6.0 · C++20 vDSP · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -680,9 +680,9 @@ struct SanctuaryShellView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("ESPELHO DE COMANDOS")
+                    Text("PALETA DE COMANDOS")
                         .font(.system(size: 10, weight: .bold))
-                        .tracking(1.8)
+                        .tracking(1.6)
                         .foregroundStyle(p.brass)
                     Spacer()
                     Button("Fechar") { state.commandMirrorOpen = false }
@@ -690,7 +690,7 @@ struct SanctuaryShellView: View {
                         .controlSize(.small)
                 }
 
-                TextField("Ir para portal, ritual, maqam, tema ou dossiê...", text: $state.cmdQuery)
+                TextField("Buscar estúdio, fluxo dividido, maqam, tema ou dossiê...", text: $state.cmdQuery)
                     .textFieldStyle(.roundedBorder)
 
                 ScrollView {
@@ -708,14 +708,14 @@ struct SanctuaryShellView: View {
                             }
                         }
                         ForEach(PortalKind.allCases.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { portal in
-                            cmdRow(title: "\(portal.numeral) · \(portal.title)", tag: "PORTAL", palette: p) {
+                            cmdRow(title: "\(portal.numeral) · \(portal.title)", tag: "ESTÚDIO", palette: p) {
                                 state.enterPortal(portal)
                                 state.commandMirrorOpen = false
                             }
                         }
-                        ForEach(MirrorRitual.presets.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { ritual in
-                            cmdRow(title: ritual.title, tag: "ESPELHO", palette: p) {
-                                state.launchRitual(ritual)
+                        ForEach(MirrorRitual.presets.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { preset in
+                            cmdRow(title: preset.title, tag: "DIVIDIR", palette: p) {
+                                state.launchRitual(preset)
                                 state.commandMirrorOpen = false
                             }
                         }

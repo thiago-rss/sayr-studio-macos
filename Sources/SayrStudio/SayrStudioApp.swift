@@ -51,8 +51,8 @@ struct SayrStudioApp: App {
                 .disabled(state.lastTake == nil)
             }
 
-            CommandMenu("Portais") {
-                Button("Santuário dos Portais") {
+            CommandMenu("Estúdios") {
+                Button("Tela Inicial") {
                     state.showSanctuary()
                 }
                 .keyboardShortcut("0", modifiers: .command)
@@ -73,25 +73,25 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("j", modifiers: .command)
 
-                Button("Alternar Modo Espelho") {
+                Button("Alternar Tela Dividida") {
                     state.toggleMirror()
                 }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
 
-                Button("Expandir / Recolher Trilho") {
+                Button("Expandir / Recolher Barra Lateral") {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         state.railExpanded.toggle()
                     }
                 }
                 .keyboardShortcut("\\", modifiers: .command)
 
-                Button("Espelho de Comandos") {
+                Button("Paleta de Comandos") {
                     state.commandMirrorOpen.toggle()
                 }
                 .keyboardShortcut("k", modifiers: .command)
             }
 
-            CommandMenu("Ressonância") {
+            CommandMenu("Áudio & Visual") {
                 Button(state.transportRunning ? "Pausar Transporte" : "Iniciar Transporte Sync") {
                     state.toggleTransport()
                 }

@@ -44,11 +44,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
 
     public var subtitle: String {
         switch self {
-        case .oud: return "Braço fretless 24-TET de alta luthieria, pentagrama, acordes, ouvido e repertório."
+        case .oud: return "Braço fretless 24-TET com pentagrama, acordes modais, treino auditivo e repertório."
         case .fretlab: return "Escala trastejada com posições CAGED, acordes modais, bends -50¢ e física 60fps."
-        case .microlab: return "Teclado microtonal 24-TET, astrolábio 360° e import/export Scala (.scl)."
-        case .melograph: return "Traçador YIN de alta precisão em tempo real (microfone, MIDI ou síntese)."
-        case .iqa: return "Roda rítmica circular de 360° editável com pulso acústico em CoreAudio."
+        case .microlab: return "Teclado microtonal 24-TET, diagrama polar 360°, comparador A/B e Scala (.scl)."
+        case .melograph: return "Analisador de entonação YIN em tempo real com estatísticas de precisão (±15¢)."
+        case .iqa: return "Roda rítmica 360° editável com polirritmia Riqq, swing e exportação MIDI GM."
         }
     }
 
@@ -234,11 +234,17 @@ public final class StudioState: ObservableObject {
     @Published public var activePhraseStepIndex: Int = -1
     @Published public var taqsimActiveAct: Int = 0 // 0..3 (Istihlal, Ghammaz, Jawab, Qafla)
 
-    // SayrDSP Core: Proprietary Physical-Modeling & CoreAudio HAL State
+    // SayrDSP Core Phase 2: C++20 Lock-Free Engine + Accelerate vDSP Body IR Convolution
     @Published public var acousticTimbre: AcousticTimbre = .oud
     @Published public var rishaPosition: Double = 0.42
     @Published public var roomAmbience: Double = 0.24
+    @Published public var irMix: Double = 0.58
     @Published public var audioHardware: CoreAudioHardwareStatus = CoreAudioHAL.queryHardwareStatus()
+
+    // Expanded Portal Controls (Iqa' Polyrhythm & Swing, Melograph Freeze)
+    @Published public var iqaPolyrhythmLayer: Int = 0 // 0=Off, 1=Riqq 8ths, 2=Contratempo, 3=3:2
+    @Published public var iqaSwingAmount: Double = 0.0 // 0.0 .. 0.30
+    @Published public var melographFrozen: Bool = false
 
     // Motif Studio (Capture from Neck + 14-bit Microtonal MIDI & MusicXML 4.0)
     @Published public var motifSteps: [MotifStep] = [
@@ -784,7 +790,7 @@ public final class StudioState: ObservableObject {
         mirrorPortal = ritual.mirror
         mirrorOpen = true
         inSanctuary = false
-        whisper("Ritual ativo: \(ritual.title)")
+        whisper("Tela dividida ativa: \(ritual.title)")
     }
 
     public func toggleMirror() {
@@ -819,7 +825,24 @@ public final class StudioState: ObservableObject {
     // MARK: - SayrDSP CoreAudio Physical Modeling & HAL Controls
 
     public func syncAcousticModel() {
-        audio.updateAcousticModel(timbre: acousticTimbre, rishaPosition: rishaPosition, roomAmbience: roomAmbience)
+        audio.updateAcousticModel(timbre: acousticTimbre, rishaPosition: rishaPosition, roomAmbience: roomAmbience, irMix: irMix)
+    }
+
+    public func exportIqaMidiPanel() {
+        let data = MotifExporter.exportIqaMIDI(
+            beats: activeIqaBeats,
+            polyrhythmLayer: iqaPolyrhythmLayer,
+            bpm: bpm,
+            bars: 4,
+            title: "Sayr Iqa - \(currentIqa.name)"
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-iqa-\(currentIqa.id)-\(bpm)bpm.mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("MIDI Percussivo (Ch 10) exportado: \(url.lastPathComponent)")
+        }
     }
 
     public func refreshAudioHardware() {
@@ -914,9 +937,10 @@ public final class StudioState: ObservableObject {
     public func appendPitchSample(_ sample: PitchSample) {
         lastPlayedLabel = sample.noteLabel
         lastPlayedHz = sample.frequencyHz
+        guard !melographFrozen else { return }
         pitchHistory.append(sample)
-        if pitchHistory.count > 110 {
-            pitchHistory.removeFirst(pitchHistory.count - 110)
+        if pitchHistory.count > 120 {
+            pitchHistory.removeFirst(pitchHistory.count - 120)
         }
     }
 
@@ -1026,12 +1050,27 @@ public final class StudioState: ObservableObject {
 
     private func triggerCurrentBeat() {
         guard !activeIqaBeats.isEmpty else { return }
-        let kind = activeIqaBeats[currentIqaStep % activeIqaBeats.count]
-        if kind != .rest {
-            lastDrumHitAt = Date().timeIntervalSinceReferenceDate
-            lastDrumHitKind = kind
+        let idx = currentIqaStep % activeIqaBeats.count
+        let kind = activeIqaBeats[idx]
+        let swingDelayMs = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (60.0 / Double(max(40, bpm)) * 0.5 * iqaSwingAmount) : 0.0
+        let fireBlock = {
+            if kind != .rest {
+                self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+                self.lastDrumHitKind = kind
+                self.audio.triggerDrum(kind)
+            }
+            let playRiqq = (self.iqaPolyrhythmLayer == 1)
+                || (self.iqaPolyrhythmLayer == 2 && idx % 2 == 1)
+                || (self.iqaPolyrhythmLayer == 3 && idx % 3 == 0)
+            if playRiqq {
+                self.audio.triggerRiqq(velocity: idx == 0 ? 0.85 : 0.62)
+            }
         }
-        audio.triggerDrum(kind)
+        if swingDelayMs > 0.002 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + swingDelayMs) { fireBlock() }
+        } else {
+            fireBlock()
+        }
     }
 
     public func tapTempo() {

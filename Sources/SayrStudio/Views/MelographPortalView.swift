@@ -10,12 +10,20 @@ struct MelographPortalView: View {
         let latest = state.pitchHistory.last
         let cents = latest?.centsDeviation ?? 0.0
 
+        // Live Intonation Accuracy Stats (±15 cents stability)
+        let samplesCount = state.pitchHistory.count
+        let inTuneCount = state.pitchHistory.filter { abs($0.centsDeviation) <= 15.0 }.count
+        let accuracyPct = samplesCount > 0 ? Int(round(Double(inTuneCount) / Double(samplesCount) * 100.0)) : 0
+        let avgAbsCents = samplesCount > 0
+            ? state.pitchHistory.reduce(0.0) { $0 + abs($1.centsDeviation) } / Double(samplesCount)
+            : 0.0
+
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PORTAL IV · OBSERVATÓRIO DE ENTONAÇÃO YIN (SUB-CENT)")
+                    Text("MÓDULO IV · ANALISADOR DE ENTONAÇÃO YIN (SUB-CENT)")
                         .font(.system(size: 10, weight: .bold))
-                        .tracking(1.5)
+                        .tracking(1.4)
                         .foregroundStyle(p.brass)
                     Text("Sayr Melograph · Corredores ±15¢ de \(maqam.name) em \(state.currentRoot.label)")
                         .font(.system(size: 19, weight: .semibold, design: .serif))
@@ -26,12 +34,25 @@ struct MelographPortalView: View {
                 Button {
                     state.toggleMic()
                 } label: {
-                    Label(state.micListening ? "Microfone YIN Ativo" : "Escutar Microfone", systemImage: state.micListening ? "mic.fill" : "mic")
+                    Label(state.micListening ? "Microfone Ativo" : "Escutar Microfone", systemImage: state.micListening ? "mic.fill" : "mic")
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.28) : p.elevated))
                         .overlay(Capsule().stroke(state.micListening ? p.statusDanger : p.brass.opacity(0.5), lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.melographFrozen.toggle()
+                } label: {
+                    Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "snowflake")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(state.melographFrozen ? p.accentBlue.opacity(0.25) : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.melographFrozen ? p.accentBlue : p.lineStrong, lineWidth: 1))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -43,16 +64,16 @@ struct MelographPortalView: View {
                 .controlSize(.small)
             }
 
-            HStack(spacing: 18) {
+            HStack(spacing: 16) {
                 centsGauge(cents: cents, palette: p)
-                    .frame(width: 136, height: 68)
+                    .frame(width: 126, height: 64)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("NOTA")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(latest?.noteLabel ?? state.lastPlayedLabel)
-                        .font(.system(size: 26, weight: .bold, design: .serif))
+                        .font(.system(size: 24, weight: .bold, design: .serif))
                         .foregroundStyle(p.brass)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -60,7 +81,7 @@ struct MelographPortalView: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(latest != nil ? String(format: "%.2f Hz", latest!.frequencyHz) : (state.lastPlayedHz > 0 ? String(format: "%.2f Hz", state.lastPlayedHz) : "— Hz"))
-                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
                         .foregroundStyle(p.ink)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -68,9 +89,30 @@ struct MelographPortalView: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(p.muted)
                     Text(String(format: "%+.1f ¢", cents))
-                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
                         .foregroundStyle(abs(cents) <= 12 ? p.statusOk : p.micro)
                 }
+
+                Divider().frame(height: 36).overlay(p.line)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("PRECISÃO (±15¢)")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(p.muted)
+                    Text(samplesCount > 0 ? "\(accuracyPct)%" : "—")
+                        .font(.system(size: 18, weight: .bold, design: .monospaced))
+                        .foregroundStyle(accuracyPct >= 75 ? p.statusOk : p.brass)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ERRO MÉDIO")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(p.muted)
+                    Text(samplesCount > 0 ? String(format: "±%.1f ¢", avgAbsCents) : "—")
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                }
+
                 Spacer()
             }
             .padding(.horizontal, 14)

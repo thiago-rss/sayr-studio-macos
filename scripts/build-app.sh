@@ -7,25 +7,38 @@ ROOT_DIR="$(cd "$MACOS_DIR/.." && pwd)"
 
 APP_NAME="Sayr Studio"
 BUNDLE_ID="labs.sayraudio.studio.macos"
-VERSION="5.0.0"
+VERSION="6.0.0"
 BUILD_DIR="$MACOS_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 
-echo "==> Compilando Sayr Studio nativo para macOS (swiftc Release)..."
+echo "==> Compilando SayrDSP Core C++20 + Accelerate vDSP..."
 mkdir -p "$BUILD_DIR"
 SDK="$(xcrun --show-sdk-path)"
 ARCH="$(uname -m)"
+DSP_OBJ="$BUILD_DIR/SayrDSPKernel.o"
 BIN_PATH="$BUILD_DIR/SayrStudio"
 
+clang++ -O3 -std=c++20 -c \
+  -arch "${ARCH}" \
+  -mmacosx-version-min=14.0 \
+  -isysroot "$SDK" \
+  "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
+  -o "$DSP_OBJ"
+
+echo "==> Compilando Sayr Studio nativo para macOS (swiftc Release + C++20 Bridge)..."
 # shellcheck disable=SC2046
 swiftc -O -parse-as-library \
   -target "${ARCH}-apple-macosx14.0" \
   -sdk "$SDK" \
+  -import-objc-header "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h" \
   -framework AppKit \
   -framework SwiftUI \
   -framework AVFoundation \
   -framework CoreAudio \
   -framework CoreMIDI \
+  -framework Accelerate \
+  -lc++ \
+  "$DSP_OBJ" \
   $(find "$MACOS_DIR/Sources/SayrStudio" -name '*.swift' | sort) \
   -o "$BIN_PATH"
 

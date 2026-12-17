@@ -218,4 +218,102 @@ public enum MotifExporter {
         </score-partwise>
         """
     }
+
+    // MARK: - General MIDI Percussion Export (Channel 10) for Iqa' Studio
+
+    public static func exportIqaMIDI(
+        beats: [IqaBeatKind],
+        polyrhythmLayer: Int,
+        bpm: Int,
+        bars: Int = 4,
+        title: String
+    ) -> Data {
+        let ppq: UInt16 = 480
+        let stepTicks: UInt32 = 240
+        var track = Data()
+
+        func appendVLQ(_ value: UInt32, to data: inout Data) {
+            var v = value
+            var bytes: [UInt8] = [UInt8(v & 0x7F)]
+            v >>= 7
+            while v > 0 {
+                bytes.insert(UInt8((v & 0x7F) | 0x80), at: 0)
+                v >>= 7
+            }
+            data.append(contentsOf: bytes)
+        }
+
+        let nameBytes = Array(title.utf8)
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [0xFF, 0x03])
+        appendVLQ(UInt32(nameBytes.count), to: &track)
+        track.append(contentsOf: nameBytes)
+
+        let usPerBeat = UInt32(60_000_000 / max(40, min(220, bpm)))
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [
+            0xFF, 0x51, 0x03,
+            UInt8((usPerBeat >> 16) & 0xFF),
+            UInt8((usPerBeat >> 8) & 0xFF),
+            UInt8(usPerBeat & 0xFF)
+        ])
+
+        var pendingDelta: UInt32 = 0
+        for _ in 0..<max(1, bars) {
+            for (idx, kind) in beats.enumerated() {
+                let note: UInt8?
+                let vel: UInt8
+                switch kind {
+                case .dum: note = 64; vel = 112
+                case .tak: note = 60; vel = 96
+                case .ka: note = 76; vel = 82
+                case .rest: note = nil; vel = 0
+                }
+
+                let playRiqq = (polyrhythmLayer == 1)
+                    || (polyrhythmLayer == 2 && idx % 2 == 1)
+                    || (polyrhythmLayer == 3 && idx % 3 == 0)
+
+                if let n = note {
+                    appendVLQ(pendingDelta, to: &track)
+                    track.append(contentsOf: [0x99, n, vel])
+                    pendingDelta = 0
+                }
+                if playRiqq {
+                    appendVLQ(pendingDelta, to: &track)
+                    track.append(contentsOf: [0x99, 54, 74])
+                    pendingDelta = 0
+                }
+
+                let gate: UInt32 = 120
+                if let n = note {
+                    appendVLQ(gate, to: &track)
+                    track.append(contentsOf: [0x89, n, 0])
+                    if playRiqq {
+                        appendVLQ(0, to: &track)
+                        track.append(contentsOf: [0x89, 54, 0])
+                    }
+                    pendingDelta = stepTicks - gate
+                } else if playRiqq {
+                    appendVLQ(gate, to: &track)
+                    track.append(contentsOf: [0x89, 54, 0])
+                    pendingDelta = stepTicks - gate
+                } else {
+                    pendingDelta += stepTicks
+                }
+            }
+        }
+
+        appendVLQ(pendingDelta, to: &track)
+        track.append(contentsOf: [0xFF, 0x2F, 0x00])
+
+        var file = Data()
+        file.append(contentsOf: "MThd".utf8)
+        file.append(contentsOf: [0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01, UInt8((ppq >> 8) & 0xFF), UInt8(ppq & 0xFF)])
+        file.append(contentsOf: "MTrk".utf8)
+        let len = UInt32(track.count)
+        file.append(contentsOf: [UInt8((len >> 24) & 0xFF), UInt8((len >> 16) & 0xFF), UInt8((len >> 8) & 0xFF), UInt8(len & 0xFF)])
+        file.append(track)
+        return file
+    }
 }

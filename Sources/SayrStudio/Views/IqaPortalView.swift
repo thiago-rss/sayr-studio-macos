@@ -10,11 +10,11 @@ struct IqaPortalView: View {
         let beats = state.activeIqaBeats
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PORTAL V · RODA RÍTMICA ESCULTURAL 360° (DARBUKA / RIQ)")
+                    Text("MÓDULO V · RODA RÍTMICA 360° (DARBUKA & RIQQ)")
                         .font(.system(size: 10, weight: .bold))
-                        .tracking(1.5)
+                        .tracking(1.4)
                         .foregroundStyle(p.brass)
                     Text("Sayr Iqa' Studio · \(iqa.name) (\(iqa.meterLabel))")
                         .font(.system(size: 19, weight: .semibold, design: .serif))
@@ -31,21 +31,86 @@ struct IqaPortalView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 190)
+                .frame(width: 185)
 
                 Button("Restaurar") {
                     state.resetIqaPattern()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+
+                Button {
+                    state.exportIqaMidiPanel()
+                } label: {
+                    Label("Exportar MIDI", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.brass.opacity(0.5), lineWidth: 1))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
             }
 
+            // Polyrhythm & Swing Control Bar
+            HStack(spacing: 12) {
+                Text("POLIRRITMIA RIQQ")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(p.muted)
+
+                let polyOptions: [(id: Int, label: String)] = [
+                    (0, "Desligado"),
+                    (1, "Colcheias"),
+                    (2, "Contratempo"),
+                    (3, "Pulso 3:2")
+                ]
+                HStack(spacing: 4) {
+                    ForEach(polyOptions, id: \.id) { opt in
+                        let active = state.iqaPolyrhythmLayer == opt.id
+                        Button {
+                            state.iqaPolyrhythmLayer = opt.id
+                        } label: {
+                            Text(opt.label)
+                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.micro : p.line, lineWidth: 1))
+                                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Divider().frame(height: 16).overlay(p.line)
+
+                HStack(spacing: 6) {
+                    Text("Balanço")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                    Slider(value: $state.iqaSwingAmount, in: 0...0.30)
+                        .frame(width: 96)
+                        .tint(p.brass)
+                    Text(String(format: "%.0f%%", state.iqaSwingAmount * 100))
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 34, alignment: .trailing)
+                }
+
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).fill(p.panel.opacity(0.88)))
+            .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.7).stroke(p.line, lineWidth: 1))
+
             GeometryReader { geo in
-                let size = max(220, min(geo.size.width, geo.size.height) * 0.94)
+                let size = max(210, min(geo.size.width, geo.size.height) * 0.94)
                 HStack {
                     Spacer()
                     ZStack {
-                        // Radial studio spotlight behind floating drum
                         Circle()
                             .fill(RadialGradient(colors: [p.stageSpot, Color.clear], center: .center, startRadius: 10, endRadius: size * 0.62))
                             .frame(width: size * 1.15, height: size * 1.15)
@@ -62,7 +127,7 @@ struct IqaPortalView: View {
                                 let activeIdx = state.transportRunning ? (state.currentIqaStep % count) : -1
                                 let activeKind = activeIdx >= 0 ? beats[activeIdx] : .rest
 
-                                // 1. Hammered Brass / Mother-of-Pearl Outer Bezel (Riq / Darbuka Rim)
+                                // 1. Outer Bezel
                                 let bezel = Path(ellipseIn: CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2))
                                 ctx.fill(bezel, with: .radialGradient(
                                     Gradient(colors: [p.luthier.ebonyLight, p.luthier.ebonyDark]),
@@ -77,16 +142,25 @@ struct IqaPortalView: View {
                                     lineWidth: 0.9
                                 )
 
-                                // Radial sector spokes
+                                // Radial spokes + Polyrhythm Riqq accent dots
                                 for idx in 0..<count {
                                     let angle = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * Double.pi
                                     var spoke = Path()
                                     spoke.move(to: CGPoint(x: center.x + cos(angle) * skinR, y: center.y + sin(angle) * skinR))
                                     spoke.addLine(to: CGPoint(x: center.x + cos(angle) * outerR, y: center.y + sin(angle) * outerR))
                                     ctx.stroke(spoke, with: .color(p.luthier.rosetteRing.opacity(0.22)), lineWidth: 1)
+
+                                    let hasRiqq = (state.iqaPolyrhythmLayer == 1)
+                                        || (state.iqaPolyrhythmLayer == 2 && idx % 2 == 1)
+                                        || (state.iqaPolyrhythmLayer == 3 && idx % 3 == 0)
+                                    if hasRiqq {
+                                        let riqqPt = CGPoint(x: center.x + cos(angle) * (skinR * 0.88), y: center.y + sin(angle) * (skinR * 0.88))
+                                        let rDot = Path(ellipseIn: CGRect(x: riqqPt.x - 3.5, y: riqqPt.y - 3.5, width: 7, height: 7))
+                                        ctx.fill(rDot, with: .color(p.brass.opacity(activeIdx == idx ? 1.0 : 0.55)))
+                                    }
                                 }
 
-                                // 2. Illuminated Acoustic Drumhead Membrane
+                                // 2. Drumhead Membrane
                                 let dtHit = now - state.lastDrumHitAt
                                 let hasWave = dtHit >= 0 && dtHit < 0.72
                                 let hitColor = beatColor(state.lastDrumHitKind, palette: p)
@@ -100,7 +174,7 @@ struct IqaPortalView: View {
                                 ))
                                 ctx.stroke(skin, with: .color(p.luthier.rosetteRing.opacity(0.68)), lineWidth: 1.6)
 
-                                // 60fps Expanding Acoustic Shockwave Ripples on Dum/Tak/Ka hit
+                                // 60fps Acoustic Shockwave Ripples
                                 if hasWave {
                                     let t = CGFloat(dtHit / 0.72)
                                     let r1 = skinR * (0.12 + 0.88 * t)
@@ -119,7 +193,6 @@ struct IqaPortalView: View {
                                     }
                                 }
 
-                                // Concentric acoustic membrane guides
                                 for frac in [0.42, 0.72] {
                                     let rr = skinR * frac
                                     ctx.stroke(
@@ -129,7 +202,7 @@ struct IqaPortalView: View {
                                     )
                                 }
 
-                                // 3. Sweeping Brass Playhead Needle
+                                // 3. Sweeping Playhead
                                 if activeIdx >= 0 {
                                     let angle = -Double.pi / 2.0 + (Double(activeIdx) / Double(count)) * 2.0 * Double.pi
                                     var ray = Path()
@@ -138,7 +211,7 @@ struct IqaPortalView: View {
                                     ctx.stroke(ray, with: .color(p.brass), lineWidth: 2.6)
                                 }
 
-                                // 4. Sculpted Interactive Dum/Tak/Ka Beads around 360°
+                                // 4. Interactive Dum/Tak/Ka Beads
                                 for (idx, kind) in beats.enumerated() {
                                     let angle = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * Double.pi
                                     let pt = CGPoint(x: center.x + cos(angle) * beadR, y: center.y + sin(angle) * beadR)
@@ -165,7 +238,7 @@ struct IqaPortalView: View {
                                     }
                                 }
 
-                                // Center Tempo Medallion
+                                // Center Tempo Readout
                                 ctx.draw(
                                     Text("\(state.bpm)")
                                         .font(.system(size: 30, weight: .bold, design: .serif))
@@ -230,6 +303,18 @@ struct IqaPortalView: View {
                 auditionPad(title: "Dum", kind: .dum, color: p.luthier.rootGem, arch: arch)
                 auditionPad(title: "Tak", kind: .tak, color: p.luthier.microGem, arch: arch)
                 auditionPad(title: "Ka", kind: .ka, color: p.accentBlue, arch: arch)
+                Button {
+                    state.audio.triggerRiqq(velocity: 0.85)
+                } label: {
+                    Text("Riqq")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 20 : arch.controlRadius).fill(p.brass))
+                        .foregroundStyle(p.ground)
+                }
+                .buttonStyle(.plain)
+
                 Spacer()
                 Button(state.transportRunning ? "Pausar Ciclo" : "Iniciar Ciclo Sync") {
                     state.toggleTransport()

@@ -375,29 +375,43 @@ struct StudioWorkbenchView: View {
                 }
 
                 HStack(spacing: 8) {
+                    Text("Caixa IR")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 48, alignment: .leading)
+                    Slider(value: $state.irMix, in: 0...1)
+                        .tint(p.accentBlue)
+                        .onChange(of: state.irMix) { _, _ in state.syncAcousticModel() }
+                    Text(String(format: "%.0f%%", state.irMix * 100))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 44, alignment: .trailing)
+                }
+
+                HStack(spacing: 8) {
                     Text("Sala")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(p.muted)
-                        .frame(width: 44, alignment: .leading)
+                        .frame(width: 48, alignment: .leading)
                     Slider(value: $state.roomAmbience, in: 0...0.85)
                         .tint(p.micro)
                         .onChange(of: state.roomAmbience) { _, _ in state.syncAcousticModel() }
                     Text(String(format: "%.0f%%", state.roomAmbience * 100))
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(p.ink)
-                        .frame(width: 54, alignment: .trailing)
+                        .frame(width: 44, alignment: .trailing)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Divider().overlay(p.line)
 
-            // Column 3: CoreAudio HAL Live Telemetry & Low-Latency Buffer Selector
-            VStack(alignment: .leading, spacing: 7) {
+            // Column 3: CoreAudio HAL + C++20 vDSP Telemetry & Buffer Selector
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("COREAUDIO HAL")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.2)
+                    Text("COREAUDIO HAL · C++20 vDSP")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.1)
                         .foregroundStyle(p.micro)
                     Spacer()
                     Button {
@@ -416,8 +430,9 @@ struct StudioWorkbenchView: View {
                     .foregroundStyle(p.ink)
                     .lineLimit(1)
 
-                Text(String(format: "%.1f kHz · %u frames · %.1f ms", hw.sampleRate / 1000.0, hw.bufferFrames, hw.latencyMs))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                let dsp = state.audio.dspTelemetry()
+                Text(String(format: "%.1f kHz · %u fr · %.1f ms · IR %dt", hw.sampleRate / 1000.0, hw.bufferFrames, hw.latencyMs, dsp.irLengthTaps))
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(p.brass)
 
                 HStack(spacing: 4) {

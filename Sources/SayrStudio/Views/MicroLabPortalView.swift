@@ -23,9 +23,9 @@ struct MicroLabPortalView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PORTAL III · ASTROLÁBIO 360° & TECLADO MICROTONAL 24-TET")
+                    Text("MÓDULO III · DIAGRAMA POLAR 360° & TECLADO 24-TET")
                         .font(.system(size: 10, weight: .bold))
-                        .tracking(1.5)
+                        .tracking(1.4)
                         .foregroundStyle(p.brass)
                     Text("Sayr MicroLab · \(maqam.name) (\(maqam.arabicName)) em \(state.currentRoot.label)")
                         .font(.system(size: 19, weight: .semibold, design: .serif))
@@ -53,46 +53,81 @@ struct MicroLabPortalView: View {
             }
 
             GeometryReader { geo in
-                let astrolabeH = max(160, min(geo.size.height * 0.46, 260))
+                let polarH = max(170, min(geo.size.height * 0.48, 265))
                 VStack(spacing: 14) {
                     HStack(spacing: 18) {
-                        astrolabeView(size: astrolabeH, palette: p, maqam: maqam)
-                        VStack(alignment: .leading, spacing: 8) {
+                        polarDiagramView(size: polarH, palette: p, maqam: maqam)
+                        VStack(alignment: .leading, spacing: 9) {
                             Text("ESTRUTURA MODAL · \(maqam.ajnas.uppercased())")
                                 .font(.system(size: 10, weight: .bold))
                                 .tracking(1.3)
                                 .foregroundStyle(p.brass)
                             Text(maqam.character)
-                                .font(.system(size: 13))
+                                .font(.system(size: 12.5))
                                 .foregroundStyle(p.ink)
-                            HStack(spacing: 6) {
-                                ForEach(maqam.steps24, id: \.self) { step in
-                                    let q = state.microOctaveBaseQ + state.rootQ + step
-                                    let isRoot = step == 0
-                                    let isMicro = step % 2 != 0
-                                    Button {
-                                        state.playNote(quarterTone: q)
-                                    } label: {
-                                        VStack(spacing: 2) {
-                                            Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
-                                                .font(.system(size: 12, weight: .bold))
-                                            Text("\(step * 50)¢")
-                                                .font(.system(size: 9, design: .monospaced))
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(maqam.steps24, id: \.self) { step in
+                                        let q = state.microOctaveBaseQ + state.rootQ + step
+                                        let isRoot = step == 0
+                                        let isMicro = step % 2 != 0
+                                        let adjCents = Double(step * 50) + state.temperament.centsOffset(forRelativeQ: step)
+                                        Button {
+                                            state.playNote(quarterTone: q)
+                                        } label: {
+                                            VStack(spacing: 2) {
+                                                Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
+                                                    .font(.system(size: 12, weight: .bold))
+                                                Text(String(format: "%.0f¢", adjCents))
+                                                    .font(.system(size: 9, design: .monospaced))
+                                            }
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).fill(isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : p.elevated)))
+                                            .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).stroke(isRoot ? p.brass : (isMicro ? p.micro : p.line), lineWidth: 1))
+                                            .foregroundStyle((isRoot || isMicro) ? Color(hex: 0xFFFDF8) : p.ink)
                                         }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).fill(isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : p.elevated)))
-                                        .overlay(RoundedRectangle(cornerRadius: arch.cardRadius * 0.65).stroke(isRoot ? p.brass : (isMicro ? p.micro : p.line), lineWidth: 1))
-                                        .foregroundStyle((isRoot || isMicro) ? Color(hex: 0xFFFDF8) : p.ink)
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
                             }
+
+                            // A/B Temperament Comparator & Dyad Audition
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("COMPARADOR A/B DE TEMPERAMENTO (OUVIR DÍADE TÔNICA + GRAU CARACTERÍSTICO)")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .tracking(1.1)
+                                    .foregroundStyle(p.muted)
+
+                                HStack(spacing: 6) {
+                                    ForEach(TemperamentProfile.allCases) { prof in
+                                        let active = state.temperament == prof
+                                        Button {
+                                            state.selectTemperament(prof)
+                                            let baseQ = state.microOctaveBaseQ + state.rootQ
+                                            let targetStep = maqam.steps24.first { $0 % 2 != 0 } ?? (maqam.steps24.count > 2 ? maqam.steps24[2] : 7)
+                                            state.playNote(quarterTone: baseQ, velocity: 0.78, recordToMotif: false)
+                                            state.playNote(quarterTone: baseQ + targetStep, velocity: 0.88, recordToMotif: false)
+                                        } label: {
+                                            Text(prof.name)
+                                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                                .padding(.horizontal, 9)
+                                                .padding(.vertical, 5)
+                                                .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.micro : p.elevated))
+                                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.micro : p.line, lineWidth: 1))
+                                                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(.top, 2)
                             Spacer()
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: astrolabeH)
+                    .frame(height: polarH)
 
                     sculpturalMicrotonalKeyboard(palette: p, maqam: maqam, arch: arch)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -219,7 +254,7 @@ struct MicroLabPortalView: View {
         }
     }
 
-    private func astrolabeView(size: CGFloat, palette p: SayrPalette, maqam: MaqamDefinition) -> some View {
+    private func polarDiagramView(size: CGFloat, palette p: SayrPalette, maqam: MaqamDefinition) -> some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let pulse = state.droneEnabled ? CGFloat(1.0 + 0.025 * sin(now * 2.4)) : 1.0
@@ -274,6 +309,20 @@ struct MicroLabPortalView: View {
                 )
             }
             .frame(width: size, height: size)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onEnded { val in
+                        let center = CGPoint(x: size / 2, y: size / 2)
+                        let dx = val.location.x - center.x
+                        let dy = val.location.y - center.y
+                        guard hypot(dx, dy) > size * 0.14 else { return }
+                        var angle = atan2(dy, dx) + Double.pi / 2.0
+                        if angle < 0 { angle += 2.0 * Double.pi }
+                        let step = Int(round((angle / (2.0 * Double.pi)) * 24.0)) % 24
+                        state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ + step)
+                    }
+            )
         }
     }
 }
