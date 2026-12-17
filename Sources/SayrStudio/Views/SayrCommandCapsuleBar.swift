@@ -175,7 +175,7 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 15)
-                .frame(maxWidth: 740)
+                .frame(maxWidth: 780)
                 .sayrSmokeGlass(
                     palette: p,
                     cornerRadius: 24,

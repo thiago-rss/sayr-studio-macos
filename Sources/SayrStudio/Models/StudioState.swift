@@ -295,7 +295,7 @@ public final class StudioState: ObservableObject {
     @Published public var intiqalTargetMaqamId: String = "hijaz"
     @Published public var showOudFingering: Bool = false
     @Published public var fretPositionFilter: Int = 0
-    @Published public var workbenchOpen: Bool = true
+    @Published public var workbenchOpen: Bool = false
     @Published public var workbenchHeight: CGFloat = 248
     @Published public var activeWorkbenchTab: WorkbenchTab = .about
     @Published public var highlightedChordId: String? = nil

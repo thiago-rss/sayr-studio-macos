@@ -1141,105 +1141,12 @@ struct MelographPortalView: View {
     private func melographPopoverContent(index: Int, isOffline: Bool, palette p: SayrPalette) -> some View {
         switch index {
         case 0:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 5) {
-                    ForEach(EntityMode.allCases) { mode in
-                        SayrPopoverChip(mode.label, isActive: state.entityMode == mode, palette: p, accent: p.accentBlue) {
-                            state.entityMode = mode
-                        }
-                    }
-                    Spacer()
-                    Button {
-                        state.playSayrPreview()
-                    } label: {
-                        Label("Ouvir", systemImage: "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(p.brass))
-                            .foregroundStyle(p.ground)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                HStack(spacing: 12) {
-                    SayrPopoverField("Corredores de \(state.entityMode.label)", palette: p) {
-                        switch state.entityMode {
-                        case .maqam:
-                            Picker("Maqam", selection: Binding(
-                                get: { state.maqamId },
-                                set: { state.maqamId = $0; state.persistPrefs() }
-                            )) {
-                                ForEach(state.allMaqamat) { m in
-                                    Text(m.name).tag(m.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .jins:
-                            Picker("Bloco", selection: Binding(
-                                get: { state.selectedJinsId },
-                                set: { state.selectedJinsId = $0; state.persistPrefs() }
-                            )) {
-                                ForEach(MicrotonalTheory.ajnasList) { j in
-                                    Text("\(j.name) (\(j.degrees.joined(separator: " ")))").tag(j.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .scale:
-                            Picker("Escala", selection: Binding(
-                                get: { state.selectedScaleId },
-                                set: { state.selectedScaleId = $0; state.persistPrefs() }
-                            )) {
-                                ForEach(MicrotonalTheory.scalesCatalog) { sc in
-                                    Text(sc.name).tag(sc.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .chord:
-                            Picker("Acorde", selection: Binding(
-                                get: { state.selectedChordId },
-                                set: { state.selectedChordId = $0; state.persistPrefs() }
-                            )) {
-                                ForEach(MicrotonalTheory.chordsCatalog) { ch in
-                                    Text("\(ch.name) (\(ch.shortSymbol))").tag(ch.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .cadence:
-                            Picker("Cadência", selection: Binding(
-                                get: { state.selectedCadenceId },
-                                set: { state.selectedCadenceId = $0; state.selectCadenceStep(0, play: false); state.persistPrefs() }
-                            )) {
-                                ForEach(MicrotonalTheory.cadencesCatalog) { cad in
-                                    Text(cad.name).tag(cad.id)
-                                }
-                            }
-                            .labelsHidden()
-                        }
-                    }
-
-                    SayrPopoverField("Nota Tônica", palette: p) {
-                        HStack(spacing: 6) {
-                            Picker("Tônica", selection: Binding(
-                                get: { state.rootQ },
-                                set: { state.rootQ = $0; state.syncDrone() }
-                            )) {
-                                ForEach(MicrotonalTheory.roots) { r in
-                                    Text(r.label).tag(r.id)
-                                }
-                            }
-                            .labelsHidden()
-
-                            Button("Tradicional") {
-                                state.rootQ = state.activeEntity.traditionalRootQ
-                                state.syncDrone()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                }
-            }
+            SayrEntityCatalogBrowser(
+                state: state,
+                showModulation: false,
+                showRootControls: true,
+                onSelect: { capsule.close() }
+            )
         case 1:
             HStack(spacing: 14) {
                 SayrPopoverField("Temperamento", palette: p) {
@@ -1262,24 +1169,14 @@ struct MelographPortalView: View {
             }
         case 2:
             HStack(spacing: 12) {
-                Toggle("Microfone YIN", isOn: Binding(
-                    get: { state.micListening },
-                    set: { _ in state.toggleMic() }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-
-                Toggle("Congelar Traçado", isOn: $state.melographFrozen)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                Spacer()
-
-                Button("Importar Áudio...") {
+                Button {
                     capsule.close()
                     state.importAudioForMelographPanel()
+                } label: {
+                    Label("Importar Áudio...", systemImage: "waveform.badge.plus")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .tint(p.brass)
                 .controlSize(.small)
 
                 if state.lastTake != nil {
@@ -1291,11 +1188,20 @@ struct MelographPortalView: View {
                     .controlSize(.small)
                 }
 
-                Button("Limpar") {
-                    state.pitchHistory.removeAll()
+                if isOffline {
+                    Button("Voltar ao Vivo") {
+                        capsule.close()
+                        state.clearOfflineMelograph()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+
+                Spacer()
+
+                Text("Microfone, Congelar e Limpar ficam na barra inferior")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(p.muted)
             }
         default:
             HStack(spacing: 12) {

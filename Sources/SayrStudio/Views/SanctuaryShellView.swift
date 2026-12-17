@@ -553,43 +553,28 @@ struct SanctuaryShellView: View {
                 .buttonStyle(.plain)
                 .help(state.micListening ? "Desativar microfone (análise YIN)" : "Ativar microfone (análise YIN)")
 
-                // Circular Smoked-Glass Theme Gallery Button
+                // Circular Smoked-Glass Zen Mode Button
                 Button {
-                    state.themeGalleryOpen = true
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        state.zenMode.toggle()
+                    }
                 } label: {
-                    Image(systemName: "paintpalette")
-                        .font(.system(size: 13, weight: .medium))
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(p.brass)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(glassFill))
                         .overlay(Circle().stroke(hairline, lineWidth: 0.9))
                 }
                 .buttonStyle(.plain)
-                .help("Galeria de 16 Temas & 4 Arquiteturas (⌘⇧T)")
+                .help("Modo Zen (Foco Total)")
 
                 // Circular Smoked-Glass Overflow Menu (⋯)
                 Menu {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            state.zenMode.toggle()
-                        }
-                    } label: {
-                        Label(state.zenMode ? "Sair do Modo Zen" : "Modo Zen (Foco Total)", systemImage: "arrow.up.left.and.arrow.down.right")
-                    }
-                    Button {
                         state.toggleMirror()
                     } label: {
                         Label(state.mirrorOpen ? "Fechar Tela Dividida" : "Dividir Tela", systemImage: "rectangle.split.2x1")
-                    }
-                    Button {
-                        state.mixerSheetOpen = true
-                    } label: {
-                        Label("Mixer Master, EQ & IR Externo", systemImage: "slider.vertical.3")
-                    }
-                    Button {
-                        state.studyDrawerOpen = true
-                    } label: {
-                        Label("Dossiês de Estudo (14)", systemImage: "book.closed")
                     }
                     Divider()
                     Menu("Exportar") {

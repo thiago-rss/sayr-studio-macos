@@ -3,7 +3,7 @@ import SwiftUI
 
 private final class IqaPortalUI: ObservableObject {
     @Published var stageMode: Int = 0 // 0 = Roda 360°, 1 = Matriz DrumLab
-    @Published var deckOpen: Bool = true
+    @Published var deckOpen: Bool = false
     @Published var deckTab: Int = 0 // 0 = Catálogo, 1 = Passos, 2 = Criador, 3 = Mixer, 4 = Treino
     @Published var tapCount: Int = 0
     @Published var tapInWindow: Int = 0
@@ -62,24 +62,6 @@ struct IqaPortalView: View {
                 .padding(3)
                 .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 10)
 
-                Button {
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) { ui.deckOpen.toggle() }
-                } label: {
-                    Label(ui.deckOpen ? "Painel" : "Abrir Painel", systemImage: "rectangle.bottomthird.inset.filled")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6.5)
-                        .sayrSmokeGlass(
-                            palette: p,
-                            cornerRadius: 999,
-                            material: .hudWindow,
-                            tintOpacity: p.isLight ? 0.56 : 0.46,
-                            borderAccent: ui.deckOpen ? p.brass.opacity(0.58) : nil,
-                            shadowRadius: 10
-                        )
-                        .foregroundStyle(ui.deckOpen ? p.brass : p.ink)
-                }
-                .buttonStyle(.plain)
 
                 Button {
                     state.toggleTransport()
@@ -176,7 +158,15 @@ struct IqaPortalView: View {
                     .padding(.bottom, 12)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else {
-                Spacer().frame(height: 6)
+                HStack {
+                    Spacer()
+                    IqaCollapsedPill(state: state, iqa: iqa, beatsCount: beats.count) { tab in
+                        ui.deckTab = tab
+                        ui.deckOpen = true
+                    }
+                    Spacer()
+                }
+                .padding(.bottom, 12)
             }
         }
     }
@@ -1114,60 +1104,12 @@ struct IqaPortalView: View {
     private func iqaPopoverContent(index: Int, palette p: SayrPalette) -> some View {
         switch index {
         case 0:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    SayrPopoverField("Região / Tradição", palette: p) {
-                        Picker("Região", selection: $state.rhythmRegionFilter) {
-                            ForEach(MicrotonalTheory.culturalRegions) { reg in
-                                Text(reg.label).tag(reg.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
-                    }
-                    SayrPopoverField("Ciclo Principal (Padrão A)", palette: p) {
-                        Picker("Ritmo", selection: Binding(
-                            get: { state.iqaId },
-                            set: { state.selectIqa($0) }
-                        )) {
-                            ForEach(state.filteredIqaPatterns) { pat in
-                                Text("\(pat.name) (\(pat.meterLabel))").tag(pat.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                HStack(spacing: 12) {
-                    Toggle("Sequenciador A→B", isOn: Binding(
-                        get: { state.iqaSequencerAB },
-                        set: { val in
-                            state.iqaSequencerAB = val
-                            if !val { state.iqaActiveSlotB = false }
-                        }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                    if state.iqaSequencerAB {
-                        Picker("Padrão B", selection: $state.iqaSecondaryId) {
-                            ForEach(MicrotonalTheory.iqaPatterns) { pat in
-                                Text("B: \(pat.name) (\(pat.meterLabel))").tag(pat.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 190)
-                    }
-
-                    Spacer()
-
-                    Button("Restaurar Padrão") {
-                        state.resetIqaPattern()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
+            SayrRhythmCatalogBrowser(
+                state: state,
+                showABControls: true,
+                maxListHeight: 196,
+                onSelect: { capsule.close() }
+            )
         case 1:
             HStack(spacing: 14) {
                 SayrPopoverField("Andamento (\(state.bpm) BPM)", palette: p) {
@@ -1247,13 +1189,6 @@ struct IqaPortalView: View {
                 .frame(width: 130)
 
                 Spacer()
-
-                Button("Mixer Master") {
-                    capsule.close()
-                    state.mixerSheetOpen = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
 
                 Button {
                     capsule.close()

@@ -78,19 +78,6 @@ struct MicroLabPortalView: View {
                                 )
 
                                 Spacer()
-
-                                Button {
-                                    state.playSayrPreview()
-                                } label: {
-                                    Label("Ouvir \(entity.mode.label)", systemImage: "play.fill")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 5)
-                                        .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.20 : 0.24)))
-                                        .overlay(Capsule().stroke(p.brass.opacity(0.50), lineWidth: 0.85))
-                                        .foregroundStyle(p.brass)
-                                }
-                                .buttonStyle(.plain)
                             }
 
                             // Active Visual Lab Canvas (Open-Air, Zero Box)
@@ -184,33 +171,13 @@ struct MicroLabPortalView: View {
                 .zIndex(10)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else {
-                Button {
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) { ui.showDeck = true }
-                } label: {
-                    HStack(spacing: 10) {
-                        Text("Sobre a Escala · Acordes · Dossiês")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(p.ink)
-                        Text("· \(entity.title) (\(state.currentRoot.label))")
-                            .font(.system(size: 11.5, design: .serif))
-                            .italic()
-                            .foregroundStyle(p.muted)
-                        Image(systemName: "chevron.up")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(p.brass)
+                StudioWorkbenchCollapsedPill(state: state) { tab in
+                    state.activeWorkbenchTab = tab
+                    if tab == .earTrainer && state.earQuestion == nil {
+                        state.nextEarQuestion()
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 8)
-                    .sayrSmokeGlass(
-                        palette: p,
-                        cornerRadius: 999,
-                        material: .hudWindow,
-                        tintOpacity: p.isLight ? 0.60 : 0.48,
-                        borderAccent: p.brass.opacity(0.36),
-                        shadowRadius: 14
-                    )
+                    ui.showDeck = true
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 18)
@@ -380,9 +347,6 @@ struct MicroLabPortalView: View {
                     .tracking(1.1)
                     .foregroundStyle(p.brass)
                 Spacer()
-                Toggle("Editor de Cents / EDO ao Vivo", isOn: $state.useCustomCentsMode)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
             }
 
             HStack(spacing: 8) {
@@ -455,117 +419,13 @@ struct MicroLabPortalView: View {
                     .controlSize(.small)
                     .padding(.top, 14)
             }
-        case 1: // Entidade (5 modos) & Tônica
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 5) {
-                    ForEach(EntityMode.allCases) { mode in
-                        SayrPopoverChip(mode.label, isActive: state.entityMode == mode, palette: p, accent: p.accentBlue) {
-                            state.entityMode = mode
-                        }
-                    }
-                    Spacer()
-                    Button {
-                        state.playSayrPreview()
-                    } label: {
-                        Label("Ouvir", systemImage: "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(p.brass))
-                            .foregroundStyle(p.ground)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                HStack(spacing: 12) {
-                    SayrPopoverField("Selecionar \(state.entityMode.label)", palette: p) {
-                        switch state.entityMode {
-                        case .maqam:
-                            Picker("Maqam", selection: Binding(
-                                get: { state.maqamId },
-                                set: { state.maqamId = $0; state.clearChordHighlight(); state.persistPrefs() }
-                            )) {
-                                ForEach(state.allMaqamat) { m in
-                                    Text(m.name).tag(m.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .jins:
-                            Picker("Bloco", selection: Binding(
-                                get: { state.selectedJinsId },
-                                set: { state.selectedJinsId = $0; state.clearChordHighlight(); state.persistPrefs() }
-                            )) {
-                                ForEach(MicrotonalTheory.ajnasList) { j in
-                                    Text("\(j.name) (\(j.degrees.joined(separator: " ")))").tag(j.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .scale:
-                            Picker("Escala", selection: Binding(
-                                get: { state.selectedScaleId },
-                                set: { state.selectedScaleId = $0; state.clearChordHighlight(); state.persistPrefs() }
-                            )) {
-                                ForEach(MicrotonalTheory.scalesCatalog) { sc in
-                                    Text(sc.name).tag(sc.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .chord:
-                            Picker("Acorde", selection: Binding(
-                                get: { state.selectedChordId },
-                                set: { id in
-                                    state.selectedChordId = id
-                                    state.persistPrefs()
-                                    if let ch = MicrotonalTheory.chordsCatalog.first(where: { $0.id == id }) {
-                                        state.highlightedChordId = ch.id
-                                        state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
-                                    }
-                                }
-                            )) {
-                                ForEach(MicrotonalTheory.chordsCatalog) { ch in
-                                    Text("\(ch.name) (\(ch.shortSymbol))").tag(ch.id)
-                                }
-                            }
-                            .labelsHidden()
-                        case .cadence:
-                            Picker("Cadência", selection: Binding(
-                                get: { state.selectedCadenceId },
-                                set: { id in
-                                    state.selectedCadenceId = id
-                                    state.selectCadenceStep(0, play: false)
-                                    state.persistPrefs()
-                                }
-                            )) {
-                                ForEach(MicrotonalTheory.cadencesCatalog) { cad in
-                                    Text("\(cad.name) · \(cad.steps.map(\.roman).joined(separator: "–"))").tag(cad.id)
-                                }
-                            }
-                            .labelsHidden()
-                        }
-                    }
-
-                    SayrPopoverField("Nota Tônica", palette: p) {
-                        HStack(spacing: 6) {
-                            Picker("Tônica", selection: Binding(
-                                get: { state.rootQ },
-                                set: { state.rootQ = $0; state.syncDrone() }
-                            )) {
-                                ForEach(MicrotonalTheory.roots) { r in
-                                    Text(r.label).tag(r.id)
-                                }
-                            }
-                            .labelsHidden()
-
-                            Button("Tradicional") {
-                                state.rootQ = state.activeEntity.traditionalRootQ
-                                state.syncDrone()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                }
-            }
+        case 1: // Catálogo de Entidades (5 modos) & Tônica
+            SayrEntityCatalogBrowser(
+                state: state,
+                showModulation: false,
+                showRootControls: true,
+                onSelect: { capsule.close() }
+            )
         case 2: // Scala (.scl / .kbm)
             HStack(spacing: 10) {
                 Button("Importar .scl") { capsule.close(); state.importScalaPanel() }
