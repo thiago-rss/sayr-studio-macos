@@ -545,4 +545,123 @@ public final class SayrAudioEngine {
             micTapInstalled = false
         }
     }
+
+    // MARK: - Offline Multi-Track Iqa' WAV Stem Renderer (Fase 4 / v13.0)
+
+    public static func renderIqaStems(
+        beats: [IqaBeatKind],
+        bpm: Int,
+        polyrhythmLayer: Int,
+        swingAmount: Double,
+        rootHz: Double,
+        includeDrone: Bool,
+        cycles: Int = 4,
+        sampleRate: Int = 48000
+    ) -> [String: Data] {
+        guard !beats.isEmpty else { return [:] }
+        let sr = Double(sampleRate)
+        let stepSec = max(0.08, 60.0 / Double(max(40, min(220, bpm))) / 2.0)
+        let totalSteps = beats.count * max(1, cycles)
+        let tailSec = 1.15
+        let totalFrames = Int((Double(totalSteps) * stepSec + tailSec) * sr)
+
+        func renderSingleTrack(label: String, triggerFn: (OpaquePointer, Int, IqaBeatKind) -> Void, enableDrone: Bool = false) -> Data? {
+            guard let kernel = sayr_dsp_create(sr) else { return nil }
+            defer { sayr_dsp_destroy(kernel) }
+            sayr_dsp_set_mixer(kernel, 1.0, 1.0, 1.0)
+            sayr_dsp_set_drum_mix(kernel, 1.0, 1.0, 1.0, 1.0)
+            if enableDrone {
+                sayr_dsp_set_drone(kernel, 1, rootHz, 0.28)
+            }
+
+            var outL = [Float](repeating: 0, count: totalFrames)
+            var outR = [Float](repeating: 0, count: totalFrames)
+            var stepEvents: [(frame: Int, stepIdx: Int, kind: IqaBeatKind)] = []
+            for s in 0..<totalSteps {
+                let idx = s % beats.count
+                let swingOffset = (idx % 2 == 1 && swingAmount > 0.01) ? (stepSec * swingAmount) : 0.0
+                let frame = min(totalFrames - 1, Int((Double(s) * stepSec + swingOffset) * sr))
+                stepEvents.append((frame, idx, beats[idx]))
+            }
+
+            let blockSize = 512
+            var evCursor = 0
+            var frame = 0
+            while frame < totalFrames {
+                let count = min(blockSize, totalFrames - frame)
+                while evCursor < stepEvents.count && stepEvents[evCursor].frame < frame + count {
+                    let ev = stepEvents[evCursor]
+                    triggerFn(kernel, ev.stepIdx, ev.kind)
+                    evCursor += 1
+                }
+                outL.withUnsafeMutableBufferPointer { lBuf in
+                    outR.withUnsafeMutableBufferPointer { rBuf in
+                        sayr_dsp_render(kernel, lBuf.baseAddress!.advanced(by: frame), rBuf.baseAddress!.advanced(by: frame), Int32(count))
+                    }
+                }
+                frame += count
+            }
+            return encodeStereoWav(left: outL, right: outR, sampleRate: sampleRate)
+        }
+
+        var stems: [String: Data] = [:]
+        if let d = renderSingleTrack(label: "Dum", triggerFn: { k, _, kind in
+            if kind == .dum { sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DUM.rawValue), 1.0) }
+        }) { stems["01-Dum.wav"] = d }
+
+        if let t = renderSingleTrack(label: "Tak", triggerFn: { k, _, kind in
+            if kind == .tak { sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_TAK.rawValue), 1.0) }
+        }) { stems["02-Tak.wav"] = t }
+
+        if let ka = renderSingleTrack(label: "Ka", triggerFn: { k, _, kind in
+            if kind == .ka { sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_KA.rawValue), 1.0) }
+        }) { stems["03-Ka.wav"] = ka }
+
+        if let rq = renderSingleTrack(label: "Riqq", triggerFn: { k, idx, _ in
+            let play = (polyrhythmLayer == 1) || (polyrhythmLayer == 2 && idx % 2 == 1) || (polyrhythmLayer == 3 && idx % 3 == 0) || (polyrhythmLayer == 0 && idx % 2 == 0)
+            if play { sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_RIQQ.rawValue), idx == 0 ? 0.85 : 0.62) }
+        }) { stems["04-Riqq.wav"] = rq }
+
+        if includeDrone, let dr = renderSingleTrack(label: "Drone", triggerFn: { _, _, _ in }, enableDrone: true) {
+            stems["05-Drone.wav"] = dr
+        }
+        return stems
+    }
+
+    private static func encodeStereoWav(left: [Float], right: [Float], sampleRate: Int) -> Data {
+        let frames = min(left.count, right.count)
+        let channels: UInt16 = 2
+        let bitsPerSample: UInt16 = 16
+        let byteRate = UInt32(sampleRate) * UInt32(channels) * UInt32(bitsPerSample / 8)
+        let blockAlign = channels * (bitsPerSample / 8)
+        let dataSize = UInt32(frames) * UInt32(blockAlign)
+        let riffSize = 36 + dataSize
+
+        var data = Data(capacity: Int(44 + dataSize))
+        func appendLE<T: FixedWidthInteger>(_ value: T) {
+            var v = value.littleEndian
+            withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: "RIFF".utf8)
+        appendLE(riffSize)
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8)
+        appendLE(UInt32(16))
+        appendLE(UInt16(1)) // PCM
+        appendLE(channels)
+        appendLE(UInt32(sampleRate))
+        appendLE(byteRate)
+        appendLE(blockAlign)
+        appendLE(bitsPerSample)
+        data.append(contentsOf: "data".utf8)
+        appendLE(dataSize)
+
+        for i in 0..<frames {
+            let l = Int16(max(-1.0, min(1.0, left[i])) * 32767.0)
+            let r = Int16(max(-1.0, min(1.0, right[i])) * 32767.0)
+            appendLE(l)
+            appendLE(r)
+        }
+        return data
+    }
 }

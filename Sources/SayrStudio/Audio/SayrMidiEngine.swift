@@ -15,7 +15,9 @@ public struct MidiNoteEvent {
 public final class SayrMidiEngine {
     private var client = MIDIClientRef()
     private var inputPort = MIDIPortRef()
+    private var virtualSource = MIDIEndpointRef()
     private var isSetup = false
+    private var nextOutChannel: Int = 1
     /// Per-channel pitch bend in cents (MPE supports up to ±48 semitones; standard ±200 cents)
     private var channelBendCents = Array(repeating: 0.0, count: 16)
     private var channelPressure = Array(repeating: 0.0, count: 16)
@@ -25,6 +27,7 @@ public final class SayrMidiEngine {
             pitchBendRangeCents = mpeEnabled ? 4800.0 : 200.0
         }
     }
+    public var virtualOutEnabled: Bool = false
     public var pitchBendRangeCents: Double = 4800.0
     public var getA4Hz: () -> Double = { 440.0 }
 
@@ -38,6 +41,7 @@ public final class SayrMidiEngine {
     }
 
     deinit {
+        if virtualSource != 0 { MIDIEndpointDispose(virtualSource) }
         if inputPort != 0 { MIDIPortDispose(inputPort) }
         if client != 0 { MIDIClientDispose(client) }
     }
@@ -63,8 +67,49 @@ public final class SayrMidiEngine {
             self?.handleEventList(eventListPtr)
         }
         guard portStatus == noErr else { return }
+        _ = MIDISourceCreateWithProtocol(client, "Sayr Studio Virtual Out" as CFString, ._1_0, &virtualSource)
         isSetup = true
         reconnectAllSources()
+    }
+
+    /// Sends a live 14-bit microtonal Pitch Bend + Note On/Off over the CoreMIDI Virtual Output port
+    public func sendMicrotonalNote(quarterTone q: Double, velocity: Double, durationSec: Double = 0.45) {
+        guard virtualOutEnabled, virtualSource != 0 else { return }
+        let midiNote = max(0, min(127, Int(round(q / 2.0))))
+        let remCents = (q - Double(midiNote) * 2.0) * 50.0
+        let range = max(50.0, pitchBendRangeCents)
+        let bendVal = max(0, min(16383, 8192 + Int(round((remCents / range) * 8192.0))))
+        let ch: UInt8
+        if mpeEnabled {
+            ch = UInt8(nextOutChannel)
+            nextOutChannel = (nextOutChannel % 14) + 1 // Channels 2..15 (1..14 zero-based)
+        } else {
+            ch = 0
+        }
+        let vel7 = UInt8(max(1, min(127, Int(round(velocity * 127.0)))))
+        let lsb = UInt8(bendVal & 0x7F)
+        let msb = UInt8((bendVal >> 7) & 0x7F)
+
+        sendUMPWord(status: 0xE0 | ch, data1: lsb, data2: msb)
+        sendUMPWord(status: 0x90 | ch, data1: UInt8(midiNote), data2: vel7)
+        let src = virtualSource
+        DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + max(0.08, durationSec)) {
+            guard src != 0 else { return }
+            var list = MIDIEventList()
+            let packet = MIDIEventListInit(&list, ._1_0)
+            let word: UInt32 = (0x2 << 28) | (UInt32(0x80 | ch) << 16) | (UInt32(midiNote) << 8)
+            _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, [word])
+            MIDIReceivedEventList(src, &list)
+        }
+    }
+
+    private func sendUMPWord(status: UInt8, data1: UInt8, data2: UInt8) {
+        guard virtualSource != 0 else { return }
+        var list = MIDIEventList()
+        let packet = MIDIEventListInit(&list, ._1_0)
+        let word: UInt32 = (0x2 << 28) | (UInt32(status) << 16) | (UInt32(data1) << 8) | UInt32(data2)
+        _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 1, [word])
+        MIDIReceivedEventList(virtualSource, &list)
     }
 
     public func reconnectAllSources() {

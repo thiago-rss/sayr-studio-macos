@@ -291,7 +291,7 @@ public struct RootNote: Identifiable, Hashable {
     public let arabic: String
 }
 
-public enum IqaBeatKind: String, Codable, CaseIterable {
+public enum IqaBeatKind: String, Codable, CaseIterable, Sendable {
     case dum = "D"
     case tak = "T"
     case ka = "k"

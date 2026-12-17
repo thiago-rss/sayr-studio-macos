@@ -29,7 +29,7 @@ struct IqaPortalView: View {
     var body: some View {
         let p = state.palette
         let arch = state.architecture
-        let iqa = (state.iqaSequencerAB && state.iqaActiveSlotB) ? state.secondaryIqa : state.currentIqa
+        let iqa = state.activeSequencerIqa
         let beats = state.activeIqaBeats
         let activeFormId = state.effectiveOudFormId
         let formOpt = SayrArtisticFormCatalog.option(for: activeFormId)
@@ -130,14 +130,16 @@ struct IqaPortalView: View {
 
                 Spacer()
 
-                if state.iqaSequencerAB {
-                    Text(state.iqaActiveSlotB ? "PADRÃO B" : "PADRÃO A")
+                if state.iqaSequencerMode > 0 || state.iqaSequencerAB {
+                    let slotLabel = state.iqaActiveSlot == 2 ? "SEÇÃO C" : (state.iqaActiveSlot == 1 || state.iqaActiveSlotB ? "SEÇÃO B" : "SEÇÃO A")
+                    let slotColor = state.iqaActiveSlot == 2 ? p.accentBlue : (state.iqaActiveSlot == 1 || state.iqaActiveSlotB ? p.micro : p.brass)
+                    Text(state.iqaAutoFill ? "\(slotLabel) · FILL" : slotLabel)
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(state.iqaActiveSlotB ? p.micro.opacity(0.22) : p.brass.opacity(0.22)))
-                        .overlay(Capsule().stroke(state.iqaActiveSlotB ? p.micro : p.brass, lineWidth: 0.85))
-                        .foregroundStyle(state.iqaActiveSlotB ? p.micro : p.brass)
+                        .background(Capsule().fill(slotColor.opacity(0.22)))
+                        .overlay(Capsule().stroke(slotColor, lineWidth: 0.85))
+                        .foregroundStyle(slotColor)
                 }
 
                 HStack(spacing: 11) {
@@ -1271,32 +1273,66 @@ struct IqaPortalView: View {
                 }
             }
         case 2:
-            HStack(spacing: 14) {
-                SayrPopoverField("Densidade Rítmica", palette: p) {
-                    Picker("Densidade", selection: Binding(
-                        get: { state.iqaOrnamented },
-                        set: { val in
-                            if val != state.iqaOrnamented { state.toggleIqaOrnamented() }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    SayrPopoverField("Densidade Rítmica", palette: p) {
+                        Picker("Densidade", selection: Binding(
+                            get: { state.iqaOrnamented },
+                            set: { val in
+                                if val != state.iqaOrnamented { state.toggleIqaOrnamented() }
+                            }
+                        )) {
+                            Text("Base").tag(false)
+                            Text("Ornamentado").tag(true)
                         }
-                    )) {
-                        Text("Base (Esqueleto)").tag(false)
-                        Text("Ornamentado (Preenchido)").tag(true)
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    SayrPopoverField("Sequenciador Multi-Seção", palette: p) {
+                        Picker("Sequenciador", selection: Binding(
+                            get: { max(state.iqaSequencerMode, state.iqaSequencerAB ? 1 : 0) },
+                            set: { mode in
+                                state.iqaSequencerMode = mode
+                                state.iqaSequencerAB = (mode > 0)
+                                if mode == 0 { state.iqaActiveSlot = 0; state.iqaActiveSlotB = false }
+                            }
+                        )) {
+                            Text("Fixo").tag(0)
+                            Text("A → B").tag(1)
+                            Text("A → B → C").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
                 }
-                SayrPopoverField("Geometria Escultural (16 Estilos)", palette: p) {
-                    Picker("Geometria", selection: Binding(
-                        get: { state.artisticFormOverride },
-                        set: { state.artisticFormOverride = $0; state.persistPrefs() }
-                    )) {
-                        Text("Automática (Tema)").tag("auto")
-                        ForEach(SayrArtisticFormCatalog.forms) { form in
-                            Text(form.label).tag(form.id)
+                HStack(spacing: 14) {
+                    if state.iqaSequencerMode == 2 {
+                        SayrPopoverField("Seção C (Ponte)", palette: p) {
+                            Picker("Seção C", selection: $state.iqaTertiaryId) {
+                                ForEach(MicrotonalTheory.iqaPatterns) { pat in
+                                    Text(pat.name).tag(pat.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
                         }
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
+                    Toggle("Auto-Fill na virada", isOn: $state.iqaAutoFill)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    SayrPopoverField("Geometria", palette: p) {
+                        Picker("Geometria", selection: Binding(
+                            get: { state.artisticFormOverride },
+                            set: { state.artisticFormOverride = $0; state.persistPrefs() }
+                        )) {
+                            Text("Automática").tag("auto")
+                            ForEach(SayrArtisticFormCatalog.forms) { form in
+                                Text(form.label).tag(form.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                    }
                 }
             }
         default:
@@ -1320,6 +1356,15 @@ struct IqaPortalView: View {
                 .frame(width: 130)
 
                 Spacer()
+
+                Button {
+                    capsule.close()
+                    state.exportIqaStemsPanel()
+                } label: {
+                    Label("Stems WAV", systemImage: "waveform.path.ecg")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
 
                 Button {
                     capsule.close()

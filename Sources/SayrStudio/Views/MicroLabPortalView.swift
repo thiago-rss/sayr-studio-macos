@@ -438,6 +438,16 @@ struct MicroLabPortalView: View {
                     ))
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    Toggle("MIDI Out Virtual (14-bit)", isOn: Binding(
+                        get: { state.midiVirtualOutEnabled },
+                        set: {
+                            state.midiVirtualOutEnabled = $0
+                            state.midi.virtualOutEnabled = $0
+                            state.whisper($0 ? "Porta 'Sayr Studio Virtual Out' ativa para DAWs" : "MIDI Out Virtual desativado")
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
                 .padding(.top, 6)
             }
@@ -461,6 +471,10 @@ struct MicroLabPortalView: View {
                     .controlSize(.small)
                 Button("Exportar .kbm") { capsule.close(); state.exportKbmPanel() }
                     .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Exportar .tun") { capsule.close(); state.exportTunPanel() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.brass)
                     .controlSize(.small)
                 Spacer()
                 HStack(spacing: 6) {

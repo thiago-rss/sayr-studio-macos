@@ -368,7 +368,13 @@ public final class StudioState: ObservableObject {
     @Published public var iqaOrnamented: Bool = false // false = Asl (Básico), true = Muzakhraf (Ornamentado)
     @Published public var iqaSequencerAB: Bool = false
     @Published public var iqaSecondaryId: String = "baladi"
+    @Published public var iqaTertiaryId: String = "saidi"
+    @Published public var iqaSequencerMode: Int = 0 // 0 = Off, 1 = A->B, 2 = A->B->C
+    @Published public var iqaActiveSlot: Int = 0 // 0 = A, 1 = B, 2 = C
     @Published public var iqaActiveSlotB: Bool = false
+    @Published public var iqaAutoFill: Bool = false
+    @Published public var iqaStepMicroMs: [Double] = Array(repeating: 0.0, count: 16)
+    @Published public var midiVirtualOutEnabled: Bool = false
 
     // MicroLab Depth (Onda B: .kbm Mapping + Live Custom EDO/Cents Editor)
     @Published public var kbmMapping: ScalaKeyboardMapping = ScalaKeyboardMapping()
@@ -801,6 +807,17 @@ public final class StudioState: ObservableObject {
 
     public var secondaryIqa: IqaPattern {
         MicrotonalTheory.iqaPatterns.first { $0.id == iqaSecondaryId } ?? MicrotonalTheory.iqaPatterns[1]
+    }
+
+    public var tertiaryIqa: IqaPattern {
+        MicrotonalTheory.iqaPatterns.first { $0.id == iqaTertiaryId } ?? MicrotonalTheory.iqaPatterns[min(2, MicrotonalTheory.iqaPatterns.count - 1)]
+    }
+
+    public var activeSequencerIqa: IqaPattern {
+        let mode = max(iqaSequencerMode, iqaSequencerAB ? 1 : 0)
+        if mode == 2 && iqaActiveSlot == 2 { return tertiaryIqa }
+        if mode >= 1 && (iqaActiveSlot == 1 || iqaActiveSlotB) { return secondaryIqa }
+        return currentIqa
     }
 
     public var currentOudTuning: InstrumentTuning {
@@ -1453,6 +1470,10 @@ public final class StudioState: ObservableObject {
     public func playNote(quarterTone q: Int, velocity: Double = 0.85, recordToMotif: Bool = true) {
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         audio.playPluck(frequencyHz: hz, velocity: velocity)
+        if midiVirtualOutEnabled {
+            let qOffset = Double(q) + temperament.centsOffset(forRelativeQ: q - rootQ) / 50.0
+            midi.sendMicrotonalNote(quarterTone: qOffset, velocity: velocity)
+        }
         let label = MicrotonalTheory.noteLabel(forQuarterTone: q)
         lastPlayedLabel = label
         lastPlayedHz = hz
@@ -1582,6 +1603,56 @@ public final class StudioState: ObservableObject {
         if panel.runModal() == .OK, let url = panel.url {
             try? text.write(to: url, atomically: true, encoding: .utf8)
             whisper("Mapeamento .kbm exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportTunPanel() {
+        let text = useCustomCentsMode
+            ? ScalaCodec.exportCustomCentsToTun(name: "Sayr Custom \(customEdoDivisions)-EDO", cents: customCentsTable, a4Hz: a4Hz)
+            : ScalaCodec.exportMaqamToTun(maqam: currentMaqam, root: currentRoot, a4Hz: a4Hz)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).tun"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Afinação AnaMark .tun exportada: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportIqaStemsPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Escolher Pasta para Stems WAV (Dum, Tak, Ka, Riqq, Drone)"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Exportar Stems"
+        guard panel.runModal() == .OK, let dirURL = panel.url else { return }
+        let beatsSnap = activeIqaBeats
+        let bpmSnap = bpm
+        let polySnap = iqaPolyrhythmLayer
+        let swingSnap = iqaSwingAmount
+        let rootHzSnap = MicrotonalTheory.frequencyHz(forQuarterTone: Double(96 + rootQ), a4Hz: a4Hz)
+        let droneSnap = droneEnabled
+        let iqaNameSnap = activeSequencerIqa.name
+        whisper("Renderizando stems WAV de \(iqaNameSnap) (4 ciclos)...")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let stems = SayrAudioEngine.renderIqaStems(
+                beats: beatsSnap,
+                bpm: bpmSnap,
+                polyrhythmLayer: polySnap,
+                swingAmount: swingSnap,
+                rootHz: rootHzSnap,
+                includeDrone: droneSnap,
+                cycles: 4
+            )
+            var written = 0
+            for (name, data) in stems {
+                let fileURL = dirURL.appendingPathComponent("\(iqaNameSnap.lowercased().replacingOccurrences(of: " ", with: "-"))-\(name)")
+                if (try? data.write(to: fileURL, options: .atomic)) != nil { written += 1 }
+            }
+            DispatchQueue.main.async {
+                self?.whisper("\(written) stems WAV exportados em \(dirURL.lastPathComponent)/")
+            }
         }
     }
 
@@ -1983,9 +2054,12 @@ public final class StudioState: ObservableObject {
                 guard let self, self.transportRunning else { return }
                 let beatsCount = max(1, self.activeIqaBeats.count)
                 let nextStep = (self.currentIqaStep + 1) % beatsCount
-                if nextStep == 0 && self.iqaSequencerAB {
-                    self.iqaActiveSlotB.toggle()
-                    let target = self.iqaActiveSlotB ? self.secondaryIqa.beats : self.currentIqa.beats
+                let seqMode = max(self.iqaSequencerMode, self.iqaSequencerAB ? 1 : 0)
+                if nextStep == 0 && seqMode > 0 {
+                    let slots = seqMode == 2 ? 3 : 2
+                    self.iqaActiveSlot = (self.iqaActiveSlot + 1) % slots
+                    self.iqaActiveSlotB = (self.iqaActiveSlot == 1)
+                    let target: [IqaBeatKind] = self.iqaActiveSlot == 2 ? self.tertiaryIqa.beats : (self.iqaActiveSlot == 1 ? self.secondaryIqa.beats : self.currentIqa.beats)
                     self.activeIqaBeats = self.iqaOrnamented ? self.ornamentedBeats(from: target) : target
                 }
                 self.currentIqaStep = nextStep
@@ -1997,8 +2071,12 @@ public final class StudioState: ObservableObject {
     private func triggerCurrentBeat() {
         guard !activeIqaBeats.isEmpty else { return }
         let idx = currentIqaStep % activeIqaBeats.count
-        let kind = activeIqaBeats[idx]
-        let swingDelayMs = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (60.0 / Double(max(40, bpm)) * 0.5 * iqaSwingAmount) : 0.0
+        let seqMode = max(iqaSequencerMode, iqaSequencerAB ? 1 : 0)
+        let isFillStep = iqaAutoFill && seqMode > 0 && activeIqaBeats.count >= 4 && idx >= activeIqaBeats.count - 2
+        let kind: IqaBeatKind = isFillStep ? (idx == activeIqaBeats.count - 2 ? .tak : .ka) : activeIqaBeats[idx]
+        let swingDelaySec = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (60.0 / Double(max(40, bpm)) * 0.5 * iqaSwingAmount) : 0.0
+        let microSec = (idx < iqaStepMicroMs.count ? max(0.0, iqaStepMicroMs[idx] / 1000.0) : 0.0)
+        let totalDelaySec = swingDelaySec + microSec
         let fireBlock = {
             if kind != .rest {
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
@@ -2008,12 +2086,13 @@ public final class StudioState: ObservableObject {
             let playRiqq = (self.iqaPolyrhythmLayer == 1)
                 || (self.iqaPolyrhythmLayer == 2 && idx % 2 == 1)
                 || (self.iqaPolyrhythmLayer == 3 && idx % 3 == 0)
+                || isFillStep
             if playRiqq {
-                self.audio.triggerRiqq(velocity: idx == 0 ? 0.85 : 0.62)
+                self.audio.triggerRiqq(velocity: idx == 0 || isFillStep ? 0.85 : 0.62)
             }
         }
-        if swingDelayMs > 0.002 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + swingDelayMs) { fireBlock() }
+        if totalDelaySec > 0.002 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + totalDelaySec) { fireBlock() }
         } else {
             fireBlock()
         }

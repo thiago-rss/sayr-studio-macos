@@ -166,4 +166,65 @@ public enum ScalaCodec {
         }
         return set.sorted()
     }
+
+    /// Exports a Maqam to AnaMark .tun (v2.0) microtonal tuning file for DAWs & soft-synths (Surge, Vital, Kontakt, Diva)
+    public static func exportMaqamToTun(maqam: MaqamDefinition, root: RootNote, a4Hz: Double = 440.0) -> String {
+        let baseSteps = maqam.steps24.isEmpty ? [0, 4, 7, 10, 14, 18, 21] : maqam.steps24
+        let n = baseSteps.count
+        let a4ShiftCents = 1200.0 * log2(max(20.0, a4Hz) / 440.0)
+        let rootMidiOffsetCents = Double(root.id) * 50.0
+        var lines: [String] = []
+        lines.append("; Sayr Studio macOS Native — AnaMark TUN v2.0")
+        lines.append("[Scale Begin]")
+        lines.append("Format= \"AnaMark-TUN\"")
+        lines.append("FormatVersion= 200")
+        lines.append("FormatSpecs= \"http://www.mark-henning.de/eternity/tuningspecs.html\"")
+        lines.append("")
+        lines.append("[Info]")
+        lines.append("Name= \"Maqam \(maqam.name) on \(root.label)\"")
+        lines.append("ID= \"sayr-\(maqam.id)-\(root.label.lowercased())\"")
+        lines.append("Filename= \"sayr-\(maqam.id)-\(root.label.lowercased()).tun\"")
+        lines.append("Author= \"Sayr Studio\"")
+        lines.append("Description= \"\(maqam.character) (A4=\(String(format: "%.1f", a4Hz)) Hz)\"")
+        lines.append("")
+        lines.append("[Exact Tuning]")
+        lines.append("basefreq= \(String(format: "%.6f", 8.175798915643707 * pow(2.0, a4ShiftCents / 1200.0)))")
+        for midi in 0..<128 {
+            let relIdx = midi - 60
+            let oct = Int(floor(Double(relIdx) / Double(n)))
+            let deg = ((relIdx % n) + n) % n
+            let centsFromC4 = Double(oct) * 1200.0 + Double(baseSteps[deg]) * 50.0 + rootMidiOffsetCents
+            let absCents = 6000.0 + centsFromC4 + a4ShiftCents
+            lines.append(String(format: "note %d=%.4f", midi, absCents))
+        }
+        lines.append("[Scale End]")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Exports custom cents table to AnaMark .tun (v2.0)
+    public static func exportCustomCentsToTun(name: String, cents: [Double], a4Hz: Double = 440.0) -> String {
+        let sorted = ([0.0] + cents.filter { $0 > 0.0 && $0 < 1200.0 }).sorted()
+        let n = max(1, sorted.count)
+        let a4ShiftCents = 1200.0 * log2(max(20.0, a4Hz) / 440.0)
+        var lines: [String] = []
+        lines.append("; Sayr Studio macOS Native — AnaMark TUN v2.0 (Custom Cents)")
+        lines.append("[Scale Begin]")
+        lines.append("Format= \"AnaMark-TUN\"")
+        lines.append("FormatVersion= 200")
+        lines.append("")
+        lines.append("[Info]")
+        lines.append("Name= \"\(name)\"")
+        lines.append("Author= \"Sayr Studio\"")
+        lines.append("")
+        lines.append("[Exact Tuning]")
+        for midi in 0..<128 {
+            let relIdx = midi - 60
+            let oct = Int(floor(Double(relIdx) / Double(n)))
+            let deg = ((relIdx % n) + n) % n
+            let absCents = 6000.0 + Double(oct) * 1200.0 + sorted[deg] + a4ShiftCents
+            lines.append(String(format: "note %d=%.4f", midi, absCents))
+        }
+        lines.append("[Scale End]")
+        return lines.joined(separator: "\n") + "\n"
+    }
 }
