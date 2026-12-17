@@ -219,6 +219,9 @@ private struct PersistedPrefs: Codable {
     var showIntiqalOverlay: Bool?
     var showOudFingering: Bool?
     var artisticFormOverride: String?
+    var acousticTimbreId: String?
+    var droneTimbreId: String?
+    var sympatheticResonance: Double?
 }
 
 public struct ActiveEntitySnapshot {
@@ -319,8 +322,10 @@ public final class StudioState: ObservableObject {
     @Published public var activePhraseStepIndex: Int = -1
     @Published public var taqsimActiveAct: Int = 0
 
-    // SayrDSP Core Phase 3: C++20 Lock-Free Engine + Accelerate vDSP External IR + Master EQ + Mixer
+    // SayrDSP Core Phase 4: C++20 Lock-Free Engine + 5 Physical Models + Sympathetic Strings + 3-Texture Drone + Osciloscópio
     @Published public var acousticTimbre: AcousticTimbre = .oud
+    @Published public var droneTimbre: DroneTimbre = .bourdon
+    @Published public var sympatheticResonance: Double = 0.32
     @Published public var rishaPosition: Double = 0.42
     @Published public var roomAmbience: Double = 0.24
     @Published public var irMix: Double = 0.58
@@ -335,6 +340,9 @@ public final class StudioState: ObservableObject {
     @Published public var mixerSheetOpen: Bool = false
     @Published public var dspPeakLevel: Float = 0.0
     @Published public var dspRmsLevel: Float = 0.0
+    @Published public var dspActiveVoices: Int = 0
+    @Published public var dspCpuLoad: Float = 0.0
+    @Published public var dspWaveform: [Float] = [Float](repeating: 0.0, count: 128)
     @Published public var audioHardware: CoreAudioHardwareStatus = CoreAudioHAL.queryHardwareStatus()
 
     // Iqa' Studio Depth (Onda B: Per-Piece Mixer, Asl vs Muzakhraf, A->B Sequencer)
@@ -492,7 +500,12 @@ public final class StudioState: ObservableObject {
                 let t = self.audio.dspTelemetry()
                 self.dspPeakLevel = t.peakLevel
                 self.dspRmsLevel = t.rmsLevel
+                self.dspActiveVoices = Int(t.activeVoices)
+                self.dspCpuLoad = t.cpuLoadEstimate
                 self.customIRTaps = Int(t.irLengthTaps)
+                if self.mixerSheetOpen || t.peakLevel > 0.002 {
+                    self.dspWaveform = self.audio.copyWaveform(count: 128)
+                }
             }
         }
     }
@@ -826,7 +839,10 @@ public final class StudioState: ObservableObject {
             iqaSwingAmount: iqaSwingAmount,
             showIntiqalOverlay: showIntiqalOverlay,
             showOudFingering: showOudFingering,
-            artisticFormOverride: artisticFormOverride
+            artisticFormOverride: artisticFormOverride,
+            acousticTimbreId: acousticTimbre.rawValue,
+            droneTimbreId: droneTimbre.rawValue,
+            sympatheticResonance: sympatheticResonance
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -883,6 +899,9 @@ public final class StudioState: ObservableObject {
         if let v = prefs.showIntiqalOverlay { showIntiqalOverlay = v }
         if let v = prefs.showOudFingering { showOudFingering = v }
         if let v = prefs.artisticFormOverride { artisticFormOverride = v }
+        if let tId = prefs.acousticTimbreId, let t = AcousticTimbre(rawValue: tId) { acousticTimbre = t }
+        if let dId = prefs.droneTimbreId, let d = DroneTimbre(rawValue: dId) { droneTimbre = d }
+        if let sr = prefs.sympatheticResonance { sympatheticResonance = max(0.0, min(1.0, sr)) }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
@@ -1373,7 +1392,32 @@ public final class StudioState: ObservableObject {
 
     public func syncAcousticModel() {
         audio.updateAcousticModel(timbre: acousticTimbre, rishaPosition: rishaPosition, roomAmbience: roomAmbience, irMix: irMix)
+        audio.updateSympatheticResonance(sympatheticResonance)
+        audio.updateDroneTimbre(droneTimbre)
         persistPrefs()
+    }
+
+    public func applyAcousticPreset(_ presetId: String) {
+        switch presetId {
+        case "oud_warm":
+            eqLowDb = 2.8; eqMidDb = 1.2; eqHighDb = -1.8
+            roomAmbience = 0.28; sympatheticResonance = 0.42
+            whisper("Preset Acústico: Oud Quente")
+        case "qanun_bright":
+            eqLowDb = -1.5; eqMidDb = 1.6; eqHighDb = 3.5
+            roomAmbience = 0.22; sympatheticResonance = 0.36
+            whisper("Preset Acústico: Brilho Qanun")
+        case "intimate_room":
+            eqLowDb = 1.2; eqMidDb = 0.5; eqHighDb = -0.8
+            roomAmbience = 0.52; sympatheticResonance = 0.55
+            whisper("Preset Acústico: Sala Íntima")
+        default:
+            eqLowDb = 0.0; eqMidDb = 0.0; eqHighDb = 0.0
+            roomAmbience = 0.24; sympatheticResonance = 0.32
+            whisper("Preset Acústico: Flat (Neutro)")
+        }
+        syncAcousticModel()
+        syncMixerAndEQ()
     }
 
     public func syncMixerAndEQ() {

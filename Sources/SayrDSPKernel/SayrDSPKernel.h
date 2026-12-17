@@ -12,8 +12,16 @@ typedef struct SayrDSPKernel SayrDSPKernel;
 typedef enum {
     SAYR_TIMBRE_OUD = 0,
     SAYR_TIMBRE_GUITAR = 1,
-    SAYR_TIMBRE_QANUN = 2
+    SAYR_TIMBRE_QANUN = 2,
+    SAYR_TIMBRE_NEY = 3,
+    SAYR_TIMBRE_BOWED = 4
 } SayrTimbreID;
+
+typedef enum {
+    SAYR_DRONE_BOURDON = 0,
+    SAYR_DRONE_TANPURA = 1,
+    SAYR_DRONE_PAD = 2
+} SayrDroneTimbreID;
 
 typedef enum {
     SAYR_DRUM_REST = 0,
@@ -40,6 +48,8 @@ void sayr_dsp_enqueue_pluck(SayrDSPKernel* kernel, double frequencyHz, double ve
 void sayr_dsp_enqueue_drum(SayrDSPKernel* kernel, int32_t drumKind, double velocity);
 void sayr_dsp_set_acoustic_model(SayrDSPKernel* kernel, int32_t timbreId, double rishaPosition, double roomAmbience, double irMix);
 void sayr_dsp_set_drone(SayrDSPKernel* kernel, int32_t enabled, double rootHz, double volume);
+void sayr_dsp_set_drone_timbre(SayrDSPKernel* kernel, int32_t droneTimbreId);
+void sayr_dsp_set_sympathetic(SayrDSPKernel* kernel, double amount);
 void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double droneBusGain, double percussionGain);
 void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain, double kaGain, double riqqGain);
 void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, double highDb);
@@ -52,6 +62,7 @@ void sayr_dsp_reset_ir(SayrDSPKernel* kernel);
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);
+int32_t sayr_dsp_copy_waveform(SayrDSPKernel* kernel, float* dst, int32_t maxSamples);
 
 #ifdef __cplusplus
 }

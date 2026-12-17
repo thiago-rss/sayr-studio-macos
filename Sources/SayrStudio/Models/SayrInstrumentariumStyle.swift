@@ -616,3 +616,212 @@ public struct SayrLiveLevelMeterView: View {
         }
     }
 }
+
+// MARK: - Live Metal GPU Oscilloscope (128-Sample Master Waveform)
+
+public struct SayrLiveOscilloscopeView: View {
+    public let samples: [Float]
+    public let peak: Float
+    public let palette: SayrPalette
+
+    public init(samples: [Float], peak: Float, palette: SayrPalette) {
+        self.samples = samples
+        self.peak = peak
+        self.palette = palette
+    }
+
+    public var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let midY = h * 0.5
+
+            // Subtle reference grid
+            var centerLine = Path()
+            centerLine.move(to: CGPoint(x: 0, y: midY))
+            centerLine.addLine(to: CGPoint(x: w, y: midY))
+            ctx.stroke(centerLine, with: .color(palette.ink.opacity(0.10)), style: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
+
+            for frac in [0.25, 0.75] {
+                var guide = Path()
+                guide.move(to: CGPoint(x: 0, y: h * frac))
+                guide.addLine(to: CGPoint(x: w, y: h * frac))
+                ctx.stroke(guide, with: .color(palette.ink.opacity(0.05)), lineWidth: 0.6)
+            }
+
+            let count = samples.count
+            guard count >= 2 else { return }
+
+            var wavePath = Path()
+            var fillPath = Path()
+            fillPath.move(to: CGPoint(x: 0, y: midY))
+
+            for i in 0..<count {
+                let x = (CGFloat(i) / CGFloat(count - 1)) * w
+                let s = max(-1.0, min(1.0, CGFloat(samples[i]) * 1.35))
+                let y = midY - s * (h * 0.42)
+                let pt = CGPoint(x: x, y: y)
+                if i == 0 {
+                    wavePath.move(to: pt)
+                } else {
+                    wavePath.addLine(to: pt)
+                }
+                fillPath.addLine(to: pt)
+            }
+            fillPath.addLine(to: CGPoint(x: w, y: midY))
+            fillPath.closeSubpath()
+
+            let active = peak > 0.004
+            let grad = Gradient(colors: [
+                palette.brass.opacity(active ? 0.24 : 0.08),
+                palette.micro.opacity(active ? 0.08 : 0.02),
+                Color.clear
+            ])
+            ctx.fill(
+                fillPath,
+                with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h))
+            )
+
+            // Outer soft glow pass
+            if active {
+                ctx.stroke(
+                    wavePath,
+                    with: .color(palette.brass.opacity(0.32)),
+                    style: StrokeStyle(lineWidth: 4.0, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            // Crisp core trace
+            ctx.stroke(
+                wavePath,
+                with: .linearGradient(
+                    Gradient(colors: [palette.accentBlue, palette.brass, palette.micro]),
+                    startPoint: CGPoint(x: 0, y: midY),
+                    endPoint: CGPoint(x: w, y: midY)
+                ),
+                style: StrokeStyle(lineWidth: active ? 1.7 : 1.0, lineCap: .round, lineJoin: .round)
+            )
+        }
+        .drawingGroup()
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.ground.opacity(palette.isLight ? 0.55 : 0.62))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.ink.opacity(0.11), lineWidth: 0.8)
+        )
+    }
+}
+
+// MARK: - Live Metal GPU 3-Band EQ Response Curve Visualizer
+
+public struct SayrEQCurveView: View {
+    public let lowDb: Double
+    public let midDb: Double
+    public let highDb: Double
+    public let palette: SayrPalette
+
+    public init(lowDb: Double, midDb: Double, highDb: Double, palette: SayrPalette) {
+        self.lowDb = lowDb
+        self.midDb = midDb
+        self.highDb = highDb
+        self.palette = palette
+    }
+
+    private func responseDb(atHz freq: Double) -> Double {
+        let logF = log10(max(20.0, freq))
+        let lowLog = log10(140.0)
+        let lowWeight = 1.0 / (1.0 + exp((logF - lowLog) * 5.2))
+        let midLog = log10(1100.0)
+        let midDist = (logF - midLog) / 0.34
+        let midWeight = exp(-0.5 * midDist * midDist)
+        let highLog = log10(4800.0)
+        let highWeight = 1.0 / (1.0 + exp(-(logF - highLog) * 5.2))
+        return lowDb * lowWeight + midDb * midWeight + highDb * highWeight
+    }
+
+    public var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let midY = h * 0.5
+            let minLog = log10(30.0)
+            let maxLog = log10(16000.0)
+
+            // 0 dB center line
+            var zeroLine = Path()
+            zeroLine.move(to: CGPoint(x: 0, y: midY))
+            zeroLine.addLine(to: CGPoint(x: w, y: midY))
+            ctx.stroke(zeroLine, with: .color(palette.ink.opacity(0.14)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 4]))
+
+            // Vertical frequency markers: 140 Hz, 1.1 kHz, 4.8 kHz
+            for freq in [140.0, 1100.0, 4800.0] {
+                let norm = (log10(freq) - minLog) / (maxLog - minLog)
+                let x = CGFloat(norm) * w
+                var v = Path()
+                v.move(to: CGPoint(x: x, y: 4))
+                v.addLine(to: CGPoint(x: x, y: h - 4))
+                ctx.stroke(v, with: .color(palette.ink.opacity(0.08)), lineWidth: 0.7)
+            }
+
+            let steps = 72
+            var curve = Path()
+            var area = Path()
+            area.move(to: CGPoint(x: 0, y: midY))
+
+            for i in 0...steps {
+                let t = Double(i) / Double(steps)
+                let freq = pow(10.0, minLog + t * (maxLog - minLog))
+                let db = max(-14.0, min(14.0, responseDb(atHz: freq)))
+                let x = CGFloat(t) * w
+                let y = midY - CGFloat(db / 14.0) * (h * 0.42)
+                let pt = CGPoint(x: x, y: y)
+                if i == 0 { curve.move(to: pt) } else { curve.addLine(to: pt) }
+                area.addLine(to: pt)
+            }
+            area.addLine(to: CGPoint(x: w, y: midY))
+            area.closeSubpath()
+
+            ctx.fill(
+                area,
+                with: .linearGradient(
+                    Gradient(colors: [palette.accentBlue.opacity(0.24), palette.brass.opacity(0.18), palette.micro.opacity(0.22)]),
+                    startPoint: CGPoint(x: 0, y: midY),
+                    endPoint: CGPoint(x: w, y: midY)
+                )
+            )
+            ctx.stroke(
+                curve,
+                with: .linearGradient(
+                    Gradient(colors: [palette.accentBlue, palette.brass, palette.micro]),
+                    startPoint: CGPoint(x: 0, y: midY),
+                    endPoint: CGPoint(x: w, y: midY)
+                ),
+                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+            )
+
+            // Band control dots
+            let bands: [(Double, Color)] = [(140.0, palette.accentBlue), (1100.0, palette.brass), (4800.0, palette.micro)]
+            for (freq, col) in bands {
+                let norm = (log10(freq) - minLog) / (maxLog - minLog)
+                let db = max(-14.0, min(14.0, responseDb(atHz: freq)))
+                let cx = CGFloat(norm) * w
+                let cy = midY - CGFloat(db / 14.0) * (h * 0.42)
+                let dotRect = CGRect(x: cx - 3.5, y: cy - 3.5, width: 7, height: 7)
+                ctx.fill(Path(ellipseIn: dotRect), with: .color(col))
+                ctx.stroke(Path(ellipseIn: dotRect), with: .color(palette.ground), lineWidth: 1.0)
+            }
+        }
+        .drawingGroup()
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.ground.opacity(palette.isLight ? 0.55 : 0.62))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.ink.opacity(0.11), lineWidth: 0.8)
+        )
+    }
+}
+

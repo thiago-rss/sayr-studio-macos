@@ -7,6 +7,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
     case oud
     case guitar
     case qanun
+    case ney
+    case bowed
 
     public var id: String { rawValue }
 
@@ -15,6 +17,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .oud: return "Oud (Cordas Duplas)"
         case .guitar: return "Violão / Guitarra"
         case .qanun: return "Qanun (Cítara)"
+        case .ney: return "Ney (Flauta Modal)"
+        case .bowed: return "Rabab / Arco"
         }
     }
 
@@ -23,6 +27,42 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable {
         case .oud: return "Oud"
         case .guitar: return "Guitarra"
         case .qanun: return "Qanun"
+        case .ney: return "Ney"
+        case .bowed: return "Arco"
+        }
+    }
+
+    public var sfSymbol: String {
+        switch self {
+        case .oud: return "guitars"
+        case .guitar: return "guitars.fill"
+        case .qanun: return "music.note.list"
+        case .ney: return "wind"
+        case .bowed: return "waveform.path"
+        }
+    }
+}
+
+public enum DroneTimbre: String, CaseIterable, Identifiable, Codable {
+    case bourdon
+    case tanpura
+    case pad
+
+    public var id: String { rawValue }
+
+    public var name: String {
+        switch self {
+        case .bourdon: return "Bourdon 3:2"
+        case .tanpura: return "Tanpura"
+        case .pad: return "Pad Estéreo"
+        }
+    }
+
+    public var shortName: String {
+        switch self {
+        case .bourdon: return "Bourdon"
+        case .tanpura: return "Tanpura"
+        case .pad: return "Pad"
         }
     }
 }
@@ -254,6 +294,14 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 320, q: 2.8, sampleRate: sampleRate)
             mode2.configure(freq: 1450, q: 3.5, sampleRate: sampleRate)
             mode3.configure(freq: 3100, q: 3.2, sampleRate: sampleRate)
+        case .ney:
+            mode1.configure(freq: 460, q: 3.0, sampleRate: sampleRate)
+            mode2.configure(freq: 1180, q: 3.6, sampleRate: sampleRate)
+            mode3.configure(freq: 2650, q: 2.8, sampleRate: sampleRate)
+        case .bowed:
+            mode1.configure(freq: 135, q: 3.2, sampleRate: sampleRate)
+            mode2.configure(freq: 310, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 1280, q: 2.8, sampleRate: sampleRate)
         }
     }
 

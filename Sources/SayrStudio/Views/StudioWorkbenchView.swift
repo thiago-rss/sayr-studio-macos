@@ -956,6 +956,43 @@ struct StudioWorkbenchView: View {
                         .foregroundStyle(p.ink)
                         .frame(width: 44, alignment: .trailing)
                 }
+
+                HStack(spacing: 8) {
+                    Text("Simpát.")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 48, alignment: .leading)
+                    Slider(value: $state.sympatheticResonance, in: 0...1.0)
+                        .tint(p.statusOk)
+                        .onChange(of: state.sympatheticResonance) { _, _ in state.syncAcousticModel() }
+                    Text(String(format: "%.0f%%", state.sympatheticResonance * 100))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .frame(width: 44, alignment: .trailing)
+                }
+
+                HStack(spacing: 5) {
+                    Text("Drone")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 44, alignment: .leading)
+                    ForEach(DroneTimbre.allCases) { dt in
+                        let active = state.droneTimbre == dt
+                        Button {
+                            state.droneTimbre = dt
+                            state.syncAcousticModel()
+                        } label: {
+                            Text(dt.shortName)
+                                .font(.system(size: 9.5, weight: active ? .bold : .medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(active ? p.micro.opacity(0.20) : Color.clear))
+                                .overlay(Capsule().stroke(active ? p.micro.opacity(0.60) : p.line.opacity(0.36), lineWidth: 0.8))
+                                .foregroundStyle(active ? p.micro : p.muted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

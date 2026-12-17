@@ -844,115 +844,270 @@ struct SanctuaryShellView: View {
                 .ignoresSafeArea()
                 .onTapGesture { state.mixerSheetOpen = false }
 
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYRDSP CORE · MIXER MASTER, EQ & CONVOLUÇÃO vDSP")
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.5)
-                            .foregroundStyle(p.brass)
-                        Text("Mini-Mixer Acústico & Impulse Response")
-                            .font(.system(size: 18, weight: .semibold, design: .serif))
-                            .foregroundStyle(p.ink)
-                    }
-                    Spacer()
-                    SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
-                    Button {
-                        state.mixerSheetOpen = false
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(p.muted)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(p.ink.opacity(0.08)))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                HStack(spacing: 12) {
-                    mixerSliderCard(title: "Instrumento", value: $state.instrumentGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
-                        state.syncMixerAndEQ()
-                    }
-                    mixerSliderCard(title: "Drone 3:2", value: $state.droneBusGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
-                        state.syncMixerAndEQ()
-                    }
-                    mixerSliderCard(title: "Percussão (Iqa')", value: $state.percussionGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
-                        state.syncMixerAndEQ()
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("EQUALIZADOR MASTER 3 BANDAS (C++20 BIQUAD)")
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.3)
-                            .foregroundStyle(p.accentBlue)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Header + Telemetry + Audition Triggers
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SAYRDSP CORE · ATELIÊ ACÚSTICO, MIXER & CONVOLUÇÃO vDSP")
+                                .font(.system(size: 9, weight: .bold))
+                                .tracking(1.5)
+                                .foregroundStyle(p.brass)
+                            Text("Motor Acústico & Masterização em Tempo Real")
+                                .font(.system(size: 18.5, weight: .semibold, design: .serif))
+                                .foregroundStyle(p.ink)
+                        }
                         Spacer()
-                        Button("Resetar EQ") {
-                            state.eqLowDb = 0; state.eqMidDb = 0; state.eqHighDb = 0
+
+                        // Live Audition Buttons right inside DSP Studio
+                        Button {
+                            state.playSayrPreview()
+                        } label: {
+                            Label("Ouvir Escala", systemImage: "play.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(p.brass.opacity(0.20)))
+                                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                                .foregroundStyle(p.brass)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            state.toggleDrone()
+                        } label: {
+                            Label(state.droneEnabled ? "Drone Ativo" : "Drone", systemImage: state.droneEnabled ? "waveform.circle.fill" : "waveform.circle")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(state.droneEnabled ? p.micro.opacity(0.22) : p.ink.opacity(0.06)))
+                                .overlay(Capsule().stroke(state.droneEnabled ? p.micro.opacity(0.58) : p.ink.opacity(0.12), lineWidth: 0.9))
+                                .foregroundStyle(state.droneEnabled ? p.micro : p.muted)
+                        }
+                        .buttonStyle(.plain)
+
+                        SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
+
+                        Button {
+                            state.mixerSheetOpen = false
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(p.muted)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(p.ink.opacity(0.08)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Visualizers Row: Metal GPU Oscilloscope + Live 3-Band EQ Frequency Response Curve
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("OSCILOSCÓPIO MASTER (TEMPO REAL)")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(p.brass)
+                                Spacer()
+                                Text(String(format: "%d vozes · %.1f%% CPU · %.1fms", state.dspActiveVoices, state.dspCpuLoad, state.audioHardware.latencyMs))
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(p.muted)
+                            }
+                            SayrLiveOscilloscopeView(samples: state.dspWaveform, peak: state.dspPeakLevel, palette: p)
+                                .frame(height: 76)
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("CURVA DE RESPOSTA EQ (30 Hz – 16 kHz)")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(p.accentBlue)
+                                Spacer()
+                                Text(String(format: "%+.0f / %+.0f / %+.0f dB", state.eqLowDb, state.eqMidDb, state.eqHighDb))
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(p.muted)
+                            }
+                            SayrEQCurveView(lowDb: state.eqLowDb, midDb: state.eqMidDb, highDb: state.eqHighDb, palette: p)
+                                .frame(height: 76)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+
+                    // Physical Model (5 Timbres) + Drone Texture (3 Textures)
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("MODELAGEM FÍSICA (5 INSTRUMENTOS)")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.2)
+                                .foregroundStyle(p.brass)
+                            HStack(spacing: 5) {
+                                ForEach(AcousticTimbre.allCases) { timbre in
+                                    let active = state.acousticTimbre == timbre
+                                    Button {
+                                        state.acousticTimbre = timbre
+                                        state.syncAcousticModel()
+                                        state.whisper("Timbre físico: \(timbre.name)")
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: timbre.sfSymbol)
+                                                .font(.system(size: 9.5))
+                                            Text(timbre.shortName)
+                                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 6)
+                                        .background(Capsule().fill(active ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                                        .overlay(Capsule().stroke(active ? p.brass.opacity(0.62) : p.ink.opacity(0.10), lineWidth: 0.85))
+                                        .foregroundStyle(active ? p.brass : p.muted)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("TEXTURA DO DRONE")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.2)
+                                .foregroundStyle(p.micro)
+                            HStack(spacing: 5) {
+                                ForEach(DroneTimbre.allCases) { dt in
+                                    let active = state.droneTimbre == dt
+                                    Button {
+                                        state.droneTimbre = dt
+                                        state.syncAcousticModel()
+                                        state.whisper("Drone: \(dt.name)")
+                                    } label: {
+                                        Text(dt.shortName)
+                                            .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 6)
+                                            .background(Capsule().fill(active ? p.micro.opacity(0.22) : p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                                            .overlay(Capsule().stroke(active ? p.micro.opacity(0.62) : p.ink.opacity(0.10), lineWidth: 0.85))
+                                            .foregroundStyle(active ? p.micro : p.muted)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .frame(width: 248)
+                    }
+
+                    // Master Bus Gains
+                    HStack(spacing: 10) {
+                        mixerSliderCard(title: "Instrumento", value: $state.instrumentGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
                             state.syncMixerAndEQ()
                         }
-                        .font(.system(size: 10, weight: .semibold))
+                        mixerSliderCard(title: "Drone (\(state.droneTimbre.shortName))", value: $state.droneBusGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncMixerAndEQ()
+                        }
+                        mixerSliderCard(title: "Percussão (Iqa')", value: $state.percussionGain, range: 0...1.5, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncMixerAndEQ()
+                        }
+                    }
+
+                    // Acoustic Resonance & Space Row
+                    HStack(spacing: 10) {
+                        mixerSliderCard(title: "Cordas Simpáticas", value: $state.sympatheticResonance, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        mixerSliderCard(title: "Ambiência (Allpass)", value: $state.roomAmbience, range: 0...0.85, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                        mixerSliderCard(title: "Corpo Acústico (IR)", value: $state.irMix, range: 0...1.0, unit: "%", scale: 100, palette: p, arch: arch) {
+                            state.syncAcousticModel()
+                        }
+                    }
+
+                    // 3-Band EQ + Acoustic Presets
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Text("EQUALIZADOR MASTER 3 BANDAS (C++20 BIQUAD)")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.3)
+                                .foregroundStyle(p.accentBlue)
+                            Spacer()
+                            ForEach([
+                                ("flat", "Flat"),
+                                ("oud_warm", "Oud Quente"),
+                                ("qanun_bright", "Brilho Qanun"),
+                                ("intimate_room", "Sala Íntima")
+                            ], id: \.0) { preset in
+                                Button(preset.1) {
+                                    state.applyAcousticPreset(preset.0)
+                                }
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.7))
+                                .foregroundStyle(p.ink)
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            mixerSliderCard(title: "Graves (140 Hz)", value: $state.eqLowDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                                state.syncMixerAndEQ()
+                            }
+                            mixerSliderCard(title: "Médios (1.1 kHz)", value: $state.eqMidDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                                state.syncMixerAndEQ()
+                            }
+                            mixerSliderCard(title: "Agudos (4.8 kHz)", value: $state.eqHighDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
+                                state.syncMixerAndEQ()
+                            }
+                        }
+                    }
+
+                    // vDSP External IR Convolution Strip
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("CONVOLUÇÃO DE CORPO ACÚSTICO (ACCELERATE vDSP)")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.3)
+                                .foregroundStyle(p.micro)
+                            Text(state.customIRName != nil
+                                 ? "IR Externo ativo: \(state.customIRName!) · \(state.customIRTaps) taps"
+                                 : "IR Sintético Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(p.ink)
+                        }
+                        Spacer()
+                        Button("Carregar IR (.wav)...") {
+                            state.loadCustomIRPanel()
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(p.brass.opacity(0.22)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
                         .foregroundStyle(p.brass)
                         .buttonStyle(.plain)
-                    }
-                    HStack(spacing: 12) {
-                        mixerSliderCard(title: "Graves (140 Hz)", value: $state.eqLowDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
-                            state.syncMixerAndEQ()
-                        }
-                        mixerSliderCard(title: "Médios (1.1 kHz)", value: $state.eqMidDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
-                            state.syncMixerAndEQ()
-                        }
-                        mixerSliderCard(title: "Agudos (4.8 kHz)", value: $state.eqHighDb, range: -12...12, unit: " dB", scale: 1, palette: p, arch: arch) {
-                            state.syncMixerAndEQ()
-                        }
-                    }
-                }
 
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("CONVOLUÇÃO DE CORPO ACÚSTICO (ACCELERATE vDSP)")
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.3)
-                            .foregroundStyle(p.micro)
-                        Text(state.customIRName != nil
-                             ? "IR Externo ativo: \(state.customIRName!) · \(state.customIRTaps) taps"
-                             : "IR Sintético Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .foregroundStyle(p.ink)
-                    }
-                    Spacer()
-                    Button("Carregar IR (.wav)...") {
-                        state.loadCustomIRPanel()
-                    }
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(p.brass.opacity(0.22)))
-                    .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
-                    .foregroundStyle(p.brass)
-                    .buttonStyle(.plain)
-
-                    if state.customIRName != nil {
-                        Button("IR Interno") {
-                            state.resetCustomIR()
+                        if state.customIRName != nil {
+                            Button("IR Interno") {
+                                state.resetCustomIR()
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(p.muted)
+                            .buttonStyle(.plain)
                         }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(p.muted)
-                        .buttonStyle(.plain)
                     }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
                 }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
             }
             .padding(22)
-            .frame(width: 640)
+            .frame(width: 780)
+            .frame(maxHeight: 650)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
                 material: .hudWindow,
-                tintOpacity: p.isLight ? 0.74 : 0.68,
+                tintOpacity: p.isLight ? 0.76 : 0.70,
                 borderAccent: p.brass.opacity(0.32),
                 shadowRadius: 32
             )

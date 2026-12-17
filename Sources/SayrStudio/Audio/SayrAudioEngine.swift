@@ -111,8 +111,26 @@ public final class SayrAudioEngine {
         case .oud: tid = Int32(SAYR_TIMBRE_OUD.rawValue)
         case .guitar: tid = Int32(SAYR_TIMBRE_GUITAR.rawValue)
         case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
+        case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
+        case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
         }
         sayr_dsp_set_acoustic_model(k, tid, rishaPosition, roomAmbience, irMix)
+    }
+
+    public func updateSympatheticResonance(_ amount: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_sympathetic(k, max(0.0, min(1.0, amount)))
+    }
+
+    public func updateDroneTimbre(_ timbre: DroneTimbre) {
+        guard let k = dspKernel else { return }
+        let id: Int32
+        switch timbre {
+        case .bourdon: id = Int32(SAYR_DRONE_BOURDON.rawValue)
+        case .tanpura: id = Int32(SAYR_DRONE_TANPURA.rawValue)
+        case .pad: id = Int32(SAYR_DRONE_PAD.rawValue)
+        }
+        sayr_dsp_set_drone_timbre(k, id)
     }
 
     public func updateMixer(instrumentGain: Double, droneGain: Double, percussionGain: Double) {
@@ -212,6 +230,17 @@ public final class SayrAudioEngine {
             return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, rmsLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192, isCustomIR: 0)
         }
         return sayr_dsp_get_telemetry(k)
+    }
+
+    public func copyWaveform(count: Int = 128) -> [Float] {
+        guard let k = dspKernel, count > 0 else { return [Float](repeating: 0, count: max(1, count)) }
+        var buf = [Float](repeating: 0, count: count)
+        buf.withUnsafeMutableBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                _ = sayr_dsp_copy_waveform(k, base, Int32(count))
+            }
+        }
+        return buf
     }
 
     // MARK: - Offline Audio File Pitch Analysis (Melograph: .wav / .mp3 / .m4a)
