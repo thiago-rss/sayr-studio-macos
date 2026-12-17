@@ -28,19 +28,25 @@ private struct RecorderState {
 /// Real-Time CoreAudio Engine powered by SayrDSP Core (C++20 Lock-Free SPSC + Accelerate vDSP Convolution)
 public final class SayrAudioEngine {
     private let engine = AVAudioEngine()
+    private var micEngine: AVAudioEngine?
     private var sourceNode: AVAudioSourceNode?
     private var dspKernel: OpaquePointer?
     private let recorderLock = OSAllocatedUnfairLock(initialState: RecorderState())
+    private let micLock = NSLock()
+    private var micConfigObserver: NSObjectProtocol?
     private var isStarted = false
     private var micTapInstalled = false
 
     public var onMicPitch: ((PitchSample) -> Void)?
+    public var onMicError: ((String) -> Void)?
+    public var onMicStateChanged: ((Bool) -> Void)?
 
     public init() {
         setupAudioGraph()
     }
 
     deinit {
+        stopMicrophoneInternal()
         if let k = dspKernel {
             sayr_dsp_destroy(k)
         }
@@ -500,91 +506,209 @@ public final class SayrAudioEngine {
         return data
     }
 
-    // MARK: - High-Precision YIN Pitch Detector (CMNDF + Parabolic Interpolation)
+    // MARK: - High-Precision YIN Pitch Detector (CMNDF + Parabolic Interpolation, Isolated Mic Engine)
+
+    /// Pure, bounds-checked & NaN-safe YIN pitch estimator (shared by live mic tap & unit/fuzz tests).
+    public static func detectYinPitch(
+        samples: UnsafeBufferPointer<Float>,
+        sampleRate sr: Double,
+        a4Hz: Double,
+        rmsThreshold: Float = 0.012,
+        cmndfThreshold: Float = 0.14
+    ) -> PitchSample? {
+        let count = samples.count
+        guard count >= 1024, sr.isFinite, sr >= 8000.0, sr <= 384000.0, a4Hz.isFinite, a4Hz >= 200.0, a4Hz <= 880.0 else {
+            return nil
+        }
+
+        var energy: Double = 0.0
+        for i in 0..<count {
+            let v = samples[i]
+            if !v.isFinite { return nil }
+            let d = Double(v)
+            energy += d * d
+        }
+        let rms = Float(sqrt(energy / Double(count)))
+        guard rms.isFinite, rms > rmsThreshold else { return nil }
+
+        let half = min(count / 2, Int(sr / 65.0))
+        let minTau = max(16, Int(sr / 1200.0))
+        guard half >= 4, minTau >= 1, minTau + 2 < half else { return nil }
+
+        var diff = [Float](repeating: 0, count: half)
+        for tau in 1..<half {
+            var sum: Float = 0
+            for i in 0..<half {
+                let d = samples[i] - samples[i + tau]
+                sum += d * d
+            }
+            diff[tau] = sum.isFinite ? sum : 0
+        }
+
+        var cmndf = [Float](repeating: 1.0, count: half)
+        var runningSum: Float = 0
+        for tau in 1..<half {
+            runningSum += diff[tau]
+            cmndf[tau] = runningSum > 1e-8 ? diff[tau] * Float(tau) / runningSum : 1.0
+        }
+
+        var bestTau = -1
+        for tau in minTau..<(half - 1) {
+            if cmndf[tau] < cmndfThreshold {
+                var t = tau
+                while t + 1 < half && cmndf[t + 1] < cmndf[t] {
+                    t += 1
+                }
+                bestTau = t
+                break
+            }
+        }
+        guard bestTau >= 1 && (bestTau + 1) < half else { return nil }
+
+        let s0 = cmndf[bestTau - 1]
+        let s1 = cmndf[bestTau]
+        let s2 = cmndf[bestTau + 1]
+        let denom = 2.0 * Double(s0 - 2.0 * s1 + s2)
+        let shift = abs(denom) > 1e-6 ? Double(s0 - s2) / denom : 0.0
+        let refinedTau = Double(bestTau) + max(-0.5, min(0.5, shift))
+        guard refinedTau.isFinite && refinedTau > 1.0 else { return nil }
+
+        let freq = sr / refinedTau
+        guard freq.isFinite && freq >= 30.0 && freq <= 3500.0 else { return nil }
+        let qCont = MicrotonalTheory.quarterTone(fromHz: freq, a4Hz: a4Hz)
+        guard qCont.isFinite else { return nil }
+        let qNearest = round(qCont)
+        let centsDev = (qCont - qNearest) * 50.0
+        return PitchSample(
+            timestamp: Date().timeIntervalSince1970,
+            frequencyHz: freq,
+            quarterTone: qCont,
+            centsDeviation: centsDev,
+            noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(qNearest))
+        )
+    }
 
     public func setMicrophoneListening(_ enabled: Bool, getA4Hz: @escaping () -> Double) {
-        if enabled {
-            guard !micTapInstalled else { return }
-            let inputNode = engine.inputNode
-            let format = inputNode.outputFormat(forBus: 0)
-            guard format.sampleRate > 8000, format.channelCount > 0 else { return }
+        if !enabled {
+            stopMicrophoneInternal()
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicStateChanged?(false)
+            }
+            return
+        }
 
-            inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-                guard let self, let ch = buffer.floatChannelData?[0] else { return }
-                let count = Int(buffer.frameLength)
-                guard count >= 1024 else { return }
-
-                var energy: Float = 0
-                for i in 0..<count { energy += ch[i] * ch[i] }
-                let rms = sqrt(energy / Float(count))
-                guard rms > 0.012 else { return }
-
-                let sr = format.sampleRate
-                let half = min(count / 2, Int(sr / 65.0))
-                let minTau = max(16, Int(sr / 1200.0))
-                guard minTau + 2 < half else { return }
-
-                var diff = [Float](repeating: 0, count: half)
-                for tau in 1..<half {
-                    var sum: Float = 0
-                    for i in 0..<half {
-                        let d = ch[i] - ch[i + tau]
-                        sum += d * d
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch status {
+        case .authorized:
+            startMicrophoneIsolated(getA4Hz: getA4Hz)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+                guard let self else { return }
+                if granted {
+                    DispatchQueue.main.async {
+                        self.startMicrophoneIsolated(getA4Hz: getA4Hz)
                     }
-                    diff[tau] = sum
-                }
-
-                var cmndf = [Float](repeating: 1.0, count: half)
-                var runningSum: Float = 0
-                for tau in 1..<half {
-                    runningSum += diff[tau]
-                    cmndf[tau] = runningSum > 1e-8 ? diff[tau] * Float(tau) / runningSum : 1.0
-                }
-
-                var bestTau = -1
-                for tau in minTau..<(half - 1) {
-                    if cmndf[tau] < 0.14 {
-                        var t = tau
-                        while t + 1 < half && cmndf[t + 1] < cmndf[t] {
-                            t += 1
-                        }
-                        bestTau = t
-                        break
+                } else {
+                    DispatchQueue.main.async {
+                        self.onMicStateChanged?(false)
+                        self.onMicError?("Permissão de microfone negada no macOS (Ajustes do Sistema → Privacidade → Microfone)")
                     }
-                }
-                guard bestTau > 0 else { return }
-
-                let s0 = cmndf[bestTau - 1]
-                let s1 = cmndf[bestTau]
-                let s2 = cmndf[bestTau + 1]
-                let denom = 2.0 * Double(s0 - 2.0 * s1 + s2)
-                let shift = abs(denom) > 1e-6 ? Double(s0 - s2) / denom : 0.0
-                let refinedTau = Double(bestTau) + max(-0.5, min(0.5, shift))
-                guard refinedTau > 1.0 else { return }
-
-                let freq = sr / refinedTau
-                let a4 = getA4Hz()
-                let qCont = MicrotonalTheory.quarterTone(fromHz: freq, a4Hz: a4)
-                let qNearest = round(qCont)
-                let centsDev = (qCont - qNearest) * 50.0
-                let sample = PitchSample(
-                    timestamp: Date().timeIntervalSince1970,
-                    frequencyHz: freq,
-                    quarterTone: qCont,
-                    centsDeviation: centsDev,
-                    noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(qNearest))
-                )
-                DispatchQueue.main.async {
-                    self.onMicPitch?(sample)
                 }
             }
-            micTapInstalled = true
-            ensureStarted()
-        } else {
-            guard micTapInstalled else { return }
-            engine.inputNode.removeTap(onBus: 0)
-            micTapInstalled = false
+        case .denied, .restricted:
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicStateChanged?(false)
+                self?.onMicError?("Microfone bloqueado pelo macOS. Libere o acesso em Ajustes do Sistema → Privacidade → Microfone.")
+            }
+        @unknown default:
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicStateChanged?(false)
+                self?.onMicError?("Dispositivo de microfone indisponível")
+            }
         }
+    }
+
+    private func startMicrophoneIsolated(getA4Hz: @escaping () -> Double) {
+        micLock.lock()
+        if micTapInstalled {
+            micLock.unlock()
+            return
+        }
+
+        // Dedicated AVAudioEngine for microphone input prevents mutating the running playback graph
+        // and eliminates AVFAudio sample-rate/channel mismatch NSExceptions on Bluetooth/DAC devices.
+        let captureEngine = AVAudioEngine()
+        let inputNode = captureEngine.inputNode
+        let hwFormat = inputNode.inputFormat(forBus: 0)
+        guard hwFormat.sampleRate >= 8000.0, hwFormat.sampleRate <= 384000.0, hwFormat.channelCount > 0 else {
+            micLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicStateChanged?(false)
+                self?.onMicError?("Nenhuma entrada de microfone ativa detectada no CoreAudio.")
+            }
+            return
+        }
+
+        // Passing format: nil uses the native hardware format directly without forcing a failing conversion.
+        inputNode.installTap(onBus: 0, bufferSize: 2048, format: nil) { [weak self] buffer, _ in
+            guard let self, let ch = buffer.floatChannelData?[0] else { return }
+            let count = Int(buffer.frameLength)
+            guard count >= 1024 else { return }
+            let sr = buffer.format.sampleRate
+            let bufPtr = UnsafeBufferPointer(start: ch, count: count)
+            let a4 = getA4Hz()
+            if let sample = Self.detectYinPitch(samples: bufPtr, sampleRate: sr, a4Hz: a4) {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onMicPitch?(sample)
+                }
+            }
+        }
+
+        captureEngine.prepare()
+        do {
+            try captureEngine.start()
+            micEngine = captureEngine
+            micTapInstalled = true
+            micConfigObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange,
+                object: captureEngine,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self else { return }
+                self.stopMicrophoneInternal()
+                self.onMicStateChanged?(false)
+                self.onMicError?("Hardware de áudio alterado — microfone pausado com segurança.")
+            }
+            micLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicStateChanged?(true)
+            }
+        } catch {
+            inputNode.removeTap(onBus: 0)
+            captureEngine.stop()
+            micLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicStateChanged?(false)
+                self?.onMicError?("Não foi possível iniciar o microfone: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func stopMicrophoneInternal() {
+        micLock.lock()
+        if let obs = micConfigObserver {
+            NotificationCenter.default.removeObserver(obs)
+            micConfigObserver = nil
+        }
+        if let captureEngine = micEngine {
+            if micTapInstalled {
+                captureEngine.inputNode.removeTap(onBus: 0)
+            }
+            captureEngine.stop()
+            micEngine = nil
+        }
+        micTapInstalled = false
+        micLock.unlock()
     }
 
     // MARK: - Offline Multi-Track Iqa' WAV Stem Renderer (Fase 4 / v13.0)

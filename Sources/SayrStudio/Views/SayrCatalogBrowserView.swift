@@ -6,6 +6,7 @@ import SwiftUI
 private final class EntityBrowserUI: ObservableObject {
     @Published var searchText: String = ""
     @Published var subFilter: Int = 0 // 0 = Todos, 1 = Microtonal (¼), 2 = 12-TET
+    @Published var showAllSheet: Bool = false
 }
 
 struct SayrEntityCatalogBrowser: View {
@@ -108,8 +109,8 @@ struct SayrEntityCatalogBrowser: View {
                 .padding(.vertical, 2)
             }
 
-            // 2. Search Bar + Microtonal Filter Chips
-            HStack(spacing: 8) {
+            // 2. Search Bar + Microtonal Filter Chips + Ver Todas (Catálogo Completo)
+            HStack(spacing: 7) {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11, weight: .medium))
@@ -140,6 +141,46 @@ struct SayrEntityCatalogBrowser: View {
                         filterChip("Microtonal ¼", active: ui.subFilter == 1, tint: p.micro, palette: p) { ui.subFilter = 1 }
                         filterChip("12-TET", active: ui.subFilter == 2, tint: p.accentBlue, palette: p) { ui.subFilter = 2 }
                     }
+                }
+
+                Button {
+                    ui.showAllSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Ver todas (\(countForMode(state.entityMode)))")
+                            .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9.5)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.16 : 0.20)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.85))
+                    .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+                .help("Exibir todo o catálogo organizado por categorias e estilos")
+
+                if state.entityMode == .chord {
+                    Button {
+                        state.chordDictionaryOpen = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "pianokeys")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Dicionário")
+                                .font(.system(size: 10, weight: .bold))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.accentBlue.opacity(p.isLight ? 0.16 : 0.20)))
+                        .overlay(Capsule().stroke(p.accentBlue.opacity(0.55), lineWidth: 0.85))
+                        .foregroundStyle(p.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Abrir Dicionário de Acordes, Construtor & Equivalentes (⌘⇧C)")
                 }
             }
 
@@ -371,6 +412,9 @@ struct SayrEntityCatalogBrowser: View {
             }
 
         }
+        .sheet(isPresented: $ui.showAllSheet) {
+            FullEntityCatalogSheet(state: state, onSelect: onSelect)
+        }
     }
 
     private func filterChip(_ title: String, active: Bool, tint: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
@@ -463,6 +507,7 @@ struct SayrEntityCatalogBrowser: View {
 
 private final class RhythmBrowserUI: ObservableObject {
     @Published var searchText: String = ""
+    @Published var showAllSheet: Bool = false
 }
 
 struct SayrRhythmCatalogBrowser: View {
@@ -511,31 +556,52 @@ struct SayrRhythmCatalogBrowser: View {
                 }
             }
 
-            // 2. Compact Search Bar
+            // 2. Compact Search Bar + Ver Todos (Catálogo Completo)
             HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
-                    .foregroundStyle(p.muted)
-                TextField("Buscar ritmo, compasso (4/4, 10/8, 9/8)...", text: $ui.searchText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(p.ink)
-                if !ui.searchText.isEmpty {
-                    Button { ui.searchText = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(p.muted)
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                    TextField("Buscar ritmo, compasso (4/4, 10/8, 9/8)...", text: $ui.searchText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.ink)
+                    if !ui.searchText.isEmpty {
+                        Button { ui.searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(p.muted)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    Text("\(filteredPatterns.count)/\(MicrotonalTheory.iqaPatterns.count)")
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.muted)
                 }
-                Text("\(filteredPatterns.count) de \(MicrotonalTheory.iqaPatterns.count)")
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(p.muted)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.85))
+
+                Button {
+                    ui.showAllSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Ver todos (\(MicrotonalTheory.iqaPatterns.count))")
+                            .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9.5)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.16 : 0.20)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.85))
+                    .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+                .help("Exibir todos os \(MicrotonalTheory.iqaPatterns.count) ritmos agrupados por região e estilo")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-            .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.85))
 
             // 3. Visual Rhythm Cards with Color-Coded Beat-Dot Strips
             ScrollView(.vertical, showsIndicators: true) {
@@ -646,6 +712,9 @@ struct SayrRhythmCatalogBrowser: View {
                 }
                 .padding(.top, 2)
             }
+        }
+        .sheet(isPresented: $ui.showAllSheet) {
+            FullRhythmCatalogSheet(state: state, onSelect: onSelect)
         }
     }
 
@@ -839,5 +908,430 @@ struct IqaCollapsedPill: View {
             borderAccent: p.brass.opacity(0.36),
             shadowRadius: 16
         )
+    }
+}
+
+// MARK: - Full Categorized Entity Catalog Sheet (All Maqamat, Ajnas, Scales, Chords, Cadences)
+
+struct FullEntityCatalogSheet: View {
+    @ObservedObject var state: StudioState
+    var onSelect: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
+
+    private var maqamGroups: [(title: String, items: [MaqamDefinition])] {
+        let all = state.allMaqamat
+        let micro = all.filter { $0.steps24.contains { $0 % 2 != 0 } }
+        let twelve = all.filter { !$0.steps24.contains { $0 % 2 != 0 } }
+        return [
+            ("Maqamat Microtonais (¼ de Tom · \(micro.count))", micro),
+            ("Maqamat 12-TET (Semitons · \(twelve.count))", twelve)
+        ].filter { !$0.items.isEmpty }
+    }
+
+    private var scaleGroups: [(title: String, items: [ScaleModeDefinition])] {
+        let all = MicrotonalTheory.scalesCatalog
+        let micro = all.filter { $0.intervalsQ.contains { $0 % 2 != 0 } }
+        let twelve = all.filter { !$0.intervalsQ.contains { $0 % 2 != 0 } }
+        return [
+            ("Escalas Modais & Globais (12-TET · \(twelve.count))", twelve),
+            ("Escalas Microtonais (¼ de Tom · \(micro.count))", micro)
+        ].filter { !$0.items.isEmpty }
+    }
+
+    var body: some View {
+        let p = state.palette
+        let arch = state.architecture
+        let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("CATÁLOGO COMPLETO · ACESSO DIRETO POR CATEGORIA")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.5)
+                        .foregroundStyle(p.brass)
+                    Text("Todas as Opções Disponíveis — \(state.entityMode.label)")
+                        .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
+                        .foregroundStyle(p.ink)
+                }
+                Spacer()
+                if state.entityMode == .chord {
+                    Button {
+                        dismiss()
+                        state.chordDictionaryOpen = true
+                    } label: {
+                        Label("Abrir Dicionário & Equivalentes", systemImage: "pianokeys")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.accentBlue.opacity(0.55), lineWidth: 0.9))
+                            .foregroundStyle(p.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(p.ink.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 6) {
+                ForEach(EntityMode.allCases) { mode in
+                    let active = state.entityMode == mode
+                    let cnt: Int = {
+                        switch mode {
+                        case .maqam: return state.allMaqamat.count
+                        case .jins: return MicrotonalTheory.ajnasList.count
+                        case .scale: return MicrotonalTheory.scalesCatalog.count
+                        case .chord: return MicrotonalTheory.chordsCatalog.count
+                        case .cadence: return MicrotonalTheory.cadencesCatalog.count
+                        }
+                    }()
+                    Button {
+                        state.entityMode = mode
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(mode.label)
+                                .font(.system(size: 11.5, weight: active ? .bold : .medium))
+                            Text("\(cnt)")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(active ? p.brass.opacity(0.24) : p.ink.opacity(0.08)))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(active ? p.brass.opacity(0.18) : p.ink.opacity(0.05)))
+                        .overlay(Capsule().stroke(active ? p.brass.opacity(0.60) : p.ink.opacity(0.10), lineWidth: 0.9))
+                        .foregroundStyle(active ? p.brass : p.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch state.entityMode {
+                    case .maqam:
+                        ForEach(maqamGroups, id: \.title) { grp in
+                            sectionHeader(grp.title, palette: p)
+                            LazyVGrid(columns: cols, spacing: 8) {
+                                ForEach(grp.items) { m in
+                                    let sel = state.maqamId == m.id
+                                    let isMicro = m.steps24.contains { $0 % 2 != 0 }
+                                    fullItemCard(
+                                        title: m.name,
+                                        formula: m.degreesAsc.prefix(7).joined(separator: " "),
+                                        subtitle: m.character,
+                                        badge: isMicro ? "¼ TOM" : "12-TET",
+                                        badgeColor: isMicro ? p.micro : p.accentBlue,
+                                        selected: sel,
+                                        palette: p,
+                                        arch: arch
+                                    ) {
+                                        state.maqamId = m.id
+                                        state.clearChordHighlight()
+                                        state.persistPrefs()
+                                        onSelect?()
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }
+
+                    case .jins:
+                        sectionHeader("Ajnas & Blocos Estruturais (\(MicrotonalTheory.ajnasList.count))", palette: p)
+                        LazyVGrid(columns: cols, spacing: 8) {
+                            ForEach(MicrotonalTheory.ajnasList) { j in
+                                let sel = state.selectedJinsId == j.id
+                                let isMicro = j.intervalsQ.contains { $0 % 2 != 0 }
+                                fullItemCard(
+                                    title: j.name,
+                                    formula: j.degrees.joined(separator: " – "),
+                                    subtitle: j.description,
+                                    badge: isMicro ? "¼ TOM" : "12-TET",
+                                    badgeColor: isMicro ? p.micro : p.accentBlue,
+                                    selected: sel,
+                                    palette: p,
+                                    arch: arch
+                                ) {
+                                    state.selectedJinsId = j.id
+                                    state.clearChordHighlight()
+                                    state.persistPrefs()
+                                    onSelect?()
+                                    dismiss()
+                                }
+                            }
+                        }
+
+                    case .scale:
+                        ForEach(scaleGroups, id: \.title) { grp in
+                            sectionHeader(grp.title, palette: p)
+                            LazyVGrid(columns: cols, spacing: 8) {
+                                ForEach(grp.items) { sc in
+                                    let sel = state.selectedScaleId == sc.id
+                                    let isMicro = sc.intervalsQ.contains { $0 % 2 != 0 }
+                                    fullItemCard(
+                                        title: sc.name,
+                                        formula: sc.degrees.prefix(7).joined(separator: " "),
+                                        subtitle: "Ponte: \(sc.bridgeText)",
+                                        badge: isMicro ? "¼ TOM" : "12-TET",
+                                        badgeColor: isMicro ? p.micro : p.accentBlue,
+                                        selected: sel,
+                                        palette: p,
+                                        arch: arch
+                                    ) {
+                                        state.selectedScaleId = sc.id
+                                        state.clearChordHighlight()
+                                        state.persistPrefs()
+                                        onSelect?()
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }
+
+                    case .chord:
+                        ForEach(ChordDictionaryEngine.categorizedCatalog(), id: \.category) { grp in
+                            sectionHeader("\(grp.category.rawValue) (\(grp.items.count))", palette: p)
+                            LazyVGrid(columns: cols, spacing: 8) {
+                                ForEach(grp.items) { ch in
+                                    let sel = state.selectedChordId == ch.id
+                                    let isMicro = ch.intervalsQ.contains { $0 % 2 != 0 }
+                                    fullItemCard(
+                                        title: ch.name,
+                                        formula: ch.degrees.joined(separator: " – "),
+                                        subtitle: ch.description,
+                                        badge: isMicro ? "¼ TOM" : (ch.shortSymbol.isEmpty ? "Maj" : ch.shortSymbol),
+                                        badgeColor: isMicro ? p.micro : p.brass,
+                                        selected: sel,
+                                        palette: p,
+                                        arch: arch
+                                    ) {
+                                        state.applyChordFromDictionary(intervalsQ: ch.intervalsQ, name: ch.name, catalogId: ch.id)
+                                        onSelect?()
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }
+
+                    case .cadence:
+                        sectionHeader("Cadências & Progressões Modais (\(MicrotonalTheory.cadencesCatalog.count))", palette: p)
+                        LazyVGrid(columns: cols, spacing: 8) {
+                            ForEach(MicrotonalTheory.cadencesCatalog) { cad in
+                                let sel = state.selectedCadenceId == cad.id
+                                fullItemCard(
+                                    title: cad.name,
+                                    formula: cad.steps.map(\.roman).joined(separator: " → "),
+                                    subtitle: cad.description,
+                                    badge: "\(cad.steps.count) PASSOS",
+                                    badgeColor: p.brass,
+                                    selected: sel,
+                                    palette: p,
+                                    arch: arch
+                                ) {
+                                    state.selectedCadenceId = cad.id
+                                    state.selectCadenceStep(0, play: false)
+                                    state.persistPrefs()
+                                    onSelect?()
+                                    dismiss()
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.trailing, 6)
+            }
+        }
+        .padding(22)
+        .frame(width: 820, height: 600)
+        .background(p.ground)
+        .preferredColorScheme(p.isLight ? .light : .dark)
+    }
+
+    private func sectionHeader(_ title: String, palette p: SayrPalette) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 9.5, weight: .bold))
+            .tracking(1.3)
+            .foregroundStyle(p.brass)
+    }
+
+    private func fullItemCard(
+        title: String,
+        formula: String,
+        subtitle: String,
+        badge: String,
+        badgeColor: Color,
+        selected: Bool,
+        palette p: SayrPalette,
+        arch: SayrArchitecture,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 12.5, weight: .semibold, design: arch.headingDesign))
+                        .foregroundStyle(selected ? p.brass : p.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    Text(badge)
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(badgeColor.opacity(0.16)))
+                        .foregroundStyle(badgeColor)
+                }
+                Text(formula)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(p.brass.opacity(0.90))
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(p.muted)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? p.brass.opacity(0.16) : p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(selected ? p.brass.opacity(0.68) : p.ink.opacity(0.10), lineWidth: selected ? 1.2 : 0.8))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Full Categorized Rhythm Catalog Sheet (All 32 Iqa'at Grouped by Region)
+
+struct FullRhythmCatalogSheet: View {
+    @ObservedObject var state: StudioState
+    var onSelect: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
+
+    private var groupedByRegion: [(region: CulturalRegionOption, items: [IqaPattern])] {
+        MicrotonalTheory.culturalRegions
+            .filter { $0.id != "all" }
+            .compactMap { reg in
+                let items = MicrotonalTheory.iqaPatterns.filter { $0.region == reg.id }
+                return items.isEmpty ? nil : (reg, items)
+            }
+    }
+
+    var body: some View {
+        let p = state.palette
+        let arch = state.architecture
+        let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("CATÁLOGO COMPLETO DE RITMOS · \(MicrotonalTheory.iqaPatterns.count) CICLOS EM \(groupedByRegion.count) REGIÕES")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.5)
+                        .foregroundStyle(p.brass)
+                    Text("Todos os Iqa'at & Padrões Rítmicos Disponíveis")
+                        .font(.system(size: 18, weight: .semibold, design: arch.headingDesign))
+                        .foregroundStyle(p.ink)
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(p.ink.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(groupedByRegion, id: \.region.id) { grp in
+                        Text("\(grp.region.label.uppercased()) (\(grp.items.count))")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.3)
+                            .foregroundStyle(p.brass)
+
+                        LazyVGrid(columns: cols, spacing: 8) {
+                            ForEach(grp.items) { pat in
+                                let sel = state.iqaId == pat.id
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 5) {
+                                            Text(pat.name)
+                                                .font(.system(size: 12.5, weight: .semibold, design: arch.headingDesign))
+                                                .foregroundStyle(sel ? p.brass : p.ink)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 2)
+                                            Text(pat.meterLabel)
+                                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1.5)
+                                                .background(Capsule().fill(p.brass.opacity(0.16)))
+                                                .foregroundStyle(p.brass)
+                                        }
+                                        HStack(spacing: 3) {
+                                            ForEach(Array(pat.beats.enumerated()), id: \.offset) { _, kind in
+                                                Circle()
+                                                    .fill(kind == .dum ? p.luthier.rootGem : (kind == .tak ? p.accentBlue : (kind == .ka ? p.luthier.microGem : p.muted.opacity(0.32))))
+                                                    .frame(width: kind == .dum ? 6.5 : 5, height: kind == .dum ? 6.5 : 5)
+                                            }
+                                            Spacer(minLength: 0)
+                                            Text("\(pat.defaultBpm) BPM")
+                                                .font(.system(size: 8.5, design: .monospaced))
+                                                .foregroundStyle(p.muted)
+                                        }
+                                        Text(pat.notePt)
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(p.muted)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Button {
+                                        state.selectIqa(pat.id)
+                                        state.bpm = pat.defaultBpm
+                                        if !state.transportRunning { state.startTransport() } else { state.rescheduleTransportIfRunning() }
+                                    } label: {
+                                        Image(systemName: (sel && state.transportRunning) ? "waveform" : "play.fill")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(sel ? p.ground : p.brass)
+                                            .frame(width: 24, height: 24)
+                                            .background(Circle().fill(sel ? p.brass : p.brass.opacity(0.15)))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(10)
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(sel ? p.brass.opacity(0.16) : p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(sel ? p.brass.opacity(0.68) : p.ink.opacity(0.10), lineWidth: sel ? 1.2 : 0.8))
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    state.selectIqa(pat.id)
+                                    state.bpm = pat.defaultBpm
+                                    state.rescheduleTransportIfRunning()
+                                    onSelect?()
+                                    dismiss()
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.trailing, 6)
+            }
+        }
+        .padding(22)
+        .frame(width: 820, height: 600)
+        .background(p.ground)
+        .preferredColorScheme(p.isLight ? .light : .dark)
     }
 }

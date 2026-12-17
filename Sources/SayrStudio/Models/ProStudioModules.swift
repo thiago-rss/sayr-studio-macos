@@ -328,12 +328,22 @@ public final class MusicXMLImporter: NSObject, XMLParserDelegate {
     private var measures: [RepertoireMeasure] = []
     private var baseRootQ: Int = 0
 
+    private var totalParsedNotes: Int = 0
+    private static let maxXMLBytes = 10 * 1024 * 1024 // 10 MB DoS cap
+    private static let maxMeasures = 512
+    private static let maxNotes = 8192
+
     public static func parse(xmlString: String, fallbackTitle: String = "Partitura MusicXML", rootQ: Int = 0, maqamId: String = "rast", iqaId: String = "maqsum", bpm: Int = 104) -> RepertoirePiece? {
-        guard let data = xmlString.data(using: .utf8) else { return nil }
+        guard xmlString.utf8.count <= maxXMLBytes,
+              let data = xmlString.data(using: .utf8) else { return nil }
         let importer = MusicXMLImporter()
         importer.title = fallbackTitle
         importer.baseRootQ = rootQ
         let parser = XMLParser(data: data)
+        // Security: disable external entity resolution & DTD expansion to prevent XXE / SSRF / Billion Laughs
+        parser.shouldResolveExternalEntities = false
+        parser.shouldProcessNamespaces = false
+        parser.shouldReportNamespacePrefixes = false
         parser.delegate = importer
         guard parser.parse(), !importer.measures.isEmpty else { return nil }
 
@@ -355,6 +365,10 @@ public final class MusicXMLImporter: NSObject, XMLParserDelegate {
         currentElement = elementName
         currentText = ""
         if elementName == "measure" {
+            guard measures.count < Self.maxMeasures else {
+                parser.abortParsing()
+                return
+            }
             measureNumber = Int(attributeDict["number"] ?? "") ?? (measures.count + 1)
             currentMeasureNotes = []
         } else if elementName == "note" {
@@ -370,37 +384,40 @@ public final class MusicXMLImporter: NSObject, XMLParserDelegate {
     }
 
     public func parser(_ parser: XMLParser, foundCharacters string: String) {
-        currentText += string
+        if currentText.count < 512 {
+            currentText += string
+        }
     }
 
     public func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch elementName {
         case "work-title", "movement-title":
-            if !trimmed.isEmpty { title = trimmed }
+            if !trimmed.isEmpty { title = String(trimmed.prefix(120)) }
         case "divisions":
-            if let d = Double(trimmed), d > 0 { divisions = d }
+            if let d = Double(trimmed), d.isFinite, d > 0, d <= 1024 { divisions = d }
         case "step":
-            if inNote && !trimmed.isEmpty { stepChar = trimmed.uppercased() }
+            if inNote && !trimmed.isEmpty { stepChar = String(trimmed.prefix(1)).uppercased() }
         case "octave":
-            if inNote, let o = Int(trimmed) { octaveVal = o }
+            if inNote, let o = Int(trimmed) { octaveVal = max(0, min(9, o)) }
         case "alter":
-            if inNote, let a = Double(trimmed) { alterVal = a }
+            if inNote, let a = Double(trimmed), a.isFinite { alterVal = max(-2.0, min(2.0, a)) }
         case "duration":
-            if inNote, let d = Double(trimmed), d > 0 { durationVal = d }
+            if inNote, let d = Double(trimmed), d.isFinite, d > 0 { durationVal = min(16384.0, d) }
         case "note":
-            if inNote && !isRest {
+            if inNote && !isRest && totalParsedNotes < Self.maxNotes {
                 let stepSemis: [String: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
                 let semi = stepSemis[stepChar] ?? 0
                 let absQ = (octaveVal + 1) * 24 + semi * 2 + Int(round(alterVal * 2.0))
-                let offsetQ = absQ - (120 + baseRootQ)
+                let offsetQ = max(-72, min(72, absQ - (120 + baseRootQ)))
                 let beats = max(0.25, min(4.0, durationVal / max(1.0, divisions)))
                 let isAccent = currentMeasureNotes.isEmpty
                 currentMeasureNotes.append(RepertoireNote(offsetQ, beats, isAccent ? 0.92 : 0.78))
+                totalParsedNotes += 1
             }
             inNote = false
         case "measure":
-            if !currentMeasureNotes.isEmpty {
+            if !currentMeasureNotes.isEmpty && measures.count < Self.maxMeasures {
                 measures.append(RepertoireMeasure(id: measureNumber, sectionLabel: "Compasso \(measureNumber)", hint: "Partitura MusicXML 4.0 sincronizada ao palco.", notes: currentMeasureNotes))
             }
         default:

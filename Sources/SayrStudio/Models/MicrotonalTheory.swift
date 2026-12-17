@@ -50,7 +50,7 @@ public enum EntityMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-public enum TemperamentProfile: String, CaseIterable, Identifiable, Codable {
+public enum TemperamentProfile: String, CaseIterable, Identifiable, Codable, Sendable {
     case tet24
     case cairo
     case levant
@@ -878,8 +878,6 @@ public enum MicrotonalTheory {
         MaqamDefinition(id: "sultani_yegah", name: "Sultani Yegah", arabicName: "سلطاني يكاه", ajnas: "Bloco Nahawand grave + Hijaz na 5ª", character: "Majestoso e dramático · Nahawand transposto para Yegah (D grave).", steps24: [0, 4, 6, 10, 14, 16, 22], emphasisSteps: [6, 14, 22], traditionalRootQ: 4, ghammazQ: 14, lowerJins: "Bloco Nahawand", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "2", "b3", "4", "5", "b6", "7", "8"]),
         MaqamDefinition(id: "shadd_araban", name: "Shadd Araban", arabicName: "شد عربان", ajnas: "Bloco Hijaz Kar em G + Hijaz na 5ª", character: "Intenso e teatral · simetria dupla de segundos aumentados.", steps24: [0, 2, 8, 10, 14, 16, 22], emphasisSteps: [2, 8, 14, 22], traditionalRootQ: 14, ghammazQ: 14, lowerJins: "Bloco Hijaz", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "b2", "3", "4", "5", "b6", "7", "8"]),
         MaqamDefinition(id: "suzidil", name: "Suzidil", arabicName: "سوزدل", ajnas: "Bloco Kurd + Hijaz na 5ª + Hijaz no b2", character: "Ardente e poético da escola de Istambul · começa no registro agudo.", steps24: [0, 2, 6, 10, 14, 16, 22], emphasisSteps: [2, 14, 22], traditionalRootQ: 18, ghammazQ: 14, lowerJins: "Bloco Kurd", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "b2", "b3", "4", "5", "b6", "7", "8"]),
-        MaqamDefinition(id: "nawa_athar", name: "Nawa Athar", arabicName: "نوى أثر", ajnas: "Bloco Nikriz + Hijaz Kar na 5ª", character: "Cinemático e enigmático · dupla segunda aumentada (#4 e b6–7).", steps24: [0, 4, 6, 12, 14, 16, 22], emphasisSteps: [6, 12, 14, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Nikriz (1 – 2 – b3 – #4 – 5)", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "2", "b3", "#4", "5", "b6", "7", "8"]),
-        MaqamDefinition(id: "athar_kurd", name: "Athar Kurd", arabicName: "أثر كرد", ajnas: "Bloco Kurd + Nikriz na 4ª (#4)", character: "Lírico e moderno · popularizado por Farid al-Atrash e Riad al-Sunbati.", steps24: [0, 2, 6, 12, 14, 16, 22], emphasisSteps: [2, 12, 14, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Athar Kurd (1 – b2 – b3 – #4 – 5)", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "b2", "b3", "#4", "5", "b6", "7", "8"]),
         MaqamDefinition(id: "hijazkar_kurd", name: "Hijazkar Kurd", arabicName: "حجازكار كرد", ajnas: "Bloco Kurd + Kurd na 5ª", character: "Urbano, doce e cinematográfico · base de clássicos modernos do Cairo e Beirute.", steps24: [0, 2, 6, 10, 14, 16, 20], emphasisSteps: [2, 6, 14], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Kurd", upperJinsAsc: "Bloco Kurd na 5ª", degreesAsc: ["1", "b2", "b3", "4", "5", "b6", "b7", "8"]),
         MaqamDefinition(id: "shawq_afza", name: "Shawq Afza", arabicName: "شوق أفزا", ajnas: "Bloco Ajam + Hijaz na 5ª", character: "Solar com reviravolta dramática na segunda metade da oitava.", steps24: [0, 4, 8, 10, 14, 16, 22], emphasisSteps: [8, 14, 16, 22], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Ajam", upperJinsAsc: "Bloco Hijaz na 5ª", degreesAsc: ["1", "2", "3", "4", "5", "b6", "7", "8"]),
         MaqamDefinition(id: "nikriz_turk", name: "Nikriz (Istambul 53-TET)", arabicName: "نكريز", ajnas: "Bloco Nikriz + Rast na 5ª", character: "Brilhante e virtuosístico · #4 incisivo seguido de 6ª maior e 7ª menor.", steps24: [0, 4, 6, 12, 14, 18, 20], emphasisSteps: [6, 12, 14], traditionalRootQ: 0, ghammazQ: 14, lowerJins: "Bloco Nikriz", upperJinsAsc: "Bloco Rast/Nahawand na 5ª", degreesAsc: ["1", "2", "b3", "#4", "5", "6", "b7", "8"]),
@@ -1069,12 +1067,12 @@ public enum MicrotonalTheory {
         IqaPattern(id: "tintal_16", name: "Tintal (16 Tempos)", meterLabel: "16/4", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .ka, .rest, .tak, .rest, .dum, .rest, .tak, .rest], region: "indian_global", subdiv: "4+4+4+4", defaultBpm: 108, notePt: "Ciclo clássico indiano com respiro aberto no 3º quadrante."),
         IqaPattern(id: "rupak_7", name: "Rupak Tala (7)", meterLabel: "7/4", beats: [.tak, .tak, .ka, .dum, .tak, .dum, .tak], region: "indian_global", subdiv: "3+2+2", defaultBpm: 104, notePt: "Ciclo indiano de 7 tempos que abre no tempo leve."),
         // v15.1 Expanded Ottoman, Balkan & Long-Cycle Arabic Iqa'at (19 -> 32)
-        IqaPattern(id: "aksak_9_8", name: "Aksak (9/8 Turco)", meterLabel: "9/8", beats: [.dum, .rest, .tak, .ka, .dum, .rest, .tak, .rest, .ka], region: "turkish_balkan", subdiv: "2+2+2+3", defaultBpm: 132, notePt: "Usul turco assimétrico clássico com passo longo final (3)."),
-        IqaPattern(id: "karsilama_9_8", name: "Karsilama (9/8)", meterLabel: "9/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .ka, .tak], region: "turkish_balkan", subdiv: "2+2+2+3", defaultBpm: 138, notePt: "Dança festiva da Trácia e Egeu com final enérgico em 3."),
-        IqaPattern(id: "devri_hindi_7_8", name: "Devr-i Hindi (7/8)", meterLabel: "7/8", beats: [.dum, .rest, .tak, .dum, .rest, .tak, .ka], region: "turkish_balkan", subdiv: "3+2+2", defaultBpm: 118, notePt: "Usul lírico de 7 tempos muito usado em canções otomanas (Şarkı)."),
-        IqaPattern(id: "curcuna_10_16", name: "Curcuna (10/16)", meterLabel: "10/16", beats: [.dum, .rest, .ka, .tak, .rest, .dum, .tak, .rest, .ka, .rest], region: "turkish_balkan", subdiv: "3+2+2+3", defaultBpm: 126, notePt: "Ritmo dançante otomano aparentado ao Jurjina árabe."),
+        IqaPattern(id: "aksak_9_8", name: "Aksak (9/8 Turco)", meterLabel: "9/8", beats: [.dum, .rest, .tak, .ka, .dum, .rest, .tak, .rest, .ka], region: "ottoman_balkan", subdiv: "2+2+2+3", defaultBpm: 132, notePt: "Usul turco assimétrico clássico com passo longo final (3)."),
+        IqaPattern(id: "karsilama_9_8", name: "Karsilama (9/8)", meterLabel: "9/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .ka, .tak], region: "ottoman_balkan", subdiv: "2+2+2+3", defaultBpm: 138, notePt: "Dança festiva da Trácia e Egeu com final enérgico em 3."),
+        IqaPattern(id: "devri_hindi_7_8", name: "Devr-i Hindi (7/8)", meterLabel: "7/8", beats: [.dum, .rest, .tak, .dum, .rest, .tak, .ka], region: "ottoman_balkan", subdiv: "3+2+2", defaultBpm: 118, notePt: "Usul lírico de 7 tempos muito usado em canções otomanas (Şarkı)."),
+        IqaPattern(id: "curcuna_10_16", name: "Curcuna (10/16)", meterLabel: "10/16", beats: [.dum, .rest, .ka, .tak, .rest, .dum, .tak, .rest, .ka, .rest], region: "ottoman_balkan", subdiv: "3+2+2+3", defaultBpm: 126, notePt: "Ritmo dançante otomano aparentado ao Jurjina árabe."),
         IqaPattern(id: "samai_darij_3_4", name: "Sama'i Darij (3/4)", meterLabel: "3/4", beats: [.dum, .rest, .tak, .rest, .tak, .ka], region: "arabic_levant", subdiv: "3+3", defaultBpm: 108, notePt: "Valsa clássica do 4º movimento (Khana IV) dos Samaiyat."),
-        IqaPattern(id: "chiftetelli_8_4", name: "Chiftetelli (8/4)", meterLabel: "8/4", beats: [.dum, .rest, .tak, .ka, .rest, .tak, .dum, .dum, .rest, .tak, .rest, .ka, .rest, .rest, .tak, .rest], region: "turkish_balkan", subdiv: "4+4", defaultBpm: 82, notePt: "Groove lento e sensual para Taqsim sobre ritmo contínuo."),
+        IqaPattern(id: "chiftetelli_8_4", name: "Chiftetelli (8/4)", meterLabel: "8/4", beats: [.dum, .rest, .tak, .ka, .rest, .tak, .dum, .dum, .rest, .tak, .rest, .ka, .rest, .rest, .tak, .rest], region: "ottoman_balkan", subdiv: "4+4", defaultBpm: 82, notePt: "Groove lento e sensual para Taqsim sobre ritmo contínuo."),
         IqaPattern(id: "zaffa_4_4", name: "Zaffa (Marcha 4/4)", meterLabel: "4/4", beats: [.dum, .rest, .tak, .ka, .tak, .ka, .dum, .tak], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 104, notePt: "Marcha processional festiva egípcia e levantina."),
         IqaPattern(id: "ayyub_2_4", name: "Ayyub / Zar (2/4)", meterLabel: "2/4", beats: [.dum, .rest, .ka, .dum, .tak, .rest, .ka, .rest], region: "arabic_levant", subdiv: "3+1+2+2", defaultBpm: 112, notePt: "Pulso hipnótico e circular tradicional em rituais sufis e finais acelerados."),
         IqaPattern(id: "nawari_4_4", name: "Nawari / Katakufti", meterLabel: "4/4", beats: [.dum, .rest, .tak, .rest, .dum, .dum, .tak, .ka], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 118, notePt: "Variação vigorosa do Levante muito presente no Dabke."),
@@ -1378,5 +1376,401 @@ public enum MicrotonalTheory {
     public static func pitchClassLabel(forQuarterTone qInt: Int) -> String {
         let idx = ((qInt % 24) + 24) % 24
         return pitchClasses24[idx].flat
+    }
+}
+
+// MARK: - Chord Dictionary & Equivalents Engine (Web Parity: Oud Visualizer + FretLab)
+
+public enum ChordCategory: String, CaseIterable, Identifiable, Sendable {
+    case triads = "Tríades"
+    case tetrads = "Tétrades & 7ª"
+    case suspended = "Suspensos & Quartais"
+    case extended = "Estendidos & 9ª"
+    case microtonal = "Microtonais 24-TET & Modais"
+
+    public var id: String { rawValue }
+}
+
+public enum ChordRecipeQuality: String, CaseIterable, Identifiable, Sendable {
+    case maj = "Maior"
+    case min = "Menor"
+    case neutral = "Neutro (3-)"
+    case dim = "Diminuto"
+    case aug = "Aumentado"
+    case sus2 = "sus2"
+    case sus4 = "sus4"
+    case power5 = "5 (Power)"
+    case quartal = "Quartal (1-4-b7)"
+
+    public var id: String { rawValue }
+
+    public var shortSymbol: String {
+        switch self {
+        case .maj: return ""
+        case .min: return "m"
+        case .neutral: return "n"
+        case .dim: return "dim"
+        case .aug: return "aug"
+        case .sus2: return "sus2"
+        case .sus4: return "sus4"
+        case .power5: return "5"
+        case .quartal: return "4th"
+        }
+    }
+
+    public var baseIntervalsQ: [Int] {
+        switch self {
+        case .maj: return [0, 8, 14]
+        case .min: return [0, 6, 14]
+        case .neutral: return [0, 7, 14]
+        case .dim: return [0, 6, 12]
+        case .aug: return [0, 8, 16]
+        case .sus2: return [0, 4, 14]
+        case .sus4: return [0, 10, 14]
+        case .power5: return [0, 14]
+        case .quartal: return [0, 10, 20]
+        }
+    }
+}
+
+public enum ChordRecipeSeventh: String, CaseIterable, Identifiable, Sendable {
+    case none = "Sem 7ª"
+    case dom7 = "b7 (7)"
+    case neutral7 = "7- (Neutra)"
+    case maj7 = "7 (Maj7)"
+    case sixth = "6 (Sexta)"
+    case dim7 = "bb7 (°7)"
+
+    public var id: String { rawValue }
+
+    public var intervalQ: Int? {
+        switch self {
+        case .none: return nil
+        case .dom7: return 20
+        case .neutral7: return 21
+        case .maj7: return 22
+        case .sixth: return 18
+        case .dim7: return 18
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .none: return ""
+        case .dom7: return "7"
+        case .neutral7: return "7-"
+        case .maj7: return "maj7"
+        case .sixth: return "6"
+        case .dim7: return "°7"
+        }
+    }
+}
+
+public enum ChordRecipeExtension: String, CaseIterable, Identifiable, Sendable {
+    case b9 = "b9"
+    case neutral9 = "9- (¼)"
+    case ninth = "9"
+    case eleventh = "11"
+    case sharp11 = "#11"
+    case b13 = "b13"
+    case thirteenth = "13"
+
+    public var id: String { rawValue }
+
+    public var intervalQ: Int {
+        switch self {
+        case .b9: return 2
+        case .neutral9: return 3
+        case .ninth: return 4
+        case .eleventh: return 10
+        case .sharp11: return 12
+        case .b13: return 16
+        case .thirteenth: return 18
+        }
+    }
+}
+
+public struct ChordIdentification: Hashable {
+    public let name: String
+    public let symbol: String
+    public let description: String
+    public let matchedCatalogId: String?
+    public let isMicrotonal: Bool
+    public let degrees: [String]
+}
+
+public struct ChordEquivalent: Identifiable, Hashable {
+    public let id: String
+    public let relation: String
+    public let rootQ: Int
+    public let bassQ: Int
+    public let symbol: String
+    public let name: String
+    public let intervalsQ: [Int]
+}
+
+public struct CompatibleModeMatch: Identifiable, Hashable {
+    public let id: String
+    public let kind: EntityMode
+    public let entityId: String
+    public let name: String
+    public let subtitle: String
+    public let isMicrotonal: Bool
+}
+
+public enum ChordDictionaryEngine {
+    public static func category(for chord: ChordDefinition) -> ChordCategory {
+        if chord.intervalsQ.contains(where: { $0 % 2 != 0 }) || chord.id == "chord_hijaz" {
+            return .microtonal
+        }
+        switch chord.id {
+        case "chord_maj", "chord_min", "chord_dim", "chord_aug", "chord_power5":
+            return .triads
+        case "chord_sus2", "chord_sus4", "chord_quartal", "chord_7sus4":
+            return .suspended
+        case "chord_add9", "chord_madd9", "chord_7b9", "chord_maj7_sharp11":
+            return .extended
+        default:
+            return .tetrads
+        }
+    }
+
+    public static func categorizedCatalog() -> [(category: ChordCategory, items: [ChordDefinition])] {
+        ChordCategory.allCases.compactMap { cat in
+            let items = MicrotonalTheory.chordsCatalog.filter { category(for: $0) == cat }
+            return items.isEmpty ? nil : (cat, items)
+        }
+    }
+
+    public static func normalizeIntervals(_ raw: [Int]) -> [Int] {
+        var set = Set<Int>([0])
+        for q in raw {
+            set.insert(((q % 24) + 24) % 24)
+        }
+        return Array(set).sorted()
+    }
+
+    public static func computeDegrees(_ intervalsQ: [Int]) -> [String] {
+        let norm = normalizeIntervals(intervalsQ)
+        return norm.map { q in
+            q == 0 ? "1" : MicrotonalTheory.intervalShortLabel(forRelativeQ: q)
+        }
+    }
+
+    public static func buildRecipe(
+        quality: ChordRecipeQuality,
+        seventh: ChordRecipeSeventh,
+        extensions: Set<ChordRecipeExtension>
+    ) -> [Int] {
+        var list = quality.baseIntervalsQ
+        if let sevQ = seventh.intervalQ {
+            list.append(sevQ)
+        }
+        for ext in extensions {
+            list.append(ext.intervalQ)
+        }
+        return normalizeIntervals(list)
+    }
+
+    public static func identify(intervalsQ raw: [Int], rootQ: Int) -> ChordIdentification {
+        let norm = normalizeIntervals(raw)
+        let degrees = computeDegrees(norm)
+        let isMicro = norm.contains { $0 % 2 != 0 }
+        let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: rootQ)
+
+        if let exact = MicrotonalTheory.chordsCatalog.first(where: { normalizeIntervals($0.intervalsQ) == norm }) {
+            return ChordIdentification(
+                name: "\(rootLbl) \(exact.name)",
+                symbol: "\(rootLbl)\(exact.shortSymbol)",
+                description: exact.description,
+                matchedCatalogId: exact.id,
+                isMicrotonal: isMicro,
+                degrees: exact.degrees
+            )
+        }
+
+        let hasMaj3 = norm.contains(8)
+        let hasMin3 = norm.contains(6)
+        let hasNeut3 = norm.contains(7)
+        let hasP5 = norm.contains(14)
+        let hasDim5 = norm.contains(12)
+        let hasAug5 = norm.contains(16)
+        let hasB7 = norm.contains(20)
+        let hasN7 = norm.contains(21)
+        let hasM7 = norm.contains(22)
+        let has6 = norm.contains(18)
+        let has4 = norm.contains(10)
+        let has2 = norm.contains(4)
+        let hasB2 = norm.contains(2)
+        let hasN2 = norm.contains(3)
+
+        var qualSym = ""
+        var qualName = "Acorde Modal"
+        if hasNeut3 {
+            qualSym = "n"
+            qualName = "Neutro (24-TET)"
+        } else if hasMaj3 && hasAug5 {
+            qualSym = "aug"
+            qualName = "Aumentado"
+        } else if hasMin3 && hasDim5 && !hasP5 {
+            qualSym = hasB7 ? "ø" : "dim"
+            qualName = hasB7 ? "Meio-Diminuto" : "Diminuto"
+        } else if hasMaj3 {
+            qualSym = ""
+            qualName = "Maior"
+        } else if hasMin3 {
+            qualSym = "m"
+            qualName = "Menor"
+        } else if has4 && hasP5 {
+            qualSym = "sus4"
+            qualName = "Suspenso 4"
+        } else if has2 && hasP5 {
+            qualSym = "sus2"
+            qualName = "Suspenso 2"
+        } else if hasP5 && norm.count == 2 {
+            qualSym = "5"
+            qualName = "Quinta Aberta"
+        }
+
+        var sevSym = ""
+        if hasM7 { sevSym = hasMin3 ? "(maj7)" : "maj7" }
+        else if hasN7 { sevSym = "7-" }
+        else if hasB7 { sevSym = "7" }
+        else if has6 { sevSym = "6" }
+
+        var extTags: [String] = []
+        if hasB2 { extTags.append("b9") }
+        if hasN2 { extTags.append("9-") }
+        if has2 && (hasMaj3 || hasMin3 || hasNeut3) { extTags.append(sevSym.isEmpty ? "add9" : "9") }
+        if has4 && (hasMaj3 || hasMin3 || hasNeut3) { extTags.append("11") }
+        if hasDim5 && hasP5 { extTags.append("#11") }
+        if hasAug5 && hasP5 { extTags.append("b13") }
+
+        let extStr = extTags.isEmpty ? "" : "(\(extTags.joined(separator: ",")))"
+        let sym = "\(rootLbl)\(qualSym)\(sevSym)\(extStr)"
+        let desc = "Estrutura customizada (\(degrees.joined(separator: " – ")))"
+        return ChordIdentification(
+            name: "\(rootLbl) \(qualName)\(sevSym.isEmpty ? "" : " " + sevSym)",
+            symbol: sym,
+            description: desc,
+            matchedCatalogId: nil,
+            isMicrotonal: isMicro,
+            degrees: degrees
+        )
+    }
+
+    public static func findEquivalentsAndInversions(intervalsQ raw: [Int], rootQ: Int) -> [ChordEquivalent] {
+        let norm = normalizeIntervals(raw)
+        guard norm.count >= 2 else { return [] }
+        let absPitchClasses = Set(norm.map { ((rootQ + $0) % 24 + 24) % 24 })
+        var results: [ChordEquivalent] = []
+        var seen = Set<String>()
+
+        for offset in norm where offset != 0 {
+            let altRoot = ((rootQ + offset) % 24 + 24) % 24
+            let rotated = normalizeIntervals(norm.map { ((($0 - offset) % 24) + 24) % 24 })
+            if let match = MicrotonalTheory.chordsCatalog.first(where: { normalizeIntervals($0.intervalsQ) == rotated }) {
+                let altRootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: altRoot)
+                let bassLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: rootQ)
+                let sym = "\(altRootLbl)\(match.shortSymbol)"
+                let key = "eq_\(altRoot)_\(match.id)"
+                if seen.insert(key).inserted {
+                    results.append(ChordEquivalent(
+                        id: key,
+                        relation: "Equivalente (mesmas notas · baixo em \(bassLbl))",
+                        rootQ: altRoot,
+                        bassQ: rootQ,
+                        symbol: "\(sym)/\(bassLbl)",
+                        name: "\(altRootLbl) \(match.name)",
+                        intervalsQ: rotated
+                    ))
+                }
+            }
+        }
+
+        let baseId = identify(intervalsQ: norm, rootQ: rootQ)
+        for (invIdx, bassOffset) in norm.dropFirst().prefix(3).enumerated() {
+            let bassQ = ((rootQ + bassOffset) % 24 + 24) % 24
+            let bassLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: bassQ)
+            let invNum = invIdx + 1
+            let key = "inv_\(invNum)_\(bassQ)"
+            let invVoicing = norm.map { q -> Int in
+                q < bassOffset ? q + 24 : q
+            }.sorted()
+            if seen.insert(key).inserted {
+                results.append(ChordEquivalent(
+                    id: key,
+                    relation: "\(invNum)ª Inversão (baixo no \(MicrotonalTheory.intervalShortLabel(forRelativeQ: bassOffset)))",
+                    rootQ: rootQ,
+                    bassQ: bassQ,
+                    symbol: "\(baseId.symbol)/\(bassLbl)",
+                    name: "\(baseId.name) com baixo em \(bassLbl)",
+                    intervalsQ: invVoicing
+                ))
+            }
+        }
+
+        if absPitchClasses.count >= 4 {
+            for other in MicrotonalTheory.chordsCatalog where other.intervalsQ.count == 3 {
+                let otherNorm = normalizeIntervals(other.intervalsQ)
+                for candidateRoot in absPitchClasses where candidateRoot != ((rootQ % 24) + 24) % 24 {
+                    let otherAbs = Set(otherNorm.map { ((candidateRoot + $0) % 24 + 24) % 24 })
+                    if otherAbs.isSubset(of: absPitchClasses) {
+                        let rLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: candidateRoot)
+                        let key = "upper_\(candidateRoot)_\(other.id)"
+                        if seen.insert(key).inserted {
+                            results.append(ChordEquivalent(
+                                id: key,
+                                relation: "Estrutura Superior (Tríade embutida)",
+                                rootQ: candidateRoot,
+                                bassQ: rootQ,
+                                symbol: "\(rLbl)\(other.shortSymbol) / \(MicrotonalTheory.pitchClassLabel(forQuarterTone: rootQ))",
+                                name: "\(rLbl) \(other.name) sobre \(MicrotonalTheory.pitchClassLabel(forQuarterTone: rootQ))",
+                                intervalsQ: otherNorm
+                            ))
+                        }
+                    }
+                }
+            }
+        }
+
+        return results
+    }
+
+    public static func findCompatibleModes(intervalsQ raw: [Int], maqamat: [MaqamDefinition] = MicrotonalTheory.maqamat) -> [CompatibleModeMatch] {
+        let chordSet = Set(normalizeIntervals(raw))
+        var matches: [CompatibleModeMatch] = []
+
+        for m in maqamat {
+            let scaleSet = Set(m.steps24.map { (($0 % 24) + 24) % 24 })
+            if chordSet.isSubset(of: scaleSet) {
+                let isMicro = m.steps24.contains { $0 % 2 != 0 }
+                matches.append(CompatibleModeMatch(
+                    id: "maqam_\(m.id)",
+                    kind: .maqam,
+                    entityId: m.id,
+                    name: "Maqam \(m.name)",
+                    subtitle: m.ajnas,
+                    isMicrotonal: isMicro
+                ))
+            }
+        }
+
+        for sc in MicrotonalTheory.scalesCatalog {
+            let scaleSet = Set(sc.intervalsQ.map { (($0 % 24) + 24) % 24 })
+            if chordSet.isSubset(of: scaleSet) {
+                let isMicro = sc.intervalsQ.contains { $0 % 2 != 0 }
+                matches.append(CompatibleModeMatch(
+                    id: "scale_\(sc.id)",
+                    kind: .scale,
+                    entityId: sc.id,
+                    name: sc.name,
+                    subtitle: sc.bridgeText,
+                    isMicrotonal: isMicro
+                ))
+            }
+        }
+
+        return matches
     }
 }

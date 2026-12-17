@@ -79,7 +79,11 @@ public enum ScalaCodec {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    private static let maxScalaTextBytes = 512 * 1024 // 512 KB cap
+    private static let maxScalaDegrees = 128
+
     public static func parseKbm(_ raw: String) -> ScalaKeyboardMapping? {
+        guard raw.utf8.count <= maxScalaTextBytes else { return nil }
         let cleaned = raw
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -91,45 +95,50 @@ public enum ScalaCodec {
               let midMidi = Int(cleaned[3]),
               let refMidi = Int(cleaned[4]),
               let refFreq = Double(cleaned[5]),
+              refFreq.isFinite,
               let octDeg = Int(cleaned[6]) else {
             return nil
         }
         var entries: [Int?] = []
-        for line in cleaned.dropFirst(7) {
+        for line in cleaned.dropFirst(7).prefix(maxScalaDegrees) {
             if line.lowercased() == "x" {
                 entries.append(nil)
-            } else if let deg = Int(line) {
+            } else if let deg = Int(line), deg >= 0, deg <= maxScalaDegrees {
                 entries.append(deg)
             }
         }
+        let safeFirst = max(0, min(127, firstMidi))
+        let safeLast = max(safeFirst, min(127, lastMidi))
         return ScalaKeyboardMapping(
-            mapSize: max(0, mapSize),
-            firstMidiNote: firstMidi,
-            lastMidiNote: lastMidi,
-            middleMidiNote: midMidi,
-            referenceMidiNote: refMidi,
-            referenceFrequencyHz: max(20.0, refFreq),
-            formalOctaveDegree: max(1, octDeg),
+            mapSize: max(0, min(maxScalaDegrees, mapSize)),
+            firstMidiNote: safeFirst,
+            lastMidiNote: safeLast,
+            middleMidiNote: max(0, min(127, midMidi)),
+            referenceMidiNote: max(0, min(127, refMidi)),
+            referenceFrequencyHz: max(20.0, min(4000.0, refFreq)),
+            formalOctaveDegree: max(1, min(maxScalaDegrees, octDeg)),
             mapping: entries
         )
     }
 
     public static func parseScl(_ raw: String, fallbackName: String = "Custom Scala") -> ScalaScale? {
+        guard raw.utf8.count <= maxScalaTextBytes else { return nil }
         let cleaned = raw
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("!") }
 
         guard cleaned.count >= 3 else { return nil }
-        let desc = cleaned[0]
-        guard let declaredCount = Int(cleaned[1]), declaredCount > 0 else { return nil }
+        let desc = String(cleaned[0].prefix(200))
+        guard let declaredCount = Int(cleaned[1]), declaredCount > 0, declaredCount <= maxScalaDegrees else { return nil }
 
         var parsedCents: [Double] = []
         for line in cleaned.dropFirst(2) {
+            if parsedCents.count >= maxScalaDegrees { break }
             let token = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
             guard !token.isEmpty else { continue }
             if token.contains(".") {
-                if let val = Double(token), val > 0 {
+                if let val = Double(token), val.isFinite, val > 0, val <= 14400.0 {
                     parsedCents.append(val)
                 }
             } else if token.contains("/") {
@@ -137,15 +146,21 @@ public enum ScalaCodec {
                 if parts.count == 2,
                    let num = Double(parts[0]),
                    let den = Double(parts[1]),
-                   num > 0, den > 0 {
-                    parsedCents.append(1200.0 * log2(num / den))
+                   num.isFinite, den.isFinite, num > 0, den > 0 {
+                    let c = 1200.0 * log2(num / den)
+                    if c.isFinite, c > 0, c <= 14400.0 {
+                        parsedCents.append(c)
+                    }
                 }
-            } else if let whole = Double(token), whole > 0 {
-                parsedCents.append(1200.0 * log2(whole))
+            } else if let whole = Double(token), whole.isFinite, whole > 0, whole <= 4096.0 {
+                let c = 1200.0 * log2(whole)
+                if c.isFinite, c > 0, c <= 14400.0 {
+                    parsedCents.append(c)
+                }
             }
         }
         guard !parsedCents.isEmpty else { return nil }
-        return ScalaScale(name: fallbackName, description: desc, cents: parsedCents)
+        return ScalaScale(name: String(fallbackName.prefix(80)), description: desc, cents: parsedCents)
     }
 
     /// Generates an equal-division-of-the-octave (EDO) cents table (e.g. 19, 24, 31, 53)

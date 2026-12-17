@@ -153,6 +153,11 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("j", modifiers: .command)
 
+                Button("Dicionário de Acordes & Equivalentes") {
+                    state.chordDictionaryOpen.toggle()
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+
                 Button("Mapa Constelação de Modulação (Intiqal)") {
                     state.intiqalMapOpen.toggle()
                 }

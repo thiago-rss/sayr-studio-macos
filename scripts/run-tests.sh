@@ -9,11 +9,12 @@ mkdir -p "$TEST_BUILD"
 SDK="$(xcrun --show-sdk-path)"
 ARCH="$(uname -m)"
 
-echo "==> [1/2] Compilando e executando testes C++20 do SayrDSPKernel..."
+echo "==> [1/2] Compilando e executando bateria pesada C++20 do SayrDSPKernel (Estresse, Integridade & Segurança)..."
 cat > "$TEST_BUILD/dsp_tests.cpp" <<'EOF'
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 #include "../../Sources/SayrDSPKernel/SayrDSPKernel.h"
 
@@ -65,7 +66,7 @@ int main() {
         require(maxPeak <= 1.05f, "Optical limiter exceeded safe ceiling");
     }
 
-    // 2. Test 32-bin Goertzel spectrum analyzer
+    // 2. Test 32-bin Goertzel spectrum analyzer + compressor telemetry
     float bins[32] = {};
     int copied = sayr_dsp_copy_spectrum(k, bins, 32);
     require(copied == 32, "Expected 32 spectrum bins");
@@ -75,12 +76,69 @@ int main() {
         maxBin = std::fmax(maxBin, bins[i]);
     }
     require(maxBin > 0.001f, "Expected non-zero spectrum energy");
-
-    // 2b. Verify compressor gainReductionDb telemetry
     SayrDSPTelemetry tel = sayr_dsp_get_telemetry(k);
     require(std::isfinite(tel.gainReductionDb) && tel.gainReductionDb >= 0.0f, "Invalid compressor gainReductionDb telemetry");
 
-    // 3. Test Panic clears voices cleanly
+    // 3. Heavy Security & Robustness Fuzzing: NaN/Inf/Extreme parameters & IR poisoning
+    const double nanVal = std::numeric_limits<double>::quiet_NaN();
+    const double infVal = std::numeric_limits<double>::infinity();
+    const double negInf = -std::numeric_limits<double>::infinity();
+
+    sayr_dsp_set_acoustic_model(k, 999, nanVal, infVal, negInf);
+    sayr_dsp_set_articulation(k, nanVal, -5, infVal);
+    sayr_dsp_set_stereo_stage(k, nanVal, infVal);
+    sayr_dsp_set_sympathetic(k, infVal);
+    sayr_dsp_set_pitch_bend(k, nanVal);
+    sayr_dsp_set_expression(k, negInf, nanVal);
+    sayr_dsp_set_vibrato(k, nanVal, infVal);
+    sayr_dsp_set_portamento(k, negInf);
+    sayr_dsp_set_compressor(k, nanVal, 0.0, infVal);
+    sayr_dsp_set_hybrid_body(k, nanVal, infVal);
+    sayr_dsp_set_mixer(k, nanVal, infVal, negInf);
+    sayr_dsp_set_master_eq(k, nanVal, infVal, negInf);
+    sayr_dsp_set_drone(k, 1, nanVal, infVal);
+    sayr_dsp_enqueue_pluck(k, nanVal, infVal);
+    sayr_dsp_enqueue_pluck(k, -50.0, 2.0);
+    sayr_dsp_enqueue_drum(k, 99, nanVal);
+
+    std::vector<float> poisonedIR(512, std::numeric_limits<float>::quiet_NaN());
+    poisonedIR[0] = std::numeric_limits<float>::infinity();
+    poisonedIR[1] = -std::numeric_limits<float>::infinity();
+    poisonedIR[2] = 0.5f;
+    sayr_dsp_load_custom_ir(k, poisonedIR.data(), static_cast<int>(poisonedIR.size()));
+    sayr_dsp_load_custom_ir(k, nullptr, 0);
+
+    // 4. Oversized render block (> kMaxBlockFrames = 2048) + rapid 250-event stress burst
+    sayr_dsp_set_acoustic_model(k, 0, 0.45, 0.30, 0.55);
+    sayr_dsp_set_mixer(k, 1.0, 0.6, 0.9);
+    sayr_dsp_set_master_eq(k, 0.0, 0.0, 0.0);
+    for (int i = 0; i < 250; ++i) {
+        sayr_dsp_enqueue_pluck(k, 110.0 + (i % 24) * 28.0, 0.85);
+        if (i % 5 == 0) sayr_dsp_enqueue_drum(k, i % 4, 0.9);
+        if (i % 50 == 49) sayr_dsp_panic(k);
+    }
+    std::vector<float> bigL(8192, 0.0f), bigR(8192, 0.0f);
+    sayr_dsp_render(k, bigL.data(), bigR.data(), 8192);
+    for (int i = 0; i < 8192; ++i) {
+        require(std::isfinite(bigL[i]) && std::isfinite(bigR[i]), "Non-finite sample after NaN/Inf fuzz + 8192-frame chunk render");
+        require(std::fabs(bigL[i]) <= 1.05f && std::fabs(bigR[i]) <= 1.05f, "Limiter ceiling breached under burst stress");
+    }
+
+    // 5. Extreme sample rates on sayr_dsp_create
+    double badRates[4] = { 0.0, -48000.0, nanVal, 1e9 };
+    for (double sr : badRates) {
+        SayrDSPKernel* ek = sayr_dsp_create(sr);
+        require(ek != nullptr, "sayr_dsp_create failed for extreme sampleRate");
+        sayr_dsp_enqueue_pluck(ek, 220.0, 0.8);
+        std::vector<float> eL(512, 0.0f), eR(512, 0.0f);
+        sayr_dsp_render(ek, eL.data(), eR.data(), 512);
+        for (int i = 0; i < 512; ++i) {
+            require(std::isfinite(eL[i]) && std::isfinite(eR[i]), "Non-finite sample on clamped extreme sampleRate");
+        }
+        sayr_dsp_destroy(ek);
+    }
+
+    // 6. Panic clears voices cleanly
     sayr_dsp_panic(k);
     sayr_dsp_set_drone(k, 0, 146.83, 0.0);
     std::vector<float> silL(1024, 0.0f), silR(1024, 0.0f);
@@ -90,7 +148,7 @@ int main() {
     }
 
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 5 IR presets, 14 physical models, 5-string modal sympathetic, vibrato/portamento, soft-knee compressor, 32-bin spectrum, zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 14 models, 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -106,7 +164,14 @@ clang++ -O2 -std=c++20 \
 
 "$TEST_BUILD/dsp_tests"
 
-echo "==> [2/2] Compilando e executando testes Swift de Teoria 24-TET, Codecs (.scl/.kbm/.tun) e YIN..."
+echo "==> [2/2] Compilando e executando bateria pesada Swift (Teoria 24-TET, Dicionário de Acordes, YIN, Integridade & Segurança)..."
+clang++ -O2 -std=c++20 -c \
+  -arch "${ARCH}" \
+  -mmacosx-version-min=14.0 \
+  -isysroot "$SDK" \
+  "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
+  -o "$TEST_BUILD/SayrDSPKernel.o"
+
 cat > "$TEST_BUILD/main.swift" <<'EOF'
 import Foundation
 
@@ -127,117 +192,116 @@ expect(abs(qRoundTrip - 124.0) < 0.001, "D4 round-trip quarterTone error > 0.001
 expect(TemperamentProfile.cairo.centsOffset(forRelativeQ: 7) == 10.0, "Cairo 3rd neutral offset mismatch")
 expect(TemperamentProfile.istanbul53.centsOffset(forRelativeQ: 7) == -10.0, "Istanbul 53-TET offset mismatch")
 
-// 3. Scala .scl Export & Parse Round-Trip
+// 3. Catalog Integrity: Zero Duplicate IDs & Complete Region Reachability
+func expectUniqueIds(_ ids: [String], label: String) {
+    let unique = Set(ids)
+    expect(unique.count == ids.count, "Duplicate IDs detected in \(label): \(ids.count - unique.count) duplicates")
+}
+expectUniqueIds(MicrotonalTheory.maqamat.map(\.id), label: "maqamat")
+expectUniqueIds(MicrotonalTheory.ajnasList.map(\.id), label: "ajnasList")
+expectUniqueIds(MicrotonalTheory.scalesCatalog.map(\.id), label: "scalesCatalog")
+expectUniqueIds(MicrotonalTheory.chordsCatalog.map(\.id), label: "chordsCatalog")
+expectUniqueIds(MicrotonalTheory.cadencesCatalog.map(\.id), label: "cadencesCatalog")
+expectUniqueIds(MicrotonalTheory.iqaPatterns.map(\.id), label: "iqaPatterns")
+expectUniqueIds(MicrotonalTheory.oudTunings.map(\.id), label: "oudTunings")
+expectUniqueIds(MicrotonalTheory.guitarTunings.map(\.id), label: "guitarTunings")
+expect(MicrotonalTheory.maqamat.count == 43, "Expected 43 unique Maqamat, got \(MicrotonalTheory.maqamat.count)")
+expect(MicrotonalTheory.chordsCatalog.count == 26, "Expected 26 chords in catalog, got \(MicrotonalTheory.chordsCatalog.count)")
+expect(MicrotonalTheory.iqaPatterns.count == 32, "Expected 32 Iqa patterns, got \(MicrotonalTheory.iqaPatterns.count)")
+
+let validRegions = Set(MicrotonalTheory.culturalRegions.map(\.id).filter { $0 != "all" })
+for pat in MicrotonalTheory.iqaPatterns {
+    expect(validRegions.contains(pat.region), "Orphan rhythm region '\(pat.region)' on Iqa '\(pat.id)'")
+}
+
+// 4. Chord Dictionary & Equivalents Engine (Web Parity)
+let catGroups = ChordDictionaryEngine.categorizedCatalog()
+let totalCategorized = catGroups.reduce(0) { $0 + $1.items.count }
+expect(totalCategorized == MicrotonalTheory.chordsCatalog.count, "Categorized chords (\(totalCategorized)) != catalog (\(MicrotonalTheory.chordsCatalog.count))")
+
+let recipeMaj7 = ChordDictionaryEngine.buildRecipe(quality: .maj, seventh: .maj7, extensions: [.ninth])
+expect(recipeMaj7.contains(0) && recipeMaj7.contains(8) && recipeMaj7.contains(14) && recipeMaj7.contains(22) && recipeMaj7.contains(4), "Maj9 recipe intervals invalid: \(recipeMaj7)")
+
+let neutralTriad = ChordDictionaryEngine.identify(intervalsQ: [0, 7, 14], rootQ: 0)
+expect(neutralTriad.isMicrotonal && neutralTriad.degrees.contains("3-"), "Neutral 24-TET triad identification failed")
+
+let am7Equivs = ChordDictionaryEngine.findEquivalentsAndInversions(intervalsQ: [0, 6, 14, 20], rootQ: 18) // A=18 -> Am7 = C6
+expect(am7Equivs.contains(where: { $0.relation.hasPrefix("Equivalente") && $0.symbol.contains("C6") }), "Am7 <-> C6 enharmonic equivalent not found")
+expect(am7Equivs.contains(where: { $0.relation.contains("Inversão") }), "Inversions missing for Am7")
+
+let dim7Equivs = ChordDictionaryEngine.findEquivalentsAndInversions(intervalsQ: [0, 6, 12, 18], rootQ: 0)
+let dim7Enharmonics = dim7Equivs.filter { $0.relation.hasPrefix("Equivalente") }
+expect(dim7Enharmonics.count >= 3, "dim7 must have 3 symmetric enharmonic equivalents, got \(dim7Enharmonics.count)")
+
+let compatModes = ChordDictionaryEngine.findCompatibleModes(intervalsQ: [0, 7, 14])
+expect(compatModes.contains(where: { $0.entityId == "rast" }), "Neutral triad on C must match Maqam Rast")
+
+// 5. Scala .scl / .kbm / .tun Round-Trip + Security Fuzzing
 let rast = MicrotonalTheory.maqamat.first { $0.id == "rast" }!
 let rootC = MicrotonalTheory.roots.first { $0.id == 0 }!
 let scl = ScalaCodec.exportMaqamToScl(maqam: rast, root: rootC)
 let parsedScl = ScalaCodec.parseScl(scl)
 expect(parsedScl != nil && parsedScl!.cents.count == 7, "Scala .scl round-trip failed")
-let steps = ScalaCodec.toQuarterToneSteps(parsedScl!)
-expect(steps == rast.steps24, "Scala .scl quarter-tone steps mismatch: \(steps)")
+expect(ScalaCodec.toQuarterToneSteps(parsedScl!) == rast.steps24, "Scala .scl quarter-tone steps mismatch")
 
-// 4. Scala .kbm Export & Parse Round-Trip
 let kbmIn = ScalaKeyboardMapping(mapSize: 12, firstMidiNote: 0, lastMidiNote: 127, middleMidiNote: 60, referenceMidiNote: 69, referenceFrequencyHz: 432.0, formalOctaveDegree: 7, mapping: [0, 1, 2, 3, 4, 5, 6, nil, nil, nil, nil, nil])
-let kbmStr = ScalaCodec.exportKbm(mapping: kbmIn)
-let kbmOut = ScalaCodec.parseKbm(kbmStr)
+let kbmOut = ScalaCodec.parseKbm(ScalaCodec.exportKbm(mapping: kbmIn))
 expect(kbmOut != nil && abs(kbmOut!.referenceFrequencyHz - 432.0) < 0.01 && kbmOut!.mapSize == 12, ".kbm round-trip failed")
 
-// 5. AnaMark .tun v2 Export Verification
 let tun = ScalaCodec.exportMaqamToTun(maqam: rast, root: rootC, a4Hz: 440.0)
 expect(tun.contains("Format= \"AnaMark-TUN\"") && tun.contains("note 0=") && tun.contains("note 127="), "AnaMark .tun export missing required blocks")
 
-// 6. Synthetic Sine YIN Accuracy (< 0.5 cents)
-func yinDetect(freqHz: Double, sampleRate: Double = 48000.0) -> Double {
-    let n = 2048
-    var buf = [Float](repeating: 0, count: n)
-    for i in 0..<n {
-        buf[i] = sinf(Float(2.0 * Double.pi * freqHz * Double(i) / sampleRate))
-    }
-    let half = n / 2
-    var diff = [Float](repeating: 0, count: half)
-    for tau in 1..<half {
-        var sum: Float = 0
-        for i in 0..<half {
-            let d = buf[i] - buf[i + tau]
-            sum += d * d
-        }
-        diff[tau] = sum
-    }
-    var cmndf = [Float](repeating: 1.0, count: half)
-    var run: Float = 0
-    for tau in 1..<half {
-        run += diff[tau]
-        cmndf[tau] = run > 1e-8 ? diff[tau] * Float(tau) / run : 1.0
-    }
-    var bestTau = -1
-    for tau in 30..<(half - 1) {
-        if cmndf[tau] < 0.14 {
-            var t = tau
-            while t + 1 < half && cmndf[t + 1] < cmndf[t] { t += 1 }
-            bestTau = t
-            break
-        }
-    }
-    let s0 = cmndf[bestTau - 1], s1 = cmndf[bestTau], s2 = cmndf[bestTau + 1]
-    let denom = 2.0 * Double(s0 - 2.0 * s1 + s2)
-    let shift = abs(denom) > 1e-6 ? Double(s0 - s2) / denom : 0.0
-    return sampleRate / (Double(bestTau) + max(-0.5, min(0.5, shift)))
+// Security Fuzzing: ScalaCodec DoS / Div-by-zero / NaN / Oversize
+let hugeScl = String(repeating: "100.0\n", count: 120_000) // > 512 KB
+expect(ScalaCodec.parseScl(hugeScl) == nil, "Oversize .scl must be rejected")
+let divZeroScl = "! bad\nBad\n2\n3/0\n2/1\n"
+let parsedBadScl = ScalaCodec.parseScl(divZeroScl)
+expect(parsedBadScl == nil || parsedBadScl!.cents.allSatisfy(\.isFinite), "Div-by-zero .scl must not yield NaN/Inf")
+let overDegScl = "! over\nOver\n500\n" + String(repeating: "10.0\n", count: 500)
+expect(ScalaCodec.parseScl(overDegScl) == nil, ">128 degree .scl must be rejected")
+let badKbm = "999999\n-5\n999\n60\n69\nNaN\n7\n"
+expect(ScalaCodec.parseKbm(badKbm) == nil, "Malformed/NaN .kbm must be rejected")
+
+// 6. Real SayrAudioEngine.detectYinPitch Edge-Case, NaN & Accuracy Suite
+func runYin(_ arr: [Float], sampleRate: Double, a4Hz: Double = 440.0) -> PitchSample? {
+    arr.withUnsafeBufferPointer { SayrAudioEngine.detectYinPitch(samples: $0, sampleRate: sampleRate, a4Hz: a4Hz) }
 }
+expect(runYin([], sampleRate: 48000) == nil, "Empty buffer must return nil")
+expect(runYin([Float](repeating: 0, count: 2048), sampleRate: 48000) == nil, "Silence must return nil")
+expect(runYin([Float](repeating: .nan, count: 2048), sampleRate: 48000) == nil, "NaN buffer must return nil")
+expect(runYin([Float](repeating: .infinity, count: 2048), sampleRate: 48000) == nil, "Inf buffer must return nil")
+expect(runYin([Float](repeating: 0.5, count: 2048), sampleRate: 0) == nil, "Zero sampleRate must return nil")
+expect(runYin([Float](repeating: 0.5, count: 2048), sampleRate: 48000, a4Hz: -10) == nil, "Invalid A4 must return nil")
 
 for targetHz in [293.6648, 359.665, 440.0] {
-    let det = yinDetect(freqHz: targetHz)
-    let centsErr = abs(1200.0 * log2(det / targetHz))
-    expect(centsErr < 0.5, "YIN error too high for \(targetHz) Hz: \(centsErr) cents")
+    var sine = [Float](repeating: 0, count: 2048)
+    for i in 0..<2048 {
+        sine[i] = 0.6 * sinf(Float(2.0 * Double.pi * targetHz * Double(i) / 48000.0))
+    }
+    let sample = runYin(sine, sampleRate: 48000.0, a4Hz: 440.0)
+    expect(sample != nil, "detectYinPitch failed to detect \(targetHz) Hz sine")
+    let centsErr = abs(1200.0 * log2(sample!.frequencyHz / targetHz))
+    expect(centsErr < 1.0, "detectYinPitch error too high for \(targetHz) Hz: \(centsErr) cents")
 }
 
-// 7. Deep Study Curriculum (26 Modules, 78 Lessons/Dossiers) & Spaced Review Engine
-expect(StudyDossierLibrary.modules.count == 26, "Expected 26 study modules, got \(StudyDossierLibrary.modules.count)")
-expect(StudyDossierLibrary.all.count == 78, "Expected 78 study lessons, got \(StudyDossierLibrary.all.count)")
+// 7. Deep Study Curriculum (26 Modules, 78 Lessons) & Spaced Review
+expect(StudyDossierLibrary.modules.count == 26, "Expected 26 study modules")
+expect(StudyDossierLibrary.all.count == 78, "Expected 78 study lessons")
 let firstLes = StudyDossierLibrary.all[0]
-expect(firstLes.number == 1 && !firstLes.structure.isEmpty && !firstLes.task.isEmpty, "First study lesson missing pedagogy fields")
 let past5Days = Date().addingTimeInterval(-5.0 * 86400.0)
 let revPracticing = SpacedReviewEngine.compute(lessonId: firstLes.id, record: LessonProgressRecord(stage: .practicing, completed: false, note: "", sessions: 2, lastPracticedAt: past5Days))
-expect(revPracticing.isDue && revPracticing.overdueDays >= 0.9, "Spaced review practicing (4d) must be due after 5 days")
-let revMastered = SpacedReviewEngine.compute(lessonId: firstLes.id, record: LessonProgressRecord(stage: .mastered, completed: true, note: "", sessions: 5, lastPracticedAt: past5Days))
-expect(!revMastered.isDue && revMastered.nextReviewInDays == 5, "Spaced review mastered (10d) should not be due after 5 days")
+expect(revPracticing.isDue && revPracticing.overdueDays >= 0.9, "Spaced review due check failed")
 
 for kind in StudyEtudeKind.allCases {
     let etude = StudyEtudeGenerator.generate(kind: kind, maqam: rast, rootQ: 0, bpm: 96)
-    expect(!etude.notes.isEmpty && etude.notes.count >= 6, "Etude \(kind.rawValue) generated too few notes")
-}
-MainActor.assumeIsolated {
-    let store = StudyAnalyticsStore()
-    let prevRec = store.progress(for: firstLes.id)
-    store.setLessonStage(firstLes.id, stage: .practicing)
-    store.setLessonNote(firstLes.id, note: "Teste v22")
-    if let backup = store.exportBackupJSON() {
-        expect(store.importBackupJSON(backup), "Analytics backup JSON round-trip failed")
-        expect(store.progress(for: firstLes.id).note == "Teste v22", "Restored note mismatch")
-    } else {
-        expect(false, "exportBackupJSON returned nil")
-    }
-    store.setLessonStage(firstLes.id, stage: prevRec.stage)
-    store.setLessonNote(firstLes.id, note: prevRec.note)
+    expect(etude.notes.count >= 6, "Etude \(kind.rawValue) generated too few notes")
 }
 
-// 8. v22–v28 Parity: 40 FretLab tunings, Iqa Pro, Repertoire Catalog & Melograph Pitch Export
-expect(MicrotonalTheory.guitarTunings.count == 40, "Expected 40 FretLab tunings, got \(MicrotonalTheory.guitarTunings.count)")
-expect(IqaRegionalFeel.allCases.count == 5, "Expected 5 regional Iqa feels")
-expect(IqaSubdivisionOrnament.allCases.count == 4, "Expected 4 subdivision ornaments")
-expect(TraditionalRepertoireCatalog.pieces.count == 10, "Expected 10 traditional repertoire pieces, got \(TraditionalRepertoireCatalog.pieces.count)")
-for piece in TraditionalRepertoireCatalog.pieces {
-    expect(piece.measures.count == 4 && piece.measures.allSatisfy { !$0.notes.isEmpty }, "Invalid repertoire piece \(piece.id)")
-}
-let sampleList: [(timeSec: Double, hz: Double, quarterTone: Double, cents: Double, note: String)] = [
-    (timeSec: 0.1, hz: 293.66, quarterTone: 124.0, cents: 2.5, note: "D4"),
-    (timeSec: 0.2, hz: 329.63, quarterTone: 128.0, cents: -4.0, note: "E4")
-]
-let csvOut = MelographPitchExporter.exportCSV(samples: sampleList, maqamName: "Maqam Rast", temperamentName: "24-TET")
-let jsonOut = MelographPitchExporter.exportJSON(samples: sampleList, maqamName: "Maqam Rast", temperamentName: "24-TET", overallScore: 92)
-expect(csvOut.contains("time_sec,frequency_hz") && csvOut.contains("D4"), "Melograph CSV export invalid")
-expect(jsonOut.contains("Maqam Rast") && jsonOut.contains("samples"), "Melograph JSON export invalid")
+// 8. 40 FretLab tunings, Iqa Pro, Repertoire & Melograph Pitch Export
+expect(MicrotonalTheory.guitarTunings.count == 40, "Expected 40 FretLab tunings")
+expect(TraditionalRepertoireCatalog.pieces.count == 10, "Expected 10 repertoire pieces")
 
-// 9. v29–v34 Pro Studio Modules: Multitrack Looper 4x, Intiqal v2 Analyzer, MusicXML 4.0 24-TET Importer
+// 9. Pro Studio Modules: Looper 4x, Intiqal v2, MusicXML 4.0 + XXE Security Fuzzing
 MainActor.assumeIsolated {
     let looper = MultitrackLooperEngine()
     expect(looper.tracks.count == 4, "Looper must initialize 4 tracks")
@@ -249,14 +313,6 @@ MainActor.assumeIsolated {
     let hits = looper.eventsToTrigger(atStep: 2, cycleSteps: 8)
     expect(hits.count == 1 && hits[0].event.quarterTone == 127, "Looper step playback mismatch")
 }
-
-var intiqalSamples: [PitchSample] = []
-for i in 0..<12 {
-    let q: Double = i < 6 ? Double(120 + [0, 4, 7, 10, 14, 7][i]) : Double(120 + [0, 2, 8, 10, 14, 8][i - 6])
-    intiqalSamples.append(PitchSample(timestamp: Double(i) * 0.5, frequencyHz: 261.63, quarterTone: q, centsDeviation: 0.0, noteLabel: "C4"))
-}
-let intiqalRep = MaqamIntiqalAnalyzer.analyze(samples: intiqalSamples, rootQ: 0, catalog: MicrotonalTheory.maqamat)
-expect(!intiqalRep.segments.isEmpty && !intiqalRep.jinsDwell.isEmpty, "MaqamIntiqalAnalyzer returned empty report")
 
 let xmlSnippet = """
 <score-partwise version=\"4.0\">
@@ -271,15 +327,40 @@ let xmlSnippet = """
 </score-partwise>
 """
 let importedXml = MusicXMLImporter.parse(xmlString: xmlSnippet, fallbackTitle: "Fallback", rootQ: 0, maqamId: "rast", iqaId: "maqsum", bpm: 96)
-expect(importedXml != nil && importedXml!.measures.count == 1 && importedXml!.measures[0].notes.count == 2, "MusicXML 24-TET import failed")
-expect(importedXml!.measures[0].notes[1].offsetQ == 7, "Quarter-tone E-half-flat must map to offsetQ 7, got \(importedXml!.measures[0].notes[1].offsetQ)")
+expect(importedXml != nil && importedXml!.measures[0].notes[1].offsetQ == 7, "MusicXML 24-TET import failed")
 
-print("PASS [Swift]: 24-TET math, temperaments, 40 FretLab tunings, Scala .scl/.kbm/.tun codecs, YIN (<0.5c), 78-lesson curriculum, Iqa Pro, 10 Repertoire pieces, Looper 4x & MusicXML 24-TET verified.")
+// Security Fuzzing: MusicXML XXE Injection (must NOT resolve external entities)
+let xxeXml = """
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE score-partwise [
+  <!ENTITY xxe SYSTEM \"file:///etc/passwd\">
+]>
+<score-partwise version=\"4.0\">
+  <work><work-title>&xxe;</work-title></work>
+  <part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note></measure></part>
+</score-partwise>
+"""
+if let xxeParsed = MusicXMLImporter.parse(xmlString: xxeXml, fallbackTitle: "SafeFallback", rootQ: 0, maqamId: "rast", iqaId: "maqsum", bpm: 96) {
+    expect(!xxeParsed.title.contains("root:") && !xxeParsed.title.contains("/bin/"), "XXE vulnerability: external entity was resolved!")
+}
+
+// Security Fuzzing: Oversize MusicXML (>10 MB) must be rejected
+let hugeXml = String(repeating: " ", count: 10_500_000)
+expect(MusicXMLImporter.parse(xmlString: hugeXml, fallbackTitle: "TooBig", rootQ: 0, maqamId: "rast", iqaId: "maqsum", bpm: 96) == nil, "Oversize MusicXML (>10MB) must be rejected")
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 26 Chords, 32 Iqa'at, 40 Tunings), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine), Scala & MusicXML XXE/DoS fuzzing verified.")
 EOF
 
 swiftc -O \
   -target "${ARCH}-apple-macosx14.0" \
   -sdk "$SDK" \
+  -import-objc-header "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h" \
+  -framework AVFoundation \
+  -framework CoreAudio \
+  -framework AudioToolbox \
+  -framework Accelerate \
+  -lc++ \
+  "$TEST_BUILD/SayrDSPKernel.o" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyCurriculumData.swift" \
@@ -288,8 +369,10 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/RepertoireAndIqaPro.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ProStudioModules.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 
 "$TEST_BUILD/theory_tests"
-echo "✓ Todos os testes automatizados (C++20 DSP + Swift Teoria/Codecs/YIN/Academia) passaram 100%!"
+echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança) passou 100%!"

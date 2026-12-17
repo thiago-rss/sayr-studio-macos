@@ -17,6 +17,7 @@ public final class SayrMidiEngine {
     private var inputPort = MIDIPortRef()
     private var virtualSource = MIDIEndpointRef()
     private var isSetup = false
+    private let stateLock = NSLock()
     private var nextOutChannel: Int = 1
     /// Per-channel pitch bend in cents (MPE supports up to ±48 semitones; standard ±200 cents)
     private var channelBendCents = Array(repeating: 0.0, count: 16)
@@ -222,12 +223,12 @@ public final class SayrMidiEngine {
     }
 
     private func handleEventList(_ eventListPtr: UnsafePointer<MIDIEventList>) {
-        let numPackets = Int(eventListPtr.pointee.numPackets)
+        let numPackets = min(256, Int(eventListPtr.pointee.numPackets))
         guard numPackets > 0 else { return }
         var packet = eventListPtr.pointee.packet
         for _ in 0..<numPackets {
             let wordCount = Int(packet.wordCount)
-            if wordCount >= 1 {
+            if wordCount >= 1 && wordCount <= 64 {
                 let word = packet.words.0
                 let msgType = (word >> 28) & 0xF
                 // MIDI 1.0 Channel Voice Message in UMP (msgType == 0x2)
@@ -246,29 +247,36 @@ public final class SayrMidiEngine {
     private func processMidi1Message(status: UInt8, data1: UInt8, data2: UInt8) {
         let cmd = status & 0xF0
         let ch = Int(status & 0x0F)
+        guard ch >= 0 && ch < 16 else { return }
 
         if cmd == 0xE0 {
             // 14-bit Pitch Bend (MPE ±48st or standard ±2st)
             let raw14 = (Int(data2) << 7) | Int(data1)
             let norm = Double(raw14 - 8192) / 8192.0
             let bend = norm * pitchBendRangeCents
+            stateLock.lock()
             channelBendCents[ch] = bend
+            stateLock.unlock()
             DispatchQueue.main.async { [weak self] in
                 self?.onPitchBend?(ch + 1, bend)
             }
         } else if cmd == 0xD0 {
             // Channel Pressure (Aftertouch)
             let pressure = Double(data1) / 127.0
+            stateLock.lock()
             channelPressure[ch] = pressure
             let slide = channelSlideCC74[ch]
+            stateLock.unlock()
             DispatchQueue.main.async { [weak self] in
                 self?.onExpression?(ch + 1, pressure, slide)
             }
         } else if cmd == 0xB0 && data1 == 74 {
             // MPE CC74 Slide (Y-axis -> Risha brightness / bow pressure)
             let slide = Double(data2) / 127.0
+            stateLock.lock()
             channelSlideCC74[ch] = slide
             let pressure = channelPressure[ch]
+            stateLock.unlock()
             DispatchQueue.main.async { [weak self] in
                 self?.onExpression?(ch + 1, pressure, slide)
             }
@@ -276,7 +284,9 @@ public final class SayrMidiEngine {
             // Note On
             let midiNote = Int(data1)
             let vel = Double(data2) / 127.0
+            stateLock.lock()
             let bend = channelBendCents[ch]
+            stateLock.unlock()
             // Convert MIDI note + cents bend to continuous 24-TET quarter-tone index (A4 = MIDI 69 = q 138)
             let qCont = Double(midiNote) * 2.0 + (bend / 50.0)
             let a4 = getA4Hz()

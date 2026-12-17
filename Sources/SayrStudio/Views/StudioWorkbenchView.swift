@@ -675,15 +675,25 @@ struct StudioWorkbenchView: View {
     private func chordsPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let chords = MicrotonalTheory.modalChords(for: state.currentMaqam, rootQ: state.rootQ)
         return VStack(alignment: .leading, spacing: 9) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("HARMONIA MODAL & VOICINGS QUARTAIS · \(state.currentMaqam.name.uppercased()) (\(state.currentRoot.label))")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.brass)
                 Spacer()
-                Text("Clique em um acorde para arpejar e destacar as notas no braço")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(p.muted)
+                Button {
+                    state.chordDictionaryOpen = true
+                } label: {
+                    Label("Dicionário & Equivalentes (\(MicrotonalTheory.chordsCatalog.count) Acordes + Construtor)", systemImage: "pianokeys")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                        .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+                .help("Abrir Dicionário de Acordes, Inversões, Equivalentes & Construtor 24-TET (⌘⇧C)")
             }
 
             ScrollView(.horizontal, showsIndicators: false) {

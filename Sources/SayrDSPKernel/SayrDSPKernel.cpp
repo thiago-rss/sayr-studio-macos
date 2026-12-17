@@ -564,7 +564,7 @@ struct SayrDSPKernel {
     std::atomic<float> telemetryCpu{0.0f};
     std::atomic<float> telemetryGainReductionDb{0.0f};
 
-    explicit SayrDSPKernel(double sr) : sampleRate(sr > 8000.0 ? sr : 48000.0) {
+    explicit SayrDSPKernel(double sr) : sampleRate((std::isfinite(sr) && sr >= 8000.0) ? std::clamp(sr, 8000.0, 384000.0) : 48000.0) {
         configureFormants(SAYR_TIMBRE_OUD);
         configureSoundboardPlates();
         configureSympatheticBank(droneRootHz);
@@ -669,7 +669,8 @@ struct SayrDSPKernel {
 
         float energy = 0.0f;
         for (int32_t i = 0; i < len; ++i) {
-            const float v = std::clamp(samples[i], -1.0f, 1.0f);
+            const float raw = samples[i];
+            const float v = std::isfinite(raw) ? std::clamp(raw, -1.0f, 1.0f) : 0.0f;
             dst[i] = v;
             energy += v * v;
         }
@@ -962,6 +963,16 @@ struct SayrDSPKernel {
     }
 
     void render(float* outLeft, float* outRight, int32_t frameCount) {
+        if (frameCount <= 0) return;
+        int32_t offset = 0;
+        while (offset < frameCount) {
+            const int32_t chunk = std::min<int32_t>(frameCount - offset, kMaxBlockFrames);
+            renderChunk(outLeft ? (outLeft + offset) : nullptr, outRight ? (outRight + offset) : nullptr, chunk);
+            offset += chunk;
+        }
+    }
+
+    void renderChunk(float* outLeft, float* outRight, int32_t frameCount) {
         drainEvents();
         if (frameCount <= 0) return;
 
@@ -1227,8 +1238,10 @@ struct SayrDSPKernel {
                 compGain = target / std::max(1e-6, compEnv);
             }
             const double totalCompGain = compGain * compMakeupGain;
-            const float outL = static_cast<float>(std::tanh(eqL * totalCompGain));
-            const float outR = static_cast<float>(std::tanh(eqR * totalCompGain));
+            float outL = static_cast<float>(std::tanh(eqL * totalCompGain));
+            float outR = static_cast<float>(std::tanh(eqR * totalCompGain));
+            if (!std::isfinite(outL) || std::abs(outL) < 1e-24f) outL = 0.0f;
+            if (!std::isfinite(outR) || std::abs(outR) < 1e-24f) outR = 0.0f;
 
             if (outLeft) outLeft[f] = outL;
             if (outRight) outRight[f] = outR;
@@ -1310,6 +1323,12 @@ struct SayrDSPKernel {
     }
 };
 
+namespace {
+inline double finiteOr(double v, double fallback) {
+    return std::isfinite(v) ? v : fallback;
+}
+}
+
 extern "C" {
 
 SayrDSPKernel* sayr_dsp_create(double sampleRate) {
@@ -1321,11 +1340,11 @@ void sayr_dsp_destroy(SayrDSPKernel* kernel) {
 }
 
 void sayr_dsp_enqueue_pluck(SayrDSPKernel* kernel, double frequencyHz, double velocity) {
-    if (!kernel) return;
+    if (!kernel || !std::isfinite(frequencyHz) || frequencyHz < 20.0 || frequencyHz > 16000.0) return;
     DSPEvent ev;
     ev.type = EventType::Pluck;
     ev.d1 = frequencyHz;
-    ev.d2 = velocity;
+    ev.d2 = finiteOr(velocity, 0.75);
     kernel->pushEvent(ev);
 }
 
@@ -1334,7 +1353,7 @@ void sayr_dsp_enqueue_drum(SayrDSPKernel* kernel, int32_t drumKind, double veloc
     DSPEvent ev;
     ev.type = EventType::Drum;
     ev.iArg = drumKind;
-    ev.d1 = velocity;
+    ev.d1 = finiteOr(velocity, 0.85);
     kernel->pushEvent(ev);
 }
 
@@ -1343,9 +1362,9 @@ void sayr_dsp_set_acoustic_model(SayrDSPKernel* kernel, int32_t timbreId, double
     DSPEvent ev;
     ev.type = EventType::Model;
     ev.iArg = timbreId;
-    ev.d1 = rishaPosition;
-    ev.d2 = roomAmbience;
-    ev.d3 = irMix;
+    ev.d1 = finiteOr(rishaPosition, 0.42);
+    ev.d2 = finiteOr(roomAmbience, 0.24);
+    ev.d3 = finiteOr(irMix, 0.55);
     kernel->pushEvent(ev);
 }
 
@@ -1354,8 +1373,8 @@ void sayr_dsp_set_drone(SayrDSPKernel* kernel, int32_t enabled, double rootHz, d
     DSPEvent ev;
     ev.type = EventType::Drone;
     ev.iArg = enabled;
-    ev.d1 = rootHz;
-    ev.d2 = volume;
+    ev.d1 = finiteOr(rootHz, 130.81);
+    ev.d2 = finiteOr(volume, 0.35);
     kernel->pushEvent(ev);
 }
 
@@ -1371,7 +1390,7 @@ void sayr_dsp_set_sympathetic(SayrDSPKernel* kernel, double amount) {
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Sympathetic;
-    ev.d1 = amount;
+    ev.d1 = finiteOr(amount, 0.32);
     kernel->pushEvent(ev);
 }
 
@@ -1379,11 +1398,11 @@ void sayr_dsp_set_sympathetic_scale(SayrDSPKernel* kernel, const double* freqsHz
     if (!kernel || !freqsHz || count <= 0) return;
     DSPEvent ev;
     ev.type = EventType::SympatheticScale;
-    ev.d1 = freqsHz[0];
-    ev.d2 = freqsHz[std::min(1, count - 1)];
-    ev.d3 = freqsHz[std::min(2, count - 1)];
-    ev.d4 = freqsHz[std::min(3, count - 1)];
-    ev.d5 = freqsHz[std::min(4, count - 1)];
+    ev.d1 = finiteOr(freqsHz[0], 261.63);
+    ev.d2 = finiteOr(freqsHz[std::min(1, count - 1)], 329.63);
+    ev.d3 = finiteOr(freqsHz[std::min(2, count - 1)], 392.0);
+    ev.d4 = finiteOr(freqsHz[std::min(3, count - 1)], 440.0);
+    ev.d5 = finiteOr(freqsHz[std::min(4, count - 1)], 523.25);
     kernel->pushEvent(ev);
 }
 
@@ -1391,9 +1410,9 @@ void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double dro
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Mixer;
-    ev.d1 = instrumentGain;
-    ev.d2 = droneBusGain;
-    ev.d3 = percussionGain;
+    ev.d1 = finiteOr(instrumentGain, 1.0);
+    ev.d2 = finiteOr(droneBusGain, 1.0);
+    ev.d3 = finiteOr(percussionGain, 1.0);
     kernel->pushEvent(ev);
 }
 
@@ -1401,10 +1420,10 @@ void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::DrumMix;
-    ev.d1 = dumGain;
-    ev.d2 = takGain;
-    ev.d3 = kaGain;
-    ev.d4 = riqqGain;
+    ev.d1 = finiteOr(dumGain, 1.0);
+    ev.d2 = finiteOr(takGain, 1.0);
+    ev.d3 = finiteOr(kaGain, 0.9);
+    ev.d4 = finiteOr(riqqGain, 0.85);
     kernel->pushEvent(ev);
 }
 
@@ -1412,9 +1431,9 @@ void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, d
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::MasterEQ;
-    ev.d1 = lowDb;
-    ev.d2 = midDb;
-    ev.d3 = highDb;
+    ev.d1 = finiteOr(lowDb, 0.0);
+    ev.d2 = finiteOr(midDb, 0.0);
+    ev.d3 = finiteOr(highDb, 0.0);
     kernel->pushEvent(ev);
 }
 
@@ -1422,9 +1441,9 @@ void sayr_dsp_set_compressor(SayrDSPKernel* kernel, double thresholdDb, double r
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Compressor;
-    ev.d1 = thresholdDb;
-    ev.d2 = ratio;
-    ev.d3 = makeupDb;
+    ev.d1 = finiteOr(thresholdDb, -8.0);
+    ev.d2 = finiteOr(ratio, 2.4);
+    ev.d3 = finiteOr(makeupDb, 0.0);
     kernel->pushEvent(ev);
 }
 
@@ -1432,8 +1451,8 @@ void sayr_dsp_set_vibrato(SayrDSPKernel* kernel, double rateHz, double depthCent
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Vibrato;
-    ev.d1 = rateHz;
-    ev.d2 = depthCents;
+    ev.d1 = finiteOr(rateHz, 5.2);
+    ev.d2 = finiteOr(depthCents, 0.0);
     kernel->pushEvent(ev);
 }
 
@@ -1441,7 +1460,7 @@ void sayr_dsp_set_portamento(SayrDSPKernel* kernel, double glideMs) {
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Portamento;
-    ev.d1 = glideMs;
+    ev.d1 = finiteOr(glideMs, 0.0);
     kernel->pushEvent(ev);
 }
 
@@ -1449,7 +1468,7 @@ void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents) {
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::PitchBend;
-    ev.d1 = cents;
+    ev.d1 = finiteOr(cents, 0.0);
     kernel->pushEvent(ev);
 }
 
@@ -1457,8 +1476,8 @@ void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slid
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Expression;
-    ev.d1 = pressure;
-    ev.d2 = slide;
+    ev.d1 = finiteOr(pressure, 0.0);
+    ev.d2 = finiteOr(slide, 0.5);
     kernel->pushEvent(ev);
 }
 
@@ -1466,9 +1485,9 @@ void sayr_dsp_set_articulation(SayrDSPKernel* kernel, double courseDetuneCents, 
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::Articulation;
-    ev.d1 = courseDetuneCents;
+    ev.d1 = finiteOr(courseDetuneCents, 2.2);
     ev.iArg = exciterMode;
-    ev.d2 = humanizeAmount;
+    ev.d2 = finiteOr(humanizeAmount, 0.25);
     kernel->pushEvent(ev);
 }
 
@@ -1476,8 +1495,8 @@ void sayr_dsp_set_stereo_stage(SayrDSPKernel* kernel, double micPosition, double
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::StereoStage;
-    ev.d1 = micPosition;
-    ev.d2 = stereoWidth;
+    ev.d1 = finiteOr(micPosition, 0.35);
+    ev.d2 = finiteOr(stereoWidth, 1.0);
     kernel->pushEvent(ev);
 }
 
@@ -1485,8 +1504,8 @@ void sayr_dsp_set_hybrid_body(SayrDSPKernel* kernel, double pickAttackMix, doubl
     if (!kernel) return;
     DSPEvent ev;
     ev.type = EventType::HybridBody;
-    ev.d1 = pickAttackMix;
-    ev.d2 = bodyModalResonance;
+    ev.d1 = finiteOr(pickAttackMix, 0.32);
+    ev.d2 = finiteOr(bodyModalResonance, 0.38);
     kernel->pushEvent(ev);
 }
 

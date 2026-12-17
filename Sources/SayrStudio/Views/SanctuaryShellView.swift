@@ -153,6 +153,12 @@ struct SanctuaryShellView: View {
                     onboardingCalibrationOverlay(palette: p)
                         .transition(.opacity)
                 }
+
+                // 11. Global Chord Dictionary & Equivalents Overlay (⌘⇧C)
+                if state.chordDictionaryOpen {
+                    ChordDictionaryView(state: state)
+                        .transition(.opacity)
+                }
             }
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
@@ -162,6 +168,7 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.intiqalMapOpen)
             .animation(.easeInOut(duration: 0.18), value: state.auv3SheetOpen)
             .animation(.easeInOut(duration: 0.18), value: state.onboardingSheetOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.chordDictionaryOpen)
         }
         .background(p.ground)
         .contrast(state.highContrastEnabled ? 1.24 : 1.0)
@@ -332,6 +339,37 @@ struct SanctuaryShellView: View {
             }
             .buttonStyle(.plain)
             .help("Guia de Estudos & Trilha Didática Progressiva (⌘J)")
+
+            Button {
+                state.chordDictionaryOpen = true
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "pianokeys")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(state.chordDictionaryOpen ? p.ground : p.brass)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(state.chordDictionaryOpen ? p.brass : p.brass.opacity(p.isLight ? 0.14 : 0.18)))
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Acordes & Equiv.")
+                                .font(.system(size: 12, weight: .semibold, design: .serif))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("\(MicrotonalTheory.chordsCatalog.count) acordes · 24-TET")
+                                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 6)
+                .padding(.horizontal, expanded ? 8 : 4)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.brass.opacity(p.isLight ? 0.08 : 0.10)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.brass.opacity(state.chordDictionaryOpen ? 0.65 : 0.28), lineWidth: 0.9))
+            }
+            .buttonStyle(.plain)
+            .help("Dicionário de Acordes, Construtor & Equivalentes (⌘⇧C)")
 
             Rectangle()
                 .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
@@ -1551,6 +1589,12 @@ struct SanctuaryShellView: View {
                             cmdRow(title: "Abrir Dossiês de Estudo Interativos (\(StudyDossierLibrary.all.count))", tag: "ESTUDO", palette: p) {
                                 state.commandMirrorOpen = false
                                 state.studyDrawerOpen = true
+                            }
+                        }
+                        if q.isEmpty || "acordes dicionario equivalentes inversoes harmonia".contains(q) {
+                            cmdRow(title: "Dicionário de Acordes & Equivalentes (\(MicrotonalTheory.chordsCatalog.count) Acordes · 24-TET)", tag: "HARMONIA", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.chordDictionaryOpen = true
                             }
                         }
                         if q.isEmpty || "intiqal mapa constelacao modulacao".contains(q) {

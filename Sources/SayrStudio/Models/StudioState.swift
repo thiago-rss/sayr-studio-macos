@@ -503,6 +503,7 @@ public final class StudioState: ObservableObject {
     @Published public var commandMirrorOpen: Bool = false
     @Published public var themeGalleryOpen: Bool = false
     @Published public var studyDrawerOpen: Bool = false
+    @Published public var chordDictionaryOpen: Bool = false
     @Published public var selectedDossierId: String = StudyDossierLibrary.all[0].id
     @Published public var studyChapterFilter: String = "Todos"
 
@@ -567,6 +568,20 @@ public final class StudioState: ObservableObject {
         audio.onMicPitch = { [weak self] sample in
             Task { @MainActor [weak self] in
                 self?.appendPitchSample(sample)
+            }
+        }
+        audio.onMicError = { [weak self] message in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.micListening = false
+                self.whisper(message)
+            }
+        }
+        audio.onMicStateChanged = { [weak self] active in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.micListening = active
+                self.whisper(active ? "Microfone YIN ativo" : "Microfone pausado")
             }
         }
 
@@ -657,10 +672,11 @@ public final class StudioState: ObservableObject {
 
             // Escape closes overlays or exits Zen Mode cleanly
             if event.keyCode == 53 {
-                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.mixerSheetOpen || self.zenMode {
+                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.chordDictionaryOpen || self.mixerSheetOpen || self.zenMode {
                     self.commandMirrorOpen = false
                     self.themeGalleryOpen = false
                     self.studyDrawerOpen = false
+                    self.chordDictionaryOpen = false
                     self.mixerSheetOpen = false
                     self.zenMode = false
                     return nil
@@ -674,7 +690,8 @@ public final class StudioState: ObservableObject {
             guard self.qwertyPlayEnabled,
                   !self.commandMirrorOpen,
                   !self.themeGalleryOpen,
-                  !self.studyDrawerOpen else {
+                  !self.studyDrawerOpen,
+                  !self.chordDictionaryOpen else {
                 return event
             }
             guard let chars = event.charactersIgnoringModifiers?.lowercased(), let ch = chars.first else {
@@ -1285,19 +1302,54 @@ public final class StudioState: ObservableObject {
     }
 
     public func playChordArpeggio(_ chord: ModalChord) {
+        playChordArpeggio(intervalsQ: chord.voicingOffsets, rootQ: rootQ)
+    }
+
+    public func playChordArpeggio(intervalsQ: [Int], rootQ customRootQ: Int? = nil) {
+        let notes = intervalsQ.isEmpty ? [0] : intervalsQ
         previewTask?.cancel()
-        let baseQ = 108 + rootQ
+        let baseQ = 108 + (customRootQ ?? rootQ)
         previewTask = Task {
-            for (i, off) in chord.voicingOffsets.enumerated() {
+            for (i, off) in notes.enumerated() {
                 if Task.isCancelled { return }
                 let q = baseQ + off
                 await MainActor.run {
-                    self.playNote(quarterTone: q, velocity: 0.80 - Double(i) * 0.05, recordToMotif: false)
+                    self.playNote(quarterTone: q, velocity: max(0.35, 0.82 - Double(i) * 0.05), recordToMotif: false)
                     self.activeStaffPitchQ = q
                 }
-                try? await Task.sleep(nanoseconds: 85_000_000)
+                try? await Task.sleep(nanoseconds: 95_000_000)
             }
         }
+    }
+
+    public func playChordStrum(intervalsQ: [Int], rootQ customRootQ: Int? = nil) {
+        let notes = intervalsQ.isEmpty ? [0] : intervalsQ
+        previewTask?.cancel()
+        let baseQ = 108 + (customRootQ ?? rootQ)
+        previewTask = Task {
+            for (i, off) in notes.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + off
+                await MainActor.run {
+                    self.playNote(quarterTone: q, velocity: max(0.38, 0.84 - Double(i) * 0.04), recordToMotif: false)
+                    self.activeStaffPitchQ = q
+                }
+                try? await Task.sleep(nanoseconds: 24_000_000)
+            }
+        }
+    }
+
+    public func applyChordFromDictionary(intervalsQ: [Int], name: String, catalogId: String? = nil) {
+        let norm = ChordDictionaryEngine.normalizeIntervals(intervalsQ)
+        if let cid = catalogId, MicrotonalTheory.chordsCatalog.contains(where: { $0.id == cid }) {
+            selectedChordId = cid
+            entityMode = .chord
+        }
+        highlightedChordId = catalogId ?? "custom_dict"
+        highlightedChordSteps = Set(norm)
+        persistPrefs()
+        playChordArpeggio(intervalsQ: intervalsQ, rootQ: rootQ)
+        whisper("Acorde destacado: \(name)")
     }
 
     // MARK: - Playable Dulab & Taqsim Repertoire
@@ -1955,8 +2007,10 @@ public final class StudioState: ObservableObject {
                 cycles: 4
             )
             var written = 0
+            let safePrefix = StudioState.safeFilenameSlug(iqaNameSnap, fallback: "iqa")
             for (name, data) in stems {
-                let fileURL = dirURL.appendingPathComponent("\(iqaNameSnap.lowercased().replacingOccurrences(of: " ", with: "-"))-\(name)")
+                let safeSuffix = StudioState.safeFilenameSlug(name, fallback: "stem.wav")
+                let fileURL = dirURL.appendingPathComponent("\(safePrefix)-\(safeSuffix)")
                 if (try? data.write(to: fileURL, options: .atomic)) != nil { written += 1 }
             }
             DispatchQueue.main.async {
@@ -1982,7 +2036,7 @@ public final class StudioState: ObservableObject {
         let bpmSnap = bpm
         let polySnap = iqaPolyrhythmLayer
         let swingSnap = iqaSwingAmount
-        let titleSlug = activeEntity.shortName.lowercased().replacingOccurrences(of: " ", with: "-")
+        let titleSlug = StudioState.safeFilenameSlug(activeEntity.shortName, fallback: "session")
         whisper("Renderizando sessão multi-pista 4 canais WAV...")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let tracks = SayrAudioEngine.renderMultitrackSession(
@@ -1999,7 +2053,8 @@ public final class StudioState: ObservableObject {
             )
             var written = 0
             for (name, data) in tracks {
-                let fileURL = dirURL.appendingPathComponent("sayr-\(titleSlug)-\(name)")
+                let safeSuffix = StudioState.safeFilenameSlug(name, fallback: "track.wav")
+                let fileURL = dirURL.appendingPathComponent("sayr-\(titleSlug)-\(safeSuffix)")
                 if (try? data.write(to: fileURL, options: .atomic)) != nil { written += 1 }
             }
             DispatchQueue.main.async {
@@ -2073,11 +2128,11 @@ public final class StudioState: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url,
-           let data = try? Data(contentsOf: url),
+           let data = StudioState.readBoundedData(from: url, maxBytes: 4 * 1024 * 1024),
            analytics.importBackupJSON(data) {
             whisper("Progresso da Academia restaurado de \(url.lastPathComponent)")
         } else {
-            whisper("Arquivo de backup inválido ou cancelado")
+            whisper("Arquivo de backup inválido, grande demais (>4 MB) ou cancelado")
         }
     }
 
@@ -2106,12 +2161,14 @@ public final class StudioState: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url,
-           let raw = try? String(contentsOf: url, encoding: .utf8),
+           let raw = StudioState.readBoundedString(from: url, maxBytes: 512 * 1024),
            let parsed = ScalaCodec.parseKbm(raw) {
             kbmMapping = parsed
             a4Hz = max(415, min(446, parsed.referenceFrequencyHz))
             syncDrone()
             whisper(".kbm importado: A4=\(String(format: "%.1fHz", a4Hz)) · \(parsed.mapSize) teclas")
+        } else {
+            whisper("Arquivo .kbm inválido, grande demais (>512 KB) ou cancelado")
         }
     }
 
@@ -2496,11 +2553,10 @@ public final class StudioState: ObservableObject {
     }
 
     public func toggleMic() {
-        micListening.toggle()
-        audio.setMicrophoneListening(micListening) { [weak self] in
+        let target = !micListening
+        audio.setMicrophoneListening(target) { [weak self] in
             self?.a4Hz ?? 440.0
         }
-        whisper(micListening ? "Microfone YIN ativo" : "Microfone pausado")
     }
 
     // MARK: - Recording & WAV Export
@@ -2771,13 +2827,13 @@ public final class StudioState: ObservableObject {
         panel.canChooseDirectories = false
         panel.title = "Importar Partitura MusicXML 4.0 (.musicxml / .xml)"
         if panel.runModal() == .OK, let url = panel.url,
-           let raw = try? String(contentsOf: url, encoding: .utf8),
+           let raw = StudioState.readBoundedString(from: url, maxBytes: 10 * 1024 * 1024),
            let parsed = MusicXMLImporter.parse(xmlString: raw, fallbackTitle: url.deletingPathExtension().lastPathComponent, rootQ: rootQ, maqamId: maqamId, iqaId: iqaId, bpm: bpm) {
             importedRepertoirePieces.insert(parsed, at: 0)
             loadRepertoirePiece(parsed)
             whisper("MusicXML 4.0 importado: \(parsed.title) (\(parsed.measures.count) compassos)")
         } else {
-            whisper("Importação MusicXML cancelada ou inválida")
+            whisper("Importação MusicXML cancelada, inválida ou >10 MB")
         }
     }
 
@@ -3032,12 +3088,12 @@ public final class StudioState: ObservableObject {
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url {
             if url.pathExtension.lowercased() == "scl",
-               let raw = try? String(contentsOf: url, encoding: .utf8) {
+               let raw = StudioState.readBoundedString(from: url, maxBytes: 512 * 1024) {
                 applyImportedScala(raw: raw, filename: url.deletingPathExtension().lastPathComponent)
                 return
             }
             if url.pathExtension.lowercased() == "kbm",
-               let raw = try? String(contentsOf: url, encoding: .utf8),
+               let raw = StudioState.readBoundedString(from: url, maxBytes: 512 * 1024),
                let parsed = ScalaCodec.parseKbm(raw) {
                 kbmMapping = parsed
                 a4Hz = max(415, min(446, parsed.referenceFrequencyHz))
@@ -3045,7 +3101,7 @@ public final class StudioState: ObservableObject {
                 whisper("Mapeamento .kbm carregado")
                 return
             }
-            if let data = try? Data(contentsOf: url),
+            if let data = StudioState.readBoundedData(from: url, maxBytes: 4 * 1024 * 1024),
                let doc = try? JSONDecoder().decode(SayrPackDocument.self, from: data) {
                 if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.entityId }) {
                     maqamId = doc.entityId
@@ -3127,7 +3183,7 @@ public final class StudioState: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url,
-           let raw = try? String(contentsOf: url, encoding: .utf8) {
+           let raw = StudioState.readBoundedString(from: url, maxBytes: 512 * 1024) {
             applyImportedScala(raw: raw, filename: url.deletingPathExtension().lastPathComponent)
         }
     }
@@ -3151,5 +3207,55 @@ public final class StudioState: ObservableObject {
         maqamId = custom.id
         customCentsTable = [0.0] + parsed.cents
         whisper("Escala .scl carregada: \(parsed.name) (\(steps.count) graus)")
+    }
+
+    // MARK: - Security & Integrity Helpers (Path Traversal & Bounded I/O)
+
+    nonisolated public static func safeFilenameSlug(_ raw: String, fallback: String = "sayr") -> String {
+        let folded = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        var cleaned = ""
+        cleaned.reserveCapacity(min(80, folded.count))
+        var lastWasDash = false
+        for scalar in folded.unicodeScalars {
+            let v = scalar.value
+            let isAlnum = (v >= 48 && v <= 57) || (v >= 97 && v <= 122) || (v >= 65 && v <= 90)
+            let isSafePunct = (scalar == "_" || scalar == "." || scalar == "-")
+            if isAlnum {
+                cleaned.append(Character(scalar))
+                lastWasDash = false
+            } else if isSafePunct {
+                if scalar == "." && cleaned.hasSuffix(".") { continue }
+                if scalar == "-" && lastWasDash { continue }
+                cleaned.append(Character(scalar))
+                lastWasDash = (scalar == "-")
+            } else if !lastWasDash && !cleaned.isEmpty {
+                cleaned.append("-")
+                lastWasDash = true
+            }
+            if cleaned.count >= 64 { break }
+        }
+        while cleaned.hasPrefix(".") || cleaned.hasPrefix("-") { cleaned.removeFirst() }
+        while cleaned.hasSuffix(".") || cleaned.hasSuffix("-") { cleaned.removeLast() }
+        let noTraversal = cleaned.replacingOccurrences(of: "..", with: "")
+        return noTraversal.isEmpty ? fallback : noTraversal
+    }
+
+    nonisolated public static func readBoundedData(from url: URL, maxBytes: Int) -> Data? {
+        guard maxBytes > 0 else { return nil }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber,
+           size.intValue > maxBytes {
+            return nil
+        }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxBytes + 1) else { return nil }
+        if data.count > maxBytes { return nil }
+        return data
+    }
+
+    nonisolated public static func readBoundedString(from url: URL, maxBytes: Int) -> String? {
+        guard let data = readBoundedData(from: url, maxBytes: maxBytes) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }
