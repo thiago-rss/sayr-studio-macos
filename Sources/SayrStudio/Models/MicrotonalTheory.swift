@@ -361,18 +361,38 @@ public struct StringCourse: Identifiable, Hashable {
 public struct InstrumentTuning: Identifiable, Hashable {
     public let id: String
     public let name: String
+    public let shortName: String
+    public let group: String
     public let description: String
     public let courses: [StringCourse]
 
-    public init(id: String, name: String, description: String = "", courses: [StringCourse]) {
+    public init(
+        id: String,
+        name: String,
+        shortName: String? = nil,
+        group: String = "",
+        description: String = "",
+        courses: [StringCourse]
+    ) {
         self.id = id
         self.name = name
+        self.shortName = shortName ?? name
+        self.group = group
         self.description = description
         self.courses = courses
     }
 
+    public var stringCount: Int {
+        courses.count
+    }
+
     public var openQuarterTones: [Int] {
         courses.map { $0.openQ }
+    }
+
+    /// Open string notes ordered lowest-to-highest (guitarist convention, e.g. "E A D G B E")
+    public var lowToHighSignature: String {
+        courses.reversed().map { MicrotonalTheory.pitchClassLabel(forQuarterTone: $0.openQ) }.joined(separator: " ")
     }
 }
 
@@ -1128,33 +1148,93 @@ public enum MicrotonalTheory {
         )
     ]
 
+    private static func makeGuitarTuning(
+        id: String,
+        shortName: String,
+        name: String,
+        group: String,
+        description: String,
+        lowToHighQ: [Int]
+    ) -> InstrumentTuning {
+        // FretLab native fretboard indexes 0 = 1ª corda (aguda no topo), N-1 = bordão grave embaixo
+        let highToLow = Array(lowToHighQ.reversed())
+        let courses = highToLow.enumerated().map { idx, q -> StringCourse in
+            let pc = pitchClassLabel(forQuarterTone: q)
+            let display = idx == 0 ? pc.lowercased() : pc
+            return StringCourse(id: idx, name: "\(idx + 1)ª \(display)", openQ: q)
+        }
+        return InstrumentTuning(id: id, name: name, shortName: shortName, group: group, description: description, courses: courses)
+    }
+
+    /// Paridade completa com app-sayr-fretlab (WEB): 40 afinações em 6, 7 e 8 cordas
     public static let guitarTunings: [InstrumentTuning] = [
-        InstrumentTuning(id: "std_e", name: "Standard (E–E)", description: "Afinação padrão de guitarra 6 cordas.", courses: [
-            StringCourse(id: 0, name: "1ª e", openQ: 128), StringCourse(id: 1, name: "2ª B", openQ: 118),
-            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
-            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª E", openQ: 80)
-        ]),
-        InstrumentTuning(id: "dadgad", name: "DADGAD Modal", description: "Afinação modal aberta em quartas e quintas.", courses: [
-            StringCourse(id: 0, name: "1ª d", openQ: 124), StringCourse(id: 1, name: "2ª A", openQ: 114),
-            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
-            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª D", openQ: 76)
-        ]),
-        InstrumentTuning(id: "drop_d", name: "Drop D", description: "6ª corda abaixada em um tom para bordões graves.", courses: [
-            StringCourse(id: 0, name: "1ª e", openQ: 128), StringCourse(id: 1, name: "2ª B", openQ: 118),
-            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
-            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª D", openQ: 76)
-        ]),
-        InstrumentTuning(id: "open_d", name: "Open D (DADF#AD)", description: "Afinação aberta em Ré maior.", courses: [
-            StringCourse(id: 0, name: "1ª d", openQ: 124), StringCourse(id: 1, name: "2ª A", openQ: 114),
-            StringCourse(id: 2, name: "3ª F#", openQ: 108), StringCourse(id: 3, name: "4ª D", openQ: 100),
-            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª D", openQ: 76)
-        ]),
-        InstrumentTuning(id: "all_fourths", name: "Quartas (EADGCF)", description: "Simetria contínua de quartas justas entre todas as cordas.", courses: [
-            StringCourse(id: 0, name: "1ª f", openQ: 130), StringCourse(id: 1, name: "2ª C", openQ: 120),
-            StringCourse(id: 2, name: "3ª G", openQ: 110), StringCourse(id: 3, name: "4ª D", openQ: 100),
-            StringCourse(id: 4, name: "5ª A", openQ: 90), StringCourse(id: 5, name: "6ª E", openQ: 80)
-        ])
+        // 6 Cordas — Standard & Barítono (E → A)
+        makeGuitarTuning(id: "std_e", shortName: "E Standard", name: "E Standard (E A D G B E)", group: "Standard & Barítono", description: "Afinação padrão de guitarra 6 cordas.", lowToHighQ: [80, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "eb_standard", shortName: "E♭ Standard", name: "E♭ Standard (E♭ A♭ D♭ G♭ B♭ E♭)", group: "Standard & Barítono", description: "Meio tom abaixo — timbre mais quente e tensão suave.", lowToHighQ: [78, 88, 98, 108, 116, 126]),
+        makeGuitarTuning(id: "d_standard", shortName: "D Standard", name: "D Standard (D G C F A D)", group: "Standard & Barítono", description: "Um tom abaixo — ideal para bordões em Ré e repertório modal.", lowToHighQ: [76, 86, 96, 106, 114, 124]),
+        makeGuitarTuning(id: "cs_standard", shortName: "C♯ Standard", name: "C♯ Standard (C♯ F♯ B E G♯ C♯)", group: "Standard & Barítono", description: "Um tom e meio abaixo — registro encorpado para fusões graves.", lowToHighQ: [74, 84, 94, 104, 112, 122]),
+        makeGuitarTuning(id: "c_standard", shortName: "C Standard", name: "C Standard (C F B♭ E♭ G C)", group: "Standard & Barítono", description: "Dois tons abaixo — registro de barítono médio e Maqam Rast em C.", lowToHighQ: [72, 82, 92, 102, 110, 120]),
+        makeGuitarTuning(id: "b_standard", shortName: "B Barítono", name: "B Standard / Barítono (B E A D F♯ B)", group: "Standard & Barítono", description: "Afinação barítono clássica (quarta justa abaixo do padrão).", lowToHighQ: [70, 80, 90, 100, 108, 118]),
+        makeGuitarTuning(id: "a_standard", shortName: "A Barítono", name: "A Standard / Barítono Grave (A D G C E A)", group: "Standard & Barítono", description: "Barítono grave com grande projeção sub-harmônica.", lowToHighQ: [66, 76, 86, 96, 104, 114]),
+
+        // 6 Cordas — Drop Tunings (D → G)
+        makeGuitarTuning(id: "drop_d", shortName: "Drop D", name: "Drop D (D A D G B E)", group: "Drop Tunings", description: "6ª corda abaixada em um tom para bordões graves e pedal em Ré.", lowToHighQ: [76, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "drop_c", shortName: "Drop C", name: "Drop C (C G C F A D)", group: "Drop Tunings", description: "Quinta grave em Dó (C–G–C) para grooves modais densos.", lowToHighQ: [72, 86, 96, 106, 114, 124]),
+        makeGuitarTuning(id: "drop_b", shortName: "Drop B", name: "Drop B (B F♯ B E G♯ C♯)", group: "Drop Tunings", description: "Bordão em Si grave com quinta aberta nas duas cordas mais graves.", lowToHighQ: [70, 84, 94, 104, 112, 122]),
+        makeGuitarTuning(id: "drop_a", shortName: "Drop A", name: "Drop A (A E A D F♯ B)", group: "Drop Tunings", description: "Drop barítono em Lá grave (A–E–A).", lowToHighQ: [66, 80, 90, 100, 108, 118]),
+        makeGuitarTuning(id: "drop_g", shortName: "Drop G", name: "Drop G (G D G C E A)", group: "Drop Tunings", description: "Drop extremo em Sol grave (G–D–G).", lowToHighQ: [62, 76, 86, 96, 104, 114]),
+
+        // 6 Cordas — Simétricas & Contemporâneas
+        makeGuitarTuning(id: "all_fourths", shortName: "All Fourths", name: "All Fourths (E A D G C F)", group: "Simétricas & Jazz", description: "Simetria contínua de quartas justas entre todas as cordas.", lowToHighQ: [80, 90, 100, 110, 120, 130]),
+        makeGuitarTuning(id: "all_fourths_b", shortName: "4ths Barítono B", name: "All Fourths Barítono B (B E A D G C)", group: "Simétricas & Jazz", description: "Quartas justas contínuas a partir de Si barítono.", lowToHighQ: [70, 80, 90, 100, 110, 120]),
+        makeGuitarTuning(id: "all_fourths_a", shortName: "4ths Barítono A", name: "All Fourths Barítono A (A D G C F B♭)", group: "Simétricas & Jazz", description: "Quartas justas contínuas a partir de Lá grave.", lowToHighQ: [66, 76, 86, 96, 106, 116]),
+        makeGuitarTuning(id: "fripp_nst", shortName: "New Standard", name: "New Standard / Quintas (C G D A E G)", group: "Simétricas & Jazz", description: "Afinação em quintas (Robert Fripp) com extensão orquestral ampla.", lowToHighQ: [72, 86, 100, 114, 128, 134]),
+        makeGuitarTuning(id: "major_thirds", shortName: "Terças Maiores", name: "Terças Maiores (C E G♯ C E G♯)", group: "Simétricas & Jazz", description: "Simetria pura de terças maiores (Ralph Patt) para voicings modernos.", lowToHighQ: [72, 80, 88, 96, 104, 112]),
+
+        // 6 Cordas — Modais, Abertas & Drones
+        makeGuitarTuning(id: "dadgad", shortName: "DADGAD", name: "DADGAD (Modal / Celta / Árabe)", group: "Modais & Drones", description: "Afinação modal aberta em quartas e quintas sobre Ré.", lowToHighQ: [76, 90, 100, 110, 114, 124]),
+        makeGuitarTuning(id: "open_d", shortName: "Open D", name: "Open D (D A D F♯ A D)", group: "Modais & Drones", description: "Afinação aberta em Ré maior para slide e ressonância modal.", lowToHighQ: [76, 90, 100, 108, 114, 124]),
+        makeGuitarTuning(id: "baritone_bfbeb", shortName: "Low DADGAD (B)", name: "Barítono Modal (B F♯ B E F♯ B · Low DADGAD)", group: "Modais & Drones", description: "DADGAD transposto para barítono em Si.", lowToHighQ: [70, 84, 94, 104, 108, 118]),
+        makeGuitarTuning(id: "oud_cfadgc", shortName: "Oud-Mapped", name: "Oud-Mapped Guitar (C F A D G C)", group: "Modais & Drones", description: "Mapeamento exato da afinação síria/árabe moderna do Oud na guitarra.", lowToHighQ: [72, 82, 90, 100, 110, 120]),
+        makeGuitarTuning(id: "orkney", shortName: "Orkney Drone", name: "Orkney Drone (C G D G C D)", group: "Modais & Drones", description: "Afinação modal celta/minimalista com ressonância suspensa em Dó.", lowToHighQ: [72, 86, 100, 110, 120, 124]),
+        makeGuitarTuning(id: "open_c", shortName: "Open C", name: "Open C (C G C G C E)", group: "Modais & Drones", description: "Afinação aberta ampla em Dó maior.", lowToHighQ: [72, 86, 96, 110, 120, 128]),
+        makeGuitarTuning(id: "open_c_minor", shortName: "Open Cm", name: "Open C Minor (C G C G C E♭)", group: "Modais & Drones", description: "Afinação aberta em Dó menor — expressiva para Nahawand e Kurd.", lowToHighQ: [72, 86, 96, 110, 120, 126]),
+        makeGuitarTuning(id: "open_lydian", shortName: "Open Lydian", name: "Open Lydian / Midwest (F A C G C E)", group: "Modais & Drones", description: "Voicing aberto Fmaj9 lídio para arpejos luminosos.", lowToHighQ: [82, 90, 96, 110, 120, 128]),
+        makeGuitarTuning(id: "open_a9_shoegaze", shortName: "Open A9", name: "Open A9 / Post-Rock (D A E A C♯ E)", group: "Modais & Drones", description: "Ressonância aberta em quintas e nonas para texturas atmosféricas.", lowToHighQ: [76, 90, 104, 114, 122, 128]),
+        makeGuitarTuning(id: "sonic_unison", shortName: "Drone Uníssono", name: "Drone Uníssono (F♯ F♯ F♯ F♯ E B)", group: "Modais & Drones", description: "Pares de uníssono/oitava inspirados em drones experimentais.", lowToHighQ: [84, 84, 108, 108, 128, 142]),
+
+        // 7 Cordas
+        makeGuitarTuning(id: "7_b_standard", shortName: "7c B Standard", name: "7c B Standard (B E A D G B E)", group: "7 Cordas", description: "Afinação padrão de guitarra 7 cordas com 7ª corda em Si grave.", lowToHighQ: [70, 80, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "7_a_standard", shortName: "7c A Standard", name: "7c A Standard (A D G C F A D)", group: "7 Cordas", description: "7 cordas um tom abaixo — registro barítono expandido.", lowToHighQ: [66, 76, 86, 96, 106, 114, 124]),
+        makeGuitarTuning(id: "7_drop_a", shortName: "7c Drop A", name: "7c Drop A (A E A D G B E)", group: "7 Cordas", description: "7ª corda em Lá grave mantendo as 6 agudas em E Standard.", lowToHighQ: [66, 80, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "7_drop_g", shortName: "7c Drop G", name: "7c Drop G (G D G C F A D)", group: "7 Cordas", description: "Drop Sol grave em 7 cordas para pedais profundos.", lowToHighQ: [62, 76, 86, 96, 106, 114, 124]),
+        makeGuitarTuning(id: "7_all_fourths", shortName: "7c All Fourths", name: "7c All Fourths (B E A D G C F)", group: "7 Cordas", description: "Simetria absoluta de quartas justas em 7 cordas.", lowToHighQ: [70, 80, 90, 100, 110, 120, 130]),
+        makeGuitarTuning(id: "7_dadgad_low_a", shortName: "7c Modal Drone", name: "7c Modal Drone (A D A D G A D)", group: "7 Cordas", description: "DADGAD expandido com 7ª corda em Lá grave.", lowToHighQ: [66, 76, 90, 100, 110, 114, 124]),
+        makeGuitarTuning(id: "7_oud_extended", shortName: "7c Oud-Mapped", name: "7c Oud-Mapped (G C F A D G C)", group: "7 Cordas", description: "Mapeamento de Oud 6 ordens + bordão grave extra em Sol.", lowToHighQ: [62, 72, 82, 90, 100, 110, 120]),
+
+        // 8 Cordas
+        makeGuitarTuning(id: "8_fs_standard", shortName: "8c F♯ Standard", name: "8c F♯ Standard (F♯ B E A D G B E)", group: "8 Cordas", description: "Afinação padrão de guitarra 8 cordas com 8ª em Fá♯ grave.", lowToHighQ: [60, 70, 80, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "8_f_meshuggah", shortName: "8c F Standard", name: "8c F Standard / Meshuggah (F B♭ E♭ A♭ D♭ G♭ B♭ E♭)", group: "8 Cordas", description: "Meio tom abaixo em 8 cordas — registro subgrave articulado.", lowToHighQ: [58, 68, 78, 88, 98, 108, 116, 126]),
+        makeGuitarTuning(id: "8_drop_e", shortName: "8c Drop E", name: "8c Drop E (E B E A D G B E)", group: "8 Cordas", description: "8ª corda em Mi1 (oitava abaixo do E padrão) para pedais de baixo.", lowToHighQ: [56, 70, 80, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "8_hybrid_ea", shortName: "8c Hybrid E–A", name: "8c Hybrid E-A (E A E A D G B E)", group: "8 Cordas", description: "Quartas graves E–A + padrão de guitarra para contraponto solo.", lowToHighQ: [56, 66, 80, 90, 100, 110, 118, 128]),
+        makeGuitarTuning(id: "8_all_fourths", shortName: "8c All Fourths", name: "8c All Fourths (F♯ B E A D G C F)", group: "8 Cordas", description: "Quartas justas contínuas de ponta a ponta em 8 cordas.", lowToHighQ: [60, 70, 80, 90, 100, 110, 120, 130]),
+        makeGuitarTuning(id: "8_drop_eb", shortName: "8c Drop E♭", name: "8c Drop E♭ (E♭ B♭ E♭ A♭ D♭ G♭ B♭ E♭)", group: "8 Cordas", description: "Drop Mi♭ subgrave em 8 cordas.", lowToHighQ: [54, 68, 78, 88, 98, 108, 116, 126])
     ]
+
+    public static func guitarTunings(forStringCount count: Int) -> [InstrumentTuning] {
+        guitarTunings.filter { $0.stringCount == count }
+    }
+
+    public static func guitarTuningGroups(forStringCount count: Int) -> [(group: String, items: [InstrumentTuning])] {
+        let list = guitarTunings(forStringCount: count)
+        var order: [String] = []
+        var dict: [String: [InstrumentTuning]] = [:]
+        for t in list {
+            if dict[t.group] == nil { order.append(t.group) }
+            dict[t.group, default: []].append(t)
+        }
+        return order.map { ($0, dict[$0] ?? []) }
+    }
 
     public static let repertoirePhrases: [RepertoirePhrase] = [
         RepertoirePhrase(

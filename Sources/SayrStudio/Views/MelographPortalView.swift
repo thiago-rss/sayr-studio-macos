@@ -990,6 +990,15 @@ struct MelographPortalView: View {
                 }
                 let maxHistCount = max(1, degreeCounts.values.max() ?? 1)
 
+                // Subtle archival vertical time-grid hairlines
+                for col in 1...5 {
+                    let gx = padL + plotW * CGFloat(col) / 6.0
+                    var vLine = Path()
+                    vLine.move(to: CGPoint(x: gx, y: padTop))
+                    vLine.addLine(to: CGPoint(x: gx, y: padTop + plotH))
+                    ctx.stroke(vLine, with: .color(p.line.opacity(p.isLight ? 0.16 : 0.14)), style: StrokeStyle(lineWidth: 0.7, dash: [2, 5]))
+                }
+
                 // Right-margin live intonation histogram divider & header
                 if showHistogram {
                     let histX = padL + plotW + 10
@@ -1050,11 +1059,17 @@ struct MelographPortalView: View {
                         }
                     }
 
+                    // Crisp frosted Y-axis note pill badge
+                    let pillRect = CGRect(x: 8, y: y - 8.5, width: 42, height: 17)
+                    let pillPath = Path(roundedRect: pillRect, cornerRadius: 8.5)
+                    let pillAccent = isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.line))
+                    ctx.fill(pillPath, with: .color(p.panel.opacity(isRoot || isTarget ? 0.88 : 0.68)))
+                    ctx.stroke(pillPath, with: .color(pillAccent.opacity(isRoot || isTarget || isMicro ? 0.62 : 0.28)), lineWidth: (isRoot || isTarget) ? 1.1 : 0.7)
                     ctx.draw(
                         Text(MicrotonalTheory.noteLabel(forQuarterTone: qInt))
-                            .font(.system(size: 9.5, weight: (isRoot || isTarget) ? .bold : .medium, design: .monospaced))
-                            .foregroundStyle(isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.muted))),
-                        at: CGPoint(x: 28, y: y)
+                            .font(.system(size: 9.0, weight: (isRoot || isTarget) ? .bold : .semibold, design: .monospaced))
+                            .foregroundStyle(isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.ink.opacity(0.84)))),
+                        at: CGPoint(x: 29, y: y)
                     )
 
                     // Live intonation distribution bar aligned to this degree corridor
@@ -1202,10 +1217,30 @@ struct MelographPortalView: View {
                 )
             )
 
+            // Subtle inner cardinal crosshairs
+            var cross = Path()
+            cross.move(to: CGPoint(x: center.x - radius * 0.96, y: center.y))
+            cross.addLine(to: CGPoint(x: center.x + radius * 0.96, y: center.y))
+            cross.move(to: CGPoint(x: center.x, y: center.y - radius * 0.96))
+            cross.addLine(to: CGPoint(x: center.x, y: center.y + radius * 0.96))
+            ctx.stroke(cross, with: .color(p.line.opacity(0.24)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 4]))
+
             for frac in [0.55, 0.78, 1.0] {
                 let r = max(20, radius * frac)
                 let ring = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
                 ctx.stroke(ring, with: .color(p.lineStrong.opacity(frac == 1.0 ? 0.75 : 0.32)), style: StrokeStyle(lineWidth: frac == 1.0 ? 1.4 : 0.9, dash: frac < 1.0 ? [4, 4] : []))
+            }
+
+            // 24-TET perimeter compass graduation ticks (12-TET major vs 24-TET minor)
+            for tick in 0..<24 {
+                let a = -Double.pi / 2.0 + (Double(tick) / 24.0) * 2.0 * Double.pi
+                let isSemi = (tick % 2 == 0)
+                let r0 = radius + (isSemi ? 2.0 : 4.0)
+                let r1 = radius + (isSemi ? 9.0 : 6.5)
+                var tp = Path()
+                tp.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
+                tp.addLine(to: CGPoint(x: center.x + cos(a) * r1, y: center.y + sin(a) * r1))
+                ctx.stroke(tp, with: .color((isSemi ? p.brass : p.micro).opacity(isSemi ? 0.54 : 0.30)), lineWidth: isSemi ? 1.2 : 0.75)
             }
 
             var poly = Path()
@@ -1294,11 +1329,31 @@ struct MelographPortalView: View {
             let plotH = max(10, sz.height - padTop - padBot)
             let maxRange = 105.0
 
+            // Subtle vertical time-grid hairlines
+            for col in 1...5 {
+                let gx = padL + plotW * CGFloat(col) / 6.0
+                var vLine = Path()
+                vLine.move(to: CGPoint(x: gx, y: padTop))
+                vLine.addLine(to: CGPoint(x: gx, y: padTop + plotH))
+                ctx.stroke(vLine, with: .color(p.line.opacity(p.isLight ? 0.16 : 0.14)), style: StrokeStyle(lineWidth: 0.7, dash: [2, 5]))
+            }
+
             let yTop15 = padTop + plotH * CGFloat(0.5 - 15.0 / (2.0 * maxRange))
             let yBot15 = padTop + plotH * CGFloat(0.5 + 15.0 / (2.0 * maxRange))
             ctx.fill(
                 Path(CGRect(x: padL, y: yTop15, width: plotW, height: yBot15 - yTop15)),
                 with: .color(p.statusOk.opacity(p.isLight ? 0.16 : 0.12))
+            )
+
+            // Soft luminous glow along the 0¢ axis
+            let yZero = padTop + plotH * 0.5
+            ctx.fill(
+                Path(CGRect(x: padL, y: yZero - 6, width: plotW, height: 12)),
+                with: .linearGradient(
+                    Gradient(colors: [Color.clear, p.statusOk.opacity(0.18), Color.clear]),
+                    startPoint: CGPoint(x: 0, y: yZero - 6),
+                    endPoint: CGPoint(x: 0, y: yZero + 6)
+                )
             )
 
             for tick in [100.0, 50.0, 15.0, 0.0, -15.0, -50.0, -100.0] {
@@ -1313,11 +1368,15 @@ struct MelographPortalView: View {
                     with: .color(isZero ? p.statusOk : (isTol ? p.statusOk.opacity(0.45) : p.line)),
                     style: StrokeStyle(lineWidth: isZero ? 1.8 : 0.9, dash: isZero ? [] : [4, 4])
                 )
+                let pillRect = CGRect(x: 6, y: y - 8.5, width: 46, height: 17)
+                let pillPath = Path(roundedRect: pillRect, cornerRadius: 8.5)
+                ctx.fill(pillPath, with: .color(p.panel.opacity(isZero ? 0.90 : 0.66)))
+                ctx.stroke(pillPath, with: .color((isZero ? p.statusOk : (isTol ? p.statusOk.opacity(0.42) : p.line)).opacity(0.65)), lineWidth: isZero ? 1.1 : 0.7)
                 ctx.draw(
                     Text(String(format: "%+.0f¢", tick))
-                        .font(.system(size: 9.5, weight: isZero ? .bold : .medium, design: .monospaced))
+                        .font(.system(size: 9.0, weight: isZero ? .bold : .semibold, design: .monospaced))
                         .foregroundStyle(isZero ? p.statusOk : p.muted),
-                    at: CGPoint(x: 28, y: y)
+                    at: CGPoint(x: 29, y: y)
                 )
             }
 

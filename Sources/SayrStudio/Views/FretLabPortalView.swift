@@ -57,7 +57,7 @@ struct FretLabPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Diapasão", value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Cordas & Afinação", value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz"),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(formOption.label) · \(positionLabel)"),
                     SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
@@ -342,38 +342,57 @@ struct FretLabPortalView: View {
         return (vFretX(fret - 1) + vFretX(fret)) * 0.5
     }
 
-    private func vHalfH(atX x: CGFloat) -> CGFloat {
+    private func vHalfH(atX x: CGFloat, stringCount: Int = 6) -> CGFloat {
         let t = max(0, min(1, (x - vNutX) / max(1, vNeckEndX - vNutX)))
-        let halfSpan = (vBottomY - vTopY) * 0.5
+        let countScale: CGFloat = stringCount >= 8 ? 1.22 : (stringCount == 7 ? 1.12 : 1.0)
+        let halfSpan = (vBottomY - vTopY) * 0.5 * countScale
         let scale = vTaperNutScale + (vTaperEndScale - vTaperNutScale) * t
         return halfSpan * scale
     }
 
     private func vStringY(index: Int, total: Int, atX x: CGFloat) -> CGFloat {
-        let hh = vHalfH(atX: x) * 0.80
+        let spread: CGFloat = total >= 8 ? 0.85 : (total == 7 ? 0.83 : 0.80)
+        let hh = vHalfH(atX: x, stringCount: total) * spread
         let frac = total > 1 ? CGFloat(index) / CGFloat(total - 1) : 0.5
         return vCenterY - hh + frac * (hh * 2.0)
     }
 
-    // MARK: - 4-Selector Popover Contents (Web-Parity Clean Dropdowns · Zero Button Clutter)
+    private func effectiveNodeRadius(forStringCount count: Int) -> CGFloat {
+        count >= 8 ? 12.6 : (count == 7 ? 13.8 : vNodeRadius)
+    }
 
-    @ViewBuilder
-    private func fretPopoverContent(index: Int, palette p: SayrPalette) -> some View {
-        switch index {
-        case 0: // Afinação & Diapasão (Tônica unificada no menu de Maqamat/Modos)
+    private func markerScale(forStringCount count: Int) -> CGFloat {
+        count >= 8 ? 0.84 : (count == 7 ? 0.92 : 1.0)
+    }
+
+    private func guitarTuningPopover(palette p: SayrPalette) -> some View {
+        let sc = state.guitarStringCount
+        let tuning = state.currentGuitarTuning
+        let groups = MicrotonalTheory.guitarTuningGroups(forStringCount: sc)
+        let totalForCount = MicrotonalTheory.guitarTunings(forStringCount: sc).count
+
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                SayrPopoverField("Afinação da Guitarra", palette: p) {
-                    Picker("Afinação", selection: Binding(
-                        get: { state.guitarTuningId },
-                        set: { state.guitarTuningId = $0; state.persistPrefs() }
-                    )) {
-                        ForEach(MicrotonalTheory.guitarTunings) { t in
-                            Text(t.name).tag(t.id)
+                SayrPopoverField("Número de Cordas", palette: p) {
+                    HStack(spacing: 5) {
+                        ForEach([6, 7, 8], id: \.self) { n in
+                            let active = sc == n
+                            let bgFill = active ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : p.ink.opacity(p.isLight ? 0.05 : 0.07)
+                            let borderCol = active ? p.brass.opacity(0.68) : p.line.opacity(0.35)
+                            Button {
+                                state.selectGuitarStringCount(n)
+                            } label: {
+                                Text("\(n) Cordas")
+                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5.5)
+                                    .background(Capsule().fill(bgFill))
+                                    .overlay(Capsule().stroke(borderCol, lineWidth: 0.9))
+                                    .foregroundStyle(active ? p.brass : p.ink)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
@@ -382,6 +401,60 @@ struct FretLabPortalView: View {
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
             }
+
+            SayrPopoverField("Afinação (\(sc) Cordas · \(totalForCount) presets)", palette: p) {
+                guitarTuningPicker(groups: groups)
+            }
+
+            HStack(spacing: 8) {
+                Text(tuning.lowToHighSignature)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.brass)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.brass.opacity(0.14)))
+                    .overlay(Capsule().stroke(p.brass.opacity(0.36), lineWidth: 0.7))
+                Text(tuning.description)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(p.muted)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func guitarTuningPicker(groups: [(group: String, items: [InstrumentTuning])]) -> some View {
+        let binding = Binding<String>(
+            get: { state.guitarTuningId },
+            set: { newId in
+                state.guitarTuningId = newId
+                state.guitarVibrations.removeAll()
+                state.persistPrefs()
+            }
+        )
+        return Picker("Afinação", selection: binding) {
+            ForEach(0..<groups.count, id: \.self) { gIdx in
+                let section = groups[gIdx]
+                Section(section.group) {
+                    ForEach(section.items) { t in
+                        let title = t.name + " — " + t.lowToHighSignature
+                        Text(title).tag(t.id)
+                    }
+                }
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - 4-Selector Popover Contents (Web-Parity Clean Dropdowns · Zero Button Clutter)
+
+    @ViewBuilder
+    private func fretPopoverContent(index: Int, palette p: SayrPalette) -> some View {
+        switch index {
+        case 0: // Cordas, Afinação (40 presets WEB 6/7/8c) & Diapasão A4
+            guitarTuningPopover(palette: p)
 
         case 1: // Catálogo de Maqamat, Blocos, Escalas, Acordes, Cadências & Tônica
             SayrEntityCatalogBrowser(
@@ -631,7 +704,8 @@ struct FretLabPortalView: View {
         let count = tuning.openQuarterTones.count
         guard count > 0 else { return }
 
-        let nutHH = vHalfH(atX: vNutX)
+        let nutHH = vHalfH(atX: vNutX, stringCount: count)
+        let nodeR = effectiveNodeRadius(forStringCount: count)
         let head = SculpturalHeadFrame(
             nutAxis: vNutX,
             openAxis: vNutX - 8,
@@ -645,10 +719,10 @@ struct FretLabPortalView: View {
             formId: formId,
             head: head,
             stringNutYs: stringNutYs,
-            nodeRadius: vNodeRadius
+            nodeRadius: nodeR
         )
         for node in nodes where node.slotIndex < count {
-            if hypot(pt.x - node.nodeCenter.x, pt.y - node.nodeCenter.y) < vNodeRadius * 1.45 {
+            if hypot(pt.x - node.nodeCenter.x, pt.y - node.nodeCenter.y) < nodeR * 1.45 {
                 state.triggerGuitarPluck(stringIndex: node.slotIndex, fret: 0, quarterTone: tuning.openQuarterTones[node.slotIndex], velocity: velocity)
                 return
             }
@@ -695,8 +769,10 @@ struct FretLabPortalView: View {
     ) {
         let luth = p.luthier
         let count = tuning.openQuarterTones.count
-        let nutHH = vHalfH(atX: vNutX)
-        let endHH = vHalfH(atX: vNeckEndX)
+        let nutHH = vHalfH(atX: vNutX, stringCount: count)
+        let endHH = vHalfH(atX: vNeckEndX, stringCount: count)
+        let nodeR = effectiveNodeRadius(forStringCount: count)
+        let mScale = markerScale(forStringCount: count)
 
         let recentVib = state.guitarVibrations.map { max(0.0, 1.0 - (now - $0.startedAt) / 1.4) }.max() ?? 0.0
         let pulseEnergy = state.droneEnabled ? max(recentVib, 0.25 + 0.14 * sin(now * 2.4)) : recentVib
@@ -720,7 +796,7 @@ struct FretLabPortalView: View {
             pulseEnergy: pulseEnergy
         )
 
-        // 2. Exact Web Sculptural Open Pegbox + 6 Clickable Tuning Jewels (r = 15.2)
+        // 2. Exact Web Sculptural Open Pegbox + 6/7/8 Clickable Tuning Jewels
         let stringNutYs = (0..<count).map { vStringY(index: $0, total: count, atX: vNutX) }
         let stringLabels = (0..<count).map { MicrotonalTheory.pitchClassLabel(forQuarterTone: tuning.openQuarterTones[$0]) }
         let head = SculpturalHeadFrame(
@@ -740,7 +816,7 @@ struct FretLabPortalView: View {
             stringLabels: stringLabels,
             isDoubleCourse: false,
             activeIndex: recentVib > 0.15 ? state.fretLastPluckedString : -1,
-            nodeRadius: vNodeRadius
+            nodeRadius: nodeR
         )
 
         // 3. Detailed Tapered Fretted Fingerboard
@@ -775,7 +851,7 @@ struct FretLabPortalView: View {
         for dotFret in [3, 5, 7, 9, 12, 15] {
             let cx = vFretCenterX(dotFret)
             if dotFret == 12 {
-                let off = vHalfH(atX: cx) * 0.44
+                let off = vHalfH(atX: cx, stringCount: count) * 0.44
                 ctx.fill(Path(ellipseIn: CGRect(x: cx - 5.2, y: vCenterY - off - 5.2, width: 10.4, height: 10.4)), with: .color(luth.sadaf.opacity(0.50)))
                 ctx.fill(Path(ellipseIn: CGRect(x: cx - 5.2, y: vCenterY + off - 5.2, width: 10.4, height: 10.4)), with: .color(luth.sadaf.opacity(0.50)))
             } else {
@@ -790,7 +866,7 @@ struct FretLabPortalView: View {
         )
         for f in 1...fretCount {
             let fx = vFretX(f)
-            let hh = vHalfH(atX: fx)
+            let hh = vHalfH(atX: fx, stringCount: count)
             var wire = Path()
             wire.move(to: CGPoint(x: fx, y: vCenterY - hh + 2))
             wire.addLine(to: CGPoint(x: fx, y: vCenterY + hh - 2))
@@ -811,7 +887,7 @@ struct FretLabPortalView: View {
         for i in 0..<count {
             let isWound = i >= 3
             let baseColor = isWound ? luth.bassString : luth.trebleString
-            let thick: CGFloat = isWound ? (2.1 + CGFloat(i - 3) * 0.45) : (1.25 + CGFloat(i) * 0.25)
+            let thick: CGFloat = isWound ? min(3.8, 2.0 + CGFloat(i - 3) * 0.42) : (1.2 + CGFloat(i) * 0.24)
             let yNut = vStringY(index: i, total: count, atX: vNutX)
             let yEnd = vStringY(index: i, total: count, atX: vNeckEndX)
 
@@ -925,13 +1001,13 @@ struct FretLabPortalView: View {
                     ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 18.5, y: center.y - 18.5, width: 37, height: 37)), with: .color(p.brass.opacity(0.65)), lineWidth: 2.0)
                 }
 
-                drawThemedFretNode(ctx: &ctx, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth)
+                drawThemedFretNode(ctx: &ctx, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth, scale: mScale)
 
                 let lbl = formattedLabel(absQ: absQ, relQ: relQ, entity: entity, isBend: microBendMatch)
                 drawUnflippedText(
                     ctx: &ctx,
                     text: lbl,
-                    font: .system(size: state.neckLabelMode == .cents ? 9.0 : 11.2, weight: .bold, design: .monospaced),
+                    font: .system(size: (state.neckLabelMode == .cents ? 9.0 : 11.2) * mScale, weight: .bold, design: .monospaced),
                     color: Color(hex: 0xFFFDF8),
                     at: center
                 )
@@ -967,14 +1043,14 @@ struct FretLabPortalView: View {
         }
     }
 
-    private func drawThemedFretNode(ctx: inout GraphicsContext, center: CGPoint, isRoot: Bool, isGhammaz: Bool, isBend: Bool, shape: FretNodeShape, luth: LuthierColors) {
+    private func drawThemedFretNode(ctx: inout GraphicsContext, center: CGPoint, isRoot: Bool, isGhammaz: Bool, isBend: Bool, shape: FretNodeShape, luth: LuthierColors, scale: CGFloat = 1.0) {
         if isRoot {
-            let r: CGFloat = 14.2
+            let r: CGFloat = 14.2 * scale
             let path = polygonPath(center: center, radius: r, sides: shape == .bauhaus || shape == .hanko ? 4 : (shape == .hex ? 6 : 8), rotation: .pi / 8.0)
             ctx.fill(path, with: .linearGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.9)
+            ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.9 * scale)
         } else if isBend {
-            let r: CGFloat = 14.8
+            let r: CGFloat = 14.8 * scale
             var star = Path()
             for k in 0..<16 {
                 let a = Double(k) * .pi / 8.0
@@ -984,9 +1060,9 @@ struct FretLabPortalView: View {
             }
             star.closeSubpath()
             ctx.fill(star, with: .linearGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(star, with: .color(luth.sadaf.opacity(0.90)), lineWidth: 1.4)
+            ctx.stroke(star, with: .color(luth.sadaf.opacity(0.90)), lineWidth: 1.4 * scale)
         } else if isGhammaz {
-            let r: CGFloat = 13.5
+            let r: CGFloat = 13.5 * scale
             let path: Path
             switch shape {
             case .hex: path = polygonPath(center: center, radius: r, sides: 6, rotation: 0)
@@ -994,9 +1070,9 @@ struct FretLabPortalView: View {
             default: path = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
             }
             ctx.fill(path, with: .linearGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.9)
+            ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.9 * scale)
         } else {
-            let r: CGFloat = 11.4
+            let r: CGFloat = 11.4 * scale
             let path: Path
             switch shape {
             case .hex: path = polygonPath(center: center, radius: r, sides: 6, rotation: 0)

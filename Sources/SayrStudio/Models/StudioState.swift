@@ -861,6 +861,21 @@ public final class StudioState: ObservableObject {
         MicrotonalTheory.guitarTunings.first { $0.id == guitarTuningId } ?? MicrotonalTheory.guitarTunings[0]
     }
 
+    public var guitarStringCount: Int {
+        currentGuitarTuning.stringCount
+    }
+
+    public func selectGuitarStringCount(_ count: Int) {
+        guard count != guitarStringCount else { return }
+        if let firstMatch = MicrotonalTheory.guitarTunings(forStringCount: count).first {
+            guitarTuningId = firstMatch.id
+            guitarVibrations.removeAll()
+            fretLastPluckedString = -1
+            persistPrefs()
+            whisper("FretLab: \(count) cordas · \(firstMatch.shortName)")
+        }
+    }
+
     public var palette: SayrPalette {
         SayrPalette.find(paletteId)
     }

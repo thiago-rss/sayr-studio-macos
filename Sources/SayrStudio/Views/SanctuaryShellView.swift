@@ -885,7 +885,7 @@ struct SanctuaryShellView: View {
             .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v22.1 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v22.2 · %.1fms", state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }

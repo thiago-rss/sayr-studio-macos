@@ -257,17 +257,24 @@ struct IqaPortalView: View {
                             )
                         }
 
-                        // 5. Per-step radial pulse ticks
+                        // 5. Per-step radial pulse ticks + orbiting step numerals
                         for idx in 0..<count {
                             let a = -Double.pi / 2.0 + (Double(idx) / Double(count)) * 2.0 * .pi
                             let isStepNow = activeIdx == idx
                             var st = Path()
-                            st.move(to: CGPoint(x: center.x + CGFloat(cos(a)) * 154, y: center.y + CGFloat(sin(a)) * 154))
-                            st.addLine(to: CGPoint(x: center.x + CGFloat(cos(a)) * (isStepNow ? 166 : 162), y: center.y + CGFloat(sin(a)) * (isStepNow ? 166 : 162)))
+                            st.move(to: CGPoint(x: center.x + CGFloat(cos(a)) * 153, y: center.y + CGFloat(sin(a)) * 153))
+                            st.addLine(to: CGPoint(x: center.x + CGFloat(cos(a)) * (isStepNow ? 162 : 159), y: center.y + CGFloat(sin(a)) * (isStepNow ? 162 : 159)))
                             ctx.stroke(
                                 st,
                                 with: .color(isStepNow ? p.brass : p.muted.opacity(0.38)),
                                 lineWidth: isStepNow ? 2.0 : 1.0
+                            )
+                            let numPt = CGPoint(x: center.x + CGFloat(cos(a)) * 169, y: center.y + CGFloat(sin(a)) * 169)
+                            ctx.draw(
+                                Text("\(idx + 1)")
+                                    .font(.system(size: isStepNow ? 9.5 : 8.0, weight: isStepNow ? .bold : .semibold, design: .monospaced))
+                                    .foregroundStyle(isStepNow ? p.brass : p.muted.opacity(0.68)),
+                                at: numPt
                             )
                         }
 
@@ -543,6 +550,32 @@ struct IqaPortalView: View {
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(state.transportRunning ? p.statusOk : p.brass)
+                        .frame(width: 6.5, height: 6.5)
+                        .shadow(color: (state.transportRunning ? p.statusOk : p.brass).opacity(0.65), radius: 4)
+                    Text(iqa.name)
+                        .font(.system(size: 11.5, weight: .semibold, design: arch.headingDesign))
+                        .foregroundStyle(p.ink)
+                    Text("· \(iqa.meterLabel) · \(beats.count) passos")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5.5)
+                .sayrSmokeGlass(
+                    palette: p,
+                    cornerRadius: 999,
+                    material: .hudWindow,
+                    tintOpacity: p.isLight ? 0.56 : 0.44,
+                    shadowRadius: 8
+                )
+                .padding(.top, 12)
+                .padding(.leading, 14)
+                .allowsHitTesting(false)
+            }
         }
     }
 
@@ -781,13 +814,18 @@ struct IqaPortalView: View {
 
             ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
                 HStack(spacing: 5) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(track.label)
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(p.ink)
-                        Text(track.subtitle)
-                            .font(.system(size: 8.5))
-                            .foregroundStyle(p.muted)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(track.color)
+                            .frame(width: 7, height: 7)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(track.label)
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(p.ink)
+                            Text(track.subtitle)
+                                .font(.system(size: 8.5))
+                                .foregroundStyle(p.muted)
+                        }
                     }
                     .frame(width: 96, alignment: .leading)
 
@@ -818,25 +856,36 @@ struct IqaPortalView: View {
                                 state.persistPrefs()
                             }
                         } label: {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(isOn ? track.color : p.panel.opacity(0.42))
-                                .overlay(
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(
+                                        isOn
+                                            ? LinearGradient(colors: [track.color, track.color.opacity(0.76)], startPoint: .top, endPoint: .bottom)
+                                            : LinearGradient(colors: [isNow ? p.brass.opacity(0.18) : p.panel.opacity(0.46), isNow ? p.brass.opacity(0.08) : p.panel.opacity(0.32)], startPoint: .top, endPoint: .bottom)
+                                    )
+                                if isOn {
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .stroke(isNow ? p.ink : (isOn ? track.color.opacity(0.9) : p.line.opacity(0.38)), lineWidth: isNow ? 2.0 : 0.8)
-                                )
-                                .overlay {
-                                    if isOn {
-                                        Text(track.kind?.rawValue ?? "R")
-                                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(track.kind == nil ? p.ground : Color(hex: 0xFFFDF8))
-                                    }
+                                        .fill(LinearGradient(colors: [Color.white.opacity(0.22), Color.clear], startPoint: .top, endPoint: .center))
+                                    Text(track.kind?.rawValue ?? "R")
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(track.kind == nil ? p.ground : Color(hex: 0xFFFDF8))
                                 }
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
+                            }
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(isNow ? p.brass : (isOn ? track.color.opacity(0.92) : p.line.opacity(0.35)), lineWidth: isNow ? 2.1 : 0.85)
+                            )
+                            .shadow(color: isOn && isNow ? track.color.opacity(0.55) : Color.clear, radius: 7)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.035 : 0.045)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.line.opacity(0.22), lineWidth: 0.7))
             }
 
             Spacer(minLength: 0)
@@ -1494,22 +1543,33 @@ struct IqaPortalView: View {
     }
 
     private func auditionPad(title: String, keyHint: String, kind: IqaBeatKind, color: Color, palette p: SayrPalette) -> some View {
-        Button {
+        let isLiveHit = state.transportRunning && state.lastDrumHitKind == kind
+        return Button {
             state.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
             state.lastDrumHitKind = kind
             state.audio.triggerDrum(kind)
         } label: {
             HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 6.5, height: 6.5)
+                Circle()
+                    .fill(color)
+                    .frame(width: isLiveHit ? 8.0 : 6.5, height: isLiveHit ? 8.0 : 6.5)
+                    .shadow(color: isLiveHit ? color.opacity(0.85) : .clear, radius: 5)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: isLiveHit ? .bold : .semibold))
                 Text(keyHint)
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .foregroundStyle(p.muted)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.54 : 0.44, borderAccent: color.opacity(0.55), shadowRadius: 8)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 999,
+                material: .hudWindow,
+                tintOpacity: isLiveHit ? 0.38 : (p.isLight ? 0.54 : 0.44),
+                borderAccent: color.opacity(isLiveHit ? 0.95 : 0.55),
+                shadowRadius: isLiveHit ? 12 : 8
+            )
             .foregroundStyle(p.ink)
         }
         .buttonStyle(.plain)

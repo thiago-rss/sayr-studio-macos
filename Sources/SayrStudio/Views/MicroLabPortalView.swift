@@ -40,7 +40,7 @@ struct MicroLabPortalView: View {
                 architecture: arch,
                 segments: [
                     SayrCommandSegment(id: 0, icon: "hexagon", kicker: "Sistema & EDO", value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: entity.mode.label, value: "\(entity.shortName) · \(state.currentRoot.label)"),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: "\(entity.shortName) · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "doc.text", kicker: "Scala (.scl/.kbm)", value: "A4 \(Int(state.a4Hz))Hz · \(state.kbmMapping.mapSize) teclas"),
                     SayrCommandSegment(id: 3, icon: "waveform", kicker: "Timbre & Som", value: state.droneEnabled ? "Drone Ativo" : state.acousticTimbre.name)
                 ],
@@ -727,35 +727,51 @@ struct MicroLabPortalView: View {
                         let inScale = entity.contains(quarterToneFromRoot: rel)
                         let isRoot = rel == entity.activeRootOffsetQ
                         let isMicro = rel % 2 != 0
+                        let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
 
                         Button {
                             state.playNote(quarterTone: q)
                         } label: {
-                            VStack(spacing: 1) {
+                            VStack(spacing: 1.5) {
                                 Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
-                                    .font(.system(size: 10.5, weight: isRoot || inScale ? .bold : .medium, design: .monospaced))
+                                    .font(.system(size: 10.5, weight: isRoot || inScale || isLastPlayed ? .bold : .medium, design: .monospaced))
                                     .foregroundStyle(isRoot || isMicro ? Color(hex: 0xFFFDF8) : (inScale ? p.ink : p.muted.opacity(0.65)))
                                 Text(isMicro ? "½" : "\(rel * 50)¢")
                                     .font(.system(size: 7.5, design: .monospaced))
-                                    .foregroundStyle(isRoot || isMicro ? Color(hex: 0xFFFDF8).opacity(0.82) : p.muted.opacity(0.65))
+                                    .foregroundStyle(isRoot || isMicro ? Color(hex: 0xFFFDF8).opacity(0.84) : p.muted.opacity(0.68))
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(
-                                        isRoot ? p.luthier.rootGem
-                                        : (inScale && isMicro ? p.luthier.microGem
-                                           : (inScale ? p.accentBlue.opacity(p.isLight ? 0.22 : 0.28)
-                                              : p.panel.opacity(p.isLight ? 0.55 : 0.34)))
-                                    )
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(
+                                            isRoot ? p.luthier.rootGem
+                                            : (inScale && isMicro ? p.luthier.microGem
+                                               : (inScale ? p.accentBlue.opacity(p.isLight ? 0.22 : 0.28)
+                                                  : p.panel.opacity(p.isLight ? 0.55 : 0.34)))
+                                        )
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(isRoot || inScale ? 0.16 : 0.05), Color.clear],
+                                                startPoint: .top,
+                                                endPoint: .center
+                                            )
+                                        )
+                                    if isLastPlayed {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(p.brass.opacity(0.28))
+                                    }
+                                }
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 10)
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .stroke(
-                                        isRoot ? p.brass : (inScale ? (isMicro ? p.luthier.sadaf : p.accentBlue.opacity(0.65)) : p.line.opacity(0.32)),
-                                        lineWidth: isRoot ? 1.8 : (inScale ? 1.1 : 0.6)
+                                        isLastPlayed ? p.brass : (isRoot ? p.brass : (inScale ? (isMicro ? p.luthier.sadaf : p.accentBlue.opacity(0.65)) : p.line.opacity(0.32))),
+                                        lineWidth: isLastPlayed ? 2.1 : (isRoot ? 1.8 : (inScale ? 1.1 : 0.6))
                                     )
                             )
+                            .shadow(color: isLastPlayed ? p.brass.opacity(0.42) : Color.clear, radius: 8)
                         }
                         .buttonStyle(.plain)
                     }
@@ -763,29 +779,104 @@ struct MicroLabPortalView: View {
                 .padding(.leading, stagger)
                 .padding(.trailing, 18 - stagger)
             }
+
+            HStack(spacing: 12) {
+                Text("GRADE ISOMÓRFICA WICKI-HAYDEN 24-TET")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundStyle(p.brass.opacity(0.85))
+                Text("→ +2q (Semitom) · ↗ +1q (¼ Tom) · ↑ +10q (4ª Justa)")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(p.muted)
+            }
+            .padding(.top, 2)
         }
         .padding(.vertical, 4)
     }
 
-    /// Teclado 24-TET escultural em palco aberto (sem moldura retangular pesada ao redor)
+    /// Teclado 24-TET escultural em palco aberto com régua acústica de ébano, feltro carmesim e destaque tátil
     private func sculpturalMicrotonalKeyboard(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
-        GeometryReader { geo in
-            let w = max(360, geo.size.width)
-            let h = max(130, geo.size.height)
-            let whiteCount = CGFloat(whiteOffsets.count)
-            let keyW = w / whiteCount
-            let blackW = keyW * 0.56
-            let blackH = h * 0.58
-            let microW = keyW * 0.34
-            let microH = h * 0.36
+        VStack(spacing: 0) {
+            // Recessed Concert Keybed Rail (Brushed Ebony + Brass Hairline + Crimson Felt Strip)
+            ZStack(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 8)
+                    .fill(
+                        LinearGradient(
+                            colors: [p.luthier.ebonyLight, p.luthier.ebonyDark],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(p.brass.opacity(0.45)).frame(height: 1.0)
+                    }
+                Rectangle()
+                    .fill(p.luthier.rootGem.opacity(0.82))
+                    .frame(height: 2.2)
+            }
+            .frame(height: 11)
 
-            ZStack(alignment: .topLeading) {
-                HStack(spacing: 2) {
-                    ForEach(whiteOffsets, id: \.self) { off in
-                        let q = state.microOctaveBaseQ + off
+            GeometryReader { geo in
+                let w = max(360, geo.size.width)
+                let h = max(120, geo.size.height)
+                let whiteCount = CGFloat(whiteOffsets.count)
+                let keyW = w / whiteCount
+                let blackW = keyW * 0.56
+                let blackH = h * 0.58
+                let microW = keyW * 0.34
+                let microH = h * 0.36
+
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: 2) {
+                        ForEach(whiteOffsets, id: \.self) { off in
+                            let q = state.microOctaveBaseQ + off
+                            let rel = ((q - state.rootQ) % 24 + 24) % 24
+                            let inScale = entity.contains(quarterToneFromRoot: rel)
+                            let isRoot = rel == entity.activeRootOffsetQ
+                            let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
+
+                            Button {
+                                state.playNote(quarterTone: q)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Spacer()
+                                    if inScale {
+                                        Circle()
+                                            .fill(isRoot ? p.luthier.rootGem : p.accentBlue)
+                                            .frame(width: isRoot ? 11.5 : 8, height: isRoot ? 11.5 : 8)
+                                            .shadow(color: (isRoot ? p.luthier.rootGem : p.accentBlue).opacity(0.55), radius: 4)
+                                    }
+                                    Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
+                                        .font(.system(size: 10.5, weight: isRoot || isLastPlayed ? .heavy : .bold))
+                                        .foregroundStyle(isLastPlayed ? p.luthier.rootGemDark : Color(hex: 0x261E16))
+                                        .padding(.bottom, 8)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(
+                                    ZStack {
+                                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
+                                            .fill(LinearGradient(colors: [Color(hex: 0xFAF5EC), Color(hex: 0xE5DAC8), Color(hex: 0xD6C8B2)], startPoint: .top, endPoint: .bottom))
+                                        if isLastPlayed {
+                                            UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
+                                                .fill(LinearGradient(colors: [p.brass.opacity(0.32), p.brass.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+                                        }
+                                    }
+                                )
+                                .overlay(
+                                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
+                                        .stroke(isLastPlayed ? p.brass : (isRoot ? p.luthier.rootGem : Color.black.opacity(0.20)), lineWidth: isLastPlayed ? 2.2 : (isRoot ? 2.0 : 0.65))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    ForEach(blackKeys, id: \.q) { bk in
+                        let q = state.microOctaveBaseQ + bk.q
                         let rel = ((q - state.rootQ) % 24 + 24) % 24
                         let inScale = entity.contains(quarterToneFromRoot: rel)
                         let isRoot = rel == entity.activeRootOffsetQ
+                        let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
 
                         Button {
                             state.playNote(quarterTone: q)
@@ -794,89 +885,62 @@ struct MicroLabPortalView: View {
                                 Spacer()
                                 if inScale {
                                     Circle()
-                                        .fill(isRoot ? p.luthier.rootGem : p.accentBlue)
-                                        .frame(width: isRoot ? 11 : 8, height: isRoot ? 11 : 8)
+                                        .fill(isRoot ? p.luthier.rootGem : p.luthier.sadaf)
+                                        .frame(width: isRoot ? 8.5 : 7.0, height: isRoot ? 8.5 : 7.0)
+                                        .padding(.bottom, 6)
                                 }
-                                Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(Color(hex: 0x261E16))
-                                    .padding(.bottom, 8)
                             }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(width: blackW, height: blackH)
                             .background(
-                                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 4)
-                                    .fill(LinearGradient(colors: [Color(hex: 0xF8F3EA), Color(hex: 0xDFD5C3)], startPoint: .top, endPoint: .bottom))
+                                ZStack {
+                                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 2)
+                                        .fill(LinearGradient(colors: [p.luthier.ebonyLight, p.luthier.ebonyDark], startPoint: .top, endPoint: .bottom))
+                                    if isLastPlayed {
+                                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 2)
+                                            .fill(p.brass.opacity(0.30))
+                                    }
+                                }
                             )
                             .overlay(
-                                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 4)
-                                    .stroke(isRoot ? p.luthier.rootGem : Color.black.opacity(0.18), lineWidth: isRoot ? 2.0 : 0.6)
+                                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 2)
+                                    .stroke(isLastPlayed ? p.brass : (isRoot ? p.luthier.rosetteRing : Color.white.opacity(0.14)), lineWidth: isLastPlayed ? 2.0 : (isRoot ? 1.8 : 0.7))
                             )
+                            .shadow(color: isLastPlayed ? p.brass.opacity(0.45) : .black.opacity(0.45), radius: 5, y: 4)
                         }
                         .buttonStyle(.plain)
+                        .offset(x: bk.pos * keyW, y: 0)
                     }
-                }
 
-                ForEach(blackKeys, id: \.q) { bk in
-                    let q = state.microOctaveBaseQ + bk.q
-                    let rel = ((q - state.rootQ) % 24 + 24) % 24
-                    let inScale = entity.contains(quarterToneFromRoot: rel)
-                    let isRoot = rel == entity.activeRootOffsetQ
+                    ForEach(quarterKeys, id: \.q) { mk in
+                        let q = state.microOctaveBaseQ + mk.q
+                        let rel = ((q - state.rootQ) % 24 + 24) % 24
+                        let inScale = entity.contains(quarterToneFromRoot: rel)
+                        let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
 
-                    Button {
-                        state.playNote(quarterTone: q)
-                    } label: {
-                        VStack {
-                            Spacer()
-                            if inScale {
-                                Circle()
-                                    .fill(isRoot ? p.luthier.rootGem : p.luthier.sadaf)
-                                    .frame(width: 7.5, height: 7.5)
-                                    .padding(.bottom, 6)
+                        Button {
+                            state.playNote(quarterTone: q)
+                        } label: {
+                            VStack {
+                                Spacer()
+                                Text("½")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(Color(hex: 0xFFFDF8))
+                                    .padding(.bottom, 3)
                             }
+                            .frame(width: microW, height: microH)
+                            .background(
+                                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 5, bottomTrailingRadius: 5, topTrailingRadius: 2)
+                                    .fill(isLastPlayed ? p.brass : (inScale ? p.luthier.microGem : p.luthier.ebony.opacity(0.86)))
+                            )
+                            .overlay(
+                                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 5, bottomTrailingRadius: 5, topTrailingRadius: 2)
+                                    .stroke(isLastPlayed ? Color(hex: 0xFFFDF8) : (inScale ? p.luthier.sadaf : p.micro.opacity(0.40)), lineWidth: isLastPlayed ? 1.6 : (inScale ? 1.2 : 0.7))
+                            )
+                            .shadow(color: isLastPlayed ? p.brass.opacity(0.50) : .black.opacity(0.35), radius: 3, y: 2)
                         }
-                        .frame(width: blackW, height: blackH)
-                        .background(
-                            UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 3)
-                                .fill(LinearGradient(colors: [p.luthier.ebonyLight, p.luthier.ebonyDark], startPoint: .top, endPoint: .bottom))
-                        )
-                        .overlay(
-                            UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 3)
-                                .stroke(isRoot ? p.luthier.rosetteRing : Color.white.opacity(0.12), lineWidth: isRoot ? 1.8 : 0.7)
-                        )
-                        .shadow(color: .black.opacity(0.45), radius: 5, y: 4)
+                        .buttonStyle(.plain)
+                        .offset(x: mk.pos * keyW, y: 0)
                     }
-                    .buttonStyle(.plain)
-                    .offset(x: bk.pos * keyW, y: 0)
-                }
-
-                ForEach(quarterKeys, id: \.q) { mk in
-                    let q = state.microOctaveBaseQ + mk.q
-                    let rel = ((q - state.rootQ) % 24 + 24) % 24
-                    let inScale = entity.contains(quarterToneFromRoot: rel)
-
-                    Button {
-                        state.playNote(quarterTone: q)
-                    } label: {
-                        VStack {
-                            Spacer()
-                            Text("½")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(Color(hex: 0xFFFDF8))
-                                .padding(.bottom, 3)
-                        }
-                        .frame(width: microW, height: microH)
-                        .background(
-                            UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 5, bottomTrailingRadius: 5, topTrailingRadius: 2)
-                                .fill(inScale ? p.luthier.microGem : p.luthier.ebony.opacity(0.86))
-                        )
-                        .overlay(
-                            UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 5, bottomTrailingRadius: 5, topTrailingRadius: 2)
-                                .stroke(inScale ? p.luthier.sadaf : p.micro.opacity(0.40), lineWidth: inScale ? 1.2 : 0.7)
-                        )
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: mk.pos * keyW, y: 0)
                 }
             }
         }
@@ -890,12 +954,43 @@ struct MicroLabPortalView: View {
                 let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
                 let radius = min(sz.width, sz.height) * 0.40 * pulse
 
+                // Ambient compass aura
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: center.x - radius * 1.18, y: center.y - radius * 1.18, width: radius * 2.36, height: radius * 2.36)),
+                    with: .radialGradient(
+                        Gradient(colors: [p.brass.opacity(0.14), p.stageSpot.opacity(0.12), Color.clear]),
+                        center: center,
+                        startRadius: radius * 0.12,
+                        endRadius: radius * 1.18
+                    )
+                )
+
+                // Subtle cardinal crosshairs
+                var cross = Path()
+                cross.move(to: CGPoint(x: center.x - radius * 0.92, y: center.y))
+                cross.addLine(to: CGPoint(x: center.x + radius * 0.92, y: center.y))
+                cross.move(to: CGPoint(x: center.x, y: center.y - radius * 0.92))
+                cross.addLine(to: CGPoint(x: center.x, y: center.y + radius * 0.92))
+                ctx.stroke(cross, with: .color(p.line.opacity(0.24)), style: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
+
                 let outer = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                ctx.stroke(outer, with: .color(p.brass.opacity(0.62)), style: StrokeStyle(lineWidth: 1.4, dash: [4, 4]))
+                ctx.stroke(outer, with: .color(p.brass.opacity(0.68)), style: StrokeStyle(lineWidth: 1.4, dash: [4, 4]))
 
                 let innerR = radius * 0.65
                 let inner = Path(ellipseIn: CGRect(x: center.x - innerR, y: center.y - innerR, width: innerR * 2, height: innerR * 2))
                 ctx.stroke(inner, with: .color(p.micro.opacity(0.34)), lineWidth: 1)
+
+                // 24-TET perimeter graduation ticks (12-TET major vs 24-TET minor)
+                for tick in 0..<24 {
+                    let a = -Double.pi / 2.0 + (Double(tick) / 24.0) * 2.0 * Double.pi
+                    let isSemi = (tick % 2 == 0)
+                    let r0 = radius + (isSemi ? 2.0 : 3.5)
+                    let r1 = radius + (isSemi ? 7.5 : 5.5)
+                    var tp = Path()
+                    tp.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
+                    tp.addLine(to: CGPoint(x: center.x + cos(a) * r1, y: center.y + sin(a) * r1))
+                    ctx.stroke(tp, with: .color((isSemi ? p.brass : p.micro).opacity(isSemi ? 0.52 : 0.30)), lineWidth: isSemi ? 1.1 : 0.7)
+                }
 
                 var poly = Path()
                 for (idx, step) in entity.steps24.enumerated() {
@@ -904,8 +999,8 @@ struct MicroLabPortalView: View {
                     if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
                 }
                 poly.closeSubpath()
-                ctx.fill(poly, with: .color(p.brass.opacity(0.14)))
-                ctx.stroke(poly, with: .color(p.brass.opacity(0.85)), lineWidth: 1.7)
+                ctx.fill(poly, with: .color(p.brass.opacity(0.15)))
+                ctx.stroke(poly, with: .color(p.brass.opacity(0.88)), lineWidth: 1.7)
 
                 for step in 0..<24 {
                     let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
@@ -913,15 +1008,25 @@ struct MicroLabPortalView: View {
                     let inScale = entity.contains(quarterToneFromRoot: step)
                     let isRoot = step == entity.activeRootOffsetQ
                     let isMicro = step % 2 != 0
-                    let r: CGFloat = isRoot ? 8.0 : (inScale ? 6.0 : 2.6)
+                    let pcLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step)
+                    let isPlaying = state.lastPlayedHz > 0 && state.lastPlayedLabel.hasPrefix(pcLbl)
+                    let r: CGFloat = isRoot ? 8.2 : (inScale ? 6.0 : 2.6)
+                    if isPlaying && inScale {
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: pt.x - 13, y: pt.y - 13, width: 26, height: 26)),
+                            with: .radialGradient(Gradient(colors: [p.brass.opacity(0.45), Color.clear]), center: pt, startRadius: 2, endRadius: 13)
+                        )
+                    }
                     let dot = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
                     ctx.fill(dot, with: .color(isRoot ? p.luthier.rootGem : (inScale ? (isMicro ? p.luthier.microGem : p.ink) : p.muted.opacity(0.28))))
+                    if isRoot || isPlaying {
+                        ctx.stroke(dot, with: .color(p.brass), lineWidth: 1.4)
+                    }
 
                     if inScale {
-                        let lblPt = CGPoint(x: center.x + cos(angle) * (radius + 15), y: center.y + sin(angle) * (radius + 15))
-                        let lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step)
+                        let lblPt = CGPoint(x: center.x + cos(angle) * (radius + 17), y: center.y + sin(angle) * (radius + 17))
                         ctx.draw(
-                            Text(lbl).font(.system(size: 9.5, weight: .bold)).foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)),
+                            Text(pcLbl).font(.system(size: 9.5, weight: .bold)).foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)),
                             at: lblPt
                         )
                     }
