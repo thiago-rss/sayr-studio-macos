@@ -2,25 +2,32 @@ import SwiftUI
 
 struct StudioWorkbenchView: View {
     @ObservedObject var state: StudioState
-    var instrumentKind: PortalKind // .oud or .fretlab
+    var instrumentKind: PortalKind // .oud, .fretlab, or .microlab
+    var onCollapse: (() -> Void)? = nil
 
     var body: some View {
         let p = state.palette
         let arch = state.architecture
-        let contentHeight = max(165, state.workbenchHeight - 40)
+        let contentHeight = max(172, state.workbenchHeight - 44)
+        let sheetRadius: CGFloat = arch.cardRadius == 0 ? 0 : max(20, min(28, arch.cardRadius + 10))
+        let entity = state.activeEntity
 
         VStack(spacing: 0) {
-            // Clean Web-Parity Deck Tab Bar: 3 Core Theory Tabs + 1 Compact Tools Menu
+            // Web Smoke & Mirrors .deck-header: Transparent pill tabs + italic serif status + collapse pill
             HStack(spacing: 6) {
-                ForEach(WorkbenchTab.allCases.filter(\.isCoreTheory)) { tab in
-                    tabButton(tab, palette: p, arch: arch)
+                // Core 3 editorial tabs (transparent container, glass active pill)
+                HStack(spacing: 4) {
+                    ForEach(WorkbenchTab.allCases.filter(\.isCoreTheory)) { tab in
+                        tabPill(tab, palette: p, arch: arch)
+                    }
                 }
 
                 Rectangle()
-                    .fill(p.lineStrong.opacity(0.6))
+                    .fill(p.line.opacity(0.42))
                     .frame(width: 1, height: 18)
-                    .padding(.horizontal, 3)
+                    .padding(.horizontal, 4)
 
+                // Compact Tools Menu (ghost glass pill)
                 let isToolActive = !state.activeWorkbenchTab.isCoreTheory
                 Menu {
                     ForEach(WorkbenchTab.allCases.filter { !$0.isCoreTheory }) { tab in
@@ -38,59 +45,85 @@ struct StudioWorkbenchView: View {
                         Image(systemName: isToolActive ? state.activeWorkbenchTab.icon : "wrench.and.screwdriver")
                             .font(.system(size: 10.5))
                         Text(isToolActive ? state.activeWorkbenchTab.title : "Ferramentas")
-                            .font(.system(size: 11, weight: isToolActive ? .bold : .medium))
+                            .font(.system(size: 11.5, weight: isToolActive ? .semibold : .medium))
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .opacity(0.75)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
                     .background(
-                        RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
-                            .fill(isToolActive ? p.accentBlue : p.elevated.opacity(0.85))
+                        Capsule()
+                            .fill(isToolActive ? p.accentBlue.opacity(p.isLight ? 0.16 : 0.20) : Color.clear)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
-                            .stroke(isToolActive ? p.accentBlue : p.line, lineWidth: 1)
+                        Capsule()
+                            .stroke(isToolActive ? p.accentBlue.opacity(0.58) : p.line.opacity(0.32), lineWidth: 0.9)
                     )
-                    .foregroundStyle(isToolActive ? p.ground : p.ink)
+                    .foregroundStyle(isToolActive ? p.accentBlue : p.muted)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 if state.highlightedChordId != nil {
-                    Button("Limpar Acorde") {
+                    Button {
                         state.clearChordHighlight()
+                    } label: {
+                        Label("Limpar Acorde", systemImage: "xmark.circle")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(p.panel.opacity(0.45)))
+                            .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.8))
+                            .foregroundStyle(p.muted)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
 
+                // Web .deck-mini-status (italic serif active entity + root)
+                HStack(spacing: 8) {
+                    Rectangle()
+                        .fill(p.line.opacity(0.38))
+                        .frame(width: 1, height: 16)
+
+                    Text("\(entity.title) · \(state.currentRoot.label)")
+                        .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(p.muted)
+                        .lineLimit(1)
+                }
+
+                // Compact pill collapse button
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
-                        state.workbenchOpen = false
+                        if let onCollapse = onCollapse {
+                            onCollapse()
+                        } else {
+                            state.workbenchOpen = false
+                        }
                     }
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(p.muted)
-                        .padding(5)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(p.panel.opacity(p.isLight ? 0.45 : 0.34)))
+                        .overlay(Circle().stroke(p.line.opacity(0.38), lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
                 .help("Recolher bloco teórico")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(p.panel.opacity(0.94))
-            .overlay(alignment: .top) {
-                SayrPurflingLine(palette: p, height: 1.5, opacity: 0.65)
-            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(p.line).frame(height: 1)
+                Rectangle()
+                    .fill(p.line.opacity(0.34))
+                    .frame(height: 0.8)
+                    .padding(.horizontal, 14)
             }
 
-            // Tab Content Body (Resizable via Workbench Handle)
+            // Editorial Notebook Body (.deck-body)
             Group {
                 switch state.activeWorkbenchTab {
                 case .about:
@@ -111,44 +144,93 @@ struct StudioWorkbenchView: View {
                     motifStudioPanel(palette: p, arch: arch)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
             .frame(height: contentHeight)
-            .background(p.panel.opacity(0.88))
         }
+        .background(
+            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            p.panel.opacity(p.isLight ? 0.82 : 0.68),
+                            p.elevated.opacity(p.isLight ? 0.68 : 0.54)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: sheetRadius, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            p.isLight ? Color.white.opacity(0.75) : Color.white.opacity(0.14),
+                            p.line.opacity(0.45)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.9
+                )
+        )
+        .shadow(color: p.stageShadow.opacity(p.isLight ? 0.22 : 0.45), radius: 22, y: 10)
     }
 
-    private func tabButton(_ tab: WorkbenchTab, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+    private func tabPill(_ tab: WorkbenchTab, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let active = state.activeWorkbenchTab == tab
+        let pillRadius: CGFloat = arch.controlRadius == 999 ? 999 : max(6, arch.controlRadius)
         return Button {
-            state.activeWorkbenchTab = tab
+            withAnimation(.easeOut(duration: 0.14)) {
+                state.activeWorkbenchTab = tab
+            }
             if tab == .earTrainer && state.earQuestion == nil {
                 state.nextEarQuestion()
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 5.5) {
                 Image(systemName: tab.icon)
                     .font(.system(size: 10.5))
+                    .foregroundStyle(active ? p.brass : p.muted.opacity(0.85))
                 Text(tab.title)
-                    .font(.system(size: 11, weight: active ? .bold : .medium))
+                    .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                     .lineLimit(1)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
             .background(
-                RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
-                    .fill(active ? (tab.isCoreTheory ? p.brass : p.accentBlue) : p.elevated.opacity(0.80))
+                RoundedRectangle(cornerRadius: pillRadius, style: .continuous)
+                    .fill(active ? p.brass.opacity(p.isLight ? 0.16 : 0.15) : Color.clear)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
-                    .stroke(active ? (tab.isCoreTheory ? p.brass : p.accentBlue) : p.line, lineWidth: 1)
+                RoundedRectangle(cornerRadius: pillRadius, style: .continuous)
+                    .stroke(active ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.9)
             )
-            .foregroundStyle(active ? p.ground : p.ink)
+            .foregroundStyle(active ? p.ink : p.muted)
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Core Tab 1: Sobre a Entidade Ativa (Web .studio-deck parity · 5-Entity Aware)
+    private func glassSubCard<Content: View>(
+        palette p: SayrPalette,
+        arch: SayrArchitecture,
+        highlighted: Bool = false,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let r: CGFloat = arch.cardRadius == 0 ? 0 : max(10, min(16, arch.cardRadius))
+        return content()
+            .background(
+                RoundedRectangle(cornerRadius: r, style: .continuous)
+                    .fill(highlighted ? p.brass.opacity(p.isLight ? 0.18 : 0.16) : p.panel.opacity(p.isLight ? 0.44 : 0.30))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: r, style: .continuous)
+                    .stroke(highlighted ? p.brass.opacity(0.65) : p.line.opacity(0.36), lineWidth: highlighted ? 1.1 : 0.8)
+            )
+    }
+
+    // MARK: - Core Tab 1: Sobre a Entidade Ativa (Editorial Notebook .deck-theory-grid)
 
     private func aboutScalePanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let entity = state.activeEntity
@@ -157,37 +239,38 @@ struct StudioWorkbenchView: View {
         let descDiffers = entity.mode == .maqam && m.intervalsDesc24 != m.steps24
 
         return ScrollView(.vertical, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                // Left: Character & Identity
-                VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top, spacing: 18) {
+                // Left: Editorial Title, Narrative Prose & Metadata Pills
+                VStack(alignment: .leading, spacing: 9) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(entity.title)
-                            .font(.system(size: 15.5, weight: .bold, design: arch.headingDesign))
+                            .font(.system(size: 19, weight: .semibold, design: arch.headingDesign))
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
-                        Text("· \(state.currentRoot.label)")
-                            .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        Text("em \(state.currentRoot.label)")
+                            .font(.system(size: 13.5, weight: .medium, design: .serif).italic())
                             .foregroundStyle(p.brass)
                         Spacer()
                         Button {
                             state.playSayrPreview()
                         } label: {
                             Label("Ouvir", systemImage: "play.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(p.brass))
-                                .foregroundStyle(p.ground)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(p.brass.opacity(0.18)))
+                                .overlay(Capsule().stroke(p.brass.opacity(0.58), lineWidth: 0.9))
+                                .foregroundStyle(p.brass)
                         }
                         .buttonStyle(.plain)
                     }
 
                     Text(entity.description)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12))
                         .foregroundStyle(p.muted)
-                        .lineSpacing(2)
+                        .lineSpacing(3)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         metaPill(kicker: "Tônica", value: state.currentRoot.label, color: p.luthier.rootGem, palette: p)
                         metaPill(kicker: entity.mode == .chord ? "Apoio" : "Dominante", value: ghammazLabel, color: p.luthier.ghammazGem, palette: p)
                     }
@@ -197,8 +280,8 @@ struct StudioWorkbenchView: View {
                             state.entityMode = .maqam
                             state.modulateTo(bridgeId)
                         } label: {
-                            Label("Explorar ponte: \(bridgeLabel)", systemImage: "arrow.right.circle.fill")
-                                .font(.system(size: 10.5, weight: .semibold))
+                            Label("Explorar ponte: \(bridgeLabel)", systemImage: "arrow.right.circle")
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(p.accentBlue)
                         }
                         .buttonStyle(.plain)
@@ -211,26 +294,26 @@ struct StudioWorkbenchView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Text("Cadência:")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.system(size: 10.5, weight: .medium))
                                     .foregroundStyle(p.muted)
                                 Text(cad.steps.map(\.roman).joined(separator: " → "))
-                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(p.accentBlue)
                             }
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(minWidth: 195, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 210, maxWidth: .infinity, alignment: .leading)
 
-                Divider().overlay(p.line)
+                Rectangle().fill(p.line.opacity(0.32)).frame(width: 0.8)
 
-                // Center: Structural Blocks / Cadence Progression / Bridge Context
-                VStack(alignment: .leading, spacing: 6) {
+                // Center: Structural Blocks / Cadence Progression
+                VStack(alignment: .leading, spacing: 7) {
                     if entity.mode == .cadence, let cad = entity.cadence {
                         Text("PROGRESSÃO INTERATIVA")
                             .font(.system(size: 9.5, weight: .bold))
-                            .tracking(1.1)
+                            .tracking(1.2)
                             .foregroundStyle(p.brass)
 
                         ForEach(Array(cad.steps.enumerated()), id: \.offset) { sIdx, step in
@@ -240,26 +323,32 @@ struct StudioWorkbenchView: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Text(step.roman)
-                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(isActive ? p.ground : p.brass)
-                                        .frame(width: 40, alignment: .leading)
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(isActive ? p.brass : p.ink)
+                                        .frame(width: 42, alignment: .leading)
                                     Text(step.role)
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(isActive ? p.ground.opacity(0.92) : p.ink)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(p.muted)
                                         .lineLimit(1)
                                     Spacer()
                                 }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(isActive ? p.brass : p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(isActive ? p.brass : p.line, lineWidth: 1))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isActive ? p.brass.opacity(0.16) : p.panel.opacity(p.isLight ? 0.42 : 0.28))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(isActive ? p.brass.opacity(0.62) : p.line.opacity(0.32), lineWidth: 0.85)
+                                )
                             }
                             .buttonStyle(.plain)
                         }
                     } else if entity.mode == .maqam {
                         Text("BLOCOS ESTRUTURAIS")
                             .font(.system(size: 9.5, weight: .bold))
-                            .tracking(1.1)
+                            .tracking(1.2)
                             .foregroundStyle(p.brass)
 
                         blockCard(tag: "Inferior", text: m.lowerJins, palette: p, arch: arch)
@@ -272,7 +361,7 @@ struct StudioWorkbenchView: View {
                     } else {
                         Text("ESTRUTURA & FÓRMULA")
                             .font(.system(size: 9.5, weight: .bold))
-                            .tracking(1.1)
+                            .tracking(1.2)
                             .foregroundStyle(p.brass)
 
                         blockCard(tag: entity.mode.label, text: entity.subtitle, palette: p, arch: arch)
@@ -284,18 +373,18 @@ struct StudioWorkbenchView: View {
                         )
                     }
                 }
-                .frame(minWidth: 185, maxWidth: 265, alignment: .leading)
+                .frame(minWidth: 190, maxWidth: 265, alignment: .leading)
 
-                Divider().overlay(p.line)
+                Rectangle().fill(p.line.opacity(0.32)).frame(width: 0.8)
 
                 // Right: Exact Pitch Degrees & Microtonal Cents Deviations
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     Text("GRAUS & CENTS (24-TET)")
                         .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.1)
+                        .tracking(1.2)
                         .foregroundStyle(p.micro)
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 5)], spacing: 5) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 6)], spacing: 6) {
                         ForEach(Array(entity.steps24.enumerated()), id: \.offset) { idx, q in
                             let note = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + q)
                             let deg = idx < entity.degrees.count ? entity.degrees[idx] : "\(idx + 1)"
@@ -304,62 +393,69 @@ struct StudioWorkbenchView: View {
                             Button {
                                 state.playNote(quarterTone: 120 + state.rootQ + q, velocity: 0.85, recordToMotif: false)
                             } label: {
-                                VStack(spacing: 1) {
+                                VStack(spacing: 1.5) {
                                     Text(deg)
-                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                                         .foregroundStyle(p.muted)
                                     Text(note)
-                                        .font(.system(size: 11.5, weight: .bold, design: arch.headingDesign))
+                                        .font(.system(size: 12, weight: .bold, design: arch.headingDesign))
                                         .foregroundStyle(isMicro ? p.micro : p.ink)
                                     Text(dev == 0 ? "\(q * 50)¢" : String(format: "%+.0f¢", dev))
                                         .font(.system(size: 8.5, design: .monospaced))
                                         .foregroundStyle(dev == 0 ? p.muted : p.brass)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(isMicro ? p.micro.opacity(0.6) : p.line, lineWidth: 1))
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(p.panel.opacity(p.isLight ? 0.46 : 0.30))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(isMicro ? p.micro.opacity(0.55) : p.line.opacity(0.35), lineWidth: 0.85)
+                                )
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .frame(minWidth: 185, maxWidth: 260, alignment: .leading)
+                .frame(minWidth: 190, maxWidth: 265, alignment: .leading)
             }
         }
     }
 
     private func metaPill(kicker: String, value: String, color: Color, palette p: SayrPalette) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 4.5) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text("\(kicker):")
-                .font(.system(size: 9.5))
+                .font(.system(size: 10))
                 .foregroundStyle(p.muted)
             Text(value)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(p.ink)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3.5)
-        .background(Capsule().fill(p.elevated))
-        .overlay(Capsule().stroke(p.line, lineWidth: 0.8))
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(p.panel.opacity(p.isLight ? 0.50 : 0.34)))
+        .overlay(Capsule().stroke(p.line.opacity(0.38), lineWidth: 0.8))
     }
 
     private func blockCard(tag: String, text: String, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(tag.uppercased())
-                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(p.accentBlue)
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(p.ink)
-                .lineLimit(2)
+        glassSubCard(palette: p, arch: arch) {
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(tag.uppercased())
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.accentBlue)
+                Text(text)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
     }
 
     // MARK: - Core Tab 2: Escalas Vizinhas (Modulation Bridges)
@@ -381,73 +477,87 @@ struct StudioWorkbenchView: View {
             }
             .prefix(10)
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("ESCALAS VIZINHAS & PONTES DE MODULAÇÃO · A PARTIR DE \(current.name.uppercased())")
+                Text("ESCALAS VIZINHAS & PONTES DE MODULAÇÃO · \(current.name.uppercased())")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.brass)
                 Spacer()
-                Text("Clique para modular imediatamente ou ative 'Comparar' para ver as notas pivô no braço")
-                    .font(.system(size: 10))
+                Text("Clique para modular ou ative 'Comparar' para destacar pivôs no braço")
+                    .font(.system(size: 10.5))
                     .foregroundStyle(p.muted)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     ForEach(Array(ranked), id: \.maqam.id) { item in
                         let isOverlay = state.showIntiqalOverlay && state.intiqalTargetMaqamId == item.maqam.id
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(item.maqam.name)
-                                    .font(.system(size: 13.5, weight: .bold, design: arch.headingDesign))
-                                    .foregroundStyle(p.ink)
+                        glassSubCard(palette: p, arch: arch, highlighted: isOverlay) {
+                            VStack(alignment: .leading, spacing: 5.5) {
+                                HStack {
+                                    Text(item.maqam.name)
+                                        .font(.system(size: 14, weight: .semibold, design: arch.headingDesign))
+                                        .foregroundStyle(p.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(item.shared.count)/\(current.steps24.count)")
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(p.statusOk)
+                                        .padding(.horizontal, 6.5)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(p.statusOk.opacity(0.15)))
+                                }
+
+                                Text(item.maqam.ajnas)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(p.muted)
                                     .lineLimit(1)
-                                Spacer()
-                                Text("\(item.shared.count)/\(current.steps24.count)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(p.statusOk)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(p.statusOk.opacity(0.16)))
-                            }
 
-                            Text(item.maqam.ajnas)
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
+                                Text("Pivôs: " + item.shared.map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · "))
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(p.brass)
+                                    .lineLimit(1)
 
-                            Text("Pivôs: " + item.shared.map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · "))
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(p.brass)
-                                .lineLimit(1)
+                                Spacer(minLength: 2)
 
-                            Spacer(minLength: 2)
-
-                            HStack(spacing: 6) {
-                                Button("Modular") {
-                                    state.modulateTo(item.maqam.id)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(p.brass)
-                                .controlSize(.mini)
-
-                                Button(isOverlay ? "Comparando" : "Comparar") {
-                                    if isOverlay {
-                                        state.showIntiqalOverlay = false
-                                    } else {
-                                        state.intiqalTargetMaqamId = item.maqam.id
-                                        state.showIntiqalOverlay = true
+                                HStack(spacing: 6) {
+                                    Button {
+                                        state.modulateTo(item.maqam.id)
+                                    } label: {
+                                        Text("Modular")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 4)
+                                            .background(Capsule().fill(p.brass.opacity(0.18)))
+                                            .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                                            .foregroundStyle(p.brass)
                                     }
-                                    state.persistPrefs()
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        if isOverlay {
+                                            state.showIntiqalOverlay = false
+                                        } else {
+                                            state.intiqalTargetMaqamId = item.maqam.id
+                                            state.showIntiqalOverlay = true
+                                        }
+                                        state.persistPrefs()
+                                    } label: {
+                                        Text(isOverlay ? "Comparando" : "Comparar")
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 4)
+                                            .background(Capsule().fill(isOverlay ? p.accentBlue.opacity(0.18) : Color.clear))
+                                            .overlay(Capsule().stroke(isOverlay ? p.accentBlue.opacity(0.55) : p.line.opacity(0.45), lineWidth: 0.8))
+                                            .foregroundStyle(isOverlay ? p.accentBlue : p.muted)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
                             }
+                            .padding(12)
+                            .frame(width: 214, height: 120, alignment: .leading)
                         }
-                        .padding(11)
-                        .frame(width: 210, height: 118, alignment: .leading)
-                        .sayrCardSurface(palette: p, arch: arch, highlighted: isOverlay, showPurfling: !isOverlay)
                     }
                 }
                 .padding(.vertical, 2)
@@ -461,7 +571,7 @@ struct StudioWorkbenchView: View {
         let m = state.currentMaqam
         let phrases = m.sayrPhrases
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("GUIA DE ESTUDOS & FRASEADO · \(m.name.uppercased()) (\(state.currentRoot.label))")
                     .font(.system(size: 9.5, weight: .bold))
@@ -473,78 +583,84 @@ struct StudioWorkbenchView: View {
                 } label: {
                     Label("Abrir 14 Dossiês Completos", systemImage: "book.closed")
                         .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.panel.opacity(0.45)))
+                        .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.8))
+                        .foregroundStyle(p.ink)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
             }
 
             if phrases.isEmpty {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Estudo guiado de \(m.name)")
-                            .font(.system(size: 14, weight: .bold, design: arch.headingDesign))
-                            .foregroundStyle(p.ink)
-                        Text("Explore a estrutura \(m.lowerJins). Comece ouvindo a escala completa e depois pratique a improvisação em torno do grau dominante (\(MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + m.ghammazQ))).")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(p.muted)
+                glassSubCard(palette: p, arch: arch) {
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Estudo guiado de \(m.name)")
+                                .font(.system(size: 15, weight: .semibold, design: arch.headingDesign))
+                                .foregroundStyle(p.ink)
+                            Text("Explore a estrutura \(m.lowerJins). Comece ouvindo a escala completa e depois pratique a improvisação em torno do grau dominante (\(MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + m.ghammazQ))).")
+                                .font(.system(size: 12))
+                                .foregroundStyle(p.muted)
+                                .lineSpacing(2.5)
+                        }
+                        Spacer()
+                        Button {
+                            state.playSayrPreview()
+                        } label: {
+                            Label("Ouvir Escala Completa", systemImage: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(p.brass))
+                                .foregroundStyle(p.ground)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    Spacer()
-                    Button {
-                        state.playSayrPreview()
-                    } label: {
-                        Label("Ouvir Escala Completa", systemImage: "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
-                            .foregroundStyle(p.ground)
-                    }
-                    .buttonStyle(.plain)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(phrases) { phrase in
                             let isPlaying = state.playingPhraseId == phrase.id
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(phrase.title)
-                                        .font(.system(size: 12.5, weight: .bold, design: arch.headingDesign))
-                                        .foregroundStyle(isPlaying ? p.ground : p.ink)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: isPlaying ? "waveform" : "play.circle.fill")
-                                        .font(.system(size: 14))
-                                        .foregroundStyle(isPlaying ? p.ground : p.brass)
-                                }
+                            glassSubCard(palette: p, arch: arch, highlighted: isPlaying) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text(phrase.title)
+                                            .font(.system(size: 13, weight: .semibold, design: arch.headingDesign))
+                                            .foregroundStyle(isPlaying ? p.brass : p.ink)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Image(systemName: isPlaying ? "waveform" : "play.circle")
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(p.brass)
+                                    }
 
-                                Text(phrase.summary)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(isPlaying ? p.ground.opacity(0.92) : p.muted)
-                                    .lineLimit(2)
+                                    Text(phrase.summary)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(p.muted)
+                                        .lineLimit(2)
 
-                                Spacer(minLength: 0)
+                                    Spacer(minLength: 0)
 
-                                HStack(spacing: 4) {
-                                    ForEach(Array(phrase.steps.prefix(8).enumerated()), id: \.offset) { sIdx, step in
-                                        let isStepNow = isPlaying && state.activePhraseStepIndex == sIdx
-                                        let lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step.intervalQ)
-                                        Text(lbl)
-                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 2)
-                                            .background(RoundedRectangle(cornerRadius: 4).fill(isStepNow ? p.ink : (isPlaying ? p.ground.opacity(0.24) : p.elevated)))
-                                            .foregroundStyle(isStepNow ? p.brass : (isPlaying ? p.ground : (step.accent ? p.brass : p.muted)))
+                                    HStack(spacing: 4) {
+                                        ForEach(Array(phrase.steps.prefix(8).enumerated()), id: \.offset) { sIdx, step in
+                                            let isStepNow = isPlaying && state.activePhraseStepIndex == sIdx
+                                            let lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step.intervalQ)
+                                            Text(lbl)
+                                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                                .padding(.horizontal, 5.5)
+                                                .padding(.vertical, 2.5)
+                                                .background(Capsule().fill(isStepNow ? p.brass : p.panel.opacity(0.55)))
+                                                .foregroundStyle(isStepNow ? p.ground : (step.accent ? p.brass : p.muted))
+                                        }
                                     }
                                 }
+                                .padding(12)
+                                .frame(width: 284, height: 118, alignment: .leading)
                             }
-                            .padding(12)
-                            .frame(width: 280, height: 118, alignment: .leading)
-                            .background(isPlaying ? AnyView(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.brass)) : AnyView(Color.clear))
-                            .sayrCardSurface(palette: p, arch: arch, highlighted: isPlaying, showPurfling: !isPlaying)
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 state.playSayrPhrase(phrase)
@@ -561,7 +677,7 @@ struct StudioWorkbenchView: View {
 
     private func chordsPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let chords = MicrotonalTheory.modalChords(for: state.currentMaqam, rootQ: state.rootQ)
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("HARMONIA MODAL & VOICINGS QUARTAIS · \(state.currentMaqam.name.uppercased()) (\(state.currentRoot.label))")
                     .font(.system(size: 9.5, weight: .bold))
@@ -574,34 +690,34 @@ struct StudioWorkbenchView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 9) {
                     ForEach(chords) { chord in
                         let selected = state.highlightedChordId == chord.id
                         Button {
                             state.selectAndPlayChord(chord)
                         } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(chord.degreeRoman)
-                                        .font(.system(size: 11, weight: .bold, design: arch.headingDesign))
-                                        .foregroundStyle(selected ? p.ground : p.brass)
-                                    Spacer()
-                                    Image(systemName: "speaker.wave.2.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(selected ? p.ground : p.muted)
+                            glassSubCard(palette: p, arch: arch, highlighted: selected) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack {
+                                        Text(chord.degreeRoman)
+                                            .font(.system(size: 11.5, weight: .bold, design: arch.headingDesign))
+                                            .foregroundStyle(p.brass)
+                                        Spacer()
+                                        Image(systemName: "speaker.wave.2")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(selected ? p.brass : p.muted)
+                                    }
+                                    Text(chord.name)
+                                        .font(.system(size: 13.5, weight: .semibold, design: arch.headingDesign))
+                                        .foregroundStyle(p.ink)
+                                        .lineLimit(1)
+                                    Text(chord.relSteps24.map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · "))
+                                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(p.muted)
                                 }
-                                Text(chord.name)
-                                    .font(.system(size: 13, weight: .bold, design: arch.headingDesign))
-                                    .foregroundStyle(selected ? p.ground : p.ink)
-                                    .lineLimit(1)
-                                Text(chord.relSteps24.map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · "))
-                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(selected ? p.ground.opacity(0.9) : p.muted)
+                                .padding(12)
+                                .frame(width: 146, height: 104, alignment: .leading)
                             }
-                            .padding(11)
-                            .frame(width: 142, height: 104, alignment: .leading)
-                            .background(selected ? AnyView(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.brass)) : AnyView(Color.clear))
-                            .sayrCardSurface(palette: p, arch: arch, highlighted: selected, showPurfling: !selected)
                         }
                         .buttonStyle(.plain)
                     }
@@ -622,8 +738,8 @@ struct StudioWorkbenchView: View {
                     .foregroundStyle(p.brass)
 
                 HStack(spacing: 6) {
-                    modeButton(id: "maqam", label: "Reconhecer Maqam", palette: p, arch: arch)
-                    modeButton(id: "interval", label: "Intervalos 24-TET", palette: p, arch: arch)
+                    modeButton(id: "maqam", label: "Reconhecer Maqam", palette: p)
+                    modeButton(id: "interval", label: "Intervalos 24-TET", palette: p)
                 }
 
                 HStack(spacing: 8) {
@@ -631,10 +747,10 @@ struct StudioWorkbenchView: View {
                         state.replayEarQuestion()
                     } label: {
                         Label("Ouvir Novamente", systemImage: "play.circle.fill")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .padding(.horizontal, 11)
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                            .background(Capsule().fill(p.brass))
                             .foregroundStyle(p.ground)
                     }
                     .buttonStyle(.plain)
@@ -660,7 +776,7 @@ struct StudioWorkbenchView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(state.earQuestion?.promptTitle ?? "Clique em 'Ouvir Novamente' para iniciar o desafio")
-                    .font(.system(size: 13.5, weight: .semibold, design: arch.headingDesign))
+                    .font(.system(size: 14, weight: .semibold, design: arch.headingDesign))
                     .foregroundStyle(p.ink)
 
                 if let q = state.earQuestion {
@@ -670,12 +786,13 @@ struct StudioWorkbenchView: View {
                             Button {
                                 state.submitEarAnswer(opt.id)
                             } label: {
-                                Text(opt.label)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .foregroundStyle(p.ink)
-                                    .sayrCardSurface(palette: p, arch: arch, highlighted: false, showPurfling: false)
+                                glassSubCard(palette: p, arch: arch) {
+                                    Text(opt.label)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .foregroundStyle(p.ink)
+                                }
                             }
                             .buttonStyle(.plain)
                         }
@@ -686,7 +803,7 @@ struct StudioWorkbenchView: View {
         }
     }
 
-    private func modeButton(id: String, label: String, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+    private func modeButton(id: String, label: String, palette p: SayrPalette) -> some View {
         let active = state.earTrainerMode == id
         return Button {
             state.earTrainerMode = id
@@ -694,10 +811,11 @@ struct StudioWorkbenchView: View {
         } label: {
             Text(label)
                 .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 8).fill(active ? p.micro : p.elevated))
-                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4.5)
+                .background(Capsule().fill(active ? p.micro.opacity(0.22) : Color.clear))
+                .overlay(Capsule().stroke(active ? p.micro.opacity(0.65) : p.line.opacity(0.38), lineWidth: 0.85))
+                .foregroundStyle(active ? p.micro : p.muted)
         }
         .buttonStyle(.plain)
     }
@@ -710,7 +828,7 @@ struct StudioWorkbenchView: View {
         let cents = latest?.centsDeviation ?? 0.0
         let hw = state.audioHardware
 
-        return HStack(spacing: 14) {
+        return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     Text("AFINADOR · \(tuning.name.uppercased())")
@@ -723,10 +841,10 @@ struct StudioWorkbenchView: View {
                     } label: {
                         Label(state.micListening ? "Mic Ativo" : "Mic", systemImage: state.micListening ? "mic.fill" : "mic")
                             .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2.5)
-                            .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.25) : p.elevated))
-                            .overlay(Capsule().stroke(state.micListening ? p.statusDanger : p.lineStrong, lineWidth: 1))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.22) : p.panel.opacity(0.45)))
+                            .overlay(Capsule().stroke(state.micListening ? p.statusDanger : p.line.opacity(0.45), lineWidth: 0.85))
                             .foregroundStyle(p.ink)
                     }
                     .buttonStyle(.plain)
@@ -752,8 +870,8 @@ struct StudioWorkbenchView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.lineStrong, lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(p.panel.opacity(p.isLight ? 0.45 : 0.30)))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(p.line.opacity(0.38), lineWidth: 0.8))
                         }
                         .buttonStyle(.plain)
                     }
@@ -768,11 +886,11 @@ struct StudioWorkbenchView: View {
                             } label: {
                                 Text(prof.name)
                                     .font(.system(size: 10, weight: active ? .bold : .medium))
-                                    .padding(.horizontal, 8)
+                                    .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.micro : p.line, lineWidth: 1))
-                                    .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                                    .background(Capsule().fill(active ? p.micro.opacity(0.20) : Color.clear))
+                                    .overlay(Capsule().stroke(active ? p.micro.opacity(0.60) : p.line.opacity(0.36), lineWidth: 0.8))
+                                    .foregroundStyle(active ? p.micro : p.muted)
                             }
                             .buttonStyle(.plain)
                         }
@@ -790,7 +908,7 @@ struct StudioWorkbenchView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Divider().overlay(p.line)
+            Rectangle().fill(p.line.opacity(0.32)).frame(width: 0.8)
 
             VStack(alignment: .leading, spacing: 7) {
                 Text("MOTOR SAYRDSP CORE · MODELAGEM FÍSICA")
@@ -810,9 +928,9 @@ struct StudioWorkbenchView: View {
                                 .font(.system(size: 10.5, weight: active ? .bold : .medium))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.brass : p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.brass : p.line, lineWidth: 1))
-                                .foregroundStyle(active ? p.ground : p.ink)
+                                .background(Capsule().fill(active ? p.brass.opacity(0.20) : Color.clear))
+                                .overlay(Capsule().stroke(active ? p.brass.opacity(0.60) : p.line.opacity(0.36), lineWidth: 0.8))
+                                .foregroundStyle(active ? p.brass : p.muted)
                         }
                         .buttonStyle(.plain)
                     }
@@ -862,7 +980,7 @@ struct StudioWorkbenchView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Divider().overlay(p.line)
+            Rectangle().fill(p.line.opacity(0.32)).frame(width: 0.8)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -902,24 +1020,24 @@ struct StudioWorkbenchView: View {
                                 .font(.system(size: 10, weight: active ? .bold : .medium, design: .monospaced))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.micro : p.line, lineWidth: 1))
-                                .foregroundStyle(active ? Color(hex: 0xFFFDF8) : p.ink)
+                                .background(Capsule().fill(active ? p.micro.opacity(0.20) : Color.clear))
+                                .overlay(Capsule().stroke(active ? p.micro.opacity(0.60) : p.line.opacity(0.36), lineWidth: 0.8))
+                                .foregroundStyle(active ? p.micro : p.muted)
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Button {
                         state.loadCustomIRPanel()
                     } label: {
                         Label(state.customIRName != nil ? "Trocar IR" : "IR .wav", systemImage: "waveform.badge.plus")
                             .font(.system(size: 9.5, weight: .semibold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.45), lineWidth: 1))
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(p.panel.opacity(0.45)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.45), lineWidth: 0.8))
                             .foregroundStyle(p.ink)
                     }
                     .buttonStyle(.plain)
@@ -930,10 +1048,10 @@ struct StudioWorkbenchView: View {
                         Label("Mixer/EQ", systemImage: "slider.vertical.3")
                             .font(.system(size: 9.5, weight: .semibold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.brass.opacity(0.18)))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.55), lineWidth: 1))
-                            .foregroundStyle(p.ink)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(p.brass.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                            .foregroundStyle(p.brass)
                     }
                     .buttonStyle(.plain)
                 }
@@ -952,43 +1070,43 @@ struct StudioWorkbenchView: View {
             ("4. Cadência", "Descida resolutiva de volta à tônica.")
         ]
 
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 7) {
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("REPERTÓRIO EXECUTÁVEL · FRASES, IMPROVISAÇÃO & FUSÃO")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.brass)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 9) {
                         ForEach(MicrotonalTheory.repertoirePhrases) { phrase in
                             let isPlaying = state.playingPhraseId == phrase.id
                             Button {
                                 state.playRepertoirePhrase(phrase)
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(phrase.category.uppercased())
-                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(isPlaying ? p.ground : p.brass)
-                                        Spacer()
-                                        Image(systemName: isPlaying ? "waveform" : "play.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(isPlaying ? p.ground : p.muted)
+                                glassSubCard(palette: p, arch: arch, highlighted: isPlaying) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            Text(phrase.category.uppercased())
+                                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(p.brass)
+                                            Spacer()
+                                            Image(systemName: isPlaying ? "waveform" : "play.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(isPlaying ? p.brass : p.muted)
+                                        }
+                                        Text(phrase.title)
+                                            .font(.system(size: 13, weight: .semibold, design: arch.headingDesign))
+                                            .foregroundStyle(p.ink)
+                                            .lineLimit(1)
+                                        Text(phrase.description)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(p.muted)
+                                            .lineLimit(2)
                                     }
-                                    Text(phrase.title)
-                                        .font(.system(size: 12.5, weight: .bold, design: arch.headingDesign))
-                                        .foregroundStyle(isPlaying ? p.ground : p.ink)
-                                        .lineLimit(1)
-                                    Text(phrase.description)
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(isPlaying ? p.ground.opacity(0.9) : p.muted)
-                                        .lineLimit(2)
+                                    .padding(11)
+                                    .frame(width: 196, height: 98, alignment: .leading)
                                 }
-                                .padding(10)
-                                .frame(width: 192, height: 96, alignment: .leading)
-                                .background(isPlaying ? AnyView(RoundedRectangle(cornerRadius: arch.cardRadius).fill(p.brass)) : AnyView(Color.clear))
-                                .sayrCardSurface(palette: p, arch: arch, highlighted: isPlaying, showPurfling: !isPlaying)
                             }
                             .buttonStyle(.plain)
                         }
@@ -998,7 +1116,7 @@ struct StudioWorkbenchView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Divider().overlay(p.line)
+            Rectangle().fill(p.line.opacity(0.32)).frame(width: 0.8)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("ARCO DE IMPROVISAÇÃO (4 FASES)")
@@ -1021,9 +1139,9 @@ struct StudioWorkbenchView: View {
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass.opacity(0.16) : Color.clear))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4.5)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(active ? p.brass.opacity(0.15) : Color.clear))
                     }
                     .buttonStyle(.plain)
                 }
@@ -1054,10 +1172,10 @@ struct StudioWorkbenchView: View {
                         Text(state.motifRecording ? "Capturando..." : "Capturar do Braço")
                             .font(.system(size: 10.5, weight: .semibold))
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(state.motifRecording ? p.statusDanger.opacity(0.22) : p.elevated))
-                    .overlay(Capsule().stroke(state.motifRecording ? p.statusDanger : p.lineStrong, lineWidth: 1))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4.5)
+                    .background(Capsule().fill(state.motifRecording ? p.statusDanger.opacity(0.20) : p.panel.opacity(0.45)))
+                    .overlay(Capsule().stroke(state.motifRecording ? p.statusDanger : p.line.opacity(0.45), lineWidth: 0.85))
                     .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -1070,9 +1188,10 @@ struct StudioWorkbenchView: View {
                         } label: {
                             Text(d.glyph)
                                 .font(.system(size: 12, weight: .bold))
-                                .frame(width: 26, height: 22)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.elevated))
-                                .foregroundStyle(active ? p.ground : p.ink)
+                                .frame(width: 28, height: 24)
+                                .background(Capsule().fill(active ? p.brass.opacity(0.22) : Color.clear))
+                                .overlay(Capsule().stroke(active ? p.brass.opacity(0.60) : p.line.opacity(0.32), lineWidth: 0.8))
+                                .foregroundStyle(active ? p.brass : p.muted)
                         }
                         .buttonStyle(.plain)
                     }
@@ -1085,9 +1204,9 @@ struct StudioWorkbenchView: View {
                 } label: {
                     Label("Tocar", systemImage: "play.fill")
                         .font(.system(size: 10.5, weight: .bold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(p.brass))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4.5)
+                        .background(Capsule().fill(p.brass))
                         .foregroundStyle(p.ground)
                 }
                 .buttonStyle(.plain)
@@ -1130,8 +1249,8 @@ struct StudioWorkbenchView: View {
                                         .foregroundStyle(p.brass)
                                 }
                                 .frame(width: 52, height: 56)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isQuarter ? p.micro.opacity(0.6) : p.lineStrong, lineWidth: 1))
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.panel.opacity(0.42)))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(isQuarter ? p.micro.opacity(0.55) : p.line.opacity(0.42), lineWidth: 0.85))
                             }
                             .buttonStyle(.plain)
                         }
@@ -1145,9 +1264,9 @@ struct StudioWorkbenchView: View {
                 } label: {
                     Label("MIDI 14-bit", systemImage: "pianokeys")
                         .font(.system(size: 10.5, weight: .bold))
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(p.brass))
+                        .background(Capsule().fill(p.brass))
                         .foregroundStyle(p.ground)
                 }
                 .buttonStyle(.plain)
@@ -1157,9 +1276,9 @@ struct StudioWorkbenchView: View {
                 } label: {
                     Label("MusicXML 4.0", systemImage: "doc.text.fill")
                         .font(.system(size: 10.5, weight: .bold))
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(p.micro))
+                        .background(Capsule().fill(p.micro))
                         .foregroundStyle(Color(hex: 0xFFFDF8))
                 }
                 .buttonStyle(.plain)
@@ -1169,10 +1288,10 @@ struct StudioWorkbenchView: View {
                 } label: {
                     Label("PDF Estudo", systemImage: "doc.richtext")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.brass.opacity(0.55), lineWidth: 1))
+                        .background(Capsule().fill(p.panel.opacity(0.45)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.48), lineWidth: 0.85))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
@@ -1182,10 +1301,10 @@ struct StudioWorkbenchView: View {
                 } label: {
                     Label("PNG 2x", systemImage: "photo")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(p.elevated))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.lineStrong, lineWidth: 1))
+                        .background(Capsule().fill(p.panel.opacity(0.45)))
+                        .overlay(Capsule().stroke(p.line.opacity(0.45), lineWidth: 0.85))
                         .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)

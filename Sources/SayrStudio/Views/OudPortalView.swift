@@ -262,7 +262,9 @@ struct OudPortalView: View {
                     if state.workbenchOpen {
                         workbenchResizeHandle(palette: p)
                         StudioWorkbenchView(state: state, instrumentKind: .oud)
-                            .padding(.bottom, 12)
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 14)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
                 }
             }

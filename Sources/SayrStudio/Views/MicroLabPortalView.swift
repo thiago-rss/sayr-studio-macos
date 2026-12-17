@@ -193,11 +193,14 @@ struct MicroLabPortalView: View {
             }
             .zIndex(5)
 
-            // Collapsible Theory Deck
+            // Collapsible Smoke & Mirrors Theory Deck
             if ui.showDeck {
-                StudioWorkbenchView(state: state, instrumentKind: .microlab)
-                    .frame(height: 210)
-                    .zIndex(10)
+                StudioWorkbenchView(state: state, instrumentKind: .microlab) {
+                    ui.showDeck = false
+                }
+                .frame(height: 224)
+                .zIndex(10)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .padding(16)
