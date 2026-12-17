@@ -97,7 +97,7 @@ struct OudPortalView: View {
             .padding(.horizontal, 16)
             .padding(.top, 6)
 
-            // Central 4-Selector Floating Command Capsule (Web Parity)
+            // Central 4-Selector Floating Command Capsule (Web Parity · True Floating Overlay)
             SayrCommandCapsuleBar(
                 palette: p,
                 architecture: arch,
@@ -112,22 +112,24 @@ struct OudPortalView: View {
                 oudPopoverContent(index: idx, palette: p)
             }
             .padding(.horizontal, 16)
+            .zIndex(50)
 
-            // Separated Interactive Musical Staff (Web layout: above the instrument neck)
+            // Separated Interactive Musical Staff (Web layout: above the instrument neck, zero overflow)
             if state.showStaffAboveNeck {
                 MusicalStaffView(state: state)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .frame(height: 118)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
                     .background(
                         RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
-                            .fill(p.panel.opacity(0.84))
+                            .fill(p.panel.opacity(0.86))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: max(8, arch.cardRadius * 0.75))
                             .stroke(p.brass.opacity(0.26), lineWidth: 1)
                     )
+                    .clipped()
                     .padding(.horizontal, 14)
+                    .zIndex(10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
@@ -303,54 +305,77 @@ struct OudPortalView: View {
         return vCenterY - hh + frac * (hh * 2.0)
     }
 
-    // MARK: - 4-Selector Popover Contents (Expanded Database)
+    // MARK: - 4-Selector Popover Contents (Web-Parity Clean Dropdowns · Zero Button Clutter)
 
     @ViewBuilder
     private func oudPopoverContent(index: Int, palette p: SayrPalette) -> some View {
         switch index {
-        case 0: // Afinação & Tônica (5 Oud Tunings + 14 Roots + 5 Temperaments)
-            VStack(alignment: .leading, spacing: 12) {
-                SayrPopoverSection("Afinação do Oud (\(MicrotonalTheory.oudTunings.count))", palette: p) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 6)], spacing: 6) {
-                        ForEach(MicrotonalTheory.oudTunings) { t in
-                            SayrPopoverChip(t.name, isActive: state.oudTuningId == t.id, palette: p) {
-                                state.oudTuningId = t.id
-                                state.persistPrefs()
+        case 0: // Afinação & Tônica (Web Panel 0)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    SayrPopoverField("Afinação do Oud", palette: p) {
+                        Picker("Afinação", selection: Binding(
+                            get: { state.oudTuningId },
+                            set: { state.oudTuningId = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(MicrotonalTheory.oudTunings) { t in
+                                Text(t.name).tag(t.id)
                             }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                }
-                SayrPopoverSection("Nota Tônica", palette: p) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 6) {
-                        ForEach(MicrotonalTheory.roots) { r in
-                            SayrPopoverChip(r.label, isActive: state.rootQ == r.id, palette: p) {
-                                state.rootQ = r.id
-                                state.syncDrone()
-                            }
-                        }
-                    }
-                }
-                HStack(spacing: 16) {
-                    SayrPopoverSection("Temperamento Regional", palette: p) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 5) {
-                                ForEach(TemperamentProfile.allCases) { prof in
-                                    SayrPopoverChip(prof.name, isActive: state.temperament == prof, palette: p) {
-                                        state.selectTemperament(prof)
-                                    }
+
+                    SayrPopoverField("Nota Tônica", palette: p) {
+                        HStack(spacing: 6) {
+                            Picker("Tônica", selection: Binding(
+                                get: { state.rootQ },
+                                set: { state.rootQ = $0; state.syncDrone() }
+                            )) {
+                                ForEach(MicrotonalTheory.roots) { r in
+                                    Text(r.label).tag(r.id)
                                 }
                             }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Button("Tradicional") {
+                                state.rootQ = state.currentMaqam.traditionalRootQ
+                                state.syncDrone()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help("Voltar à tônica tradicional do modo atual")
                         }
                     }
-                    SayrPopoverSection("A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
+                }
+
+                HStack(spacing: 12) {
+                    SayrPopoverField("Temperamento Regional", palette: p) {
+                        Picker("Temperamento", selection: Binding(
+                            get: { state.temperament },
+                            set: { state.selectTemperament($0) }
+                        )) {
+                            ForEach(TemperamentProfile.allCases) { prof in
+                                Text(prof.name).tag(prof)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
                         Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                            .frame(width: 130)
+                            .tint(p.brass)
                             .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                     }
                 }
             }
 
-        case 1: // Escala & Modo (5 EntityModes: Maqamat, Blocos/Ajnas, Escalas, Acordes, Cadências)
+        case 1: // Escala & Modo (Web Panel 1 · Segmented Mode + Single Native Picker)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 5) {
                     ForEach(EntityMode.allCases) { mode in
@@ -359,185 +384,272 @@ struct OudPortalView: View {
                         }
                     }
                     Spacer()
-                    SayrPopoverChip("Ouvir", isActive: false, palette: p) {
+                    Button {
                         state.playSayrPreview()
+                    } label: {
+                        Label("Ouvir", systemImage: "play.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(p.brass))
+                            .foregroundStyle(p.ground)
                     }
+                    .buttonStyle(.plain)
                 }
-
-                ScrollView {
-                    switch state.entityMode {
-                    case .maqam:
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), spacing: 6)], spacing: 6) {
-                            ForEach(state.allMaqamat) { m in
-                                SayrPopoverChip(m.name, isActive: state.maqamId == m.id, palette: p) {
-                                    state.maqamId = m.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                }
-                            }
-                        }
-                    case .jins:
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 6)], spacing: 6) {
-                            ForEach(MicrotonalTheory.ajnasList) { j in
-                                SayrPopoverChip(j.name, isActive: state.selectedJinsId == j.id, palette: p) {
-                                    state.selectedJinsId = j.id
-                                    state.whisper("\(j.name) — \(j.degrees.joined(separator: " · "))")
-                                }
-                            }
-                        }
-                    case .scale:
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 6)], spacing: 6) {
-                            ForEach(MicrotonalTheory.scalesCatalog) { sc in
-                                SayrPopoverChip(sc.name, isActive: state.selectedScaleId == sc.id, palette: p) {
-                                    state.selectedScaleId = sc.id
-                                    if state.allMaqamat.contains(where: { $0.id == sc.bridgeMaqamId }) {
-                                        state.maqamId = sc.bridgeMaqamId
-                                    }
-                                    state.whisper("\(sc.name) → ponte \(sc.bridgeText)")
-                                }
-                            }
-                        }
-                    case .chord:
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 6)], spacing: 6) {
-                            ForEach(MicrotonalTheory.chordsCatalog) { ch in
-                                SayrPopoverChip(ch.name, isActive: state.selectedChordId == ch.id, palette: p) {
-                                    state.selectedChordId = ch.id
-                                    state.highlightedChordId = ch.id
-                                    state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
-                                    let voicing = ModalChord(id: ch.id, degreeRoman: ch.shortSymbol, name: ch.name, quality: ch.name, relSteps24: ch.intervalsQ, voicingOffsets: ch.intervalsQ)
-                                    state.playChordArpeggio(voicing)
-                                }
-                            }
-                        }
-                    case .cadence:
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 195), spacing: 6)], spacing: 6) {
-                            ForEach(MicrotonalTheory.cadencesCatalog) { cad in
-                                SayrPopoverChip(cad.name, isActive: state.selectedCadenceId == cad.id, palette: p) {
-                                    state.selectedCadenceId = cad.id
-                                    if state.allMaqamat.contains(where: { $0.id == cad.bridgeMaqamId }) {
-                                        state.maqamId = cad.bridgeMaqamId
-                                    }
-                                    state.whisper("\(cad.name): \(cad.steps.map(\.roman).joined(separator: " → "))")
-                                }
-                            }
-                        }
-                    }
-                }
-                .frame(maxHeight: 165)
 
                 HStack(spacing: 12) {
-                    SayrPopoverChip(
-                        state.showIntiqalOverlay ? "Modulação Visual: Ativa" : "Ativar Modulação Visual",
-                        isActive: state.showIntiqalOverlay,
-                        palette: p,
-                        accent: p.statusOk
-                    ) {
-                        state.showIntiqalOverlay.toggle()
-                        state.persistPrefs()
+                    SayrPopoverField("Selecionar \(state.entityMode.label)", palette: p) {
+                        switch state.entityMode {
+                        case .maqam:
+                            Picker("Maqam", selection: Binding(
+                                get: { state.maqamId },
+                                set: { state.maqamId = $0; state.clearChordHighlight(); state.persistPrefs() }
+                            )) {
+                                ForEach(state.allMaqamat) { m in
+                                    Text("\(m.name) — \(m.lowerJins)").tag(m.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        case .jins:
+                            Picker("Bloco", selection: Binding(
+                                get: { state.selectedJinsId },
+                                set: { id in
+                                    state.selectedJinsId = id
+                                    if let j = MicrotonalTheory.ajnasList.first(where: { $0.id == id }) {
+                                        state.whisper("\(j.name) — \(j.degrees.joined(separator: " · "))")
+                                    }
+                                }
+                            )) {
+                                ForEach(MicrotonalTheory.ajnasList) { j in
+                                    Text("\(j.name) (\(j.degrees.joined(separator: " ")))").tag(j.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        case .scale:
+                            Picker("Escala", selection: Binding(
+                                get: { state.selectedScaleId },
+                                set: { id in
+                                    state.selectedScaleId = id
+                                    if let sc = MicrotonalTheory.scalesCatalog.first(where: { $0.id == id }) {
+                                        if state.allMaqamat.contains(where: { $0.id == sc.bridgeMaqamId }) {
+                                            state.maqamId = sc.bridgeMaqamId
+                                        }
+                                        state.whisper("\(sc.name) → ponte \(sc.bridgeText)")
+                                    }
+                                }
+                            )) {
+                                ForEach(MicrotonalTheory.scalesCatalog) { sc in
+                                    Text(sc.name).tag(sc.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        case .chord:
+                            Picker("Acorde", selection: Binding(
+                                get: { state.selectedChordId },
+                                set: { id in
+                                    state.selectedChordId = id
+                                    if let ch = MicrotonalTheory.chordsCatalog.first(where: { $0.id == id }) {
+                                        state.highlightedChordId = ch.id
+                                        state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
+                                        let voicing = ModalChord(id: ch.id, degreeRoman: ch.shortSymbol, name: ch.name, quality: ch.name, relSteps24: ch.intervalsQ, voicingOffsets: ch.intervalsQ)
+                                        state.playChordArpeggio(voicing)
+                                    }
+                                }
+                            )) {
+                                ForEach(MicrotonalTheory.chordsCatalog) { ch in
+                                    Text("\(ch.name) (\(ch.shortSymbol))").tag(ch.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        case .cadence:
+                            Picker("Cadência", selection: Binding(
+                                get: { state.selectedCadenceId },
+                                set: { id in
+                                    state.selectedCadenceId = id
+                                    if let cad = MicrotonalTheory.cadencesCatalog.first(where: { $0.id == id }) {
+                                        if state.allMaqamat.contains(where: { $0.id == cad.bridgeMaqamId }) {
+                                            state.maqamId = cad.bridgeMaqamId
+                                        }
+                                        state.whisper("\(cad.name): \(cad.steps.map(\.roman).joined(separator: " → "))")
+                                    }
+                                }
+                            )) {
+                                ForEach(MicrotonalTheory.cadencesCatalog) { cad in
+                                    Text("\(cad.name) · \(cad.steps.map(\.roman).joined(separator: "–"))").tag(cad.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        }
                     }
-                    if state.showIntiqalOverlay {
-                        Picker("Modo Destino", selection: $state.intiqalTargetMaqamId) {
-                            ForEach(state.allMaqamat) { m in
-                                Text("Destino: \(m.name)").tag(m.id)
+
+                    SayrPopoverField("Modulação Visual", palette: p) {
+                        HStack(spacing: 8) {
+                            Toggle("Comparar", isOn: Binding(
+                                get: { state.showIntiqalOverlay },
+                                set: { state.showIntiqalOverlay = $0; state.persistPrefs() }
+                            ))
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .foregroundStyle(p.ink)
+
+                            if state.showIntiqalOverlay {
+                                Picker("Destino", selection: $state.intiqalTargetMaqamId) {
+                                    ForEach(state.allMaqamat) { m in
+                                        Text(m.name).tag(m.id)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .frame(maxWidth: 150)
                             }
                         }
-                        .frame(width: 185)
                     }
+                }
+            }
+
+        case 2: // Braço & Forma (Web Panel 2 · Clean Dropdowns + Toggles)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
+                        Picker("Forma", selection: Binding(
+                            get: { state.artisticFormOverride },
+                            set: { state.artisticFormOverride = $0; state.persistPrefs() }
+                        )) {
+                            Text("Automática (segue o Tema)").tag("auto")
+                            ForEach(SayrArtisticFormCatalog.forms) { form in
+                                Text(form.label).tag(form.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+
+                    SayrPopoverField("Rótulos no Braço", palette: p) {
+                        Picker("Rótulos", selection: Binding(
+                            get: { state.neckLabelMode },
+                            set: { state.neckLabelMode = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(NeckLabelMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+
+                    SayrPopoverField("Timbre Acústico", palette: p) {
+                        Picker("Timbre", selection: Binding(
+                            get: { state.acousticTimbre },
+                            set: { state.acousticTimbre = $0; state.syncAcousticModel() }
+                        )) {
+                            ForEach(AcousticTimbre.allCases) { t in
+                                Text(t.name).tag(t)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+                }
+
+                HStack(spacing: 16) {
+                    Toggle("Dedilhado (0–4)", isOn: Binding(
+                        get: { state.showOudFingering },
+                        set: { state.showOudFingering = $0; state.persistPrefs() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                    Toggle("Guias 24-TET", isOn: $state.showNeckGuides)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    Toggle("Modo Canhoto", isOn: Binding(
+                        get: { state.leftHandedMode },
+                        set: { state.leftHandedMode = $0; state.persistPrefs() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
                     Spacer()
                 }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(p.ink)
             }
 
-        case 2: // Braço & Forma (16 Exact Web SVG Sculptural Forms)
-            VStack(alignment: .leading, spacing: 12) {
-                SayrPopoverSection("Forma Escultural do Instrumento (16 Estilos SVG da Web)", palette: p) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            SayrPopoverChip("Automática (Tema)", isActive: state.artisticFormOverride == "auto", palette: p, accent: p.accentBlue) {
-                                state.artisticFormOverride = "auto"
-                                state.persistPrefs()
-                            }
-                            ForEach(SayrArtisticFormCatalog.forms) { form in
-                                SayrPopoverChip(form.label, isActive: state.artisticFormOverride == form.id, palette: p) {
-                                    state.artisticFormOverride = form.id
-                                    state.persistPrefs()
-                                }
-                            }
-                        }
-                    }
-                }
-                HStack(spacing: 16) {
-                    SayrPopoverSection("Rótulos no Braço", palette: p) {
-                        HStack(spacing: 5) {
-                            ForEach(NeckLabelMode.allCases) { mode in
-                                SayrPopoverChip(mode.label, isActive: state.neckLabelMode == mode, palette: p) {
-                                    state.neckLabelMode = mode
-                                    state.persistPrefs()
-                                }
-                            }
-                        }
-                    }
-                    SayrPopoverSection("Auxílios Visuais", palette: p) {
-                        HStack(spacing: 6) {
-                            SayrPopoverChip("Dedilhado (0–4)", isActive: state.showOudFingering, palette: p) {
-                                state.showOudFingering.toggle()
-                                state.persistPrefs()
-                            }
-                            SayrPopoverChip("Guias 24-TET", isActive: state.showNeckGuides, palette: p) {
-                                state.showNeckGuides.toggle()
-                            }
-                            SayrPopoverChip("Modo Canhoto", isActive: state.leftHandedMode, palette: p, accent: p.micro) {
-                                state.leftHandedMode.toggle()
-                                state.persistPrefs()
-                            }
-                        }
-                    }
-                }
-            }
-
-        default: // Ritmo & Som (19 Rhythms + 7 Cultural Region Filters)
+        default: // Ritmo & Som (Web Panel 3 · Region + Rhythm Dropdowns + Controls)
             VStack(alignment: .leading, spacing: 10) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(MicrotonalTheory.culturalRegions) { reg in
-                            SayrPopoverChip(reg.label, isActive: state.rhythmRegionFilter == reg.id, palette: p, accent: p.accentBlue) {
-                                state.rhythmRegionFilter = reg.id
+                HStack(spacing: 12) {
+                    SayrPopoverField("Região Cultural", palette: p) {
+                        Picker("Região", selection: $state.rhythmRegionFilter) {
+                            ForEach(MicrotonalTheory.culturalRegions) { reg in
+                                Text(reg.label).tag(reg.id)
                             }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
-                }
-                SayrPopoverSection("Ciclo Rítmico (\(state.filteredIqaPatterns.count) de \(MicrotonalTheory.iqaPatterns.count))", palette: p) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
+
+                    SayrPopoverField("Ciclo Rítmico (\(state.filteredIqaPatterns.count) de \(MicrotonalTheory.iqaPatterns.count))", palette: p) {
+                        Picker("Ciclo Rítmico", selection: Binding(
+                            get: { state.iqaId },
+                            set: { state.selectIqa($0) }
+                        )) {
                             ForEach(state.filteredIqaPatterns) { pat in
-                                SayrPopoverChip("\(pat.name) (\(pat.meterLabel))", isActive: state.iqaId == pat.id, palette: p) {
-                                    state.selectIqa(pat.id)
-                                }
+                                Text("\(pat.name) (\(pat.meterLabel))").tag(pat.id)
                             }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
                 }
+
                 HStack(spacing: 14) {
-                    SayrPopoverChip(state.transportRunning ? "Pausar Ritmo" : "Tocar Ritmo", isActive: state.transportRunning, palette: p, accent: p.statusOk) {
+                    Button {
                         state.toggleTransport()
+                    } label: {
+                        Label(state.transportRunning ? "Pausar" : "Tocar Ritmo", systemImage: state.transportRunning ? "pause.fill" : "play.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(state.transportRunning ? p.statusOk : p.brass))
+                            .foregroundStyle(p.ground)
                     }
-                    SayrPopoverChip(state.droneEnabled ? "Drone 3:2 Ativo" : "Ativar Drone 3:2", isActive: state.droneEnabled, palette: p, accent: p.accentBlue) {
-                        state.toggleDrone()
-                    }
+                    .buttonStyle(.plain)
+
+                    Toggle("Drone 3:2", isOn: Binding(
+                        get: { state.droneEnabled },
+                        set: { _ in state.toggleDrone() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(p.ink)
+
                     HStack(spacing: 6) {
                         Text("\(state.bpm) BPM")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundStyle(p.ink)
+                            .frame(width: 56, alignment: .leading)
                         Slider(value: Binding(get: { Double(state.bpm) }, set: { state.bpm = Int($0); state.rescheduleTransportIfRunning() }), in: 40...220, step: 1)
-                            .frame(width: 130)
+                            .tint(p.brass)
+                            .frame(width: 120)
                     }
+
                     HStack(spacing: 6) {
                         Text("Palheta")
                             .font(.system(size: 10.5))
                             .foregroundStyle(p.muted)
                         Slider(value: $state.rishaPosition, in: 0.1...0.9)
-                            .frame(width: 90)
+                            .tint(p.accentBlue)
+                            .frame(width: 86)
                             .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
                     }
+                    Spacer()
                 }
             }
         }

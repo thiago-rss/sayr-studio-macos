@@ -37,7 +37,7 @@ public struct SayrCommandSegment: Identifiable {
     }
 }
 
-// MARK: - Centered 4-Selector Floating Command Capsule + Anchored Popover
+// MARK: - Centered 4-Selector Floating Command Capsule + True Floating Overlay Popover
 
 public struct SayrCommandCapsuleBar<PopoverContent: View>: View {
     public let palette: SayrPalette
@@ -64,70 +64,70 @@ public struct SayrCommandCapsuleBar<PopoverContent: View>: View {
         let p = palette
         let capsuleRadius: CGFloat = architecture == .monolith ? 6 : (architecture == .faceted ? 8 : 999)
 
-        VStack(spacing: 8) {
-            HStack(spacing: 0) {
-                ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
-                    let isOpen = controller.openIndex == seg.id
+        HStack(spacing: 0) {
+            ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
+                let isOpen = controller.openIndex == seg.id
 
-                    Button {
-                        controller.toggle(seg.id)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: seg.icon)
+                Button {
+                    controller.toggle(seg.id)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: seg.icon)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(isOpen ? p.ground : p.brass)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(seg.kicker.uppercased())
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(0.75)
+                                .foregroundStyle(isOpen ? p.ground.opacity(0.78) : p.muted)
+                            Text(seg.value)
                                 .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(isOpen ? p.ground : p.brass)
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(seg.kicker.uppercased())
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(0.8)
-                                    .foregroundStyle(isOpen ? p.ground.opacity(0.78) : p.muted)
-                                Text(seg.value)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(isOpen ? p.ground : p.ink)
-                                    .lineLimit(1)
-                            }
-
-                            Spacer(minLength: 4)
-
-                            Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(isOpen ? p.ground.opacity(0.85) : p.muted)
+                                .foregroundStyle(isOpen ? p.ground : p.ink)
+                                .lineLimit(1)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: max(4, capsuleRadius - 4))
-                                .fill(isOpen ? p.brass : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
 
-                    if idx < segments.count - 1 {
-                        Rectangle()
-                            .fill(p.line)
-                            .frame(width: 1, height: 24)
-                            .opacity(controller.openIndex == seg.id || controller.openIndex == segments[idx + 1].id ? 0 : 1)
+                        Spacer(minLength: 4)
+
+                        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(isOpen ? p.ground.opacity(0.85) : p.muted)
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: max(4, capsuleRadius - 4))
+                            .fill(isOpen ? p.brass : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if idx < segments.count - 1 {
+                    Rectangle()
+                        .fill(p.line)
+                        .frame(width: 1, height: 22)
+                        .opacity(controller.openIndex == seg.id || controller.openIndex == segments[idx + 1].id ? 0 : 1)
                 }
             }
-            .padding(4)
-            .background(
-                RoundedRectangle(cornerRadius: capsuleRadius)
-                    .fill(p.elevated.opacity(p.isLight ? 0.96 : 0.92))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: capsuleRadius)
-                    .stroke(p.lineStrong.opacity(0.75), lineWidth: 1)
-            )
-            .shadow(color: p.stageShadow.opacity(0.45), radius: 14, y: 6)
-            .frame(maxWidth: 880)
-
-            // Anchored Popover Panel directly below the 4-selector bar
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: capsuleRadius)
+                .fill(p.elevated.opacity(p.isLight ? 0.96 : 0.92))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: capsuleRadius)
+                .stroke(p.lineStrong.opacity(0.75), lineWidth: 1)
+        )
+        .shadow(color: p.stageShadow.opacity(0.45), radius: 12, y: 5)
+        .frame(maxWidth: 880)
+        .frame(maxWidth: .infinity)
+        // True Floating Overlay — NEVER pushes or crushes the staff, stage, or workbench below!
+        .overlay(alignment: .top) {
             if let activeIdx = controller.openIndex {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         if let seg = segments.first(where: { $0.id == activeIdx }) {
                             Label(seg.kicker, systemImage: seg.icon)
@@ -156,24 +156,26 @@ public struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                     popoverContent(activeIdx)
                 }
                 .padding(14)
-                .frame(maxWidth: 880, alignment: .leading)
+                .frame(maxWidth: 740, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: architecture.panelRadius)
-                        .fill(p.elevated)
+                        .fill(p.elevated.opacity(0.98))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: architecture.panelRadius)
-                        .stroke(p.brass.opacity(0.45), lineWidth: 1.1)
+                        .stroke(p.brass.opacity(0.55), lineWidth: 1.2)
                 )
-                .shadow(color: p.stageShadow.opacity(0.55), radius: 22, y: 10)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .shadow(color: Color.black.opacity(p.isLight ? 0.22 : 0.58), radius: 26, y: 12)
+                .offset(y: 52)
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                .zIndex(80)
             }
         }
-        .frame(maxWidth: .infinity)
+        .zIndex(60)
     }
 }
 
-// MARK: - Reusable Popover Controls (Clean Web-Parity Visual System)
+// MARK: - Reusable Popover Controls (Clean Web-Parity Form & Dropdown System)
 
 public struct SayrPopoverSection<Content: View>: View {
     public let title: String
@@ -187,13 +189,36 @@ public struct SayrPopoverSection<Content: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(title.uppercased())
                 .font(.system(size: 9.5, weight: .bold))
-                .tracking(0.9)
+                .tracking(0.85)
                 .foregroundStyle(palette.muted)
             content()
         }
+    }
+}
+
+public struct SayrPopoverField<Content: View>: View {
+    public let label: String
+    public let palette: SayrPalette
+    public let content: () -> Content
+
+    public init(_ label: String, palette: SayrPalette, @ViewBuilder content: @escaping () -> Content) {
+        self.label = label
+        self.palette = palette
+        self.content = content
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label.uppercased())
+                .font(.system(size: 9, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(palette.muted)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -219,13 +244,13 @@ public struct SayrPopoverChip: View {
                 .font(.system(size: 11, weight: isActive ? .bold : .medium))
                 .foregroundStyle(isActive ? palette.ground : palette.ink)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, 5.5)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: 7)
                         .fill(isActive ? activeColor : palette.control)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: 7)
                         .stroke(isActive ? activeColor : palette.line, lineWidth: 1)
                 )
         }

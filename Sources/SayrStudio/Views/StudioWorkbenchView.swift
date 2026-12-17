@@ -10,24 +10,52 @@ struct StudioWorkbenchView: View {
         let contentHeight = max(165, state.workbenchHeight - 40)
 
         VStack(spacing: 0) {
-            // Deck Tab Bar (Core Web Theory Tabs + Secondary Studio Tools)
-            HStack(spacing: 5) {
+            // Clean Web-Parity Deck Tab Bar: 3 Core Theory Tabs + 1 Compact Tools Menu
+            HStack(spacing: 6) {
                 ForEach(WorkbenchTab.allCases.filter(\.isCoreTheory)) { tab in
                     tabButton(tab, palette: p, arch: arch)
                 }
 
                 Rectangle()
-                    .fill(p.lineStrong.opacity(0.65))
+                    .fill(p.lineStrong.opacity(0.6))
                     .frame(width: 1, height: 18)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 3)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(WorkbenchTab.allCases.filter { !$0.isCoreTheory }) { tab in
-                            tabButton(tab, palette: p, arch: arch)
+                let isToolActive = !state.activeWorkbenchTab.isCoreTheory
+                Menu {
+                    ForEach(WorkbenchTab.allCases.filter { !$0.isCoreTheory }) { tab in
+                        Button {
+                            state.activeWorkbenchTab = tab
+                            if tab == .earTrainer && state.earQuestion == nil {
+                                state.nextEarQuestion()
+                            }
+                        } label: {
+                            Label(tab.title, systemImage: tab.icon)
                         }
                     }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: isToolActive ? state.activeWorkbenchTab.icon : "wrench.and.screwdriver")
+                            .font(.system(size: 10.5))
+                        Text(isToolActive ? state.activeWorkbenchTab.title : "Ferramentas")
+                            .font(.system(size: 11, weight: isToolActive ? .bold : .medium))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
+                            .fill(isToolActive ? p.accentBlue : p.elevated.opacity(0.85))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: arch.controlRadius == 999 ? 14 : arch.controlRadius)
+                            .stroke(isToolActive ? p.accentBlue : p.line, lineWidth: 1)
+                    )
+                    .foregroundStyle(isToolActive ? p.ground : p.ink)
                 }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
 
                 Spacer(minLength: 4)
 
@@ -128,112 +156,113 @@ struct StudioWorkbenchView: View {
         let linkedCadence = m.linkedCadenceId.flatMap { cid in MicrotonalTheory.cadencesCatalog.first { $0.id == cid } }
         let descDiffers = m.intervalsDesc24 != m.steps24
 
-        return HStack(spacing: 14) {
-            // Left: Character & Identity
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Maqam \(m.name)")
-                        .font(.system(size: 16, weight: .bold, design: arch.headingDesign))
-                        .foregroundStyle(p.ink)
-                    Text("· \(state.currentRoot.label)")
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(p.brass)
-                    Spacer()
-                    Button {
-                        state.playSayrPreview()
-                    } label: {
-                        Label("Ouvir", systemImage: "play.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.brass))
-                            .foregroundStyle(p.ground)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Text(m.character)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(p.muted)
-                    .lineSpacing(2)
-
-                HStack(spacing: 6) {
-                    metaPill(kicker: "Tônica", value: state.currentRoot.label, color: p.luthier.rootGem, palette: p)
-                    metaPill(kicker: "Dominante", value: ghammazLabel, color: p.luthier.ghammazGem, palette: p)
-                    metaPill(kicker: "Temperamento", value: state.temperament.name, color: p.brass, palette: p)
-                }
-
-                if let cad = linkedCadence {
-                    HStack(spacing: 6) {
-                        Text("Cadência sugerida:")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(p.muted)
-                        Text(cad.steps.map(\.roman).joined(separator: " → "))
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.accentBlue)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Divider().overlay(p.line)
-
-            // Center: Tetrachords / Structural Blocks
-            VStack(alignment: .leading, spacing: 7) {
-                Text("ARQUITETURA DE BLOCOS (AJNAS)")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(p.brass)
-
-                blockCard(tag: "Inferior", text: m.lowerJins, palette: p, arch: arch)
-                if !m.upperJinsAsc.isEmpty {
-                    blockCard(tag: "Superior (Subida)", text: m.upperJinsAsc, palette: p, arch: arch)
-                }
-                if descDiffers && !m.upperJinsDesc.isEmpty {
-                    blockCard(tag: "Superior (Descida)", text: m.upperJinsDesc, palette: p, arch: arch)
-                }
-            }
-            .frame(width: 270, alignment: .leading)
-
-            Divider().overlay(p.line)
-
-            // Right: Exact Pitch Degrees & Microtonal Cents Deviations
-            VStack(alignment: .leading, spacing: 7) {
-                Text("GRAUS & DESVIOS EM CENTS (24-TET)")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(p.micro)
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 5)], spacing: 5) {
-                    ForEach(Array(m.steps24.enumerated()), id: \.offset) { idx, q in
-                        let note = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + q)
-                        let deg = idx < m.degreesAsc.count ? m.degreesAsc[idx] : "\(idx + 1)"
-                        let dev = m.centsDev[q] ?? 0
-                        let isMicro = q % 2 != 0
+        return ScrollView(.vertical, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 14) {
+                // Left: Character & Identity
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("Maqam \(m.name)")
+                            .font(.system(size: 15.5, weight: .bold, design: arch.headingDesign))
+                            .foregroundStyle(p.ink)
+                        Text("· \(state.currentRoot.label)")
+                            .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                        Spacer()
                         Button {
-                            state.playNote(quarterTone: 120 + state.rootQ + q, velocity: 0.85, recordToMotif: false)
+                            state.playSayrPreview()
                         } label: {
-                            VStack(spacing: 1) {
-                                Text(deg)
-                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(p.muted)
-                                Text(note)
-                                    .font(.system(size: 12, weight: .bold, design: arch.headingDesign))
-                                    .foregroundStyle(isMicro ? p.micro : p.ink)
-                                Text(dev == 0 ? "\(q * 50)¢" : String(format: "%+.0f¢", dev))
-                                    .font(.system(size: 8.5, design: .monospaced))
-                                    .foregroundStyle(dev == 0 ? p.muted : p.brass)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(isMicro ? p.micro.opacity(0.6) : p.line, lineWidth: 1))
+                            Label("Ouvir", systemImage: "play.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(p.brass))
+                                .foregroundStyle(p.ground)
                         }
                         .buttonStyle(.plain)
                     }
+
+                    Text(m.character)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.muted)
+                        .lineSpacing(2)
+
+                    HStack(spacing: 6) {
+                        metaPill(kicker: "Tônica", value: state.currentRoot.label, color: p.luthier.rootGem, palette: p)
+                        metaPill(kicker: "Dominante", value: ghammazLabel, color: p.luthier.ghammazGem, palette: p)
+                    }
+
+                    if let cad = linkedCadence {
+                        HStack(spacing: 6) {
+                            Text("Cadência:")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(p.muted)
+                            Text(cad.steps.map(\.roman).joined(separator: " → "))
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.accentBlue)
+                        }
+                    }
                 }
+                .frame(minWidth: 195, maxWidth: .infinity, alignment: .leading)
+
+                Divider().overlay(p.line)
+
+                // Center: Tetrachords / Structural Blocks
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("BLOCOS ESTRUTURAIS")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(p.brass)
+
+                    blockCard(tag: "Inferior", text: m.lowerJins, palette: p, arch: arch)
+                    if !m.upperJinsAsc.isEmpty {
+                        blockCard(tag: "Superior (Subida)", text: m.upperJinsAsc, palette: p, arch: arch)
+                    }
+                    if descDiffers && !m.upperJinsDesc.isEmpty {
+                        blockCard(tag: "Superior (Descida)", text: m.upperJinsDesc, palette: p, arch: arch)
+                    }
+                }
+                .frame(minWidth: 185, maxWidth: 255, alignment: .leading)
+
+                Divider().overlay(p.line)
+
+                // Right: Exact Pitch Degrees & Microtonal Cents Deviations
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("GRAUS & CENTS (24-TET)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(p.micro)
+
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 5)], spacing: 5) {
+                        ForEach(Array(m.steps24.enumerated()), id: \.offset) { idx, q in
+                            let note = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + q)
+                            let deg = idx < m.degreesAsc.count ? m.degreesAsc[idx] : "\(idx + 1)"
+                            let dev = m.centsDev[q] ?? 0
+                            let isMicro = q % 2 != 0
+                            Button {
+                                state.playNote(quarterTone: 120 + state.rootQ + q, velocity: 0.85, recordToMotif: false)
+                            } label: {
+                                VStack(spacing: 1) {
+                                    Text(deg)
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(p.muted)
+                                    Text(note)
+                                        .font(.system(size: 11.5, weight: .bold, design: arch.headingDesign))
+                                        .foregroundStyle(isMicro ? p.micro : p.ink)
+                                    Text(dev == 0 ? "\(q * 50)¢" : String(format: "%+.0f¢", dev))
+                                        .font(.system(size: 8.5, design: .monospaced))
+                                        .foregroundStyle(dev == 0 ? p.muted : p.brass)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(isMicro ? p.micro.opacity(0.6) : p.line, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(minWidth: 185, maxWidth: 260, alignment: .leading)
             }
-            .frame(width: 255, alignment: .leading)
         }
     }
 
