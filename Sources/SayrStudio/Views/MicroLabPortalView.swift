@@ -5,6 +5,7 @@ private final class MicroLabPortalUI: ObservableObject {
     @Published var focusKeyboard: Bool = false
     @Published var showStaff: Bool = false
     @Published var showDeck: Bool = false
+    @Published var isomorphicMode: Bool = false
     @Published var visualLabTab: Int = 0 // 0 = Polar 360°, 1 = Série Harmônica 1–16, 2 = Comparador A/B
     @Published var activeHarmonic: Int = 0
 }
@@ -120,7 +121,10 @@ struct MicroLabPortalView: View {
                         .padding(.vertical, 4)
                         .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
 
-                        togglePill("Foco Teclado", icon: "pianokeys", active: ui.focusKeyboard, palette: p) {
+                        togglePill(ui.isomorphicMode ? "Isomórfico" : "Piano 24-TET", icon: ui.isomorphicMode ? "hexagon.fill" : "pianokeys", active: ui.isomorphicMode, palette: p) {
+                            withAnimation(.easeInOut(duration: 0.16)) { ui.isomorphicMode.toggle() }
+                        }
+                        togglePill("Foco Teclado", icon: "arrow.up.left.and.arrow.down.right", active: ui.focusKeyboard, palette: p) {
                             withAnimation(.easeInOut(duration: 0.16)) { ui.focusKeyboard.toggle() }
                         }
                         togglePill("Pauta", icon: "music.note", active: ui.showStaff, palette: p) {
@@ -154,10 +158,16 @@ struct MicroLabPortalView: View {
                         shadowRadius: 10
                     )
 
-                    // Borderless Sculptural 24-TET Concert Keyboard
-                    sculpturalMicrotonalKeyboard(palette: p, entity: entity)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .shadow(color: p.stageShadow.opacity(0.75), radius: 22, y: 12)
+                    // Borderless Sculptural 24-TET Concert Keyboard OR Isomorphic Wicki-Hayden Lattice
+                    Group {
+                        if ui.isomorphicMode {
+                            isomorphicWickiHaydenKeyboard(palette: p, entity: entity)
+                        } else {
+                            sculpturalMicrotonalKeyboard(palette: p, entity: entity)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .shadow(color: p.stageShadow.opacity(0.75), radius: 22, y: 12)
                 }
             }
             .zIndex(5)
@@ -414,10 +424,22 @@ struct MicroLabPortalView: View {
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
                 }
-                Toggle("Editor de Cents ao Vivo", isOn: $state.useCustomCentsMode)
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Editor de Cents ao Vivo", isOn: $state.useCustomCentsMode)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    Toggle("MIDI MPE (±48st)", isOn: Binding(
+                        get: { state.midiMpeEnabled },
+                        set: {
+                            state.midiMpeEnabled = $0
+                            state.midi.mpeEnabled = $0
+                            state.whisper($0 ? "MIDI MPE ativo (±48st + Aftertouch + CC74)" : "MIDI padrão (±2st)")
+                        }
+                    ))
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .padding(.top, 14)
+                }
+                .padding(.top, 6)
             }
         case 1: // Catálogo de Entidades (5 modos) & Tônica
             SayrEntityCatalogBrowser(
@@ -570,6 +592,61 @@ struct MicroLabPortalView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .sayrCardSurface(palette: p, arch: arch, highlighted: true, showPurfling: false)
+    }
+
+    /// Teclado Isomórfico Microtonal (grade Wicki-Hayden 24-TET: +2q/+1q horizontal, +10q vertical)
+    private func isomorphicWickiHaydenKeyboard(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
+        let rows = 5
+        let cols = 12
+        return VStack(spacing: 5) {
+            ForEach((0..<rows).reversed(), id: \.self) { row in
+                let stagger: CGFloat = (row % 2 == 1) ? 18 : 0
+                HStack(spacing: 5) {
+                    ForEach(0..<cols, id: \.self) { col in
+                        let stepOffset = (row * 10) + (col * 2) + (row % 2 == 1 ? 1 : 0)
+                        let q = state.microOctaveBaseQ + stepOffset
+                        let rel = ((q - state.rootQ) % 24 + 24) % 24
+                        let inScale = entity.contains(quarterToneFromRoot: rel)
+                        let isRoot = rel == entity.activeRootOffsetQ
+                        let isMicro = rel % 2 != 0
+
+                        Button {
+                            state.playNote(quarterTone: q)
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
+                                    .font(.system(size: 10.5, weight: isRoot || inScale ? .bold : .medium, design: .monospaced))
+                                    .foregroundStyle(isRoot || isMicro ? Color(hex: 0xFFFDF8) : (inScale ? p.ink : p.muted.opacity(0.65)))
+                                Text(isMicro ? "½" : "\(rel * 50)¢")
+                                    .font(.system(size: 7.5, design: .monospaced))
+                                    .foregroundStyle(isRoot || isMicro ? Color(hex: 0xFFFDF8).opacity(0.82) : p.muted.opacity(0.65))
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(
+                                        isRoot ? p.luthier.rootGem
+                                        : (inScale && isMicro ? p.luthier.microGem
+                                           : (inScale ? p.accentBlue.opacity(p.isLight ? 0.22 : 0.28)
+                                              : p.panel.opacity(p.isLight ? 0.55 : 0.34)))
+                                    )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(
+                                        isRoot ? p.brass : (inScale ? (isMicro ? p.luthier.sadaf : p.accentBlue.opacity(0.65)) : p.line.opacity(0.32)),
+                                        lineWidth: isRoot ? 1.8 : (inScale ? 1.1 : 0.6)
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, stagger)
+                .padding(.trailing, 18 - stagger)
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     /// Teclado 24-TET escultural em palco aberto (sem moldura retangular pesada ao redor)

@@ -407,9 +407,10 @@ public final class StudioState: ObservableObject {
     @Published public var recordingMarkerCount: Int = 0
     @Published public var lastTake: RecordedTake? = nil
 
-    // CoreMIDI Live State
+    // CoreMIDI Live State & MPE (±48st, Aftertouch, CC74 Slide)
     @Published public var midiDevices: [String] = []
     @Published public var midiLiveStatus: String = "MIDI: aguardando"
+    @Published public var midiMpeEnabled: Bool = true
 
     // Overlays & Drawers
     @Published public var commandMirrorOpen: Bool = false
@@ -485,6 +486,7 @@ public final class StudioState: ObservableObject {
         midi.onNoteOn = { [weak self] evt in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.audio.setPitchBend(cents: 0.0)
                 self.audio.playPluck(frequencyHz: evt.frequencyHz, velocity: evt.velocity)
                 let bendStr = abs(evt.bendCents) >= 1.0 ? String(format: " (%+.0f¢)", evt.bendCents) : ""
                 self.midiLiveStatus = "MIDI Ch\(evt.channel): \(evt.noteLabel)\(bendStr)"
@@ -496,6 +498,21 @@ public final class StudioState: ObservableObject {
                     noteLabel: evt.noteLabel
                 )
                 self.appendPitchSample(sample)
+            }
+        }
+        midi.onPitchBend = { [weak self] ch, bendCents in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.audio.setPitchBend(cents: bendCents)
+                if abs(bendCents) >= 2.0 {
+                    self.midiLiveStatus = String(format: "MPE Ch%d Bend: %+.0f¢", ch, bendCents)
+                }
+            }
+        }
+        midi.onExpression = { [weak self] _, pressure, slide in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.audio.setExpression(pressure: pressure, slide: slide)
             }
         }
     }

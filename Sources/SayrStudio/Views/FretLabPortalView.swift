@@ -10,8 +10,13 @@ private struct FretHoverInfo {
 private final class FretPortalUIState: ObservableObject {
     @Published var hoverInfo: FretHoverInfo? = nil
     @Published var hoverPoint: CGPoint = .zero
+    @Published var activeBendCents: Double = 0.0
+    @Published var activeBendString: Int = -1
+    @Published var activeBendFret: Int = -1
+    @Published var activeBendPoint: CGPoint = .zero
     var dragStartPoint: CGPoint? = nil
     var dragStartTime: TimeInterval = 0
+    var hasPluckedCurrentDrag: Bool = false
     var workbenchDragStartH: CGFloat? = nil
 }
 
@@ -126,20 +131,37 @@ struct FretLabPortalView: View {
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
                                         .onChanged { val in
+                                            let vPt = screenToVirtual(val.location, in: geo.size)
                                             if ui.dragStartPoint == nil {
                                                 ui.dragStartPoint = val.location
                                                 ui.dragStartTime = Date().timeIntervalSinceReferenceDate
+                                                ui.hasPluckedCurrentDrag = true
+                                                handleTap(at: vPt, tuning: tuning, formId: activeFormId, velocity: 0.88)
+                                                ui.activeBendString = state.fretLastPluckedString
+                                                ui.activeBendFret = state.fretLastPluckedFret
+                                                ui.activeBendPoint = vPt
+                                            } else if let origin = ui.dragStartPoint, ui.activeBendString >= 0 {
+                                                // Vertical microtonal string bend (-50¢ down to +100¢ up)
+                                                let dy = Double(origin.y - val.location.y)
+                                                let rawCents = max(-50.0, min(100.0, dy * 1.45))
+                                                // Subtle magnetic detent at -50¢, +50¢, +100¢
+                                                let snapped: Double
+                                                if abs(rawCents - 50.0) < 6.0 { snapped = 50.0 }
+                                                else if abs(rawCents + 50.0) < 6.0 { snapped = -50.0 }
+                                                else if abs(rawCents - 100.0) < 6.0 { snapped = 100.0 }
+                                                else { snapped = rawCents }
+                                                ui.activeBendCents = snapped
+                                                ui.activeBendPoint = vPt
+                                                state.audio.setPitchBend(cents: snapped)
                                             }
                                         }
-                                        .onEnded { val in
-                                            let nowT = Date().timeIntervalSinceReferenceDate
-                                            let dist = ui.dragStartPoint.map { hypot(val.location.x - $0.x, val.location.y - $0.y) } ?? 0
-                                            let dt = max(0.02, nowT - ui.dragStartTime)
-                                            let speed = Double(dist) / dt
-                                            let vel = max(0.56, min(1.0, 0.78 + speed / 1200.0))
+                                        .onEnded { _ in
                                             ui.dragStartPoint = nil
-                                            let vPt = screenToVirtual(val.location, in: geo.size)
-                                            handleTap(at: vPt, tuning: tuning, formId: activeFormId, velocity: vel)
+                                            ui.hasPluckedCurrentDrag = false
+                                            ui.activeBendCents = 0.0
+                                            ui.activeBendString = -1
+                                            ui.activeBendFret = -1
+                                            state.audio.setPitchBend(cents: 0.0)
                                         }
                                 )
                             }
@@ -924,6 +946,34 @@ struct FretLabPortalView: View {
                     at: center
                 )
             }
+        }
+
+        // Live Interactive Microtonal Vertical Bend Overlay (-50¢ / +50¢ / +100¢)
+        if ui.activeBendString >= 0 && abs(ui.activeBendCents) >= 3.0 {
+            let bx = ui.activeBendFret > 0 ? vFretCenterX(ui.activeBendFret) : vNutX + 12
+            let by = vStringY(index: ui.activeBendString, total: count, atX: bx)
+            let bendOffsetY = CGFloat(-ui.activeBendCents * 0.36)
+            let apex = CGPoint(x: bx, y: by + bendOffsetY)
+            let isQuarterTarget = abs(abs(ui.activeBendCents) - 50.0) <= 5.0
+            let bendColor = isQuarterTarget ? p.micro : p.brass
+
+            var arc = Path()
+            arc.move(to: CGPoint(x: max(vNutX, bx - 44), y: by))
+            arc.addQuadCurve(to: CGPoint(x: min(vNeckEndX, bx + 44), y: by), control: CGPoint(x: bx, y: by + bendOffsetY * 1.45))
+            ctx.stroke(arc, with: .color(bendColor.opacity(0.45)), style: StrokeStyle(lineWidth: 6.0, lineCap: .round))
+            ctx.stroke(arc, with: .color(Color(hex: 0xFFFDF8).opacity(0.92)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+
+            let badgePt = CGPoint(x: apex.x, y: max(28, apex.y - 24))
+            let badgeRect = CGRect(x: badgePt.x - 30, y: badgePt.y - 12, width: 60, height: 24)
+            ctx.fill(Path(roundedRect: badgeRect, cornerRadius: 12), with: .color(p.ground.opacity(0.92)))
+            ctx.stroke(Path(roundedRect: badgeRect, cornerRadius: 12), with: .color(bendColor), lineWidth: 1.5)
+            drawUnflippedText(
+                ctx: &ctx,
+                text: String(format: "%+.0f¢", ui.activeBendCents),
+                font: .system(size: 11, weight: .bold, design: .monospaced),
+                color: bendColor,
+                at: badgePt
+            )
         }
     }
 

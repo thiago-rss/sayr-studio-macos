@@ -11,18 +11,27 @@ public struct MidiNoteEvent {
     public let noteLabel: String
 }
 
-/// Native macOS CoreMIDI + MPE 14-bit Pitch Bend input engine
+/// Native macOS CoreMIDI + MPE 14-bit Pitch Bend / Aftertouch / CC74 Slide engine
 public final class SayrMidiEngine {
     private var client = MIDIClientRef()
     private var inputPort = MIDIPortRef()
     private var isSetup = false
-    /// Per-channel pitch bend in cents (MPE supports up to ±48 semitones; default ±200 cents)
+    /// Per-channel pitch bend in cents (MPE supports up to ±48 semitones; standard ±200 cents)
     private var channelBendCents = Array(repeating: 0.0, count: 16)
-    public var pitchBendRangeCents: Double = 200.0
+    private var channelPressure = Array(repeating: 0.0, count: 16)
+    private var channelSlideCC74 = Array(repeating: 0.5, count: 16)
+    public var mpeEnabled: Bool = true {
+        didSet {
+            pitchBendRangeCents = mpeEnabled ? 4800.0 : 200.0
+        }
+    }
+    public var pitchBendRangeCents: Double = 4800.0
     public var getA4Hz: () -> Double = { 440.0 }
 
     public var onDevicesChanged: (([String]) -> Void)?
     public var onNoteOn: ((MidiNoteEvent) -> Void)?
+    public var onPitchBend: ((Int, Double) -> Void)?
+    public var onExpression: ((Int, Double, Double) -> Void)?
 
     public init() {
         setup()
@@ -107,10 +116,30 @@ public final class SayrMidiEngine {
         let ch = Int(status & 0x0F)
 
         if cmd == 0xE0 {
-            // 14-bit Pitch Bend
+            // 14-bit Pitch Bend (MPE ±48st or standard ±2st)
             let raw14 = (Int(data2) << 7) | Int(data1)
             let norm = Double(raw14 - 8192) / 8192.0
-            channelBendCents[ch] = norm * pitchBendRangeCents
+            let bend = norm * pitchBendRangeCents
+            channelBendCents[ch] = bend
+            DispatchQueue.main.async { [weak self] in
+                self?.onPitchBend?(ch + 1, bend)
+            }
+        } else if cmd == 0xD0 {
+            // Channel Pressure (Aftertouch)
+            let pressure = Double(data1) / 127.0
+            channelPressure[ch] = pressure
+            let slide = channelSlideCC74[ch]
+            DispatchQueue.main.async { [weak self] in
+                self?.onExpression?(ch + 1, pressure, slide)
+            }
+        } else if cmd == 0xB0 && data1 == 74 {
+            // MPE CC74 Slide (Y-axis -> Risha brightness / bow pressure)
+            let slide = Double(data2) / 127.0
+            channelSlideCC74[ch] = slide
+            let pressure = channelPressure[ch]
+            DispatchQueue.main.async { [weak self] in
+                self?.onExpression?(ch + 1, pressure, slide)
+            }
         } else if cmd == 0x90 && data2 > 0 {
             // Note On
             let midiNote = Int(data1)

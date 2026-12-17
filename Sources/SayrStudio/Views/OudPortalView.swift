@@ -168,6 +168,7 @@ struct OudPortalView: View {
                                             ui.isDraggingFingerboard = false
                                             ui.activeGlissCents = 0.0
                                             ui.dragTrail.removeAll()
+                                            state.audio.setPitchBend(cents: 0.0)
                                             if !wasDrag {
                                                 handleInteractiveTouch(at: vPt, tuning: tuning, formId: activeFormId, isDrag: false, extraCents: 0.0, velocity: vel)
                                             }
@@ -708,19 +709,21 @@ struct OudPortalView: View {
         let posBoost = Double(max(0, min(1, (clampedX - vNutX) / max(1, vNeckEndX - vNutX)))) * 0.10
         let dynVel = max(0.38, min(1.0, velocity + posBoost - 0.04))
 
-        let vibBucket = Int(round(extraCents / 14.0))
         if isDrag && bestCourse == state.oudLastPluckedCourse && bestQ == state.oudLastPluckedStep {
-            if abs(vibBucket - ui.lastVibratoBucket) >= 1 && abs(extraCents) >= 10.0 {
-                ui.lastVibratoBucket = vibBucket
-                let pitchQ = tuning.openQuarterTones[bestCourse] + bestQ
-                state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: extraCents, velocity: max(0.45, dynVel * 0.85))
-            }
+            // Continuous lock-free C++20 pitch-bend without re-plucking
+            state.audio.setPitchBend(cents: extraCents)
+            let pitchQ = tuning.openQuarterTones[bestCourse] + bestQ
+            let baseHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(pitchQ), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+            state.lastPlayedHz = baseHz * pow(2.0, extraCents / 1200.0)
+            state.lastPlayedLabel = abs(extraCents) >= 3.0
+                ? "\(MicrotonalTheory.noteLabel(forQuarterTone: pitchQ)) (\(String(format: "%+.0f¢", extraCents)))"
+                : MicrotonalTheory.noteLabel(forQuarterTone: pitchQ)
             return
         }
 
-        ui.lastVibratoBucket = vibBucket
+        state.audio.setPitchBend(cents: isDrag ? extraCents : 0.0)
         let pitchQ = tuning.openQuarterTones[bestCourse] + bestQ
-        state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: isDrag ? extraCents : 0.0, velocity: dynVel)
+        state.triggerOudPluck(courseIndex: bestCourse, stepQ: bestQ, quarterTone: pitchQ, extraCents: 0.0, velocity: dynVel)
     }
 
     private func fingerIndex(forStepQ q: Int) -> Int {

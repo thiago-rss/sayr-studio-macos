@@ -193,6 +193,16 @@ public final class SayrAudioEngine {
         sayr_dsp_enqueue_pluck(k, frequencyHz, max(0.1, min(1.0, velocity)))
     }
 
+    public func setPitchBend(cents: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_pitch_bend(k, max(-4800.0, min(4800.0, cents)))
+    }
+
+    public func setExpression(pressure: Double, slide: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_expression(k, max(0.0, min(1.0, pressure)), max(0.0, min(1.0, slide)))
+    }
+
     public func triggerDrum(_ kind: IqaBeatKind, velocity: Double = 0.92) {
         guard kind != .rest, let k = dspKernel else { return }
         ensureStarted()

@@ -31,7 +31,9 @@ enum class EventType : uint8_t {
     DrumMix = 7,
     MasterEQ = 8,
     DroneTimbre = 9,
-    Sympathetic = 10
+    Sympathetic = 10,
+    PitchBend = 11,
+    Expression = 12
 };
 
 struct DSPEvent {
@@ -133,51 +135,54 @@ struct KSStringVoice {
         maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_QANUN ? 3.2 : 2.6));
     }
 
-    inline float nextSample(uint64_t& rng) {
+    inline float nextSample(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide) {
         if (!active) return 0.0f;
         const double invSr = 1.0 / sampleRate;
+        const double clampedRatio = std::clamp(pitchRatio, 0.25, 4.0);
+        const double effBright = std::clamp(rishaBrightness * (0.70 + 0.60 * exprSlide), 0.05, 1.0);
+        const double exprGain = 1.0 + exprPressure * 0.35;
 
         if (timbreMode == SAYR_TIMBRE_NEY) {
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / 0.085);
-            const double decay = std::exp(-std::max(0.0, t - 0.10) * 1.65);
+            const double decay = std::exp(-std::max(0.0, t - 0.10) * (1.65 - exprPressure * 0.65));
             const double env = attack * decay;
 
-            // Delayed 5.2 Hz organic vibrato
-            const double vibDepth = std::clamp((t - 0.16) * 1.4, 0.0, 1.0) * 0.0085;
+            // Delayed 5.2 Hz organic vibrato modulated by aftertouch pressure
+            const double vibDepth = (std::clamp((t - 0.16) * 1.4, 0.0, 1.0) * 0.0085) + exprPressure * 0.007;
             vibPhase += kTwoPi * 5.2 * invSr;
-            const double instFreq = freqHz * (1.0 + std::sin(vibPhase) * vibDepth);
+            const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
             // Airy breath excitation
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             breathLP = breathLP * 0.72 + white * 0.28;
-            const double breathAmt = (0.14 + 0.16 * rishaBrightness) * (0.45 + 0.55 * std::exp(-t * 5.5));
+            const double breathAmt = (0.14 + 0.18 * effBright) * (0.45 + 0.55 * std::exp(-t * 5.5));
 
             const double tone = 0.68 * std::sin(phase)
-                + (0.20 + 0.10 * rishaBrightness) * std::sin(phase * 2.0 + 0.3)
+                + (0.20 + 0.12 * effBright) * std::sin(phase * 2.0 + 0.3)
                 + 0.08 * std::sin(phase * 3.0)
                 + breathLP * breathAmt;
 
             ++ageSamples;
             if (ageSamples > maxSamples || env < 0.0005) active = false;
-            return static_cast<float>(tone * env * velocity * gain);
+            return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
         if (timbreMode == SAYR_TIMBRE_BOWED) {
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / 0.13);
-            const double decay = std::exp(-std::max(0.0, t - 0.14) * 1.35);
+            const double decay = std::exp(-std::max(0.0, t - 0.14) * (1.35 - exprPressure * 0.55));
             const double env = attack * decay;
 
-            const double vibDepth = std::clamp((t - 0.18) * 1.5, 0.0, 1.0) * 0.0068;
+            const double vibDepth = (std::clamp((t - 0.18) * 1.5, 0.0, 1.0) * 0.0068) + exprPressure * 0.006;
             vibPhase += kTwoPi * 5.0 * invSr;
-            const double instFreq = freqHz * (1.0 + std::sin(vibPhase) * vibDepth);
+            const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
-            // Bowed string harmonic series (saw-like warm spectrum shaped by bow pressure/risha)
-            const double bright = 0.35 + 0.65 * rishaBrightness;
+            // Bowed string harmonic series (saw-like warm spectrum shaped by bow pressure/slide)
+            const double bright = 0.35 + 0.65 * effBright;
             const double s1 = std::sin(phase);
             const double s2 = std::sin(phase * 2.0) * (0.48 * bright);
             const double s3 = std::sin(phase * 3.0) * (0.28 * bright);
@@ -187,23 +192,25 @@ struct KSStringVoice {
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             breathLP = breathLP * 0.80 + white * 0.20;
-            const double rosin = breathLP * (0.045 + 0.04 * bright) * attack;
+            const double rosin = breathLP * (0.045 + 0.05 * bright) * attack;
 
             const double tone = (s1 + s2 + s3 + s4 + s5) * 0.52 + rosin;
 
             ++ageSamples;
             if (ageSamples > maxSamples || env < 0.0005) active = false;
-            return static_cast<float>(tone * env * velocity * gain);
+            return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
-        double readPos = static_cast<double>(writeIdx) - delayLength;
+        const double effDelay = std::clamp(delayLength / clampedRatio, 8.0, static_cast<double>(bufLen - 2));
+        double readPos = static_cast<double>(writeIdx) - effDelay;
         while (readPos < 0.0) readPos += static_cast<double>(bufLen);
         const int idx0 = static_cast<int>(readPos) % bufLen;
         const int idx1 = (idx0 + 1) % bufLen;
         const float frac = static_cast<float>(readPos - std::floor(readPos));
 
         const float delayed = buf[idx0] * (1.0f - frac) + buf[idx1] * frac;
-        lpState = lpState * damping + static_cast<double>(delayed) * (1.0 - damping);
+        const double effDamp = std::clamp(damping * (1.15 - 0.30 * exprSlide), 0.08, 0.82);
+        lpState = lpState * effDamp + static_cast<double>(delayed) * (1.0 - effDamp);
         buf[writeIdx] = static_cast<float>(lpState * decayFeedback);
 
         ++writeIdx;
@@ -377,6 +384,10 @@ struct SayrDSPKernel {
     double roomAmbience = 0.24;
     double irMix = 0.55;
     double sympatheticAmount = 0.32;
+    double targetPitchRatio = 1.0;
+    double smoothPitchRatio = 1.0;
+    double exprPressure = 0.0;
+    double exprSlide = 0.5;
 
     // Master Mini-Mixer & Per-Drum Mixer
     double instrumentGain = 1.0;
@@ -647,7 +658,19 @@ struct SayrDSPKernel {
                     configureMasterEQ(ev.d1, ev.d2, ev.d3);
                     break;
                 }
+                case EventType::PitchBend: {
+                    const double cents = std::clamp(ev.d1, -4800.0, 4800.0);
+                    targetPitchRatio = std::pow(2.0, cents / 1200.0);
+                    break;
+                }
+                case EventType::Expression: {
+                    exprPressure = std::clamp(ev.d1, 0.0, 1.0);
+                    exprSlide = std::clamp(ev.d2, 0.0, 1.0);
+                    break;
+                }
                 case EventType::Panic: {
+                    targetPitchRatio = 1.0;
+                    smoothPitchRatio = 1.0;
                     droneEnabled = false;
                     droneGain = 0.0;
                     for (auto& v : voices) v.active = false;
@@ -675,11 +698,12 @@ struct SayrDSPKernel {
         // Write mono voice sum after (kMaxIRLength - 1) overlap history + stereo side delta
         const int histOffset = kMaxIRLength - 1;
         for (int f = 0; f < frames; ++f) {
+            smoothPitchRatio += (targetPitchRatio - smoothPitchRatio) * 0.0028;
             float sMono = 0.0f;
             float sDiff = 0.0f;
             for (int i = 0; i < kMaxVoices; ++i) {
                 if (voices[i].active) {
-                    const float sample = voices[i].nextSample(rng);
+                    const float sample = voices[i].nextSample(rng, smoothPitchRatio, exprPressure, exprSlide);
                     const float l = sample * voices[i].panL;
                     const float r = sample * voices[i].panR;
                     sMono += 0.5f * (l + r);
@@ -999,6 +1023,23 @@ void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, d
     ev.d1 = lowDb;
     ev.d2 = midDb;
     ev.d3 = highDb;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::PitchBend;
+    ev.d1 = cents;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slide) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Expression;
+    ev.d1 = pressure;
+    ev.d2 = slide;
     kernel->pushEvent(ev);
 }
 

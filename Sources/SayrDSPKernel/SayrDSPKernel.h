@@ -53,6 +53,8 @@ void sayr_dsp_set_sympathetic(SayrDSPKernel* kernel, double amount);
 void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double droneBusGain, double percussionGain);
 void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain, double kaGain, double riqqGain);
 void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, double highDb);
+void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents);
+void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slide);
 void sayr_dsp_panic(SayrDSPKernel* kernel);
 
 /* Phase 3: External .wav Impulse Response convolution loader (up to 4096 taps via Accelerate vDSP) */
