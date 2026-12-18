@@ -1,10 +1,10 @@
 import SwiftUI
 import Foundation
 
-// MARK: - Sayr Studio Original Duotone Iconography System (32 Bespoke Luthier & Modal Icons)
+// MARK: - Sayr Studio Minimalist System Iconography (32 Clean Thematic Glyphs)
 
-/// 32 ícones autorais duotone da suíte Sayr Studio, desenhados em geometria vetorial nativa SwiftUI
-/// com traço estrutural + acento metálico/madrepérola sensível ao tema ativo e ao modo daltônico.
+/// 32 ícones temáticos minimalistas desenhados em grade óptica 24×24 (área ativa 20×20)
+/// com traço uniforme estilo sistema macOS para leitura imediata em 13–18 pt.
 public enum SayrIconKind: String, CaseIterable, Identifiable, Sendable {
     // 1. Portais da Suíte (5)
     case oud
@@ -58,7 +58,7 @@ public enum SayrIconKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Mapeia SF Symbols legados para ícones autorais Sayr quando aplicável (mantém nil para utilitários de sistema).
+    /// Mapeia SF Symbols legados para ícones temáticos minimalistas Sayr.
     public static func fromLegacySymbol(_ symbol: String) -> SayrIconKind? {
         switch symbol {
         case "tuningfork": return .tuningPeg
@@ -119,8 +119,8 @@ public struct SayrIcon: View {
     ) {
         self.kind = kind
         self.size = size
-        self.primary = active ? p.brass : p.ink.opacity(0.84)
-        self.accent = active ? p.luthier.sadaf : p.brass.opacity(0.85)
+        self.primary = active ? p.brass : p.ink.opacity(0.82)
+        self.accent = active ? p.brass : p.ink.opacity(0.82)
         self.active = active
     }
 
@@ -130,342 +130,312 @@ public struct SayrIcon: View {
             ctx.translateBy(x: (canvasSize.width - 24.0 * s) * 0.5, y: (canvasSize.height - 24.0 * s) * 0.5)
             ctx.scaleBy(x: s, y: s)
 
-            let strokeCol = primary
-            let accentCol = accent
-            let lw: CGFloat = active ? 1.65 : 1.45
-            let round = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
-            let thin = StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round)
+            // Traço uniforme estilo sistema: legível em 13–18 pt sem poluição visual
+            let ink = primary
+            let lw: CGFloat = active ? 1.85 : 1.65
+            let stroke = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
 
             switch kind {
             case .oud:
-                // Corpo em pera + roseta + braço + cravelhal angulado
+                // Silhueta minimalista: caixa em pera + braço diagonal + ponto da roseta
                 var body = Path()
-                body.move(to: CGPoint(x: 11.2, y: 11.2))
-                body.addCurve(to: CGPoint(x: 4.5, y: 17.6), control1: CGPoint(x: 6.5, y: 11.5), control2: CGPoint(x: 3.6, y: 14.2))
-                body.addCurve(to: CGPoint(x: 12.2, y: 20.8), control1: CGPoint(x: 5.5, y: 20.6), control2: CGPoint(x: 9.2, y: 21.8))
-                body.addCurve(to: CGPoint(x: 13.8, y: 13.2), control1: CGPoint(x: 15.2, y: 19.8), control2: CGPoint(x: 15.6, y: 15.6))
-                body.closeSubpath()
-                ctx.fill(body, with: .color(accentCol.opacity(active ? 0.22 : 0.12)))
-                ctx.stroke(body, with: .color(strokeCol), style: round)
+                body.move(to: CGPoint(x: 12.2, y: 11.8))
+                body.addCurve(to: CGPoint(x: 4.5, y: 17.0), control1: CGPoint(x: 8.2, y: 11.0), control2: CGPoint(x: 4.5, y: 13.5))
+                body.addCurve(to: CGPoint(x: 11.8, y: 19.8), control1: CGPoint(x: 4.5, y: 20.0), control2: CGPoint(x: 8.5, y: 21.0))
+                body.addCurve(to: CGPoint(x: 12.2, y: 11.8), control1: CGPoint(x: 14.5, y: 18.8), control2: CGPoint(x: 14.6, y: 14.2))
+                ctx.stroke(body, with: .color(ink), style: stroke)
 
                 var neck = Path()
-                neck.move(to: CGPoint(x: 12.4, y: 12.2))
-                neck.addLine(to: CGPoint(x: 17.8, y: 6.8))
-                neck.addLine(to: CGPoint(x: 20.8, y: 7.8))
-                ctx.stroke(neck, with: .color(strokeCol), style: round)
+                neck.move(to: CGPoint(x: 12.6, y: 11.4))
+                neck.addLine(to: CGPoint(x: 18.2, y: 5.8))
+                neck.addLine(to: CGPoint(x: 20.2, y: 6.8))
+                ctx.stroke(neck, with: .color(ink), style: stroke)
 
-                let rosette = Path(ellipseIn: CGRect(x: 7.4, y: 14.3, width: 4.0, height: 4.0))
-                ctx.fill(rosette, with: .color(accentCol.opacity(0.45)))
-                ctx.stroke(rosette, with: .color(accentCol), style: thin)
+                ctx.fill(Path(ellipseIn: CGRect(x: 8.2, y: 14.6, width: 2.6, height: 2.6)), with: .color(ink))
 
             case .fretlab:
-                // Braço em perspectiva com pestana, trastes e coroa de inlay
-                var neck = Path()
-                neck.move(to: CGPoint(x: 3.0, y: 7.2))
-                neck.addLine(to: CGPoint(x: 21.0, y: 5.5))
-                neck.addLine(to: CGPoint(x: 21.0, y: 18.5))
-                neck.addLine(to: CGPoint(x: 3.0, y: 16.8))
-                neck.closeSubpath()
-                ctx.fill(neck, with: .color(accentCol.opacity(0.10)))
-                ctx.stroke(neck, with: .color(strokeCol), style: round)
+                // Braço limpo com 2 trastes e 1 marcador central
+                let neck = Path(roundedRect: CGRect(x: 3.5, y: 7.0, width: 17.0, height: 10.0), cornerRadius: 2.2)
+                ctx.stroke(neck, with: .color(ink), style: stroke)
 
-                for fx in [6.2, 10.6, 15.2] as [CGFloat] {
-                    var fret = Path()
-                    fret.move(to: CGPoint(x: fx, y: 6.4))
-                    fret.addLine(to: CGPoint(x: fx, y: 17.6))
-                    ctx.stroke(fret, with: .color(strokeCol.opacity(0.7)), style: thin)
-                }
-                var diamond = Path()
-                diamond.move(to: CGPoint(x: 12.9, y: 9.8))
-                diamond.addLine(to: CGPoint(x: 14.3, y: 12.0))
-                diamond.addLine(to: CGPoint(x: 12.9, y: 14.2))
-                diamond.addLine(to: CGPoint(x: 11.5, y: 12.0))
-                diamond.closeSubpath()
-                ctx.fill(diamond, with: .color(accentCol))
+                var frets = Path()
+                frets.move(to: CGPoint(x: 9.2, y: 7.0)); frets.addLine(to: CGPoint(x: 9.2, y: 17.0))
+                frets.move(to: CGPoint(x: 14.8, y: 7.0)); frets.addLine(to: CGPoint(x: 14.8, y: 17.0))
+                ctx.stroke(frets, with: .color(ink), style: stroke)
+
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.7, y: 10.7, width: 2.6, height: 2.6)), with: .color(ink))
 
             case .microlab:
-                // Prisma hexagonal microtonal + estrela interna de 24 divisões
-                let hex = polyPath(cx: 12, cy: 12, r: 9.0, sides: 6, rot: -.pi / 6)
-                ctx.fill(hex, with: .color(accentCol.opacity(0.12)))
-                ctx.stroke(hex, with: .color(strokeCol), style: round)
-                let inner = polyPath(cx: 12, cy: 12, r: 4.5, sides: 6, rot: 0)
-                ctx.stroke(inner, with: .color(accentCol), style: thin)
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.4, y: 10.4, width: 3.2, height: 3.2)), with: .color(accentCol))
+                // Hexágono acústico limpo + ponto focal
+                let hex = polyPath(cx: 12, cy: 12, r: 8.5, sides: 6, rot: -.pi / 6)
+                ctx.stroke(hex, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.4, y: 10.4, width: 3.2, height: 3.2)), with: .color(ink))
 
             case .melograph:
-                // Grade de referência + contorno melódico contínuo com ponto de pitch
-                for y in [7.0, 12.0, 17.0] as [CGFloat] {
-                    var g = Path()
-                    g.move(to: CGPoint(x: 3.0, y: y))
-                    g.addLine(to: CGPoint(x: 21.0, y: y))
-                    ctx.stroke(g, with: .color(strokeCol.opacity(0.28)), style: StrokeStyle(lineWidth: 0.9, dash: [2.2, 2.2]))
-                }
+                // Contorno melódico contínuo minimalista
                 var wave = Path()
-                wave.move(to: CGPoint(x: 3.0, y: 15.8))
-                wave.addCurve(to: CGPoint(x: 11.5, y: 8.4), control1: CGPoint(x: 6.2, y: 15.8), control2: CGPoint(x: 8.2, y: 7.4))
-                wave.addCurve(to: CGPoint(x: 21.0, y: 11.0), control1: CGPoint(x: 14.8, y: 9.4), control2: CGPoint(x: 17.5, y: 15.2))
-                ctx.stroke(wave, with: .color(strokeCol), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 9.7, y: 6.6, width: 3.6, height: 3.6)), with: .color(accentCol))
+                wave.move(to: CGPoint(x: 3.5, y: 15.0))
+                wave.addCurve(to: CGPoint(x: 12.0, y: 8.0), control1: CGPoint(x: 6.8, y: 15.0), control2: CGPoint(x: 8.5, y: 8.0))
+                wave.addCurve(to: CGPoint(x: 20.5, y: 12.5), control1: CGPoint(x: 15.5, y: 8.0), control2: CGPoint(x: 17.2, y: 15.0))
+                ctx.stroke(wave, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.5, y: 6.5, width: 3.0, height: 3.0)), with: .color(ink))
 
             case .iqa:
-                // Roda rítmica orbital com marcadores Dum (topo/baixo) e Tak (laterais)
+                // Ciclo rítmico minimalista: anel + ponteiro + Dum no topo
                 let ring = Path(ellipseIn: CGRect(x: 4.0, y: 4.0, width: 16.0, height: 16.0))
-                ctx.stroke(ring, with: .color(strokeCol.opacity(0.65)), style: round)
+                ctx.stroke(ring, with: .color(ink), style: stroke)
                 var hand = Path()
                 hand.move(to: CGPoint(x: 12, y: 12))
-                hand.addLine(to: CGPoint(x: 17.2, y: 6.8))
-                ctx.stroke(hand, with: .color(accentCol), style: round)
-                for (pt, isDum) in [(CGPoint(x: 12, y: 4), true), (CGPoint(x: 20, y: 12), false), (CGPoint(x: 12, y: 20), true), (CGPoint(x: 4, y: 12), false)] {
-                    let r: CGFloat = isDum ? 2.4 : 1.8
-                    ctx.fill(Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)), with: .color(isDum ? accentCol : strokeCol))
-                }
+                hand.addLine(to: CGPoint(x: 16.5, y: 8.5))
+                ctx.stroke(hand, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.4, y: 2.4, width: 3.2, height: 3.2)), with: .color(ink))
 
             case .tuningPeg:
-                // Cravelha de luteria com eixo e borboleta esculpida
-                var shaft = Path()
-                shaft.move(to: CGPoint(x: 4.0, y: 19.5))
-                shaft.addLine(to: CGPoint(x: 15.5, y: 8.0))
-                ctx.stroke(shaft, with: .color(strokeCol), style: round)
-                let head = Path(roundedRect: CGRect(x: 13.5, y: 3.8, width: 6.6, height: 6.6), cornerRadius: 2.2)
-                ctx.fill(head, with: .color(accentCol.opacity(0.32)))
-                ctx.stroke(head, with: .color(accentCol), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 8.8, y: 12.2, width: 2.6, height: 2.6)), with: .color(accentCol))
+                // Diapasão / cravelha limpa de 2 traços
+                var fork = Path()
+                fork.move(to: CGPoint(x: 8.2, y: 4.0))
+                fork.addLine(to: CGPoint(x: 8.2, y: 10.2))
+                fork.addArc(center: CGPoint(x: 12.0, y: 10.2), radius: 3.8, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+                fork.addLine(to: CGPoint(x: 15.8, y: 4.0))
+                fork.move(to: CGPoint(x: 12.0, y: 14.0))
+                fork.addLine(to: CGPoint(x: 12.0, y: 20.0))
+                ctx.stroke(fork, with: .color(ink), style: stroke)
 
             case .maqamCrescent:
-                // Arco modal / crescente com estrela de grau dominante
+                // Arco modal (crescente geométrico puro)
                 var arc = Path()
-                arc.addArc(center: CGPoint(x: 11.5, y: 12.2), radius: 7.4, startAngle: .degrees(35), endAngle: .degrees(305), clockwise: false)
-                ctx.stroke(arc, with: .color(strokeCol), style: round)
-                let star = starPath(cx: 16.5, cy: 11.8, points: 4, outerR: 4.2, innerR: 1.5)
-                ctx.fill(star, with: .color(accentCol))
+                arc.addArc(center: CGPoint(x: 12.5, y: 12.0), radius: 7.5, startAngle: .degrees(40), endAngle: .degrees(320), clockwise: false)
+                ctx.stroke(arc, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 15.8, y: 10.5, width: 3.0, height: 3.0)), with: .color(ink))
 
             case .fingerboardMirror:
-                // Espelho com guias contínua (Tom), tracejada (Meio-Tom) e pontilhada (Quarto de Tom)
-                let box = Path(roundedRect: CGRect(x: 3.2, y: 5.5, width: 17.6, height: 13.0), cornerRadius: 2.5)
-                ctx.stroke(box, with: .color(strokeCol), style: round)
-                var l1 = Path(); l1.move(to: CGPoint(x: 8.0, y: 6.0)); l1.addLine(to: CGPoint(x: 8.0, y: 18.0))
-                ctx.stroke(l1, with: .color(accentCol), style: round)
-                var l2 = Path(); l2.move(to: CGPoint(x: 12.5, y: 6.0)); l2.addLine(to: CGPoint(x: 12.5, y: 18.0))
-                ctx.stroke(l2, with: .color(strokeCol.opacity(0.75)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 2]))
-                var l3 = Path(); l3.move(to: CGPoint(x: 16.8, y: 6.0)); l3.addLine(to: CGPoint(x: 16.8, y: 18.0))
-                ctx.stroke(l3, with: .color(accentCol.opacity(0.8)), style: StrokeStyle(lineWidth: 1.2, dash: [1.2, 2.5]))
+                // Espelho com proporção de guias (retângulo + 2 divisões)
+                let box = Path(roundedRect: CGRect(x: 3.5, y: 6.0, width: 17.0, height: 12.0), cornerRadius: 2.4)
+                ctx.stroke(box, with: .color(ink), style: stroke)
+                var guides = Path()
+                guides.move(to: CGPoint(x: 9.0, y: 6.0)); guides.addLine(to: CGPoint(x: 9.0, y: 18.0))
+                guides.move(to: CGPoint(x: 14.5, y: 6.0)); guides.addLine(to: CGPoint(x: 14.5, y: 18.0))
+                ctx.stroke(guides, with: .color(ink.opacity(0.65)), style: stroke)
 
             case .risha:
-                // Risha / palheta longa de Oud com detalhe de aderência
+                // Palheta minimalista (folha geométrica simples)
                 var pick = Path()
-                pick.move(to: CGPoint(x: 4.0, y: 19.8))
-                pick.addQuadCurve(to: CGPoint(x: 19.6, y: 4.2), control: CGPoint(x: 9.0, y: 10.5))
-                pick.addQuadCurve(to: CGPoint(x: 4.0, y: 19.8), control: CGPoint(x: 14.8, y: 14.5))
-                ctx.fill(pick, with: .color(accentCol.opacity(0.28)))
-                ctx.stroke(pick, with: .color(strokeCol), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 14.0, y: 7.4, width: 2.6, height: 2.6)), with: .color(accentCol))
+                pick.move(to: CGPoint(x: 5.0, y: 19.0))
+                pick.addQuadCurve(to: CGPoint(x: 19.0, y: 5.0), control: CGPoint(x: 9.0, y: 9.5))
+                pick.addQuadCurve(to: CGPoint(x: 5.0, y: 19.0), control: CGPoint(x: 14.5, y: 15.0))
+                ctx.stroke(pick, with: .color(ink), style: stroke)
 
             case .luthierBench:
-                // Compasso de luthier (caliper) medindo espessura do tampo
+                // Compasso de luthier limpo (A-frame + arco)
                 var comp = Path()
-                comp.move(to: CGPoint(x: 12.0, y: 3.5))
-                comp.addLine(to: CGPoint(x: 5.2, y: 19.8))
-                comp.move(to: CGPoint(x: 12.0, y: 3.5))
-                comp.addLine(to: CGPoint(x: 18.8, y: 19.8))
-                ctx.stroke(comp, with: .color(strokeCol), style: round)
+                comp.move(to: CGPoint(x: 12.0, y: 4.0)); comp.addLine(to: CGPoint(x: 6.0, y: 19.5))
+                comp.move(to: CGPoint(x: 12.0, y: 4.0)); comp.addLine(to: CGPoint(x: 18.0, y: 19.5))
+                ctx.stroke(comp, with: .color(ink), style: stroke)
                 var arc = Path()
-                arc.addArc(center: CGPoint(x: 12, y: 5.5), radius: 10.2, startAngle: .degrees(55), endAngle: .degrees(125), clockwise: false)
-                ctx.stroke(arc, with: .color(accentCol), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.2, y: 2.6, width: 3.6, height: 3.6)), with: .color(accentCol))
+                arc.addArc(center: CGPoint(x: 12.0, y: 6.5), radius: 8.5, startAngle: .degrees(58), endAngle: .degrees(122), clockwise: false)
+                ctx.stroke(arc, with: .color(ink), style: stroke)
 
             case .inlayCrown:
-                // Coroa de marchetaria com gema central
-                var crown = Path()
-                crown.move(to: CGPoint(x: 4.0, y: 8.5))
-                crown.addQuadCurve(to: CGPoint(x: 20.0, y: 9.8), control: CGPoint(x: 12.0, y: 6.2))
-                crown.addLine(to: CGPoint(x: 20.0, y: 14.2))
-                crown.addQuadCurve(to: CGPoint(x: 4.0, y: 15.5), control: CGPoint(x: 12.0, y: 17.8))
-                crown.closeSubpath()
-                ctx.fill(crown, with: .color(accentCol.opacity(0.26)))
-                ctx.stroke(crown, with: .color(strokeCol), style: round)
-                let star = starPath(cx: 12, cy: 12, points: 4, outerR: 3.2, innerR: 1.2)
-                ctx.fill(star, with: .color(accentCol))
+                // Losango / diamante de marchetaria limpo
+                var diamond = Path()
+                diamond.move(to: CGPoint(x: 12.0, y: 4.0))
+                diamond.addLine(to: CGPoint(x: 19.5, y: 12.0))
+                diamond.addLine(to: CGPoint(x: 12.0, y: 20.0))
+                diamond.addLine(to: CGPoint(x: 4.5, y: 12.0))
+                diamond.closeSubpath()
+                ctx.stroke(diamond, with: .color(ink), style: stroke)
 
             case .staffMicro:
-                // Pauta musical com acidente microtonal (meio-bemol / koron)
-                for y in [7.5, 11.5, 15.5] as [CGFloat] {
-                    var l = Path(); l.move(to: CGPoint(x: 3.0, y: y)); l.addLine(to: CGPoint(x: 21.0, y: y))
-                    ctx.stroke(l, with: .color(strokeCol.opacity(0.55)), style: thin)
-                }
-                let head = Path(ellipseIn: CGRect(x: 11.5, y: 12.8, width: 5.2, height: 3.8))
-                ctx.fill(head, with: .color(strokeCol))
+                // Nota musical com traço microtonal (meio-acidente)
+                let head = Path(ellipseIn: CGRect(x: 6.5, y: 14.2, width: 6.2, height: 4.6))
+                ctx.stroke(head, with: .color(ink), style: stroke)
                 var stem = Path()
-                stem.move(to: CGPoint(x: 16.5, y: 14.5)); stem.addLine(to: CGPoint(x: 16.5, y: 5.2))
-                ctx.stroke(stem, with: .color(strokeCol), style: round)
-                var koron = Path()
-                koron.move(to: CGPoint(x: 7.5, y: 6.8)); koron.addLine(to: CGPoint(x: 7.5, y: 16.5))
-                koron.move(to: CGPoint(x: 5.2, y: 11.6)); koron.addLine(to: CGPoint(x: 9.8, y: 9.6))
-                ctx.stroke(koron, with: .color(accentCol), style: round)
+                stem.move(to: CGPoint(x: 12.5, y: 16.0)); stem.addLine(to: CGPoint(x: 12.5, y: 5.0))
+                stem.addLine(to: CGPoint(x: 17.8, y: 7.2))
+                stem.move(to: CGPoint(x: 9.8, y: 9.8)); stem.addLine(to: CGPoint(x: 15.2, y: 8.2))
+                ctx.stroke(stem, with: .color(ink), style: stroke)
 
             case .droneTanpura:
-                // Ondas concêntricas contínuas de bordão (Drone)
-                for r in [3.0, 6.2, 9.2] as [CGFloat] {
-                    let c = Path(ellipseIn: CGRect(x: 12 - r, y: 12 - r, width: r * 2, height: r * 2))
-                    ctx.stroke(c, with: .color(r == 3.0 ? accentCol : strokeCol.opacity(r == 6.2 ? 0.72 : 0.40)), style: round)
-                }
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.6, y: 10.6, width: 2.8, height: 2.8)), with: .color(accentCol))
+                // Bordão contínuo: 2 círculos concêntricos limpos
+                ctx.stroke(Path(ellipseIn: CGRect(x: 4.0, y: 4.0, width: 16.0, height: 16.0)), with: .color(ink), style: stroke)
+                ctx.stroke(Path(ellipseIn: CGRect(x: 8.5, y: 8.5, width: 7.0, height: 7.0)), with: .color(ink), style: stroke)
 
             case .handFingering:
-                // Indicador de posição de mão e âncora do polegar
+                // Posição de mão: arco de dedilhado + âncora
                 var arch = Path()
-                arch.move(to: CGPoint(x: 4.5, y: 16.5))
-                arch.addQuadCurve(to: CGPoint(x: 19.5, y: 16.5), control: CGPoint(x: 12.0, y: 4.2))
-                ctx.stroke(arch, with: .color(strokeCol), style: round)
-                for (idx, x) in [6.5, 10.2, 13.8, 17.5].enumerated() {
-                    let y: CGFloat = idx == 1 || idx == 2 ? 9.5 : 12.5
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)), with: .color(idx == 0 ? accentCol : strokeCol))
-                }
-                let thumb = Path(roundedRect: CGRect(x: 9.2, y: 17.2, width: 5.6, height: 3.0), cornerRadius: 1.5)
-                ctx.fill(thumb, with: .color(accentCol))
+                arch.move(to: CGPoint(x: 5.0, y: 15.5))
+                arch.addQuadCurve(to: CGPoint(x: 19.0, y: 15.5), control: CGPoint(x: 12.0, y: 5.0))
+                ctx.stroke(arch, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.4, y: 15.0, width: 3.2, height: 3.2)), with: .color(ink))
 
             case .polarAstrolabe:
-                let outer = Path(ellipseIn: CGRect(x: 3.5, y: 3.5, width: 17.0, height: 17.0))
-                ctx.stroke(outer, with: .color(strokeCol), style: round)
-                let star = starPath(cx: 12, cy: 12, points: 8, outerR: 6.5, innerR: 2.6)
-                ctx.fill(star, with: .color(accentCol.opacity(0.28)))
-                ctx.stroke(star, with: .color(accentCol), style: thin)
+                // Círculo polar com eixo cardinal
+                ctx.stroke(Path(ellipseIn: CGRect(x: 4.0, y: 4.0, width: 16.0, height: 16.0)), with: .color(ink), style: stroke)
+                var cross = Path()
+                cross.move(to: CGPoint(x: 12.0, y: 6.8)); cross.addLine(to: CGPoint(x: 12.0, y: 17.2))
+                cross.move(to: CGPoint(x: 6.8, y: 12.0)); cross.addLine(to: CGPoint(x: 17.2, y: 12.0))
+                ctx.stroke(cross, with: .color(ink), style: stroke)
 
             case .harmonicSeries:
-                let heights: [CGFloat] = [14, 11, 8.5, 6.5, 4.8]
+                // 4 barras harmônicas limpas (1, 1/2, 1/3, 1/4)
+                let heights: [CGFloat] = [14.0, 10.5, 7.5, 5.0]
+                var bars = Path()
                 for (idx, h) in heights.enumerated() {
-                    let x = 4.2 + CGFloat(idx) * 3.6
-                    let rect = CGRect(x: x, y: 19.5 - h, width: 2.2, height: h)
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: 1.0), with: .color(idx == 0 ? accentCol : strokeCol.opacity(0.82)))
+                    let x = 5.5 + CGFloat(idx) * 4.3
+                    bars.move(to: CGPoint(x: x, y: 19.0))
+                    bars.addLine(to: CGPoint(x: x, y: 19.0 - h))
                 }
+                ctx.stroke(bars, with: .color(ink), style: stroke)
 
             case .tonnetzLattice:
-                let pts = [CGPoint(x: 12, y: 4.5), CGPoint(x: 5.0, y: 16.5), CGPoint(x: 19.0, y: 16.5), CGPoint(x: 12, y: 12.5)]
-                var mesh = Path()
-                mesh.move(to: pts[0]); mesh.addLine(to: pts[1]); mesh.addLine(to: pts[2]); mesh.closeSubpath()
-                mesh.move(to: pts[0]); mesh.addLine(to: pts[3]); mesh.move(to: pts[1]); mesh.addLine(to: pts[3]); mesh.move(to: pts[2]); mesh.addLine(to: pts[3])
-                ctx.stroke(mesh, with: .color(strokeCol.opacity(0.82)), style: thin)
-                for (idx, pt) in pts.enumerated() {
-                    ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 2.1, y: pt.y - 2.1, width: 4.2, height: 4.2)), with: .color(idx == 3 ? accentCol : strokeCol))
-                }
+                // Triângulo harmônico limpo
+                let tri = polyPath(cx: 12, cy: 13.0, r: 8.2, sides: 3, rot: -.pi / 2)
+                ctx.stroke(tri, with: .color(ink), style: stroke)
 
             case .roughnessCurve:
+                // Curva de consonância / aspereza (1 traço contínuo)
                 var curve = Path()
-                curve.move(to: CGPoint(x: 3.0, y: 17.5))
-                curve.addCurve(to: CGPoint(x: 8.5, y: 6.5), control1: CGPoint(x: 5.0, y: 17.0), control2: CGPoint(x: 6.2, y: 6.5))
-                curve.addCurve(to: CGPoint(x: 14.5, y: 16.5), control1: CGPoint(x: 10.8, y: 6.5), control2: CGPoint(x: 12.2, y: 16.5))
-                curve.addCurve(to: CGPoint(x: 21.0, y: 10.5), control1: CGPoint(x: 16.8, y: 16.5), control2: CGPoint(x: 18.5, y: 10.5))
-                ctx.stroke(curve, with: .color(strokeCol), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 12.7, y: 14.7, width: 3.6, height: 3.6)), with: .color(accentCol))
+                curve.move(to: CGPoint(x: 3.5, y: 17.0))
+                curve.addCurve(to: CGPoint(x: 9.5, y: 7.0), control1: CGPoint(x: 5.5, y: 17.0), control2: CGPoint(x: 7.0, y: 7.0))
+                curve.addCurve(to: CGPoint(x: 15.0, y: 16.0), control1: CGPoint(x: 12.0, y: 7.0), control2: CGPoint(x: 12.8, y: 16.0))
+                curve.addCurve(to: CGPoint(x: 20.5, y: 11.0), control1: CGPoint(x: 17.2, y: 16.0), control2: CGPoint(x: 18.5, y: 11.0))
+                ctx.stroke(curve, with: .color(ink), style: stroke)
 
             case .chordMatrix:
-                for r in 0..<3 {
-                    for c in 0..<3 {
-                        let rect = CGRect(x: 4.2 + CGFloat(c) * 5.6, y: 4.2 + CGFloat(r) * 5.6, width: 4.0, height: 4.0)
-                        let lit = (r == c)
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 1.0), with: .color(lit ? accentCol : strokeCol.opacity(0.32)))
+                // Grade 2×2 limpa (muito mais legível em 14pt que 3×3)
+                for r in 0..<2 {
+                    for c in 0..<2 {
+                        let rect = CGRect(x: 4.5 + CGFloat(c) * 8.5, y: 4.5 + CGFloat(r) * 8.5, width: 6.5, height: 6.5)
+                        let p = Path(roundedRect: rect, cornerRadius: 1.6)
+                        if r == 0 && c == 0 {
+                            ctx.fill(p, with: .color(ink))
+                        } else {
+                            ctx.stroke(p, with: .color(ink), style: stroke)
+                        }
                     }
                 }
 
             case .modulationRadar:
-                let c1 = Path(ellipseIn: CGRect(x: 4.0, y: 4.0, width: 16.0, height: 16.0))
-                ctx.stroke(c1, with: .color(strokeCol.opacity(0.7)), style: thin)
+                // Bússola modal limpa: círculo + agulha diagonal
+                ctx.stroke(Path(ellipseIn: CGRect(x: 4.0, y: 4.0, width: 16.0, height: 16.0)), with: .color(ink), style: stroke)
                 var needle = Path()
-                needle.move(to: CGPoint(x: 12, y: 5.2)); needle.addLine(to: CGPoint(x: 15.2, y: 12)); needle.addLine(to: CGPoint(x: 12, y: 18.8)); needle.addLine(to: CGPoint(x: 8.8, y: 12)); needle.closeSubpath()
-                ctx.fill(needle, with: .color(accentCol.opacity(0.35)))
-                ctx.stroke(needle, with: .color(accentCol), style: round)
+                needle.move(to: CGPoint(x: 8.5, y: 15.5))
+                needle.addLine(to: CGPoint(x: 15.5, y: 8.5))
+                ctx.stroke(needle, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.6, y: 10.6, width: 2.8, height: 2.8)), with: .color(ink))
 
             case .studyCompass:
+                // Livro aberto minimalista
                 var book = Path()
-                book.move(to: CGPoint(x: 12, y: 6.5))
-                book.addQuadCurve(to: CGPoint(x: 3.5, y: 5.8), control: CGPoint(x: 7.8, y: 4.8))
-                book.addLine(to: CGPoint(x: 3.5, y: 18.0))
-                book.addQuadCurve(to: CGPoint(x: 12, y: 19.2), control: CGPoint(x: 7.8, y: 17.0))
-                book.addQuadCurve(to: CGPoint(x: 20.5, y: 18.0), control: CGPoint(x: 16.2, y: 17.0))
-                book.addLine(to: CGPoint(x: 20.5, y: 5.8))
-                book.addQuadCurve(to: CGPoint(x: 12, y: 6.5), control: CGPoint(x: 16.2, y: 4.8))
-                ctx.stroke(book, with: .color(strokeCol), style: round)
-                var spine = Path(); spine.move(to: CGPoint(x: 12, y: 6.5)); spine.addLine(to: CGPoint(x: 12, y: 19.0))
-                ctx.stroke(spine, with: .color(accentCol), style: round)
+                book.move(to: CGPoint(x: 12.0, y: 6.5))
+                book.addLine(to: CGPoint(x: 4.0, y: 5.5))
+                book.addLine(to: CGPoint(x: 4.0, y: 17.5))
+                book.addLine(to: CGPoint(x: 12.0, y: 18.8))
+                book.addLine(to: CGPoint(x: 20.0, y: 17.5))
+                book.addLine(to: CGPoint(x: 20.0, y: 5.5))
+                book.closeSubpath()
+                book.move(to: CGPoint(x: 12.0, y: 6.5))
+                book.addLine(to: CGPoint(x: 12.0, y: 18.8))
+                ctx.stroke(book, with: .color(ink), style: stroke)
 
             case .earTrainer:
-                var arc1 = Path(); arc1.addArc(center: CGPoint(x: 9.0, y: 12.0), radius: 5.0, startAngle: .degrees(-55), endAngle: .degrees(55), clockwise: false)
-                var arc2 = Path(); arc2.addArc(center: CGPoint(x: 9.0, y: 12.0), radius: 8.6, startAngle: .degrees(-55), endAngle: .degrees(55), clockwise: false)
-                ctx.stroke(arc1, with: .color(accentCol), style: round)
-                ctx.stroke(arc2, with: .color(strokeCol.opacity(0.75)), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 6.2, y: 9.8, width: 4.4, height: 4.4)), with: .color(strokeCol))
+                // Escuta: ponto focal + 2 ondas sonoras limpas
+                ctx.fill(Path(ellipseIn: CGRect(x: 5.5, y: 10.2, width: 3.6, height: 3.6)), with: .color(ink))
+                var a1 = Path(); a1.addArc(center: CGPoint(x: 8.5, y: 12.0), radius: 5.0, startAngle: .degrees(-50), endAngle: .degrees(50), clockwise: false)
+                var a2 = Path(); a2.addArc(center: CGPoint(x: 8.5, y: 12.0), radius: 9.0, startAngle: .degrees(-50), endAngle: .degrees(50), clockwise: false)
+                ctx.stroke(a1, with: .color(ink), style: stroke)
+                ctx.stroke(a2, with: .color(ink), style: stroke)
 
             case .onsetPulse:
-                let bar = Path(roundedRect: CGRect(x: 3.0, y: 9.5, width: 18.0, height: 5.0), cornerRadius: 2.5)
-                ctx.stroke(bar, with: .color(strokeCol.opacity(0.65)), style: round)
-                var mid = Path(); mid.move(to: CGPoint(x: 12, y: 5.2)); mid.addLine(to: CGPoint(x: 12, y: 18.8))
-                ctx.stroke(mid, with: .color(accentCol), style: round)
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.0, y: 10.0, width: 4.0, height: 4.0)), with: .color(accentCol))
+                // Pulso de ataque: linha horizontal + pico central
+                var pulse = Path()
+                pulse.move(to: CGPoint(x: 3.5, y: 12.0))
+                pulse.addLine(to: CGPoint(x: 9.0, y: 12.0))
+                pulse.addLine(to: CGPoint(x: 12.0, y: 5.5))
+                pulse.addLine(to: CGPoint(x: 15.0, y: 18.5))
+                pulse.addLine(to: CGPoint(x: 17.5, y: 12.0))
+                pulse.addLine(to: CGPoint(x: 20.5, y: 12.0))
+                ctx.stroke(pulse, with: .color(ink), style: stroke)
 
             case .setlistScroll:
-                for (idx, y) in [6.5, 12.0, 17.5].enumerated() {
-                    ctx.fill(Path(ellipseIn: CGRect(x: 4.0, y: y - 1.5, width: 3.0, height: 3.0)), with: .color(idx == 0 ? accentCol : strokeCol))
-                    var l = Path(); l.move(to: CGPoint(x: 9.2, y: y)); l.addLine(to: CGPoint(x: 20.0, y: y))
-                    ctx.stroke(l, with: .color(strokeCol), style: round)
+                // Lista de repertório limpa (3 linhas)
+                var lines = Path()
+                for y in [7.0, 12.0, 17.0] as [CGFloat] {
+                    lines.move(to: CGPoint(x: 5.0, y: y))
+                    lines.addLine(to: CGPoint(x: 19.0, y: y))
                 }
+                ctx.stroke(lines, with: .color(ink), style: stroke)
 
             case .splitMirror:
-                let outer = Path(roundedRect: CGRect(x: 3.2, y: 4.5, width: 17.6, height: 15.0), cornerRadius: 2.8)
-                ctx.stroke(outer, with: .color(strokeCol), style: round)
-                var div = Path(); div.move(to: CGPoint(x: 12, y: 4.5)); div.addLine(to: CGPoint(x: 12, y: 19.5))
-                ctx.stroke(div, with: .color(accentCol), style: round)
+                // Tela dividida limpa
+                let outer = Path(roundedRect: CGRect(x: 3.5, y: 5.0, width: 17.0, height: 14.0), cornerRadius: 2.5)
+                ctx.stroke(outer, with: .color(ink), style: stroke)
+                var div = Path(); div.move(to: CGPoint(x: 12.0, y: 5.0)); div.addLine(to: CGPoint(x: 12.0, y: 19.0))
+                ctx.stroke(div, with: .color(ink), style: stroke)
 
             case .mixerFaders:
+                // 3 faders limpos
+                var faders = Path()
                 for (x, knobY) in [(6.5, 9.0), (12.0, 15.0), (17.5, 11.0)] as [(CGFloat, CGFloat)] {
-                    var rail = Path(); rail.move(to: CGPoint(x: x, y: 4.5)); rail.addLine(to: CGPoint(x: x, y: 19.5))
-                    ctx.stroke(rail, with: .color(strokeCol.opacity(0.65)), style: round)
-                    let knob = Path(roundedRect: CGRect(x: x - 2.0, y: knobY - 1.6, width: 4.0, height: 3.2), cornerRadius: 1.0)
-                    ctx.fill(knob, with: .color(accentCol))
+                    faders.move(to: CGPoint(x: x, y: 5.0)); faders.addLine(to: CGPoint(x: x, y: 19.0))
+                    faders.move(to: CGPoint(x: x - 2.0, y: knobY)); faders.addLine(to: CGPoint(x: x + 2.0, y: knobY))
                 }
+                ctx.stroke(faders, with: .color(ink), style: stroke)
 
             case .looperRings:
-                for r in [4.0, 7.6] as [CGFloat] {
-                    var arc = Path()
-                    arc.addArc(center: CGPoint(x: 12, y: 12), radius: r, startAngle: .degrees(-60), endAngle: .degrees(240), clockwise: false)
-                    ctx.stroke(arc, with: .color(r == 4.0 ? accentCol : strokeCol), style: round)
-                }
+                // Loop contínuo limpo (arco aberto + ponta)
+                var arc = Path()
+                arc.addArc(center: CGPoint(x: 12.0, y: 12.0), radius: 7.2, startAngle: .degrees(-45), endAngle: .degrees(260), clockwise: false)
+                ctx.stroke(arc, with: .color(ink), style: stroke)
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: 14.8, y: 4.5)); arrow.addLine(to: CGPoint(x: 17.5, y: 7.0)); arrow.addLine(to: CGPoint(x: 14.0, y: 8.2))
+                ctx.stroke(arrow, with: .color(ink), style: stroke)
 
             case .sayrVault:
-                let oct = polyPath(cx: 12, cy: 12, r: 8.6, sides: 8, rot: .pi / 8)
-                ctx.fill(oct, with: .color(accentCol.opacity(0.14)))
-                ctx.stroke(oct, with: .color(strokeCol), style: round)
-                let star = starPath(cx: 12, cy: 12, points: 4, outerR: 4.4, innerR: 1.8)
-                ctx.fill(star, with: .color(accentCol))
+                // Cofre / biblioteca limpa (caixa + fenda)
+                let box = Path(roundedRect: CGRect(x: 4.0, y: 5.5, width: 16.0, height: 13.0), cornerRadius: 2.5)
+                ctx.stroke(box, with: .color(ink), style: stroke)
+                var slot = Path()
+                slot.move(to: CGPoint(x: 4.0, y: 10.0)); slot.addLine(to: CGPoint(x: 20.0, y: 10.0))
+                slot.move(to: CGPoint(x: 9.8, y: 14.0)); slot.addLine(to: CGPoint(x: 14.2, y: 14.0))
+                ctx.stroke(slot, with: .color(ink), style: stroke)
 
             case .colorblindPrism:
+                // Olho de acessibilidade minimalista
                 var eye = Path()
-                eye.move(to: CGPoint(x: 3.0, y: 12.0))
-                eye.addQuadCurve(to: CGPoint(x: 21.0, y: 12.0), control: CGPoint(x: 12.0, y: 4.5))
-                eye.addQuadCurve(to: CGPoint(x: 3.0, y: 12.0), control: CGPoint(x: 12.0, y: 19.5))
-                ctx.stroke(eye, with: .color(strokeCol), style: round)
-                let iris = Path(ellipseIn: CGRect(x: 9.2, y: 9.2, width: 5.6, height: 5.6))
-                ctx.fill(iris, with: .color(accentCol.opacity(0.38)))
-                ctx.stroke(iris, with: .color(accentCol), style: round)
+                eye.move(to: CGPoint(x: 3.5, y: 12.0))
+                eye.addQuadCurve(to: CGPoint(x: 20.5, y: 12.0), control: CGPoint(x: 12.0, y: 5.2))
+                eye.addQuadCurve(to: CGPoint(x: 3.5, y: 12.0), control: CGPoint(x: 12.0, y: 18.8))
+                ctx.stroke(eye, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.0, y: 10.0, width: 4.0, height: 4.0)), with: .color(ink))
 
             case .leftHandFlip:
-                var l1 = Path(); l1.move(to: CGPoint(x: 4.5, y: 9.0)); l1.addLine(to: CGPoint(x: 19.5, y: 9.0))
-                l1.move(to: CGPoint(x: 16.0, y: 5.8)); l1.addLine(to: CGPoint(x: 19.5, y: 9.0)); l1.addLine(to: CGPoint(x: 16.0, y: 12.2))
-                var l2 = Path(); l2.move(to: CGPoint(x: 19.5, y: 15.0)); l2.addLine(to: CGPoint(x: 4.5, y: 15.0))
-                l2.move(to: CGPoint(x: 8.0, y: 11.8)); l2.addLine(to: CGPoint(x: 4.5, y: 15.0)); l2.addLine(to: CGPoint(x: 8.0, y: 18.2))
-                ctx.stroke(l1, with: .color(accentCol), style: round)
-                ctx.stroke(l2, with: .color(strokeCol), style: round)
+                // Espelhamento canhoto (duas setas opostas limpas)
+                var arrows = Path()
+                arrows.move(to: CGPoint(x: 5.0, y: 9.0)); arrows.addLine(to: CGPoint(x: 19.0, y: 9.0))
+                arrows.move(to: CGPoint(x: 15.8, y: 6.2)); arrows.addLine(to: CGPoint(x: 19.0, y: 9.0)); arrows.addLine(to: CGPoint(x: 15.8, y: 11.8))
+                arrows.move(to: CGPoint(x: 19.0, y: 15.0)); arrows.addLine(to: CGPoint(x: 5.0, y: 15.0))
+                arrows.move(to: CGPoint(x: 8.2, y: 12.2)); arrows.addLine(to: CGPoint(x: 5.0, y: 15.0)); arrows.addLine(to: CGPoint(x: 8.2, y: 17.8))
+                ctx.stroke(arrows, with: .color(ink), style: stroke)
 
             case .zenAperture:
+                // Círculo aberto minimalista (Zen)
                 var enso = Path()
-                enso.addArc(center: CGPoint(x: 12, y: 12), radius: 8.0, startAngle: .degrees(25), endAngle: .degrees(330), clockwise: false)
-                ctx.stroke(enso, with: .color(strokeCol), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.6, y: 10.6, width: 2.8, height: 2.8)), with: .color(accentCol))
+                enso.addArc(center: CGPoint(x: 12.0, y: 12.0), radius: 7.5, startAngle: .degrees(30), endAngle: .degrees(325), clockwise: false)
+                ctx.stroke(enso, with: .color(ink), style: stroke)
 
             case .settingsGear:
-                let rosette = starPath(cx: 12, cy: 12, points: 8, outerR: 8.8, innerR: 6.2)
-                ctx.fill(rosette, with: .color(accentCol.opacity(0.16)))
-                ctx.stroke(rosette, with: .color(strokeCol), style: round)
-                let center = Path(ellipseIn: CGRect(x: 9.0, y: 9.0, width: 6.0, height: 6.0))
-                ctx.stroke(center, with: .color(accentCol), style: round)
+                // Engrenagem de sistema minimalista (anel + 6 dentes curtos)
+                ctx.stroke(Path(ellipseIn: CGRect(x: 8.2, y: 8.2, width: 7.6, height: 7.6)), with: .color(ink), style: stroke)
+                var teeth = Path()
+                for k in 0..<6 {
+                    let a = Double(k) * (.pi / 3.0) - .pi / 2.0
+                    let r1: CGFloat = 6.2
+                    let r2: CGFloat = 8.8
+                    teeth.move(to: CGPoint(x: 12.0 + CGFloat(cos(a)) * r1, y: 12.0 + CGFloat(sin(a)) * r1))
+                    teeth.addLine(to: CGPoint(x: 12.0 + CGFloat(cos(a)) * r2, y: 12.0 + CGFloat(sin(a)) * r2))
+                }
+                ctx.stroke(teeth, with: .color(ink), style: stroke)
             }
         }
         .frame(width: size, height: size)
@@ -475,18 +445,6 @@ public struct SayrIcon: View {
         var p = Path()
         for k in 0..<sides {
             let a = Double(k) * (2.0 * .pi / Double(sides)) + rot
-            let pt = CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r)
-            if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-        }
-        p.closeSubpath()
-        return p
-    }
-
-    private func starPath(cx: CGFloat, cy: CGFloat, points: Int, outerR: CGFloat, innerR: CGFloat) -> Path {
-        var p = Path()
-        for k in 0..<(points * 2) {
-            let a = Double(k) * .pi / Double(points) - .pi * 0.5
-            let r = (k % 2 == 0) ? outerR : innerR
             let pt = CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r)
             if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
         }
