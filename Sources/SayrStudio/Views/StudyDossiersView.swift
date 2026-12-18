@@ -912,6 +912,8 @@ struct StudyDossiersView: View {
         let baseQ = 120 + active.rootQ
 
         return VStack(alignment: .leading, spacing: 14) {
+            SayrAcademyProEarAndProjectPanel(state: state)
+
             // 1. Call & Response Coach (3 Speeds)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {

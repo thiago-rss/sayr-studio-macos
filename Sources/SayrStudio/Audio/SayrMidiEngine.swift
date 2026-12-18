@@ -37,6 +37,8 @@ public final class SayrMidiEngine {
 
     public var onDevicesChanged: (([String]) -> Void)?
     public var onNoteOn: ((MidiNoteEvent) -> Void)?
+    public var onNoteOff: ((Int, Double) -> Void)?
+    public var onSustainPedal: ((Bool) -> Void)?
     public var onPitchBend: ((Int, Double) -> Void)?
     public var onExpression: ((Int, Double, Double) -> Void)?
 
@@ -270,6 +272,12 @@ public final class SayrMidiEngine {
             DispatchQueue.main.async { [weak self] in
                 self?.onExpression?(ch + 1, pressure, slide)
             }
+        } else if cmd == 0xB0 && data1 == 64 {
+            // MIDI CC64 Sustain Pedal
+            let isDown = data2 >= 64
+            DispatchQueue.main.async { [weak self] in
+                self?.onSustainPedal?(isDown)
+            }
         } else if cmd == 0xB0 && data1 == 74 {
             // MPE CC74 Slide (Y-axis -> Risha brightness / bow pressure)
             let slide = Double(data2) / 127.0
@@ -279,6 +287,17 @@ public final class SayrMidiEngine {
             stateLock.unlock()
             DispatchQueue.main.async { [weak self] in
                 self?.onExpression?(ch + 1, pressure, slide)
+            }
+        } else if cmd == 0x80 || (cmd == 0x90 && data2 == 0) {
+            // Note Off
+            let midiNote = Int(data1)
+            stateLock.lock()
+            let bend = channelBendCents[ch]
+            stateLock.unlock()
+            let qCont = Double(midiNote) * 2.0 + (bend / 50.0)
+            let hz = MicrotonalTheory.frequencyHz(forQuarterTone: qCont, a4Hz: getA4Hz())
+            DispatchQueue.main.async { [weak self] in
+                self?.onNoteOff?(midiNote, hz)
             }
         } else if cmd == 0x90 && data2 > 0 {
             // Note On

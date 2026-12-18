@@ -196,6 +196,22 @@ int main() {
         sayr_dsp_destroy(ek);
     }
 
+    // 5b. Roadmap Pillar 1: Post-FX Rack, Extended Percussion (Bendir/DarbukaSlap/Daf), Note-Off ADSR & Momentary LUFS
+    sayr_dsp_set_fx_rack(k, 0.35, 0.25, 0.25, 0.35, 0.45, 0.30);
+    sayr_dsp_enqueue_pluck(k, 261.63, 0.88);
+    sayr_dsp_enqueue_drum(k, SAYR_DRUM_BENDIR, 0.90);
+    sayr_dsp_enqueue_drum(k, SAYR_DRUM_DARBUKA_SLAP, 0.85);
+    sayr_dsp_enqueue_drum(k, SAYR_DRUM_DAF, 0.88);
+    std::vector<float> fxL(2048, 0.0f), fxR(2048, 0.0f);
+    sayr_dsp_render(k, fxL.data(), fxR.data(), 2048);
+    sayr_dsp_enqueue_note_off(k, 261.63);
+    sayr_dsp_render(k, fxL.data(), fxR.data(), 2048);
+    for (int i = 0; i < 2048; ++i) {
+        require(std::isfinite(fxL[i]) && std::isfinite(fxR[i]), "Non-finite sample in Post-FX Rack / Extended Percussion / Note-Off");
+    }
+    SayrDSPTelemetry fxTel = sayr_dsp_get_telemetry(k);
+    require(std::isfinite(fxTel.lufsMomentary) && fxTel.lufsMomentary <= 6.0f, "Invalid LUFS momentary telemetry");
+
     // 6. Panic clears voices cleanly
     sayr_dsp_set_sustain(k, 0);
     sayr_dsp_panic(k);
@@ -468,7 +484,44 @@ for prof in MicAcousticProfile.allCases {
     expect(micCfg.yinRmsThreshold > 0.005 && micCfg.yinCmndfThreshold > 0.08 && micCfg.yinCmndfThreshold < 0.25, "YIN thresholds out of range for \(prof.rawValue)")
 }
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine/Confidence), MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing verified.")
+// 12. Roadmap 6-Pillar Pro Engines (Roughness, JI Lattice, Iqa Arranger + SMF MIDI, Live Maqam, Intiqal Graph, Ear Trainer, .sayrproj)
+let fifthRoughness = AcousticRoughnessEngine.dyadRoughness(f1: 261.63, f2: 392.44)
+let minor2ndRoughness = AcousticRoughnessEngine.dyadRoughness(f1: 261.63, f2: 277.18)
+expect(minor2ndRoughness > fifthRoughness, "Plomp-Levelt roughness must rank minor 2nd rougher than pure 3:2 fifth")
+let roughCurve = AcousticRoughnessEngine.roughnessCurve(rootHz: 261.63, steps: 24)
+expect(roughCurve.count == 25, "Roughness curve point count mismatch")
+
+let jiGrid = JustIntonationLattice.grid(radiusX: 2, radiusY: 1)
+expect(jiGrid.count == 15, "JI Tonnetz grid must contain 15 nodes")
+let jiScl = JustIntonationLattice.exportScalaSCL(name: "Tonnetz 5-Limit", nodes: jiGrid)
+expect(jiScl.contains("!") && jiScl.contains("2/1"), "JI Lattice .scl export invalid")
+
+let arranger = IqaSectionArranger()
+expect(arranger.sections.count >= 3, "IqaSectionArranger default performance must have >= 3 sections")
+expect(arranger.section(forGlobalCycle: 0) != nil, "IqaSectionArranger cycle lookup failed")
+let smfBytes = IqaMidiExporter.exportStandardMidiFile(name: "Maqsum", beats: MicrotonalTheory.iqaPatterns[0].beats, bpm: 100, swingAmount: 0.15, cycles: 2, includeRiqq: true)
+expect(smfBytes.count > 24 && smfBytes[0] == 0x4D && smfBytes[1] == 0x54 && smfBytes[2] == 0x68 && smfBytes[3] == 0x64, "SMF MIDI header MThd missing")
+
+let liveDet = RealtimeMaqamDetector(school: .cairo)
+for q in [0, 4, 7, 10, 14, 18, 21, 24] {
+    liveDet.ingest(quarterTone: Double(120 + q), centsDeviation: 0.0, weight: 0.95)
+}
+let topLive = liveDet.topMatches(catalog: MicrotonalTheory.maqamat, rootQ: 0, limit: 3)
+expect(!topLive.isEmpty && topLive[0].maqamId == "rast", "RealtimeMaqamDetector failed to identify Rast")
+
+let bridges = IntiqalModulationGraph.bridges(from: rast, rootQ: 0, catalog: MicrotonalTheory.maqamat, limit: 4)
+expect(!bridges.isEmpty, "IntiqalModulationGraph must return modulation bridges for Rast")
+
+var earEngine = MicrotonalEarTrainerEngine()
+let earQ = earEngine.nextQuestion(category: .maqam, rootQ: 0, seed: 42)
+expect(earQ.options.count >= 3 && earQ.correctIndex >= 0 && earQ.correctIndex < earQ.options.count, "MicrotonalEarTrainerEngine generated invalid question")
+
+let proj = SayrProjectDocument(title: "Teste .sayrproj", maqamId: "rast", rootQuarterTone: 0, a4Hz: 440.0, temperament: TemperamentProfile.cairo.rawValue, timbre: "Oud", customEDO: 24, iqaId: "maqsum", bpm: 104, swingAmount: 0.15, fxRack: SayrFXRackSettings(), atmosphere: SoundBodyAtmosphere.obsidianGold.rawValue, arranger: arranger)
+let encodedProj = try! SayrProjectCodec.encode(proj)
+let decodedProj = try! SayrProjectCodec.decode(encodedProj)
+expect(decodedProj.title == proj.title && decodedProj.maqamId == "rast" && decodedProj.bpm == 104, "SayrProjectCodec round-trip failed")
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, and 6-Pillar Pro Engines verified.")
 EOF
 
 swiftc -O \
@@ -490,6 +543,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/RepertoireAndIqaPro.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ProStudioModules.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$TEST_BUILD/main.swift" \

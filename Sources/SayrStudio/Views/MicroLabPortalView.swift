@@ -114,6 +114,7 @@ struct MicroLabPortalView: View {
                                     labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
                                     labTabPill("Curva Microtonal", icon: "slider.horizontal.below.rectangle", active: ui.visualLabTab == 3, palette: p) { ui.visualLabTab = 3 }
                                     labTabPill("Lições & Teoria", icon: "books.vertical", active: ui.visualLabTab == 4, palette: p) { ui.visualLabTab = 4 }
+                                    labTabPill("Pro Lab & FX", icon: "slider.horizontal.3", active: ui.visualLabTab == 5, palette: p) { ui.visualLabTab = 5 }
                                 }
                                 .padding(2)
                                 .sayrSmokeGlass(
@@ -138,6 +139,14 @@ struct MicroLabPortalView: View {
                                     temperamentCurveEditorView(palette: p, entity: entity)
                                 case 4:
                                     webDatabaseLabView(palette: p)
+                                case 5:
+                                    ScrollView {
+                                        VStack(spacing: 8) {
+                                            SayrMicrotonalProLabPanel(state: state)
+                                            SayrFXRackAndAtmospherePanel(state: state)
+                                        }
+                                        .padding(.horizontal, 8)
+                                    }
                                 default:
                                     polarStructureLabView(height: labH - 36, palette: p, entity: entity)
                                 }
@@ -266,7 +275,11 @@ struct MicroLabPortalView: View {
         .padding(.top, 2)
         .padding(.bottom, 12)
         .onAppear { installMicroLabQwertyHandler() }
-        .onDisappear { state.microLabKeyHandler = nil }
+        .onDisappear {
+            state.microLabKeyHandler = nil
+            state.microLabModifierKeyHandler = nil
+            state.microLabKeyUpHandler = nil
+        }
     }
 
     // MARK: - Visual Lab 0: Open-Air Polar 360° + Active Entity Degrees
@@ -1526,6 +1539,98 @@ struct MicroLabPortalView: View {
                 }
             }
             return false
+        }
+
+        state.microLabModifierKeyHandler = { ch, vel, extraCents in
+            let keyStr = String(ch)
+            let altStr: String = (ch == "ç") ? ";" : keyStr
+            let activeMap = activeQwertyStepMap()
+            guard let matchedStep = activeMap.first(where: { $0.value == keyStr || ($0.value == altStr && state.microLabQwertyProfile != .abnt2 && state.microLabQwertyProfile != .custom) })?.key else {
+                return false
+            }
+            let bendFactor = pow(2.0, extraCents / 1200.0)
+            let baseQ = state.microOctaveBaseQ + state.rootQ
+            let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), a4Hz: state.a4Hz)
+            switch ui.keyboardLayout {
+            case .piano12:
+                let q = state.microOctaveBaseQ + matchedStep * 2
+                ui.pulseKeyPress("12-\(q)")
+                let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz) * bendFactor
+                state.audio.playPluck(frequencyHz: hz, velocity: vel)
+                state.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q) + (extraCents > 0 ? " (+¼t)" : "")
+                state.lastPlayedHz = hz
+                return true
+            case .piano24:
+                let q = state.microOctaveBaseQ + matchedStep
+                ui.pulseKeyPress("24-\(q)")
+                let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz) * bendFactor
+                state.audio.playPluck(frequencyHz: hz, velocity: vel)
+                state.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q) + (extraCents > 0 ? " (+¼t)" : "")
+                state.lastPlayedHz = hz
+                return true
+            case .keyboard32:
+                let step = min(32, max(0, matchedStep))
+                ui.pulseKeyPress("32-\(step)")
+                let cents = (Double(step) / 32.0) * 1200.0 + extraCents
+                let hz = rootHz * pow(2.0, cents / 1200.0)
+                state.audio.playPluck(frequencyHz: hz, velocity: vel)
+                state.lastPlayedLabel = String(format: "%d/32 (%.0f¢)", step, cents)
+                state.lastPlayedHz = hz
+                return true
+            case .keyboard53:
+                let koma = min(53, ui.koma53Bank * 18 + matchedStep)
+                ui.pulseKeyPress("53-\(koma)")
+                let cents = (Double(koma) / 53.0) * 1200.0 + extraCents
+                let hz = rootHz * pow(2.0, cents / 1200.0)
+                state.audio.playPluck(frequencyHz: hz, velocity: vel)
+                state.lastPlayedLabel = String(format: "%dK (%.0f¢)", koma, cents)
+                state.lastPlayedHz = hz
+                return true
+            case .isomorphic:
+                let row = matchedStep / 10
+                let col = matchedStep % 10
+                let stepOffset = (row * 10) + (col * 2) + (row % 2 == 1 ? 1 : 0)
+                let q = state.microOctaveBaseQ + stepOffset
+                ui.pulseKeyPress("iso-\(row)-\(col)")
+                let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz) * bendFactor
+                state.audio.playPluck(frequencyHz: hz, velocity: vel)
+                state.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q) + (extraCents > 0 ? " (+¼t)" : "")
+                state.lastPlayedHz = hz
+                return true
+            }
+        }
+
+        state.microLabKeyUpHandler = { ch in
+            let keyStr = String(ch)
+            let altStr: String = (ch == "ç") ? ";" : keyStr
+            let activeMap = activeQwertyStepMap()
+            guard let matchedStep = activeMap.first(where: { $0.value == keyStr || ($0.value == altStr && state.microLabQwertyProfile != .abnt2 && state.microLabQwertyProfile != .custom) })?.key else {
+                return
+            }
+            let baseQ = state.microOctaveBaseQ + state.rootQ
+            let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), a4Hz: state.a4Hz)
+            let hz: Double
+            switch ui.keyboardLayout {
+            case .piano12:
+                let q = state.microOctaveBaseQ + matchedStep * 2
+                hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+            case .piano24:
+                let q = state.microOctaveBaseQ + matchedStep
+                hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+            case .keyboard32:
+                let step = min(32, max(0, matchedStep))
+                hz = rootHz * pow(2.0, (Double(step) / 32.0))
+            case .keyboard53:
+                let koma = min(53, ui.koma53Bank * 18 + matchedStep)
+                hz = rootHz * pow(2.0, (Double(koma) / 53.0))
+            case .isomorphic:
+                let row = matchedStep / 10
+                let col = matchedStep % 10
+                let stepOffset = (row * 10) + (col * 2) + (row % 2 == 1 ? 1 : 0)
+                let q = state.microOctaveBaseQ + stepOffset
+                hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+            }
+            state.noteOff(frequencyHz: hz)
         }
     }
 

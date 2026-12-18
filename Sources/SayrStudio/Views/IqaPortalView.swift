@@ -163,6 +163,9 @@ struct IqaPortalView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 28)
 
+                    SayrIqaProExtensionsPanel(state: state)
+                        .padding(.horizontal, 18)
+
                     // 4. Studio Deck em Vidro Fosco (Recolhível, 5 Compartimentos Limpos)
                     studioDeckSection(palette: p, arch: arch)
                         .padding(.horizontal, 18)

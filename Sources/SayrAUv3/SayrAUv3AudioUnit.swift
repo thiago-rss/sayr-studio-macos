@@ -26,6 +26,12 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         case a4Hz = 15
         case droneEnabled = 16
         case droneVolume = 17
+        // v42.0: Sustain Pedal + Modular Post-FX Rack
+        case sustainPedal = 18
+        case fxDelayMix = 19
+        case fxChorusMix = 20
+        case fxSaturationDrive = 21
+        case fxShimmerMix = 22
     }
 
     private static let maqamLabels = [
@@ -136,7 +142,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         outputBus = try AUAudioUnitBus(format: format)
         outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
 
-        let pTimbre = AUParameterTree.createParameter(withIdentifier: "timbre", name: "Acoustic Timbre", address: ParameterAddress.timbreId.rawValue, min: 0, max: 19, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pTimbre = AUParameterTree.createParameter(withIdentifier: "timbre", name: "Acoustic Timbre", address: ParameterAddress.timbreId.rawValue, min: 0, max: 21, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pRisha = AUParameterTree.createParameter(withIdentifier: "risha", name: "Risha Position", address: ParameterAddress.rishaPosition.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pRoom = AUParameterTree.createParameter(withIdentifier: "room", name: "Room Ambience", address: ParameterAddress.roomAmbience.rawValue, min: 0, max: 0.85, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pIR = AUParameterTree.createParameter(withIdentifier: "irMix", name: "Acoustic Body IR Mix", address: ParameterAddress.irMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
@@ -155,6 +161,11 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let pA4 = AUParameterTree.createParameter(withIdentifier: "a4Hz", name: "Reference A4", address: ParameterAddress.a4Hz.rawValue, min: 415, max: 466, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pDroneOn = AUParameterTree.createParameter(withIdentifier: "droneEnabled", name: "Drone Enabled", address: ParameterAddress.droneEnabled.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pDroneVol = AUParameterTree.createParameter(withIdentifier: "droneVolume", name: "Drone Volume", address: ParameterAddress.droneVolume.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pSustain = AUParameterTree.createParameter(withIdentifier: "sustainPedal", name: "Sustain Pedal", address: ParameterAddress.sustainPedal.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pFxDelay = AUParameterTree.createParameter(withIdentifier: "fxDelayMix", name: "Tape Delay Mix", address: ParameterAddress.fxDelayMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pFxChorus = AUParameterTree.createParameter(withIdentifier: "fxChorusMix", name: "BBD Chorus Mix", address: ParameterAddress.fxChorusMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pFxSat = AUParameterTree.createParameter(withIdentifier: "fxSaturationDrive", name: "Tube Saturation Drive", address: ParameterAddress.fxSaturationDrive.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pFxShimmer = AUParameterTree.createParameter(withIdentifier: "fxShimmerMix", name: "Shimmer Reverb Mix", address: ParameterAddress.fxShimmerMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
 
         pRisha.value = 0.42
         pRoom.value = 0.24
@@ -173,10 +184,16 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         pA4.value = 440.0
         pDroneOn.value = 0
         pDroneVol.value = 0.28
+        pSustain.value = 0
+        pFxDelay.value = 0.0
+        pFxChorus.value = 0.0
+        pFxSat.value = 0.0
+        pFxShimmer.value = 0.0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate,
-            pMaqam, pRoot, pTemp, pA4, pDroneOn, pDroneVol
+            pMaqam, pRoot, pTemp, pA4, pDroneOn, pDroneVol,
+            pSustain, pFxDelay, pFxChorus, pFxSat, pFxShimmer
         ])
 
         _parameterTree.implementorValueObserver = { [weak self] param, value in
@@ -218,6 +235,20 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
             case .droneVolume:
                 self.cachedDroneVolume = max(0.0, min(1.0, Double(value)))
                 self.syncDroneToKernel()
+            case .sustainPedal:
+                if let k = self.kernel { sayr_dsp_set_sustain(k, value >= 0.5 ? 1 : 0) }
+            case .fxDelayMix, .fxChorusMix, .fxSaturationDrive, .fxShimmerMix:
+                if let k = self.kernel {
+                    sayr_dsp_set_fx_rack(
+                        k,
+                        Double(pFxDelay.value),
+                        340.0,
+                        0.38,
+                        Double(pFxChorus.value),
+                        Double(pFxSat.value),
+                        Double(pFxShimmer.value)
+                    )
+                }
             case .none:
                 break
             }
@@ -303,6 +334,11 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                     if status == 0x90 && d2 > 0 {
                         let hz = self.frequencyForMidiNote(d1)
                         sayr_dsp_enqueue_pluck(k, hz, Double(d2) / 127.0)
+                    } else if status == 0x80 || (status == 0x90 && d2 == 0) {
+                        let hz = self.frequencyForMidiNote(d1)
+                        sayr_dsp_enqueue_note_off(k, hz)
+                    } else if status == 0xB0 && d1 == 64 {
+                        sayr_dsp_set_sustain(k, d2 >= 64 ? 1 : 0)
                     } else if status == 0xE0 {
                         let val14 = (Int(d2) << 7) | Int(d1)
                         let norm = (Double(val14) - 8192.0) / 8192.0

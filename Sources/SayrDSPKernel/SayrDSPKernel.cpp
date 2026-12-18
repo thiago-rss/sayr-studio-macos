@@ -41,7 +41,9 @@ enum class EventType : uint8_t {
     Compressor = 17,
     SympatheticScale = 18,
     HybridBody = 19,
-    Sustain = 20
+    Sustain = 20,
+    NoteOff = 21,
+    FXRack = 22
 };
 
 struct DSPEvent {
@@ -52,6 +54,7 @@ struct DSPEvent {
     double d3 = 0.0;
     double d4 = 0.0;
     double d5 = 0.0;
+    double d6 = 0.0;
 };
 
 struct KSStringVoice {
@@ -66,6 +69,9 @@ struct KSStringVoice {
     int ageSamples = 0;
     int maxSamples = 96000;
     bool active = false;
+    bool released = false;
+    bool sustainLatched = false;
+    double releaseGain = 1.0;
 
     // Expressive modal / bowed voice mode (Ney & Bowed) + v23.0 Portamento Glide
     int timbreMode = SAYR_TIMBRE_OUD;
@@ -99,6 +105,9 @@ struct KSStringVoice {
         phase = 0.0;
         vibPhase = 0.0;
         breathLP = 0.0;
+        released = false;
+        sustainLatched = false;
+        releaseGain = 1.0;
         if (glideMs > 1.0 && prevFreqHz > 40.0 && std::abs(prevFreqHz - clamped) > 0.5) {
             glideRatio = std::clamp(prevFreqHz / clamped, 0.5, 2.0);
             const double tauSamples = std::max(16.0, (glideMs * 0.001) * sr * 0.35);
@@ -254,6 +263,20 @@ struct KSStringVoice {
 
     inline float nextSample(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide, bool sustainHeld = false) {
         if (!active) return 0.0f;
+        if (released && !sustainHeld) {
+            const double relSec = (timbreMode == SAYR_TIMBRE_PIPE_ORGAN || timbreMode == SAYR_TIMBRE_HARMONIUM) ? 0.14 : 0.22;
+            const double relCoeff = std::exp(-1.0 / std::max(64.0, sampleRate * relSec));
+            releaseGain *= relCoeff;
+            if (releaseGain < 0.0005) {
+                active = false;
+                return 0.0f;
+            }
+        }
+        const float raw = nextSampleCore(rng, pitchRatio, exprPressure, exprSlide, sustainHeld);
+        return static_cast<float>(raw * releaseGain);
+    }
+
+    inline float nextSampleCore(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide, bool sustainHeld) {
         const double invSr = 1.0 / sampleRate;
         if (glideCoeff < 0.9999) {
             glideRatio += (1.0 - glideRatio) * glideCoeff;
@@ -777,6 +800,153 @@ struct ChamberReverb {
     }
 };
 
+struct StereoTapeDelay {
+    std::vector<float> bufL, bufR;
+    size_t writeIdx = 0;
+    double sampleRate = 48000.0;
+    float lpL = 0.0f, lpR = 0.0f;
+    double wowPhase = 0.0;
+
+    void configure(double sr) {
+        sampleRate = std::max(8000.0, sr);
+        const size_t maxSamples = static_cast<size_t>(sampleRate * 1.25) + 16;
+        bufL.assign(maxSamples, 0.0f);
+        bufR.assign(maxSamples, 0.0f);
+        writeIdx = 0;
+        lpL = lpR = 0.0f;
+        wowPhase = 0.0;
+    }
+
+    inline void process(float inL, float inR, float mix, double timeMs, double feedback, float& outL, float& outR) {
+        if (mix <= 0.002f || bufL.empty()) {
+            outL = inL;
+            outR = inR;
+            return;
+        }
+        const size_t len = bufL.size();
+        wowPhase = std::fmod(wowPhase + kTwoPi * 0.65 / sampleRate, kTwoPi);
+        const double wowSamples = std::sin(wowPhase) * (0.0008 * sampleRate);
+        const double delaySamplesL = std::clamp((timeMs * 0.001) * sampleRate + wowSamples, 16.0, static_cast<double>(len - 4));
+        const double delaySamplesR = std::clamp((timeMs * 0.001 * 0.75) * sampleRate - wowSamples, 16.0, static_cast<double>(len - 4));
+
+        auto readInterp = [&](const std::vector<float>& b, double dSamp) -> float {
+            double rPos = static_cast<double>(writeIdx) - dSamp;
+            while (rPos < 0.0) rPos += static_cast<double>(len);
+            const size_t i0 = static_cast<size_t>(rPos) % len;
+            const size_t i1 = (i0 + 1) % len;
+            const float frac = static_cast<float>(rPos - std::floor(rPos));
+            return b[i0] * (1.0f - frac) + b[i1] * frac;
+        };
+
+        const float dL = readInterp(bufL, delaySamplesL);
+        const float dR = readInterp(bufR, delaySamplesR);
+        lpL = lpL * 0.42f + dL * 0.58f;
+        lpR = lpR * 0.42f + dR * 0.58f;
+        const float fb = static_cast<float>(std::clamp(feedback, 0.0, 0.88));
+        bufL[writeIdx] = std::tanh(inL + lpR * fb);
+        bufR[writeIdx] = std::tanh(inR + lpL * fb);
+        writeIdx = (writeIdx + 1) % len;
+
+        outL = inL + lpL * mix;
+        outR = inR + lpR * mix;
+    }
+};
+
+struct BBDChorus {
+    std::vector<float> bufL, bufR;
+    size_t writeIdx = 0;
+    double sampleRate = 48000.0;
+    double lfoPhase = 0.0;
+
+    void configure(double sr) {
+        sampleRate = std::max(8000.0, sr);
+        const size_t maxSamples = static_cast<size_t>(sampleRate * 0.05) + 16;
+        bufL.assign(maxSamples, 0.0f);
+        bufR.assign(maxSamples, 0.0f);
+        writeIdx = 0;
+        lfoPhase = 0.0;
+    }
+
+    inline void process(float inL, float inR, float mix, float& outL, float& outR) {
+        if (mix <= 0.002f || bufL.empty()) {
+            outL = inL;
+            outR = inR;
+            return;
+        }
+        const size_t len = bufL.size();
+        lfoPhase = std::fmod(lfoPhase + kTwoPi * 0.55 / sampleRate, kTwoPi);
+        const double dL = (0.011 + 0.0045 * std::sin(lfoPhase)) * sampleRate;
+        const double dR = (0.012 + 0.0045 * std::cos(lfoPhase)) * sampleRate;
+        auto readInterp = [&](const std::vector<float>& b, double dSamp) -> float {
+            double rPos = static_cast<double>(writeIdx) - std::clamp(dSamp, 4.0, static_cast<double>(len - 4));
+            while (rPos < 0.0) rPos += static_cast<double>(len);
+            const size_t i0 = static_cast<size_t>(rPos) % len;
+            const size_t i1 = (i0 + 1) % len;
+            const float frac = static_cast<float>(rPos - std::floor(rPos));
+            return b[i0] * (1.0f - frac) + b[i1] * frac;
+        };
+        const float wL = readInterp(bufL, dL);
+        const float wR = readInterp(bufR, dR);
+        bufL[writeIdx] = inL;
+        bufR[writeIdx] = inR;
+        writeIdx = (writeIdx + 1) % len;
+        outL = inL * (1.0f - mix * 0.30f) + wL * mix * 0.65f;
+        outR = inR * (1.0f - mix * 0.30f) + wR * mix * 0.65f;
+    }
+};
+
+struct ShimmerReverb {
+    std::vector<float> grainBuf;
+    size_t writeIdx = 0;
+    double grainPhase = 0.0;
+    float fbL = 0.0f, fbR = 0.0f;
+    AllpassStage apL, apR;
+
+    void configure(double sr) {
+        const size_t gLen = std::max<size_t>(1024, static_cast<size_t>(sr * 0.08));
+        grainBuf.assign(gLen, 0.0f);
+        writeIdx = 0;
+        grainPhase = 0.0;
+        fbL = fbR = 0.0f;
+        apL.configure(static_cast<size_t>(787.0 * (sr / 48000.0)));
+        apR.configure(static_cast<size_t>(863.0 * (sr / 48000.0)));
+    }
+
+    inline void process(float inL, float inR, float mix, float& outL, float& outR) {
+        if (mix <= 0.002f || grainBuf.empty()) {
+            outL = inL;
+            outR = inR;
+            return;
+        }
+        const size_t len = grainBuf.size();
+        const float mono = 0.5f * (inL + inR) + 0.32f * (fbL + fbR);
+        grainBuf[writeIdx] = std::tanh(mono);
+
+        // Dual-grain octave-up (2x playback rate) pitch shifter with Hann crossfade
+        const double step = 1.0 / static_cast<double>(len);
+        grainPhase = std::fmod(grainPhase + step, 1.0);
+        const double p1 = grainPhase;
+        const double p2 = std::fmod(grainPhase + 0.5, 1.0);
+        const float w1 = static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * p1));
+        const float w2 = static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * p2));
+        auto readGrain = [&](double phaseNorm) -> float {
+            double rPos = static_cast<double>(writeIdx) - (1.0 - phaseNorm) * static_cast<double>(len - 2);
+            while (rPos < 0.0) rPos += static_cast<double>(len);
+            const size_t i0 = static_cast<size_t>(rPos) % len;
+            const size_t i1 = (i0 + 1) % len;
+            const float frac = static_cast<float>(rPos - std::floor(rPos));
+            return grainBuf[i0] * (1.0f - frac) + grainBuf[i1] * frac;
+        };
+        const float octUp = readGrain(p1) * w1 + readGrain(p2) * w2;
+        writeIdx = (writeIdx + 1) % len;
+
+        fbL = apL.process(octUp * 0.72f, 0.58f);
+        fbR = apR.process(octUp * 0.72f, 0.58f);
+        outL = inL + fbL * mix * 0.70f;
+        outR = inR + fbR * mix * 0.70f;
+    }
+};
+
 } // namespace
 
 struct SayrDSPKernel {
@@ -842,6 +1012,16 @@ struct SayrDSPKernel {
     double hybridBodyResonance = 0.38;
     double pickBurstEnv = 0.0;
     ChamberReverb reverb;
+    StereoTapeDelay tapeDelay;
+    BBDChorus bbdChorus;
+    ShimmerReverb shimmerFx;
+    double fxDelayMix = 0.0;
+    double fxDelayTimeMs = 340.0;
+    double fxDelayFeedback = 0.36;
+    double fxChorusMix = 0.0;
+    double fxSaturationDrive = 0.0;
+    double fxShimmerMix = 0.0;
+    double lufsPower = 0.0;
 
     /* Built-in 192-tap Acoustic Body IRs (5 timbres) + Double-Buffered External .wav Custom IR (up to 4096 taps) */
     std::array<std::array<float, kBuiltInIRLength>, 5> bodyIRs{};
@@ -874,6 +1054,7 @@ struct SayrDSPKernel {
     std::atomic<float> telemetryRms{0.0f};
     std::atomic<float> telemetryCpu{0.0f};
     std::atomic<float> telemetryGainReductionDb{0.0f};
+    std::atomic<float> telemetryLufs{-70.0f};
 
     explicit SayrDSPKernel(double sr) : sampleRate((std::isfinite(sr) && sr >= 8000.0) ? std::clamp(sr, 8000.0, 384000.0) : 48000.0) {
         configureFormants(SAYR_TIMBRE_OUD);
@@ -882,6 +1063,9 @@ struct SayrDSPKernel {
         configureMasterEQ(0.0, 0.0, 0.0);
         configureStereoStage(0.35, 1.0);
         reverb.configure(sampleRate);
+        tapeDelay.configure(sampleRate);
+        bbdChorus.configure(sampleRate);
+        shimmerFx.configure(sampleRate);
         buildBodyImpulseResponses();
         customIRSlots[0].fill(0.0f);
         customIRSlots[1].fill(0.0f);
@@ -1343,7 +1527,41 @@ struct SayrDSPKernel {
                     break;
                 }
                 case EventType::Sustain: {
+                    const bool wasOn = sustainPedal;
                     sustainPedal = (ev.iArg != 0);
+                    if (wasOn && !sustainPedal) {
+                        for (auto& v : voices) {
+                            if (v.active && v.sustainLatched) {
+                                v.released = true;
+                                v.sustainLatched = false;
+                            }
+                        }
+                    }
+                    break;
+                }
+                case EventType::NoteOff: {
+                    const double targetF = ev.d1;
+                    for (auto& v : voices) {
+                        if (v.active && !v.released) {
+                            const double relDiff = std::abs(v.freqHz - targetF) / std::max(20.0, targetF);
+                            if (relDiff < 0.015) {
+                                if (sustainPedal) {
+                                    v.sustainLatched = true;
+                                } else {
+                                    v.released = true;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+                case EventType::FXRack: {
+                    fxDelayMix = std::clamp(ev.d1, 0.0, 1.0);
+                    fxDelayTimeMs = std::clamp(ev.d2, 20.0, 1100.0);
+                    fxDelayFeedback = std::clamp(ev.d3, 0.0, 0.88);
+                    fxChorusMix = std::clamp(ev.d4, 0.0, 1.0);
+                    fxSaturationDrive = std::clamp(ev.d5, 0.0, 1.0);
+                    fxShimmerMix = std::clamp(ev.d6, 0.0, 1.0);
                     break;
                 }
                 case EventType::Panic: {
@@ -1625,6 +1843,53 @@ struct SayrDSPKernel {
                         if (t > 0.16) d.active = false;
                         break;
                     }
+                    case SAYR_DRUM_BENDIR: {
+                        // North African frame drum with buzzing gut snares stretched under the head
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        const double pitch = (92.0 + 36.0 * std::exp(-t * 20.0)) * d.pitchJitter;
+                        d.phase += kTwoPi * pitch * invSr;
+                        d.phase2 += kTwoPi * (pitch * 1.594) * invSr;
+                        d.phase3 += kTwoPi * (pitch * 3.12) * invSr;
+                        const double head = std::sin(d.phase) * std::exp(-t * 6.0) + 0.28 * std::sin(d.phase2) * std::exp(-t * 14.0);
+                        const double snareBuzz = (0.34 * noise + 0.18 * std::sin(d.phase3)) * std::exp(-t * 11.5) * (0.55 + 0.45 * std::abs(std::sin(d.phase)));
+                        const double s = (head + snareBuzz) * 0.48 * d.vel * dumGain;
+                        percL += s * 0.96;
+                        percR += s * 1.04;
+                        if (t > 0.42) d.active = false;
+                        break;
+                    }
+                    case SAYR_DRUM_DARBUKA_SLAP: {
+                        // Crisp high-tension rim slap / pop
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        const double fSlap = 1180.0 * d.pitchJitter;
+                        d.phase += kTwoPi * fSlap * invSr;
+                        d.phase2 += kTwoPi * (fSlap * 1.62) * invSr;
+                        const double snap = (0.52 * noise * std::exp(-t * 72.0) + 0.36 * std::sin(d.phase) + 0.22 * std::sin(d.phase2)) * std::exp(-t * 42.0);
+                        const double s = snap * 0.44 * d.vel * takGain;
+                        percL += s * 1.08;
+                        percR += s * 0.92;
+                        if (t > 0.12) d.active = false;
+                        break;
+                    }
+                    case SAYR_DRUM_DAF: {
+                        // Persian deep frame drum with cascading interior metal rings
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        const double pitch = (74.0 + 48.0 * std::exp(-t * 18.0)) * d.pitchJitter;
+                        d.phase += kTwoPi * pitch * invSr;
+                        d.phase2 += kTwoPi * (pitch * 1.594) * invSr;
+                        d.phase3 += kTwoPi * (3650.0 * d.pitchJitter) * invSr;
+                        d.phase4 += kTwoPi * (4920.0 * d.pitchJitter) * invSr;
+                        const double body = (std::sin(d.phase) * std::exp(-t * 5.2) + 0.24 * std::sin(d.phase2) * std::exp(-t * 12.0));
+                        const double rings = (0.28 * std::sin(d.phase3) + 0.22 * std::sin(d.phase4) + 0.36 * noise) * std::exp(-t * 13.0) * (1.0 - std::exp(-t * 65.0));
+                        const double s = (body * 0.56 + rings * 0.36) * d.vel * dumGain;
+                        percL += s * 0.90;
+                        percR += s * 1.10;
+                        if (t > 0.50) d.active = false;
+                        break;
+                    }
                     default:
                         d.active = false;
                         break;
@@ -1636,11 +1901,28 @@ struct SayrDSPKernel {
             const double preR = (instMono - instSide) + sympR + droneR + percR * percussionGain;
             const double midBus = 0.5 * (preL + preR);
             const double sideBus = 0.5 * (preL - preR) * stereoWidth;
-            const double mixL = midBus + sideBus;
-            const double mixR = midBus - sideBus;
+            double mixL = midBus + sideBus;
+            double mixR = midBus - sideBus;
 
+            // Post-FX Rack Stage 1: Asymmetric Tube Saturation
+            if (fxSaturationDrive > 0.005) {
+                const double drv = 1.0 + fxSaturationDrive * 3.6;
+                const double comp = 1.0 / (1.0 + fxSaturationDrive * 0.65);
+                mixL = (std::tanh(mixL * drv + 0.06 * fxSaturationDrive) - std::tanh(0.06 * fxSaturationDrive)) * comp;
+                mixR = (std::tanh(mixR * drv + 0.06 * fxSaturationDrive) - std::tanh(0.06 * fxSaturationDrive)) * comp;
+            }
+
+            // Post-FX Rack Stage 2: BBD Stereo Chorus
+            float fxL = static_cast<float>(mixL), fxR = static_cast<float>(mixR);
+            bbdChorus.process(fxL, fxR, static_cast<float>(fxChorusMix), fxL, fxR);
+
+            // Post-FX Rack Stage 3: Stereo Tape Delay
+            tapeDelay.process(fxL, fxR, static_cast<float>(fxDelayMix), fxDelayTimeMs, fxDelayFeedback, fxL, fxR);
+
+            // Stage 4: Chamber Reverb + Shimmer Reverb
             float wetL = 0.0f, wetR = 0.0f;
-            reverb.process(static_cast<float>(mixL), static_cast<float>(mixR), wetAmt, wetL, wetR);
+            reverb.process(fxL, fxR, wetAmt, wetL, wetR);
+            shimmerFx.process(wetL, wetR, static_cast<float>(fxShimmerMix), wetL, wetR);
 
             // 3-Band Master EQ + Configurable Soft-Knee Optical Compressor + Soft True-Peak Limiter
             const double eqL = eqHighL.process(eqMidL.process(eqLowL.process(static_cast<double>(wetL))));
@@ -1681,7 +1963,11 @@ struct SayrDSPKernel {
             if (outRight) outRight[f] = 0.0f;
         }
 
-        const float rms = static_cast<float>(std::sqrt(sumSq / std::max(1, frames)));
+        const double blockMeanSq = sumSq / std::max(1, frames);
+        const double lufsAlpha = 1.0 - std::exp(-static_cast<double>(frames) / std::max(1.0, sampleRate * 0.40));
+        lufsPower += (blockMeanSq - lufsPower) * lufsAlpha;
+        const float lufsVal = static_cast<float>(std::clamp(-0.691 + 10.0 * std::log10(std::max(1e-10, lufsPower)), -70.0, 0.0));
+        const float rms = static_cast<float>(std::sqrt(blockMeanSq));
         double lastCompGain = 1.0;
         if (compEnv > compThresholdLinear && compRatio > 1.01) {
             lastCompGain = (compThresholdLinear + (compEnv - compThresholdLinear) / compRatio) / std::max(1e-6, compEnv);
@@ -1691,6 +1977,7 @@ struct SayrDSPKernel {
         telemetryPeak.store(peak, std::memory_order_relaxed);
         telemetryRms.store(rms, std::memory_order_relaxed);
         telemetryGainReductionDb.store(grDb, std::memory_order_relaxed);
+        telemetryLufs.store(lufsVal, std::memory_order_relaxed);
         const float irCost = customActive ? (static_cast<float>(irLen) / 1024.0f) * 2.2f : 1.8f;
         const float estLoad = std::min(99.0f, 1.6f + static_cast<float>(activeCount) * 0.65f + (irBlend > 0.01f ? irCost : 0.0f));
         telemetryCpu.store(estLoad, std::memory_order_relaxed);
@@ -1762,6 +2049,14 @@ void sayr_dsp_enqueue_pluck(SayrDSPKernel* kernel, double frequencyHz, double ve
     ev.type = EventType::Pluck;
     ev.d1 = frequencyHz;
     ev.d2 = finiteOr(velocity, 0.75);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_enqueue_note_off(SayrDSPKernel* kernel, double frequencyHz) {
+    if (!kernel || !std::isfinite(frequencyHz) || frequencyHz < 20.0 || frequencyHz > 16000.0) return;
+    DSPEvent ev;
+    ev.type = EventType::NoteOff;
+    ev.d1 = frequencyHz;
     kernel->pushEvent(ev);
 }
 
@@ -1934,6 +2229,19 @@ void sayr_dsp_set_sustain(SayrDSPKernel* kernel, int32_t enabled) {
     kernel->pushEvent(ev);
 }
 
+void sayr_dsp_set_fx_rack(SayrDSPKernel* kernel, double delayMix, double delayTimeMs, double delayFeedback, double chorusMix, double saturationDrive, double shimmerMix) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::FXRack;
+    ev.d1 = finiteOr(delayMix, 0.0);
+    ev.d2 = finiteOr(delayTimeMs, 340.0);
+    ev.d3 = finiteOr(delayFeedback, 0.36);
+    ev.d4 = finiteOr(chorusMix, 0.0);
+    ev.d5 = finiteOr(saturationDrive, 0.0);
+    ev.d6 = finiteOr(shimmerMix, 0.0);
+    kernel->pushEvent(ev);
+}
+
 void sayr_dsp_panic(SayrDSPKernel* kernel) {
     if (!kernel) return;
     DSPEvent ev;
@@ -1972,6 +2280,7 @@ SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel) {
     t.irLengthTaps = custom ? kernel->customIRLength.load(std::memory_order_acquire) : kBuiltInIRLength;
     t.isCustomIR = custom ? 1 : 0;
     t.gainReductionDb = kernel->telemetryGainReductionDb.load(std::memory_order_relaxed);
+    t.lufsMomentary = kernel->telemetryLufs.load(std::memory_order_relaxed);
     return t;
 }
 

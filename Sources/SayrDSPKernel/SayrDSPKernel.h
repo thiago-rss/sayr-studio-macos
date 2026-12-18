@@ -45,7 +45,10 @@ typedef enum {
     SAYR_DRUM_DUM = 1,
     SAYR_DRUM_TAK = 2,
     SAYR_DRUM_KA = 3,
-    SAYR_DRUM_RIQQ = 4
+    SAYR_DRUM_RIQQ = 4,
+    SAYR_DRUM_BENDIR = 5,
+    SAYR_DRUM_DARBUKA_SLAP = 6,
+    SAYR_DRUM_DAF = 7
 } SayrDrumKind;
 
 typedef struct {
@@ -56,6 +59,7 @@ typedef struct {
     int32_t irLengthTaps;
     int32_t isCustomIR;
     float gainReductionDb;
+    float lufsMomentary;
 } SayrDSPTelemetry;
 
 SayrDSPKernel* sayr_dsp_create(double sampleRate);
@@ -63,6 +67,7 @@ void sayr_dsp_destroy(SayrDSPKernel* kernel);
 
 /* Lock-free SPSC event producers (safe to call from main/UI/MIDI thread) */
 void sayr_dsp_enqueue_pluck(SayrDSPKernel* kernel, double frequencyHz, double velocity);
+void sayr_dsp_enqueue_note_off(SayrDSPKernel* kernel, double frequencyHz);
 void sayr_dsp_enqueue_drum(SayrDSPKernel* kernel, int32_t drumKind, double velocity);
 void sayr_dsp_set_acoustic_model(SayrDSPKernel* kernel, int32_t timbreId, double rishaPosition, double roomAmbience, double irMix);
 void sayr_dsp_set_drone(SayrDSPKernel* kernel, int32_t enabled, double rootHz, double volume);
@@ -73,6 +78,7 @@ void sayr_dsp_set_mixer(SayrDSPKernel* kernel, double instrumentGain, double dro
 void sayr_dsp_set_drum_mix(SayrDSPKernel* kernel, double dumGain, double takGain, double kaGain, double riqqGain);
 void sayr_dsp_set_master_eq(SayrDSPKernel* kernel, double lowDb, double midDb, double highDb);
 void sayr_dsp_set_compressor(SayrDSPKernel* kernel, double thresholdDb, double ratio, double makeupDb);
+void sayr_dsp_set_fx_rack(SayrDSPKernel* kernel, double delayMix, double delayTimeMs, double delayFeedback, double chorusMix, double saturationDrive, double shimmerMix);
 void sayr_dsp_set_vibrato(SayrDSPKernel* kernel, double rateHz, double depthCents);
 void sayr_dsp_set_portamento(SayrDSPKernel* kernel, double glideMs);
 void sayr_dsp_set_pitch_bend(SayrDSPKernel* kernel, double cents);

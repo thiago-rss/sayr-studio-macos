@@ -301,6 +301,31 @@ public final class SayrAudioEngine {
         sayr_dsp_enqueue_pluck(k, frequencyHz, max(0.1, min(1.0, velocity)))
     }
 
+    public func noteOff(frequencyHz: Double) {
+        guard let k = dspKernel, frequencyHz > 20.0 else { return }
+        sayr_dsp_enqueue_note_off(k, frequencyHz)
+    }
+
+    public func setFXRack(
+        delayMix: Double,
+        delayTimeMs: Double,
+        delayFeedback: Double,
+        chorusMix: Double,
+        saturationDrive: Double,
+        shimmerMix: Double
+    ) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_fx_rack(
+            k,
+            max(0.0, min(1.0, delayMix)),
+            max(35.0, min(900.0, delayTimeMs)),
+            max(0.0, min(0.88, delayFeedback)),
+            max(0.0, min(1.0, chorusMix)),
+            max(0.0, min(1.0, saturationDrive)),
+            max(0.0, min(1.0, shimmerMix))
+        )
+    }
+
     public func setPitchBend(cents: Double) {
         guard let k = dspKernel else { return }
         sayr_dsp_set_pitch_bend(k, max(-4800.0, min(4800.0, cents)))
@@ -345,6 +370,24 @@ public final class SayrAudioEngine {
         sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_RIQQ.rawValue), velocity)
     }
 
+    public func triggerBendir(velocity: Double = 0.88) {
+        guard let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_BENDIR.rawValue), velocity)
+    }
+
+    public func triggerDarbukaSlap(velocity: Double = 0.90) {
+        guard let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DARBUKA_SLAP.rawValue), velocity)
+    }
+
+    public func triggerDaf(velocity: Double = 0.85) {
+        guard let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DAF.rawValue), velocity)
+    }
+
     public func setDrone(enabled: Bool, rootQ: Int, a4Hz: Double, volume: Double) {
         if enabled { ensureStarted() }
         guard let k = dspKernel else { return }
@@ -360,7 +403,7 @@ public final class SayrAudioEngine {
 
     public func dspTelemetry() -> SayrDSPTelemetry {
         guard let k = dspKernel else {
-            return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, rmsLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192, isCustomIR: 0, gainReductionDb: 0)
+            return SayrDSPTelemetry(activeVoices: 0, peakLevel: 0, rmsLevel: 0, cpuLoadEstimate: 0, irLengthTaps: 192, isCustomIR: 0, gainReductionDb: 0, lufsMomentary: -70.0)
         }
         return sayr_dsp_get_telemetry(k)
     }

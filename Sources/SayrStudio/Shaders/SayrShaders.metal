@@ -263,3 +263,59 @@ fragment float4 dreamMatterFragment(
     float alpha = auraMask * clamp(baseAlpha + pearlSpot * 0.16 + e * 0.14, 0.0, 0.56);
     return float4(col, alpha);
 }
+
+// MARK: - Fase 5: Dream Harmonic Field & Atmosphere Material Shader
+
+struct HarmonicFieldUniforms {
+    float time;
+    float energy;         // 0..1 audio RMS & resonance energy
+    float atmosphereId;   // 0=Obsidiana&Ouro, 1=VidroSoprado, 2=CedroEtereo, 3=NevoaDeSeda
+    float nodalOverlay;   // 0..1 harmonic nodal interference lines
+    float2 lightPos;      // normalized [0..1] focal light / cursor
+    float2 pad0;
+    float4 primaryColor;
+    float4 secondaryColor;
+    float4 highlightColor;
+    float4 nodalColor;
+};
+
+fragment float4 dreamHarmonicFieldFragment(
+    SayrVertexOut in [[stage_in]],
+    constant HarmonicFieldUniforms &u [[buffer(0)]]
+) {
+    float2 uv = in.uv;
+    float2 centered = (uv - 0.5) * float2(1.9, 2.05);
+    float r = length(centered);
+    if (r > 1.08) {
+        return float4(0.0);
+    }
+
+    float mask = smoothstep(1.06, 0.20, r);
+    float t = u.time * 0.18;
+    float e = clamp(u.energy, 0.0, 1.0);
+
+    // Chladni-inspired harmonic nodal interference field modulated by atmosphere
+    float freqA = (u.atmosphereId < 0.5) ? 5.0 : (u.atmosphereId < 1.5 ? 7.0 : (u.atmosphereId < 2.5 ? 4.0 : 6.0));
+    float freqB = (u.atmosphereId < 0.5) ? 3.0 : (u.atmosphereId < 1.5 ? 5.0 : (u.atmosphereId < 2.5 ? 6.0 : 4.0));
+    float2 c = (uv - 0.5) * 3.14159265;
+    float chladni = cos(freqA * c.x + t * 0.6) * cos(freqB * c.y - t * 0.4)
+                  - cos(freqB * c.x - t * 0.5) * cos(freqA * c.y + t * 0.35);
+    float nodalLine = exp(-abs(chladni) * (10.0 - e * 3.2));
+
+    // Organic turbulence tailored to atmosphere material
+    float warpScale = (u.atmosphereId > 2.5) ? 2.4 : 3.6;
+    float field = sayrFbm(uv * warpScale + float2(t * 0.55, -t * 0.35));
+    float caustic = pow(clamp(1.0 - abs(field - 0.50) * 3.2, 0.0, 1.0), 2.4);
+
+    // Cursor / risha specular caustic
+    float2 lp = float2(u.lightPos.x, 1.0 - u.lightPos.y);
+    float dLight = length((uv - lp) * float2(1.3, 1.0));
+    float spot = exp(-dLight * dLight * 5.2);
+
+    float3 col = mix(u.primaryColor.rgb, u.secondaryColor.rgb, clamp(field * 0.65 + caustic * 0.35, 0.0, 1.0));
+    col += u.highlightColor.rgb * (spot * (0.28 + 0.25 * e) + caustic * (0.14 + 0.16 * e));
+    col += u.nodalColor.rgb * nodalLine * clamp(u.nodalOverlay, 0.0, 1.0) * (0.32 + 0.38 * e);
+
+    float alpha = mask * clamp(0.24 + spot * 0.18 + e * 0.16 + nodalLine * u.nodalOverlay * 0.14, 0.0, 0.62);
+    return float4(col, alpha);
+}

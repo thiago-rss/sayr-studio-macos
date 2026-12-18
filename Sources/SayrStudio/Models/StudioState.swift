@@ -643,10 +643,27 @@ public final class StudioState: ObservableObject {
     @Published public var importedRepertoirePieces: [RepertoirePiece] = []
     @Published public var onboardingSheetOpen: Bool = false
     @Published public var auv3SheetOpen: Bool = false
+    // v42.0 Roadmap Pillars 1–6 Pro State
+    @Published public var fxRack: SayrFXRackSettings = SayrFXRackSettings()
+    @Published public var dspLufsMomentary: Float = -70.0
+    @Published public var soundBodyAtmosphere: SoundBodyAtmosphere = .obsidianGold
+    @Published public var showSayrFlowOverlay: Bool = false
+    @Published public var showAjnasHighlightOverlay: Bool = false
+    @Published public var showHarmonicNodesOverlay: Bool = false
+    @Published public var iqaArranger: IqaSectionArranger = IqaSectionArranger()
+    @Published public var iqaArrangerEnabled: Bool = false
+    @Published public var regionalIntonationSchool: RegionalIntonationSchool = .cairo
+    @Published public var realtimeMaqamMatches: [MaqamMatchCandidate] = []
+    @Published public var proEarTrainer: MicrotonalEarTrainerEngine = MicrotonalEarTrainerEngine()
+    @Published public var proEarFeedback: String? = nil
+    public var microLabKeyUpHandler: ((Character) -> Void)? = nil
+    public var microLabModifierKeyHandler: ((Character, Double, Double) -> Bool)? = nil
+    private let realtimeMaqamDetector = RealtimeMaqamDetector()
     private var transportTimer: Timer?
     private var recordingTimer: Timer?
     private var meterTimer: Timer?
     private var keyMonitor: Any?
+    private var keyUpMonitor: Any?
     private var tapTimes: [Date] = []
     private var whisperTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
@@ -759,9 +776,19 @@ public final class StudioState: ObservableObject {
                 self.audio.setExpression(pressure: pressure, slide: slide)
             }
         }
+        midi.onNoteOff = { [weak self] _, hz in
+            Task { @MainActor [weak self] in
+                self?.audio.noteOff(frequencyHz: hz)
+            }
+        }
+        midi.onSustainPedal = { [weak self] pressed in
+            Task { @MainActor [weak self] in
+                self?.setMicroLabSustain(pressed)
+            }
+        }
     }
 
-    // MARK: - Live dBFS Telemetry Timer (18 Hz)
+    // MARK: - Live dBFS & Momentary LUFS Telemetry Timer (18 Hz)
 
     private func startTelemetryMeterTimer() {
         meterTimer?.invalidate()
@@ -774,6 +801,7 @@ public final class StudioState: ObservableObject {
                 self.dspActiveVoices = Int(t.activeVoices)
                 self.dspCpuLoad = t.cpuLoadEstimate
                 self.dspGainReductionDb = t.gainReductionDb
+                self.dspLufsMomentary = t.lufsMomentary
                 self.customIRTaps = Int(t.irLengthTaps)
                 if self.mixerSheetOpen || t.peakLevel > 0.002 {
                     self.dspWaveform = self.audio.copyWaveform(count: 128)
@@ -796,11 +824,29 @@ public final class StudioState: ObservableObject {
         if let existing = keyMonitor {
             NSEvent.removeMonitor(existing)
         }
+        if let existingUp = keyUpMonitor {
+            NSEvent.removeMonitor(existingUp)
+        }
+        keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+            guard let self else { return event }
+            let inMicroLab = !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab))
+            guard inMicroLab && self.qwertyPlayEnabled else { return event }
+            if event.keyCode == 49 {
+                self.setMicroLabSustain(false)
+                return nil
+            }
+            if let chars = event.charactersIgnoringModifiers?.lowercased(), let ch = chars.first {
+                self.microLabKeyUpHandler?(ch)
+            }
+            return event
+        }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
-            // Ignore shortcuts with Cmd/Ctrl/Option modifiers
-            let mods = event.modifierFlags.intersection([.command, .control, .option])
-            guard mods.isEmpty else { return event }
+            // Ignore shortcuts with Cmd/Ctrl modifiers; Shift = Forte, Option = +1/4 tom (+50c) in MicroLab
+            let blockedMods = event.modifierFlags.intersection([.command, .control])
+            guard blockedMods.isEmpty else { return event }
+            let isShiftHeld = event.modifierFlags.contains(.shift)
+            let isOptionHeld = event.modifierFlags.contains(.option)
 
             // Escape closes overlays, cancels QWERTY key-learn, or exits Zen Mode cleanly
             if event.keyCode == 53 {
@@ -833,9 +879,11 @@ public final class StudioState: ObservableObject {
                 return event
             }
 
+            let inMicroLab = !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab))
+
             // Interactive QWERTY key-rebinding capture in MicroLab
             if let learnStep = self.microLabQwertyLearnStep,
-               !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab)),
+               inMicroLab,
                let chars = event.charactersIgnoringModifiers?.lowercased(),
                let ch = chars.first,
                !ch.isWhitespace {
@@ -848,10 +896,11 @@ public final class StudioState: ObservableObject {
                 return event
             }
 
-            // Spacebar toggles Sustain in MicroLab
-            if event.keyCode == 49,
-               !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab)) {
-                self.toggleMicroLabSustain()
+            // Spacebar engages momentary Sustain pedal in MicroLab
+            if event.keyCode == 49, inMicroLab {
+                if !event.isARepeat && !self.microLabSustainEnabled {
+                    self.setMicroLabSustain(true)
+                }
                 return nil
             }
 
@@ -860,11 +909,18 @@ public final class StudioState: ObservableObject {
             }
 
             // Route QWERTY directly to MicroLab keyboard when MicroLab is active (or open in Mirror)
-            if !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab)) {
+            if inMicroLab {
+                if event.isARepeat { return nil }
+                let vel = isShiftHeld ? 1.0 : 0.84
+                let extraCents = isOptionHeld ? 50.0 : 0.0
+                if let modHandler = self.microLabModifierKeyHandler, modHandler(ch, vel, extraCents) {
+                    return nil
+                }
                 if self.microLabKeyHandler?(ch) == true {
                     return nil
                 }
             }
+            guard !isOptionHeld else { return event }
 
             // Scale degrees (2 Octaves): A-L (base) and Q-O (+1 octave)
             let lowerKeys: [Character] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
@@ -2636,10 +2692,12 @@ public final class StudioState: ObservableObject {
         if pitchHistory.count > 180 {
             pitchHistory.removeFirst(pitchHistory.count - 180)
         }
+        realtimeMaqamDetector.ingest(quarterTone: sample.quarterTone, centsDeviation: sample.centsDeviation, weight: max(0.25, sample.confidence))
         let now = Date().timeIntervalSinceReferenceDate
         if now - lastIntonationStatsAt >= 0.20 {
             lastIntonationStatsAt = now
             recomputeIntonationStats()
+            realtimeMaqamMatches = realtimeMaqamDetector.topMatches(catalog: allMaqamat, rootQ: rootQ, limit: 3)
         }
     }
 
@@ -3290,6 +3348,195 @@ public final class StudioState: ObservableObject {
         microLabSustainEnabled = enabled
         audio.setSustain(enabled)
         whisper(enabled ? "Sustain ativado (Pedal DSP)" : "Sustain liberado")
+    }
+
+    // MARK: - v42.0 Roadmap Pillars 1–6 Pro Actions
+
+    public func noteOff(frequencyHz: Double) {
+        audio.noteOff(frequencyHz: frequencyHz)
+    }
+
+    public func syncFXRack() {
+        audio.setFXRack(
+            delayMix: fxRack.delayMix,
+            delayTimeMs: fxRack.delayTimeMs,
+            delayFeedback: fxRack.delayFeedback,
+            chorusMix: fxRack.chorusMix,
+            saturationDrive: fxRack.saturationDrive,
+            shimmerMix: fxRack.shimmerMix
+        )
+    }
+
+    public func triggerBendir(velocity: Double = 0.88) {
+        lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+        lastDrumHitKind = .dum
+        audio.triggerBendir(velocity: velocity)
+    }
+
+    public func triggerDarbukaSlap(velocity: Double = 0.90) {
+        lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+        lastDrumHitKind = .tak
+        audio.triggerDarbukaSlap(velocity: velocity)
+    }
+
+    public func triggerDaf(velocity: Double = 0.85) {
+        lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+        lastDrumHitKind = .ka
+        audio.triggerDaf(velocity: velocity)
+    }
+
+    public func setSoundBodyAtmosphere(_ atm: SoundBodyAtmosphere) {
+        soundBodyAtmosphere = atm
+        whisper("Atmosfera do Corpo: \(atm.rawValue)")
+    }
+
+    public func setRegionalIntonationSchool(_ school: RegionalIntonationSchool) {
+        regionalIntonationSchool = school
+        realtimeMaqamDetector.school = school
+        realtimeMaqamMatches = realtimeMaqamDetector.topMatches(catalog: allMaqamat, rootQ: rootQ, limit: 3)
+        whisper("Escola de Entonação: \(school.rawValue)")
+    }
+
+    public func resetRealtimeMaqamDetector() {
+        realtimeMaqamDetector.reset()
+        realtimeMaqamMatches = []
+        whisper("Detector de Maqam reiniciado")
+    }
+
+    public func currentIntiqalBridges() -> [IntiqalBridge] {
+        IntiqalModulationGraph.bridges(from: currentMaqam, rootQ: rootQ, catalog: allMaqamat, limit: 5)
+    }
+
+    public func playIntiqalBridge(_ bridge: IntiqalBridge) {
+        previewTask?.cancel()
+        whisper("Ponte Intiqal → \(bridge.targetName) (\(bridge.pivotLabel))")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, q) in bridge.bridgeSequenceQ.enumerated() {
+                if Task.isCancelled { return }
+                self.playNote(quarterTone: q, velocity: idx == 2 ? 0.94 : 0.78, recordToMotif: false)
+                try? await Task.sleep(nanoseconds: 240_000_000)
+            }
+        }
+    }
+
+    public func startProEarDrill(category: EarDrillCategory) {
+        proEarFeedback = nil
+        _ = proEarTrainer.nextQuestion(category: category, rootQ: rootQ)
+        replayProEarDrill()
+    }
+
+    public func replayProEarDrill() {
+        guard let q = proEarTrainer.currentQuestion else { return }
+        previewTask?.cancel()
+        if q.category == .iqa, let targetIqa = q.iqaId,
+           let pat = MicrotonalTheory.iqaPatterns.first(where: { $0.id == targetIqa }) {
+            previewTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                for beat in pat.beats {
+                    if Task.isCancelled { return }
+                    if beat != .rest { self.audio.triggerDrum(beat, velocity: 0.88) }
+                    try? await Task.sleep(nanoseconds: 240_000_000)
+                }
+            }
+            return
+        }
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, noteQ) in q.notesQ.enumerated() {
+                if Task.isCancelled { return }
+                let baseHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(noteQ), rootQ: self.rootQ, temperament: self.temperament, a4Hz: self.a4Hz)
+                let shiftedHz = (idx == 1 && abs(q.centsShift) > 0.1) ? baseHz * pow(2.0, q.centsShift / 1200.0) : baseHz
+                self.audio.playPluck(frequencyHz: shiftedHz, velocity: 0.86)
+                try? await Task.sleep(nanoseconds: q.category == .fineCents ? 460_000_000 : 240_000_000)
+            }
+        }
+    }
+
+    public func answerProEarDrill(optionIndex: Int) {
+        guard let q = proEarTrainer.currentQuestion else { return }
+        let ok = proEarTrainer.submitAnswer(optionIndex: optionIndex)
+        let ans = q.options[min(q.correctIndex, max(0, q.options.count - 1))]
+        proEarFeedback = ok ? "Correto! \(ans) · Sequência: \(proEarTrainer.streak)" : "Quase — era \(ans)."
+    }
+
+    public func exportIqaSmfMidiPanel() {
+        let data = IqaMidiExporter.exportStandardMidiFile(
+            name: "Sayr Iqa - \(currentIqa.name)",
+            beats: activeIqaBeats,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            cycles: 4,
+            includeRiqq: iqaPolyrhythmLayer > 0
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-iqa-\(currentIqa.id)-\(bpm)bpm.mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("MIDI Padrão SMF (.mid) salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportSayrProjectPanel() {
+        let doc = SayrProjectDocument(
+            title: "Sayr \(currentMaqam.name) · \(currentRoot.label)",
+            maqamId: maqamId,
+            rootQuarterTone: rootQ,
+            a4Hz: a4Hz,
+            temperament: temperament.rawValue,
+            timbre: acousticTimbre.rawValue,
+            customEDO: customEdoDivisions,
+            iqaId: iqaId,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            fxRack: fxRack,
+            atmosphere: soundBodyAtmosphere.rawValue,
+            scalaSclContent: useCustomCentsMode ? ScalaCodec.exportCustomCentsToScl(name: "Sayr \(customEdoDivisions)-EDO", cents: customCentsTable) : nil,
+            arranger: iqaArranger
+        )
+        guard let data = try? SayrProjectCodec.encode(doc) else {
+            whisper("Falha ao codificar projeto .sayrproj")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-\(maqamId)-\(bpm)bpm.sayrproj"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Projeto .sayrproj salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func importSayrProjectPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Abrir Projeto Unificado (.sayrproj)"
+        if panel.runModal() == .OK, let url = panel.url,
+           let data = StudioState.readBoundedData(from: url, maxBytes: 4 * 1024 * 1024),
+           let doc = try? SayrProjectCodec.decode(data) {
+            if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.maqamId }) { maqamId = doc.maqamId }
+            rootQ = max(0, min(22, doc.rootQuarterTone))
+            a4Hz = max(415, min(446, doc.a4Hz))
+            if let t = TemperamentProfile(rawValue: doc.temperament) { temperament = t }
+            if let tb = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tb }
+            customEdoDivisions = max(12, min(72, doc.customEDO))
+            if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == doc.iqaId }) { selectIqa(doc.iqaId) }
+            bpm = max(40, min(220, doc.bpm))
+            iqaSwingAmount = max(0.0, min(0.35, doc.swingAmount))
+            fxRack = doc.fxRack
+            if let atm = SoundBodyAtmosphere(rawValue: doc.atmosphere) { soundBodyAtmosphere = atm }
+            iqaArranger = doc.arranger
+            if let scl = doc.scalaSclContent, !scl.isEmpty {
+                applyImportedScala(raw: scl, filename: doc.title)
+            }
+            syncAcousticModel()
+            syncFXRack()
+            syncDrone()
+            rescheduleTransportIfRunning()
+            whisper("Projeto .sayrproj carregado: \(doc.title)")
+        }
     }
 
     public func toggleMicroLabSustain() {
