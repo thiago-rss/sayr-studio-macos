@@ -763,7 +763,8 @@ struct OudPortalView: View {
             palette: p,
             body: body,
             focalRadius: vFocalR,
-            pulseEnergy: pulseEnergy
+            pulseEnergy: pulseEnergy,
+            time: now
         )
 
         // 2. Exact Web Sculptural Open Pegbox + 6 Clickable Tuning Jewels (r = 15.2)

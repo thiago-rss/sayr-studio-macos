@@ -159,8 +159,15 @@ struct SanctuaryShellView: View {
                     ChordDictionaryView(state: state)
                         .transition(.opacity)
                 }
+
+                // 12. On-Demand Study Scenes Overlay (moved out of persistent footer for unobstructed QWERTY)
+                if state.scenesSheetOpen {
+                    scenesOverlay(palette: p, arch: arch)
+                        .transition(.opacity)
+                }
             }
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
+            .animation(.easeInOut(duration: 0.18), value: state.scenesSheetOpen)
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
             .animation(.easeInOut(duration: 0.18), value: state.themeGalleryOpen)
             .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
@@ -419,6 +426,33 @@ struct SanctuaryShellView: View {
                 .padding(.vertical, 3)
 
             Button {
+                state.scenesSheetOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "bookmark.square")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(state.scenesSheetOpen ? p.brass : p.accentBlue)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Cenas de Estudo")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("\(state.scenes.count) salvas · sob demanda")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 5.5)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Gerenciar e carregar Cenas de Estudo sob demanda")
+
+            Button {
                 state.mixerSheetOpen = true
             } label: {
                 HStack(spacing: 8) {
@@ -668,6 +702,11 @@ struct SanctuaryShellView: View {
                 // Circular Smoked-Glass Overflow Menu (⋯)
                 Menu {
                     Button {
+                        state.scenesSheetOpen = true
+                    } label: {
+                        Label("Cenas de Estudo (\(state.scenes.count))", systemImage: "bookmark.square")
+                    }
+                    Button {
                         state.toggleMirror()
                     } label: {
                         Label(state.mirrorOpen ? "Fechar Tela Dividida" : "Dividir Tela", systemImage: "rectangle.split.2x1")
@@ -848,43 +887,6 @@ struct SanctuaryShellView: View {
         let hairline = p.ink.opacity(p.isLight ? 0.09 : 0.10)
 
         return HStack(spacing: 10) {
-            Menu("Cenas (\(state.scenes.count))") {
-                ForEach(state.scenes) { sc in
-                    Button(sc.name) { state.applyScene(sc) }
-                }
-            }
-            .menuStyle(.borderlessButton)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(p.muted)
-
-            if !isNarrow {
-                TextField("Nova cena...", text: $state.newSceneName)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(p.ink)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
-                    .overlay(Capsule().stroke(hairline, lineWidth: 0.8))
-                    .frame(width: 110)
-                    .onSubmit {
-                        state.saveCurrentScene(named: state.newSceneName)
-                        state.newSceneName = ""
-                    }
-            }
-
-            Button("+ Cena") {
-                state.saveCurrentScene(named: state.newSceneName)
-                state.newSceneName = ""
-            }
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(p.ink)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-            .overlay(Capsule().stroke(hairline, lineWidth: 0.8))
-            .buttonStyle(.plain)
-
             Button {
                 state.qwertyPlayEnabled.toggle()
                 state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY musical ativo (A-L · 1-4)" : "Teclado QWERTY musical pausado")
@@ -1567,6 +1569,12 @@ struct SanctuaryShellView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
+                        if q.isEmpty || "cenas presets salvar carregar".contains(q) {
+                            cmdRow(title: "Cenas de Estudo (\(state.scenes.count) salvas)", tag: "CENAS", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.scenesSheetOpen = true
+                            }
+                        }
                         if q.isEmpty || "temas paletas galeria".contains(q) {
                             cmdRow(title: "Galeria de 16 Temas & 4 Arquiteturas", tag: "VISUAL", palette: p) {
                                 state.commandMirrorOpen = false
@@ -2110,6 +2118,151 @@ struct SanctuaryShellView: View {
                 material: .hudWindow,
                 tintOpacity: p.isLight ? 0.78 : 0.72,
                 borderAccent: p.micro.opacity(0.38),
+                shadowRadius: 34
+            )
+        }
+    }
+
+    // MARK: - On-Demand Study Scenes Overlay (Unobstructed QWERTY Footer)
+
+    private func scenesOverlay(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        ZStack {
+            Color.black.opacity(p.isLight ? 0.30 : 0.60)
+                .ignoresSafeArea()
+                .onTapGesture { state.scenesSheetOpen = false }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("CENAS DE ESTUDO · ACESSO SOB DEMANDA")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.6)
+                            .foregroundStyle(p.brass)
+                        Text("Salvar & Carregar Configurações da Suíte")
+                            .font(.system(size: 17.5, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Button {
+                        state.scenesSheetOpen = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(p.ink.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // On-demand scene creator (only exists while this modal is open)
+                HStack(spacing: 8) {
+                    TextField("Nome da nova cena (ex.: Rast C · 108 BPM)...", text: $state.newSceneName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(p.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.9))
+                        .onSubmit {
+                            state.saveCurrentScene(named: state.newSceneName)
+                            state.newSceneName = ""
+                        }
+
+                    Button {
+                        state.saveCurrentScene(named: state.newSceneName)
+                        state.newSceneName = ""
+                    } label: {
+                        Label("Salvar Cena Atual", systemImage: "plus.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(p.brass))
+                            .foregroundStyle(p.ground)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if state.scenes.isEmpty {
+                    Text("Nenhuma cena salva ainda. Use o campo acima para capturar o Maqam, tônica, andamento, Iqa' e estúdio ativos.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(p.muted)
+                        .padding(.vertical, 16)
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 6) {
+                            ForEach(state.scenes) { sc in
+                                HStack(spacing: 10) {
+                                    Button {
+                                        state.applyScene(sc)
+                                        state.scenesSheetOpen = false
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: sc.primaryPortal.sfSymbol)
+                                                .font(.system(size: 12.5))
+                                                .foregroundStyle(p.brass)
+                                                .frame(width: 26, height: 26)
+                                                .background(Circle().fill(p.brass.opacity(0.16)))
+
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(sc.name)
+                                                    .font(.system(size: 12.5, weight: .semibold))
+                                                    .foregroundStyle(p.ink)
+                                                    .lineLimit(1)
+                                                Text("\(sc.primaryPortal.shortTitle)\(sc.mirrorPortal != nil ? " + \(sc.mirrorPortal!.shortTitle)" : "") · \(sc.bpm) BPM · A4 \(Int(sc.a4Hz))Hz")
+                                                    .font(.system(size: 9.5, design: .monospaced))
+                                                    .foregroundStyle(p.muted)
+                                            }
+                                            Spacer()
+                                            Text("Carregar")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(p.brass)
+                                                .padding(.horizontal, 9)
+                                                .padding(.vertical, 4)
+                                                .background(Capsule().fill(p.brass.opacity(0.16)))
+                                        }
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        state.deleteScene(sc)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(p.statusDanger.opacity(0.85))
+                                            .frame(width: 26, height: 26)
+                                            .background(Circle().fill(p.statusDanger.opacity(0.10)))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Remover cena")
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.09), lineWidth: 0.8))
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 280)
+                }
+
+                HStack {
+                    Text("O menu inferior de Cenas foi movido para este modal sob demanda para manter o teclado QWERTY sempre livre.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(p.muted)
+                    Spacer()
+                }
+            }
+            .padding(22)
+            .frame(width: 540)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 24,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.78 : 0.72,
+                borderAccent: p.brass.opacity(0.35),
                 shadowRadius: 34
             )
         }

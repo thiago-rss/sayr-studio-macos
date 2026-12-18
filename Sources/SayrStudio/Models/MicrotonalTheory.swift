@@ -56,33 +56,72 @@ public enum TemperamentProfile: String, CaseIterable, Identifiable, Codable, Sen
     case levant
     case istanbul53
     case just5
+    case pythagorean
+    case meantoneQuarter
+    case werckmeisterIII
+    case kirnbergerIII
+    case vallotti
+    case youngII
+    case just7Limit
+    case justZalzal
+    case edo32
 
     public var id: String { rawValue }
 
     public var name: String {
         switch self {
-        case .tet24: return "24-TET Padrão"
+        case .tet24: return "24-TET Padrão (12/24)"
         case .cairo: return "Cairo (Egípcio)"
         case .levant: return "Levante (Sírio)"
-        case .istanbul53: return "Istambul (53-TET)"
-        case .just5: return "Entonação Justa"
+        case .istanbul53: return "Otomano 53-TET (Holdrian)"
+        case .just5: return "Entonação Justa (5-Limit)"
+        case .pythagorean: return "Pitagórico (Quintas 3/2)"
+        case .meantoneQuarter: return "Meantone 1/4-Coma (Renascença)"
+        case .werckmeisterIII: return "Werckmeister III (1691)"
+        case .kirnbergerIII: return "Kirnberger III (Escola de Bach)"
+        case .vallotti: return "Vallotti (Barroco Tardio)"
+        case .youngII: return "Young II (Clássico 1799)"
+        case .just7Limit: return "Entonação Justa (7-Limit / Blue)"
+        case .justZalzal: return "Justo / Zalzal (11/9 · 12/11)"
+        case .edo32: return "32-TET (32 Notas · 37,5¢)"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .tet24: return "Quartos de tom simétricos de 50¢ exatos."
+        case .tet24: return "Quartos de tom simétricos de 50¢ exatos (12-TET/24-TET)."
         case .cairo: return "3ª neutra mais brilhante (+10¢) e 2ª neutra relaxada (-10¢)."
         case .levant: return "2ª aumentada comprimida (±12¢) e 3ª neutra central (350¢)."
         case .istanbul53: return "Komas otomanos de 22,6¢ (Segah ~340¢, Ussak ~158¢)."
         case .just5: return "Quinta pura 3:2 (702¢), quarta 4:3 (498¢) e terça maior 5:4 (386¢)."
+        case .pythagorean: return "Cadeia de quintas puras 3:2 (701,96¢); terças maiores vivas (407,8¢)."
+        case .meantoneQuarter: return "Terças maiores puras 5:4 (386,3¢) com batimento quase nulo; quinta do lobo em G#–Eb."
+        case .werckmeisterIII: return "Bem-temperado de 1691: quatro quintas temperadas em 1/4 de coma pitagórica."
+        case .kirnbergerIII: return "Bem-temperado da escola de Bach: terça C–E pura (5/4) e tonalidades com cores próprias."
+        case .vallotti: return "Barroco tardio: seis quintas temperadas em 1/6 de coma e seis quintas puras."
+        case .youngII: return "Temperamento clássico (1799) equilibrado para repertório de câmara e teclado."
+        case .just7Limit: return "Inclui sétima harmônica 7/4 (-31,2¢) e terça septimal 7/6 (-33,1¢)."
+        case .justZalzal: return "Intervalos neutros históricos de Mansur Zalzal (11/9 ≈ 347,4¢ e 12/11 ≈ 150,6¢)."
+        case .edo32: return "Divisão igual em 32 passos de 37,5¢ — aproxima 5-limit e 7-limit simultaneamente."
+        }
+    }
+
+    public var wolfInterval: String? {
+        switch self {
+        case .pythagorean: return "G#–Eb (-23,5¢)"
+        case .meantoneQuarter: return "G#–Eb (+35,7¢)"
+        case .just5, .just7Limit, .justZalzal: return "D–A (-21,5¢)"
+        case .istanbul53: return "G#–Eb (-22,6¢)"
+        default: return nil
         }
     }
 
     public func centsOffset(forRelativeQ relQ: Int) -> Double {
         let r = ((relQ % 24) + 24) % 24
+        let pc12 = (r / 2) % 12
         switch self {
-        case .tet24: return 0.0
+        case .tet24, .edo32:
+            return 0.0
         case .cairo:
             switch r {
             case 3: return -10.0
@@ -103,19 +142,40 @@ public enum TemperamentProfile: String, CaseIterable, Identifiable, Codable, Sen
             case 7: return -10.0
             case 14: return +2.0
             case 21: return -9.0
-            default: return 0.0
+            default:
+                let t: [Double] = [0, 13.21, 3.77, -5.66, 7.55, -1.89, 11.32, 1.89, 15.09, 5.66, -3.77, 9.43]
+                return r % 2 == 0 ? t[pc12] : 0.0
             }
         case .just5:
-            switch r {
-            case 4: return +4.0
-            case 6: return +16.0
-            case 8: return -14.0
-            case 10: return -2.0
-            case 14: return +2.0
-            case 18: return -16.0
-            case 22: return -12.0
-            default: return 0.0
-            }
+            let t: [Double] = [0, 11.73, 3.91, 15.64, -13.69, -1.96, -9.78, 1.96, 13.69, -15.64, 17.6, -11.73]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .pythagorean:
+            let t: [Double] = [0, 13.69, 3.91, -5.87, 7.82, -1.96, 11.73, 1.96, 15.64, 5.87, -3.91, 9.78]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .meantoneQuarter:
+            let t: [Double] = [0, -23.95, -6.84, 10.26, -13.69, 3.42, -20.53, -3.42, -27.37, -10.26, 6.84, -17.11]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .werckmeisterIII:
+            let t: [Double] = [0, -9.78, -7.82, -5.87, -9.78, -1.96, -11.73, -3.91, -7.82, -11.73, -3.91, -7.82]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .kirnbergerIII:
+            let t: [Double] = [0, -9.78, -6.84, -5.87, -13.69, -1.96, -9.78, -3.42, -7.82, -10.26, -3.91, -11.73]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .vallotti:
+            let t: [Double] = [0, -5.87, -3.91, -1.96, -7.82, 1.96, -7.82, -1.96, -3.91, -5.87, 0.0, -9.78]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .youngII:
+            let t: [Double] = [0, -9.78, -3.91, -5.87, -7.82, -1.96, -11.73, -1.96, -7.82, -5.87, -3.91, -9.78]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .just7Limit:
+            let t: [Double] = [0, 11.73, 3.91, -33.13, -13.69, -1.96, -17.49, 1.96, 13.69, -15.64, -31.17, -11.73]
+            return r % 2 == 0 ? t[pc12] : 0.0
+        case .justZalzal:
+            let t: [Double] = [0, 11.73, 3.91, 15.64, -52.59, -1.96, -9.78, 1.96, 13.69, -15.64, 17.6, -50.64]
+            if r == 3 { return +0.64 }
+            if r == 7 { return -2.59 }
+            if r == 21 { return -0.64 }
+            return r % 2 == 0 ? t[pc12] : 0.0
         }
     }
 }
@@ -920,7 +980,10 @@ public enum MicrotonalTheory {
         ScaleModeDefinition(id: "scale_melodic_minor", name: "Menor Melódica (Jazz Minor)", description: "Modo menor com 6ª e 7ª maiores, base da harmonia moderna e do Jazz contemporâneo.", traditionalRootQ: 0, intervalsQ: [0, 4, 6, 10, 14, 18, 22, 24], degrees: ["1", "2", "b3", "4", "5", "6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "nahawand", bridgeText: "Maqam Nahawand"),
         ScaleModeDefinition(id: "scale_flamenco", name: "Flamenco / Hijaz 12-TET", description: "5º modo da menor harmônica, ponte direta entre Hijaz, Flamenco e Rebetiko.", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 10, 14, 16, 20, 24], degrees: ["1", "b2", "3", "4", "5", "b6", "b7", "8"], ghammazQ: [10], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz"),
         ScaleModeDefinition(id: "scale_persian_shur", name: "Dastgah Shur (Persa)", description: "Matriz modal persa com 2º grau neutro (2-) e caráter meditativo.", traditionalRootQ: 4, intervalsQ: [0, 3, 6, 10, 14, 16, 20, 24], degrees: ["1", "2-", "b3", "4", "5", "b6", "b7", "8"], ghammazQ: [10], bridgeMaqamId: "bayati", bridgeText: "Maqam Bayati"),
-        ScaleModeDefinition(id: "scale_raga_bhairav", name: "Raga Bhairav / Chahargah", description: "Escala dupla harmônica devocional (1 – b2 – 3 – 4 – 5 – b6 – 7).", traditionalRootQ: 0, intervalsQ: [0, 2, 8, 10, 14, 16, 22, 24], degrees: ["1", "b2", "3", "4", "5", "b6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "hijaz_kar", bridgeText: "Maqam Hijaz Kar")
+        ScaleModeDefinition(id: "scale_raga_bhairav", name: "Raga Bhairav / Chahargah", description: "Escala dupla harmônica devocional (1 – b2 – 3 – 4 – 5 – b6 – 7).", traditionalRootQ: 0, intervalsQ: [0, 2, 8, 10, 14, 16, 22, 24], degrees: ["1", "b2", "3", "4", "5", "b6", "7", "8"], ghammazQ: [14], bridgeMaqamId: "hijaz_kar", bridgeText: "Maqam Hijaz Kar"),
+        ScaleModeDefinition(id: "scale_whole_tone", name: "Tons Inteiros (Hexafônica)", description: "Escala simétrica de seis tons inteiros (1 – 2 – 3 – #4 – #5 – b7), sem centro gravitacional fixo.", traditionalRootQ: 0, intervalsQ: [0, 4, 8, 12, 16, 20, 24], degrees: ["1", "2", "3", "#4", "#5", "b7", "8"], ghammazQ: [12], bridgeMaqamId: "ajam", bridgeText: "Simetria Impressionista"),
+        ScaleModeDefinition(id: "scale_diminished_hw", name: "Diminuta Meio-Tom / Tom", description: "Escala octatônica simétrica (1 – b2 – b3 – 3 – #4 – 5 – 6 – b7) usada sobre dominantes 7(b9).", traditionalRootQ: 0, intervalsQ: [0, 2, 6, 8, 12, 14, 18, 20, 24], degrees: ["1", "b2", "b3", "3", "#4", "5", "6", "b7", "8"], ghammazQ: [14], bridgeMaqamId: "hijaz", bridgeText: "Dominante 7(b9)"),
+        ScaleModeDefinition(id: "scale_chromatic", name: "Cromática 12-TET", description: "Todos os 12 semitons temperados da oitava (100¢ cada) para comparação com sistemas microtonais.", traditionalRootQ: 0, intervalsQ: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24], degrees: ["1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7", "8"], ghammazQ: [14], bridgeMaqamId: "rast", bridgeText: "Grade 12-TET")
     ]
 
     // 26 Chords (exact from database.js)
@@ -950,7 +1013,8 @@ public enum MicrotonalTheory {
         ChordDefinition(id: "chord_rast7", name: "Tétrade Neutra Rast7", shortSymbol: "Rast7", description: "Terça e sétima neutras 24-TET (1 – 3- – 5 – 7-).", traditionalRootQ: 0, intervalsQ: [0, 7, 14, 21], degrees: ["1", "3-", "5", "7-"], centsDev: [7: -8, 21: -8], bridgeMaqamId: "rast", bridgeText: "Maqam Rast"),
         ChordDefinition(id: "chord_sikah", name: "Acorde Sikah 24-TET", shortSymbol: "Sikah", description: "Tríade microtonal de repouso (1 – 3- – 5-).", traditionalRootQ: 7, intervalsQ: [0, 7, 13], degrees: ["1", "3-", "5-"], centsDev: [7: -6, 13: -6], bridgeMaqamId: "sikah", bridgeText: "Maqam Sikah"),
         ChordDefinition(id: "chord_bayati", name: "Acorde Modal Bayati", shortSymbol: "Bayati", description: "Voicing suspenso com 2ª neutra (1 – 2- – 4 – 5).", traditionalRootQ: 4, intervalsQ: [0, 3, 10, 14], degrees: ["1", "2-", "4", "5"], centsDev: [3: -12], bridgeMaqamId: "bayati", bridgeText: "Maqam Bayati"),
-        ChordDefinition(id: "chord_hijaz", name: "Acorde Modal Hijaz", shortSymbol: "Hijaz", description: "Voicing destacando a tensão b2–3 (1 – b2 – 3 – 5).", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 14], degrees: ["1", "b2", "3", "5"], centsDev: [:], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz")
+        ChordDefinition(id: "chord_hijaz", name: "Acorde Modal Hijaz", shortSymbol: "Hijaz", description: "Voicing destacando a tensão b2–3 (1 – b2 – 3 – 5).", traditionalRootQ: 4, intervalsQ: [0, 2, 8, 14], degrees: ["1", "b2", "3", "5"], centsDev: [:], bridgeMaqamId: "hijaz", bridgeText: "Maqam Hijaz"),
+        ChordDefinition(id: "chord_harmonic_7", name: "Acorde Harmônico (4:5:6:7)", shortSymbol: "7h", description: "Tétrade espectral justa com sétima harmônica 7/4 (-31,2¢) e batimento praticamente nulo.", traditionalRootQ: 0, intervalsQ: [0, 8, 14, 20], degrees: ["1", "3(5/4)", "5(3/2)", "7h(7/4)"], centsDev: [8: -13.69, 14: 1.96, 20: -31.17], bridgeMaqamId: "rast", bridgeText: "Série Harmônica 7-Limit")
     ]
 
     // 6 Cadences (exact from database.js)

@@ -29,7 +29,9 @@ typedef enum {
     SAYR_TIMBRE_PIPE_ORGAN = 16,
     SAYR_TIMBRE_CLAVICHORD = 17,
     SAYR_TIMBRE_CELESTA = 18,
-    SAYR_TIMBRE_HARMONIUM = 19
+    SAYR_TIMBRE_HARMONIUM = 19,
+    SAYR_TIMBRE_ACOUSTIC_BASS = 20,
+    SAYR_TIMBRE_MODAL_VOICE = 21
 } SayrTimbreID;
 
 typedef enum {
@@ -78,6 +80,7 @@ void sayr_dsp_set_expression(SayrDSPKernel* kernel, double pressure, double slid
 void sayr_dsp_set_articulation(SayrDSPKernel* kernel, double courseDetuneCents, int32_t exciterMode, double humanizeAmount);
 void sayr_dsp_set_stereo_stage(SayrDSPKernel* kernel, double micPosition, double stereoWidth);
 void sayr_dsp_set_hybrid_body(SayrDSPKernel* kernel, double pickAttackMix, double bodyModalResonance);
+void sayr_dsp_set_sustain(SayrDSPKernel* kernel, int32_t enabled);
 void sayr_dsp_panic(SayrDSPKernel* kernel);
 
 /* Phase 3 & v2: External .wav Impulse Response convolution loader (up to 8192 taps via Accelerate vDSP) + 5 Curated IR Presets */

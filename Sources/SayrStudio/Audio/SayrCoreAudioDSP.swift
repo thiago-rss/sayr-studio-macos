@@ -24,6 +24,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
     case clavichord
     case celesta
     case harmonium
+    case acousticBass
+    case modalVoice
 
     public var id: String { rawValue }
 
@@ -49,6 +51,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .clavichord: return "Clavicórdio (Tangente)"
         case .celesta: return "Celesta / Cristal"
         case .harmonium: return "Harmônio (Palheta)"
+        case .acousticBass: return "Baixo Acústico"
+        case .modalVoice: return "Voz Modal (Formantes)"
         }
     }
 
@@ -74,6 +78,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .clavichord: return "Clavicórdio"
         case .celesta: return "Celesta"
         case .harmonium: return "Harmônio"
+        case .acousticBass: return "Baixo"
+        case .modalVoice: return "Voz Modal"
         }
     }
 
@@ -99,6 +105,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .clavichord: return "rectangle.split.3x1"
         case .celesta: return "sparkles"
         case .harmonium: return "wind.snow"
+        case .acousticBass: return "guitars.fill"
+        case .modalVoice: return "waveform.and.mic"
         }
     }
 }
@@ -807,6 +815,14 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 240, q: 3.0, sampleRate: sampleRate)
             mode2.configure(freq: 820, q: 3.4, sampleRate: sampleRate)
             mode3.configure(freq: 2100, q: 2.8, sampleRate: sampleRate)
+        case .acousticBass:
+            mode1.configure(freq: 78, q: 3.6, sampleRate: sampleRate)
+            mode2.configure(freq: 185, q: 3.4, sampleRate: sampleRate)
+            mode3.configure(freq: 520, q: 2.4, sampleRate: sampleRate)
+        case .modalVoice:
+            mode1.configure(freq: 540, q: 4.4, sampleRate: sampleRate)
+            mode2.configure(freq: 1180, q: 4.8, sampleRate: sampleRate)
+            mode3.configure(freq: 2680, q: 4.0, sampleRate: sampleRate)
         }
     }
 

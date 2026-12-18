@@ -181,6 +181,8 @@ public final class SayrAudioEngine {
         case .clavichord: return Int32(SAYR_TIMBRE_CLAVICHORD.rawValue)
         case .celesta: return Int32(SAYR_TIMBRE_CELESTA.rawValue)
         case .harmonium: return Int32(SAYR_TIMBRE_HARMONIUM.rawValue)
+        case .acousticBass: return Int32(SAYR_TIMBRE_ACOUSTIC_BASS.rawValue)
+        case .modalVoice: return Int32(SAYR_TIMBRE_MODAL_VOICE.rawValue)
         }
     }
 
@@ -307,6 +309,11 @@ public final class SayrAudioEngine {
     public func setExpression(pressure: Double, slide: Double) {
         guard let k = dspKernel else { return }
         sayr_dsp_set_expression(k, max(0.0, min(1.0, pressure)), max(0.0, min(1.0, slide)))
+    }
+
+    public func setSustain(_ enabled: Bool) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_sustain(k, enabled ? 1 : 0)
     }
 
     public func updateArticulation(courseDetuneCents: Double, exciter: ExciterProfile, humanize: Double) {

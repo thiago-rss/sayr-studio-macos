@@ -721,7 +721,8 @@ public enum SayrArtisticFormRenderer {
         palette p: SayrPalette,
         body: SculpturalBodyFrame,
         focalRadius: CGFloat,
-        pulseEnergy: Double
+        pulseEnergy: Double,
+        time: Double = 0.0
     ) {
         let opt = SayrArtisticFormCatalog.option(for: formId)
         let luth = p.luthier
@@ -731,6 +732,8 @@ public enum SayrArtisticFormRenderer {
         let accent = luth.rosetteRing
         let inlay = luth.inlayStripe
         let pt: (CGFloat, CGFloat) -> CGPoint = { body.pt($0, $1) }
+        let breath = 0.5 + 0.5 * sin(time * 0.65)
+        let slowDrift = sin(time * 0.42)
         let sbGrad = Gradient(colors: [luth.soundboard, luth.soundboard, luth.soundboardEdge])
         let glassBGrad = Gradient(colors: [inlay.opacity(0.38), accent.opacity(0.24), luth.ebony.opacity(0.46)])
         let nebulaWingGrad = Gradient(colors: [
@@ -1172,13 +1175,13 @@ public enum SayrArtisticFormRenderer {
 
         // 0. Volumetric dream-matter ambient under-aura radiating behind the floating sculpture
         let portalCenter = pt(body.rosetteU, 0)
-        let haloR = max(farU, W) * (1.24 + CGFloat(pulseEnergy) * 0.16)
+        let haloR = max(farU, W) * (1.22 + CGFloat(breath) * 0.05 + CGFloat(pulseEnergy) * 0.16)
         ctx.fill(
             Path(ellipseIn: CGRect(x: portalCenter.x - haloR, y: portalCenter.y - haloR, width: haloR * 2, height: haloR * 2)),
             with: .radialGradient(
                 Gradient(colors: [
-                    accent.opacity(0.16 + pulseEnergy * 0.18),
-                    p.accentBlue.opacity(0.10 + pulseEnergy * 0.12),
+                    accent.opacity(0.14 + breath * 0.05 + pulseEnergy * 0.18),
+                    p.accentBlue.opacity(0.09 + breath * 0.04 + pulseEnergy * 0.12),
                     Color.clear
                 ]),
                 center: portalCenter,
@@ -1187,103 +1190,122 @@ public enum SayrArtisticFormRenderer {
             )
         )
 
-        // 1. Cantilevered translucent dream-matter outer wings (levitating in negative space with parallax)
-        for (wing, rimColor) in etherealWings {
-            ctx.drawLayer { wShadow in
-                wShadow.translateBy(x: 2.5, y: 6.5)
-                wShadow.fill(wing, with: .color(Color.black.opacity(0.18)))
+        // 1. Cantilevered translucent dream-matter outer wings (subtle organic levitation in negative space)
+        for (wIdx, (wing, rimColor)) in etherealWings.enumerated() {
+            let phase = time * 0.52 + Double(wIdx) * 1.85
+            let floatDx = CGFloat(cos(phase * 0.72)) * 1.4
+            let floatDy = CGFloat(sin(phase)) * 2.2
+            let wingShimmer = 0.5 + 0.5 * sin(phase * 1.35)
+            ctx.drawLayer { wingLayer in
+                wingLayer.translateBy(x: floatDx, y: floatDy)
+                wingLayer.drawLayer { wShadow in
+                    wShadow.translateBy(x: 2.5, y: 6.5 - floatDy * 0.35)
+                    wShadow.fill(wing, with: .color(Color.black.opacity(0.17)))
+                }
+                wingLayer.fill(wing, with: .linearGradient(nebulaWingGrad, startPoint: pt(0, -W * 1.1), endPoint: pt(farU, W * 1.1)))
+                wingLayer.stroke(wing, with: .color(rimColor.opacity(0.62 + wingShimmer * 0.14 + pulseEnergy * 0.24)), lineWidth: 1.1)
+                wingLayer.stroke(wing, with: .color(Color.white.opacity(0.22 + wingShimmer * 0.12)), lineWidth: 0.55)
             }
-            ctx.fill(wing, with: .linearGradient(nebulaWingGrad, startPoint: pt(0, -W * 1.1), endPoint: pt(farU, W * 1.1)))
-            ctx.stroke(wing, with: .color(rimColor.opacity(0.68 + pulseEnergy * 0.28)), lineWidth: 1.1)
-            ctx.stroke(wing, with: .color(Color.white.opacity(0.28)), lineWidth: 0.55)
         }
 
         // 2. Grounded contact shadow beneath primary dream-matter body
+        let bodyFloatY = CGFloat(slowDrift) * 0.9
         ctx.drawLayer { shadowLayer in
-            shadowLayer.translateBy(x: 2.2, y: 6.0)
+            shadowLayer.translateBy(x: 2.2, y: 6.0 - bodyFloatY * 0.3)
             shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.36)))
         }
 
-        // 3. Primary sculptural body in dream-matter nebular silk lacquer + luminous caustic filaments
-        ctx.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
-        ctx.drawLayer { dreamLayer in
-            dreamLayer.clip(to: primaryD)
-            let auraR = max(farU, W) * 1.20
-            dreamLayer.fill(
-                Path(ellipseIn: CGRect(x: portalCenter.x - auraR, y: portalCenter.y - auraR, width: auraR * 2, height: auraR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        accent.opacity(0.28 + pulseEnergy * 0.26),
-                        inlay.opacity(0.14 + pulseEnergy * 0.12),
-                        p.accentBlue.opacity(0.12),
-                        Color.clear
-                    ]),
-                    center: portalCenter,
-                    startRadius: 8,
-                    endRadius: auraR
+        // 3. Primary sculptural body in dream-matter nebular silk lacquer + gently flowing harmonic currents
+        ctx.drawLayer { primaryLayer in
+            primaryLayer.translateBy(x: 0, y: bodyFloatY)
+            primaryLayer.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+            primaryLayer.drawLayer { dreamLayer in
+                dreamLayer.clip(to: primaryD)
+                let auraR = max(farU, W) * (1.18 + CGFloat(breath) * 0.06)
+                dreamLayer.fill(
+                    Path(ellipseIn: CGRect(x: portalCenter.x - auraR, y: portalCenter.y - auraR, width: auraR * 2, height: auraR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            accent.opacity(0.25 + breath * 0.06 + pulseEnergy * 0.26),
+                            inlay.opacity(0.13 + breath * 0.04 + pulseEnergy * 0.12),
+                            p.accentBlue.opacity(0.11),
+                            Color.clear
+                        ]),
+                        center: portalCenter,
+                        startRadius: 8,
+                        endRadius: auraR
+                    )
                 )
-            )
-            // Flowing dream-silk harmonic currents
-            for idx in stride(from: -8, through: 8, by: 2) {
-                let frac = CGFloat(idx) / 9.0
-                let vPos = frac * W * 0.98
-                let wave = CGFloat(sin(Double(idx) * 0.95)) * 12.5
-                var silk = Path()
-                silk.move(to: pt(-8, vPos))
-                silk.addCurve(
-                    to: pt(farU + 10, vPos - wave * 0.35),
-                    control1: pt(farU * 0.34, vPos + wave),
-                    control2: pt(farU * 0.72, vPos - wave * 0.85)
-                )
-                let isLuminous = (idx % 4 == 0)
-                dreamLayer.stroke(
-                    silk,
-                    with: .color((isLuminous ? inlay : Color.white).opacity(isLuminous ? (0.20 + pulseEnergy * 0.18) : 0.09)),
-                    lineWidth: isLuminous ? 1.45 : 0.75
-                )
-            }
-            // Diagonal pearlescent satin sheen
-            dreamLayer.fill(
-                primaryD,
-                with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.24), inlay.opacity(0.10), Color.clear, Color.black.opacity(0.22)]),
-                    startPoint: pt(0, -W * 1.0),
-                    endPoint: pt(farU * 0.95, W * 1.0)
-                )
-            )
-        }
-        ctx.stroke(primaryD, with: .color(accent.opacity(0.94 * primaryOpacity)), lineWidth: 1.55)
-        ctx.stroke(primaryD, with: .color(Color.white.opacity(0.30)), lineWidth: 0.7)
-
-        // 4. Floating counter-planes with satin sheen & contact shadow
-        for (pl, useSB, strokeColor) in planes {
-            ctx.drawLayer { plShadow in
-                plShadow.translateBy(x: 1.8, y: 4.5)
-                plShadow.fill(pl, with: .color(Color.black.opacity(0.26)))
-            }
-            if useSB {
-                ctx.fill(pl, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
-                ctx.drawLayer { plGrain in
-                    plGrain.clip(to: pl)
-                    plGrain.fill(
-                        pl,
-                        with: .linearGradient(
-                            Gradient(colors: [Color.white.opacity(0.18), inlay.opacity(0.06), Color.clear, Color.black.opacity(0.16)]),
-                            startPoint: pt(0, -W),
-                            endPoint: pt(farU, W)
-                        )
+                // Flowing dream-silk harmonic currents drifting gently over time
+                for idx in stride(from: -8, through: 8, by: 2) {
+                    let frac = CGFloat(idx) / 9.0
+                    let vPos = frac * W * 0.98 + CGFloat(sin(time * 0.48 + Double(idx) * 0.6)) * 1.8
+                    let wave = CGFloat(sin(Double(idx) * 0.95 + time * 0.62)) * 12.5
+                    var silk = Path()
+                    silk.move(to: pt(-8, vPos))
+                    silk.addCurve(
+                        to: pt(farU + 10, vPos - wave * 0.35),
+                        control1: pt(farU * 0.34, vPos + wave),
+                        control2: pt(farU * 0.72, vPos - wave * 0.85)
+                    )
+                    let isLuminous = (idx % 4 == 0)
+                    let silkPulse = 0.5 + 0.5 * sin(time * 0.85 + Double(idx) * 0.7)
+                    dreamLayer.stroke(
+                        silk,
+                        with: .color((isLuminous ? inlay : Color.white).opacity(isLuminous ? (0.17 + silkPulse * 0.08 + pulseEnergy * 0.18) : (0.07 + silkPulse * 0.03))),
+                        lineWidth: isLuminous ? 1.45 : 0.75
                     )
                 }
-            } else {
-                ctx.fill(pl, with: .linearGradient(glassBGrad, startPoint: pt(farU, -W), endPoint: pt(0, W)))
+                // Diagonal pearlescent satin sheen
+                dreamLayer.fill(
+                    primaryD,
+                    with: .linearGradient(
+                        Gradient(colors: [Color.white.opacity(0.22 + breath * 0.05), inlay.opacity(0.10), Color.clear, Color.black.opacity(0.22)]),
+                        startPoint: pt(0, -W * 1.0),
+                        endPoint: pt(farU * 0.95, W * 1.0)
+                    )
+                )
             }
-            if let strokeColor {
-                ctx.stroke(pl, with: .color(strokeColor.opacity(0.86)), lineWidth: 1.2)
+            primaryLayer.stroke(primaryD, with: .color(accent.opacity((0.88 + breath * 0.08) * primaryOpacity)), lineWidth: 1.55)
+            primaryLayer.stroke(primaryD, with: .color(Color.white.opacity(0.26 + breath * 0.08)), lineWidth: 0.7)
+        }
+
+        // 4. Floating counter-planes with subtle counter-phase levitation, satin sheen & contact shadow
+        for (pIdx, (pl, useSB, strokeColor)) in planes.enumerated() {
+            let pPhase = time * 0.46 + Double(pIdx + 1) * 2.15
+            let plDy = CGFloat(sin(pPhase)) * 1.45
+            let plDx = CGFloat(cos(pPhase * 0.7)) * 0.8
+            ctx.drawLayer { plLayer in
+                plLayer.translateBy(x: plDx, y: plDy)
+                plLayer.drawLayer { plShadow in
+                    plShadow.translateBy(x: 1.8, y: 4.5 - plDy * 0.35)
+                    plShadow.fill(pl, with: .color(Color.black.opacity(0.25)))
+                }
+                if useSB {
+                    plLayer.fill(pl, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+                    plLayer.drawLayer { plGrain in
+                        plGrain.clip(to: pl)
+                        plGrain.fill(
+                            pl,
+                            with: .linearGradient(
+                                Gradient(colors: [Color.white.opacity(0.18), inlay.opacity(0.06), Color.clear, Color.black.opacity(0.16)]),
+                                startPoint: pt(0, -W),
+                                endPoint: pt(farU, W)
+                            )
+                        )
+                    }
+                } else {
+                    plLayer.fill(pl, with: .linearGradient(glassBGrad, startPoint: pt(farU, -W), endPoint: pt(0, W)))
+                }
+                if let strokeColor {
+                    plLayer.stroke(pl, with: .color(strokeColor.opacity(0.82 + breath * 0.10)), lineWidth: 1.2)
+                }
             }
         }
 
         // 4b. Suspended dark-crystal negative-space voids carved between split monoliths
-        for (vPath, rimCol) in voidCutouts {
+        for (vIdx, (vPath, rimCol)) in voidCutouts.enumerated() {
+            let vPulse = 0.5 + 0.5 * sin(time * 0.9 + Double(vIdx) * 1.7)
             ctx.fill(
                 vPath,
                 with: .radialGradient(
@@ -1293,29 +1315,30 @@ public enum SayrArtisticFormRenderer {
                     endRadius: W * 0.9
                 )
             )
-            ctx.stroke(vPath, with: .color(rimCol.opacity(0.68 + pulseEnergy * 0.25)), lineWidth: 1.0)
+            ctx.stroke(vPath, with: .color(rimCol.opacity(0.58 + vPulse * 0.18 + pulseEnergy * 0.22)), lineWidth: 1.0)
         }
 
-        // 4c. Glowing hyperbolic tension ribbons bridging split fragments across negative space
-        for (rPath, rCol, rWidth) in energyRibbons {
+        // 4c. Glowing hyperbolic tension ribbons bridging split fragments with luminous shimmer
+        for (rIdx, (rPath, rCol, rWidth)) in energyRibbons.enumerated() {
+            let shimmer = 0.5 + 0.5 * sin(time * 1.25 + Double(rIdx) * 1.9)
             ctx.stroke(
                 rPath,
-                with: .color(rCol.opacity(0.26 + pulseEnergy * 0.28)),
-                style: StrokeStyle(lineWidth: rWidth * 3.4, lineCap: .round)
+                with: .color(rCol.opacity(0.20 + shimmer * 0.14 + pulseEnergy * 0.28)),
+                style: StrokeStyle(lineWidth: rWidth * (3.1 + shimmer * 0.6), lineCap: .round)
             )
             ctx.stroke(
                 rPath,
-                with: .color(rCol.opacity(0.82 + pulseEnergy * 0.18)),
+                with: .color(rCol.opacity(0.76 + shimmer * 0.14 + pulseEnergy * 0.12)),
                 style: StrokeStyle(lineWidth: rWidth, lineCap: .round)
             )
             ctx.stroke(
                 rPath,
-                with: .color(Color.white.opacity(0.45)),
+                with: .color(Color.white.opacity(0.36 + shimmer * 0.18)),
                 style: StrokeStyle(lineWidth: max(0.5, rWidth * 0.4), lineCap: .round)
             )
         }
 
-        // 5. Luminous filigree lines, orbital rings & suspended star-nodes
+        // 5. Luminous filigree lines, orbital rings & twinkling suspended star-nodes
         for (lp, lc, lw, dashed) in lines {
             if dashed {
                 ctx.stroke(lp, with: .color(lc), style: StrokeStyle(lineWidth: lw, dash: [5, 4]))
@@ -1324,27 +1347,32 @@ public enum SayrArtisticFormRenderer {
             }
         }
 
-        for (cc, cr, cs, lw, dashed) in extraCircles {
-            let rect = CGRect(x: cc.x - cr, y: cc.y - cr, width: cr * 2, height: cr * 2)
+        for (cIdx, (cc, cr, cs, lw, dashed)) in extraCircles.enumerated() {
+            let rScale = 1.0 + CGFloat(sin(time * 0.55 + Double(cIdx) * 1.4)) * 0.015
+            let rad = cr * rScale
+            let rect = CGRect(x: cc.x - rad, y: cc.y - rad, width: rad * 2, height: rad * 2)
             if dashed {
-                ctx.stroke(Path(ellipseIn: rect), with: .color(cs), style: StrokeStyle(lineWidth: lw, dash: [5, 4]))
+                ctx.stroke(Path(ellipseIn: rect), with: .color(cs), style: StrokeStyle(lineWidth: lw, dash: [5, 4], dashPhase: CGFloat(time * 6.0)))
             } else {
                 ctx.stroke(Path(ellipseIn: rect), with: .color(cs), lineWidth: lw)
             }
         }
 
-        for (nc, nr, ncol) in constellationNodes {
-            let glowR = nr * (2.8 + CGFloat(pulseEnergy) * 1.2)
+        for (nIdx, (nc, nr, ncol)) in constellationNodes.enumerated() {
+            let twinkle = 0.5 + 0.5 * sin(time * 1.8 + Double(nIdx) * 2.35)
+            let nodeDy = CGFloat(sin(time * 0.68 + Double(nIdx) * 1.9)) * 1.5
+            let ptNode = CGPoint(x: nc.x, y: nc.y + nodeDy)
+            let glowR = nr * (2.4 + CGFloat(twinkle) * 0.9 + CGFloat(pulseEnergy) * 1.2)
             ctx.fill(
-                Path(ellipseIn: CGRect(x: nc.x - glowR, y: nc.y - glowR, width: glowR * 2, height: glowR * 2)),
-                with: .radialGradient(Gradient(colors: [ncol.opacity(0.52), Color.clear]), center: nc, startRadius: 0.5, endRadius: glowR)
+                Path(ellipseIn: CGRect(x: ptNode.x - glowR, y: ptNode.y - glowR, width: glowR * 2, height: glowR * 2)),
+                with: .radialGradient(Gradient(colors: [ncol.opacity(0.38 + twinkle * 0.26), Color.clear]), center: ptNode, startRadius: 0.5, endRadius: glowR)
             )
             ctx.fill(
-                Path(ellipseIn: CGRect(x: nc.x - nr, y: nc.y - nr, width: nr * 2, height: nr * 2)),
-                with: .color(Color(hex: 0xFFFDF8))
+                Path(ellipseIn: CGRect(x: ptNode.x - nr, y: ptNode.y - nr, width: nr * 2, height: nr * 2)),
+                with: .color(Color(hex: 0xFFFDF8).opacity(0.84 + twinkle * 0.16))
             )
             ctx.stroke(
-                Path(ellipseIn: CGRect(x: nc.x - nr, y: nc.y - nr, width: nr * 2, height: nr * 2)),
+                Path(ellipseIn: CGRect(x: ptNode.x - nr, y: ptNode.y - nr, width: nr * 2, height: nr * 2)),
                 with: .color(ncol),
                 lineWidth: 1.0
             )
@@ -1357,7 +1385,8 @@ public enum SayrArtisticFormRenderer {
             palette: p,
             body: body,
             focalRadius: focalRadius,
-            pulseEnergy: pulseEnergy
+            pulseEnergy: pulseEnergy,
+            time: time
         )
     }
 
@@ -1369,7 +1398,8 @@ public enum SayrArtisticFormRenderer {
         palette p: SayrPalette,
         body: SculpturalBodyFrame,
         focalRadius R: CGFloat,
-        pulseEnergy: Double
+        pulseEnergy: Double,
+        time: Double = 0.0
     ) {
         let luth = p.luthier
         let accent = luth.rosetteRing
@@ -1501,13 +1531,14 @@ public enum SayrArtisticFormRenderer {
         }
 
         // Volumetric dream-matter acoustic portal: breathing concentric light rings + starlight vortex
-        let outerHaloR = R * (1.28 + pulse * 0.34)
+        let focalBreath = 0.5 + 0.5 * sin(time * 0.85)
+        let outerHaloR = R * (1.26 + CGFloat(focalBreath) * 0.08 + pulse * 0.34)
         ctx.fill(
             Path(ellipseIn: CGRect(x: focalPt.x - outerHaloR, y: focalPt.y - outerHaloR, width: outerHaloR * 2, height: outerHaloR * 2)),
             with: .radialGradient(
                 Gradient(colors: [
-                    accent.opacity(0.42 + Double(pulse) * 0.32),
-                    p.accentBlue.opacity(0.14 + Double(pulse) * 0.16),
+                    accent.opacity(0.38 + focalBreath * 0.09 + Double(pulse) * 0.32),
+                    p.accentBlue.opacity(0.13 + focalBreath * 0.05 + Double(pulse) * 0.16),
                     Color.clear
                 ]),
                 center: focalPt,
@@ -1515,20 +1546,22 @@ public enum SayrArtisticFormRenderer {
                 endRadius: outerHaloR
             )
         )
-        for ringScale: CGFloat in [0.58, 0.82] {
-            let rr = R * ringScale * (1.0 + pulse * 0.08)
+        for (rIdx, ringScale) in [CGFloat(0.58), CGFloat(0.82)].enumerated() {
+            let ringBreath = CGFloat(sin(time * 0.95 + Double(rIdx) * 1.4)) * 0.03
+            let rr = R * (ringScale + ringBreath) * (1.0 + pulse * 0.08)
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: focalPt.x - rr, y: focalPt.y - rr, width: rr * 2, height: rr * 2)),
-                with: .color(inlay.opacity(0.26 + Double(pulse) * 0.32)),
+                with: .color(inlay.opacity(0.24 + focalBreath * 0.08 + Double(pulse) * 0.32)),
                 lineWidth: 0.9
             )
         }
         var rimSpec = Path()
-        rimSpec.addArc(center: focalPt, radius: R * 0.96, startAngle: .degrees(200), endAngle: .degrees(325), clockwise: false)
-        ctx.stroke(rimSpec, with: .color(Color.white.opacity(0.38)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+        let arcSpin = sin(time * 0.45) * 8.0
+        rimSpec.addArc(center: focalPt, radius: R * 0.96, startAngle: .degrees(200 + arcSpin), endAngle: .degrees(325 + arcSpin), clockwise: false)
+        ctx.stroke(rimSpec, with: .color(Color.white.opacity(0.36 + focalBreath * 0.08)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
 
         // Luminous starlight portal core
-        let coreR: CGFloat = 5.2 + pulse * 2.2
+        let coreR: CGFloat = 5.0 + CGFloat(focalBreath) * 0.7 + pulse * 2.2
         ctx.fill(
             Path(ellipseIn: CGRect(x: focalPt.x - coreR, y: focalPt.y - coreR, width: coreR * 2, height: coreR * 2)),
             with: .radialGradient(

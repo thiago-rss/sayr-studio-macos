@@ -29,14 +29,15 @@ int main() {
     SayrDSPKernel* k = sayr_dsp_create(48000.0);
     require(k != nullptr, "sayr_dsp_create returned null");
 
-    // 1. Test all 20 physical/modal/keyboard models + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
+    // 1. Test all 22 physical/modal/keyboard models + sustain pedal + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
     double modalSymp[5] = { 146.83, 220.0, 293.66, 369.99, 440.0 };
     sayr_dsp_set_sympathetic_scale(k, modalSymp, 5);
     sayr_dsp_set_vibrato(k, 5.5, 18.0);
     sayr_dsp_set_portamento(k, 42.0);
     sayr_dsp_set_compressor(k, -14.0, 4.0, 3.0);
     sayr_dsp_set_hybrid_body(k, 0.55, 0.65);
-    for (int model = 0; model < 20; ++model) {
+    for (int model = 0; model < 22; ++model) {
+        sayr_dsp_set_sustain(k, (model % 2 == 0) ? 1 : 0);
         int taps = sayr_dsp_load_ir_preset(k, model % 5);
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
         sayr_dsp_set_acoustic_model(k, model, 0.45, 0.30, 0.60);
@@ -139,6 +140,7 @@ int main() {
     }
 
     // 6. Panic clears voices cleanly
+    sayr_dsp_set_sustain(k, 0);
     sayr_dsp_panic(k);
     sayr_dsp_set_drone(k, 0, 146.83, 0.0);
     std::vector<float> silL(1024, 0.0f), silR(1024, 0.0f);
@@ -148,7 +150,7 @@ int main() {
     }
 
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 20 models (14 acoustic + 6 keyboards), 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 22 models (16 acoustic/voice + 6 keyboards) + sustain pedal, 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -206,8 +208,16 @@ expectUniqueIds(MicrotonalTheory.iqaPatterns.map(\.id), label: "iqaPatterns")
 expectUniqueIds(MicrotonalTheory.oudTunings.map(\.id), label: "oudTunings")
 expectUniqueIds(MicrotonalTheory.guitarTunings.map(\.id), label: "guitarTunings")
 expect(MicrotonalTheory.maqamat.count == 43, "Expected 43 unique Maqamat, got \(MicrotonalTheory.maqamat.count)")
-expect(MicrotonalTheory.chordsCatalog.count == 26, "Expected 26 chords in catalog, got \(MicrotonalTheory.chordsCatalog.count)")
+expect(MicrotonalTheory.scalesCatalog.count == 18, "Expected 18 scales in catalog, got \(MicrotonalTheory.scalesCatalog.count)")
+expect(MicrotonalTheory.chordsCatalog.count == 27, "Expected 27 chords in catalog, got \(MicrotonalTheory.chordsCatalog.count)")
 expect(MicrotonalTheory.iqaPatterns.count == 32, "Expected 32 Iqa patterns, got \(MicrotonalTheory.iqaPatterns.count)")
+expect(TemperamentProfile.allCases.count == 14, "Expected 14 temperament profiles, got \(TemperamentProfile.allCases.count)")
+expect(AcousticTimbre.allCases.count == 22, "Expected 22 acoustic timbres, got \(AcousticTimbre.allCases.count)")
+expect(MicroLabWebDatabase.listenSeeLessons.count == 10, "Expected 10 MicroLab Listen & See lessons")
+expect(MicroLabWebDatabase.curriculumChapters.count == 5, "Expected 5 MicroLab curriculum chapters")
+expect(MicroLabWebDatabase.curriculumChapters.reduce(0) { $0 + $1.lessons.count } == 15, "Expected 15 MicroLab curriculum lessons")
+expect(MicroLabWebDatabase.glossaryTerms.count == 16, "Expected 16 MicroLab glossary terms")
+expect(MicroLabWebDatabase.bibliographyEntries.count == 39, "Expected 39 MicroLab bibliography entries")
 
 let validRegions = Set(MicrotonalTheory.culturalRegions.map(\.id).filter { $0 != "all" })
 for pat in MicrotonalTheory.iqaPatterns {
@@ -401,7 +411,7 @@ for prof in MicAcousticProfile.allCases {
     expect(micCfg.yinRmsThreshold > 0.005 && micCfg.yinCmndfThreshold > 0.08 && micCfg.yinCmndfThreshold < 0.25, "YIN thresholds out of range for \(prof.rawValue)")
 }
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 26 Chords, 32 Iqa'at, 40 Tunings), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine/Confidence), MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing verified.")
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine/Confidence), MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -415,6 +425,7 @@ swiftc -O \
   -lc++ \
   "$TEST_BUILD/SayrDSPKernel.o" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/MicroLabWebDatabase.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyCurriculumData.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyDossiers.swift" \

@@ -40,7 +40,8 @@ enum class EventType : uint8_t {
     Portamento = 16,
     Compressor = 17,
     SympatheticScale = 18,
-    HybridBody = 19
+    HybridBody = 19,
+    Sustain = 20
 };
 
 struct DSPEvent {
@@ -121,9 +122,9 @@ struct KSStringVoice {
             maxSamples = static_cast<int>(sr * 2.8);
             return;
         }
-        if (timbreId == SAYR_TIMBRE_PIPE_ORGAN || timbreId == SAYR_TIMBRE_CELESTA || timbreId == SAYR_TIMBRE_HARMONIUM) {
-            gain = (timbreId == SAYR_TIMBRE_CELESTA) ? 0.44 : (timbreId == SAYR_TIMBRE_HARMONIUM ? 0.42 : 0.40);
-            maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_PIPE_ORGAN ? 3.6 : (timbreId == SAYR_TIMBRE_HARMONIUM ? 3.3 : 3.0)));
+        if (timbreId == SAYR_TIMBRE_PIPE_ORGAN || timbreId == SAYR_TIMBRE_CELESTA || timbreId == SAYR_TIMBRE_HARMONIUM || timbreId == SAYR_TIMBRE_MODAL_VOICE) {
+            gain = (timbreId == SAYR_TIMBRE_CELESTA) ? 0.44 : (timbreId == SAYR_TIMBRE_MODAL_VOICE ? 0.43 : (timbreId == SAYR_TIMBRE_HARMONIUM ? 0.42 : 0.40));
+            maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_PIPE_ORGAN ? 3.6 : (timbreId == SAYR_TIMBRE_HARMONIUM ? 3.3 : (timbreId == SAYR_TIMBRE_MODAL_VOICE ? 3.2 : 3.0))));
             return;
         }
 
@@ -148,6 +149,7 @@ struct KSStringVoice {
             case SAYR_TIMBRE_SAROD: excSmooth = 0.32; break;
             case SAYR_TIMBRE_GUITAR: excSmooth = 0.35; break;
             case SAYR_TIMBRE_CONCERT_PIANO: excSmooth = 0.52; break;
+            case SAYR_TIMBRE_ACOUSTIC_BASS: excSmooth = 0.68; break;
             default: excSmooth = 0.46; break;
         }
         if (exciterMode == 1) excSmooth = std::max(0.08, excSmooth - 0.14);
@@ -191,6 +193,9 @@ struct KSStringVoice {
                     + 0.26 * std::sin(kTwoPi * normPos)
                     + 0.22 * tangent * std::sin(kTwoPi * 2.0 * normPos)
                     + 0.12 * std::sin(kTwoPi * 3.0 * normPos);
+            } else if (timbreId == SAYR_TIMBRE_ACOUSTIC_BASS) {
+                const double thumb = std::exp(-static_cast<double>(i) / std::max(12.0, exactDelay * 0.48));
+                sample = sample * 0.42 + (0.64 * std::sin(kTwoPi * normPos) + 0.20 * std::sin(kTwoPi * 2.0 * normPos)) * (0.68 + 0.32 * thumb);
             }
             raw[i] = static_cast<float>(sample);
         }
@@ -222,6 +227,8 @@ struct KSStringVoice {
                 damping = 0.26; decayFeedback = 0.9962; gain = 0.40; maxSamples = static_cast<int>(sr * 2.9); break;
             case SAYR_TIMBRE_QANUN:
                 damping = 0.24; decayFeedback = 0.9968; gain = 0.38; maxSamples = static_cast<int>(sr * 3.2); break;
+            case SAYR_TIMBRE_ACOUSTIC_BASS:
+                damping = 0.56; decayFeedback = 0.9974; gain = 0.50; maxSamples = static_cast<int>(sr * 3.6); break;
             case SAYR_TIMBRE_GUITAR:
                 damping = 0.38; decayFeedback = 0.9960; gain = 0.44; maxSamples = static_cast<int>(sr * 2.6); break;
             default:
@@ -229,7 +236,7 @@ struct KSStringVoice {
         }
     }
 
-    inline float nextSample(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide) {
+    inline float nextSample(uint64_t& rng, double pitchRatio, double exprPressure, double exprSlide, bool sustainHeld = false) {
         if (!active) return 0.0f;
         const double invSr = 1.0 / sampleRate;
         if (glideCoeff < 0.9999) {
@@ -238,14 +245,16 @@ struct KSStringVoice {
         const double clampedRatio = std::clamp(pitchRatio * glideRatio, 0.25, 4.0);
         const double effBright = std::clamp(rishaBrightness * (0.70 + 0.60 * exprSlide), 0.05, 1.0);
         const double exprGain = 1.0 + exprPressure * 0.35;
+        const int effMaxSamples = sustainHeld ? static_cast<int>(maxSamples * 2.8) : maxSamples;
+        const double susDecayMult = sustainHeld ? 0.34 : 1.0;
 
         if (timbreMode == SAYR_TIMBRE_NEY || timbreMode == SAYR_TIMBRE_DUDUK || timbreMode == SAYR_TIMBRE_PERSIAN_NEY) {
             const bool isDuduk = (timbreMode == SAYR_TIMBRE_DUDUK);
             const bool isPersian = (timbreMode == SAYR_TIMBRE_PERSIAN_NEY);
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / (isDuduk ? 0.14 : (isPersian ? 0.075 : 0.085)));
-            const double decayRate = (isDuduk ? 1.15 : (isPersian ? 1.55 : 1.65)) - exprPressure * 0.55;
-            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.35, decayRate));
+            const double decayRate = ((isDuduk ? 1.15 : (isPersian ? 1.55 : 1.65)) - exprPressure * 0.55) * susDecayMult;
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.14, decayRate));
             const double env = attack * decay;
 
             // Organic vibrato modulated by aftertouch pressure
@@ -287,7 +296,7 @@ struct KSStringVoice {
             }
 
             ++ageSamples;
-            if (ageSamples > maxSamples || env < 0.0005) active = false;
+            if (ageSamples > effMaxSamples || env < 0.0005) active = false;
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
@@ -295,7 +304,7 @@ struct KSStringVoice {
             const bool isKam = (timbreMode == SAYR_TIMBRE_KAMANCHEH);
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / (isKam ? 0.075 : 0.13));
-            const double decay = std::exp(-std::max(0.0, t - 0.12) * ((isKam ? 1.55 : 1.35) - exprPressure * 0.55));
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.14, ((isKam ? 1.55 : 1.35) - exprPressure * 0.55) * susDecayMult));
             const double env = attack * decay;
 
             const double vibRate = isKam ? 6.1 : 5.0;
@@ -319,14 +328,14 @@ struct KSStringVoice {
             const double tone = (s1 + s2 + s3 + s4 + s5) * 0.50 + rosin;
 
             ++ageSamples;
-            if (ageSamples > maxSamples || env < 0.0005) active = false;
+            if (ageSamples > effMaxSamples || env < 0.0005) active = false;
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
         if (timbreMode == SAYR_TIMBRE_PIPE_ORGAN) {
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / 0.022);
-            const double sustainDecay = std::exp(-std::max(0.0, t - 0.55) * std::max(0.42, 0.92 - exprPressure * 0.35));
+            const double sustainDecay = std::exp(-std::max(0.0, t - 0.55) * std::max(0.14, (0.92 - exprPressure * 0.35) * susDecayMult));
             const double env = attack * sustainDecay;
             const double instFreq = freqHz * clampedRatio;
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
@@ -345,7 +354,7 @@ struct KSStringVoice {
             const double tone = (rank8 + rank4 + rankNazard + rank2 + rankTierce) * 0.72 + chiff;
 
             ++ageSamples;
-            if (ageSamples > maxSamples || env < 0.0005) active = false;
+            if (ageSamples > effMaxSamples || env < 0.0005) active = false;
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
@@ -356,10 +365,10 @@ struct KSStringVoice {
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
             vibPhase = std::fmod(vibPhase + kTwoPi * (instFreq * 2.756) * invSr, kTwoPi);
 
-            const double e1 = std::exp(-t * 1.45);
-            const double e2 = std::exp(-t * 3.60);
-            const double e3 = std::exp(-t * 6.80);
-            const double e4 = std::exp(-t * 11.5);
+            const double e1 = std::exp(-t * 1.45 * susDecayMult);
+            const double e2 = std::exp(-t * 3.60 * susDecayMult);
+            const double e3 = std::exp(-t * 6.80 * susDecayMult);
+            const double e4 = std::exp(-t * 11.5 * susDecayMult);
             const double bright = 0.40 + 0.60 * effBright;
             const double tone = 0.68 * e1 * std::sin(phase)
                 + 0.22 * bright * e2 * std::sin(phase * 2.0)
@@ -367,14 +376,14 @@ struct KSStringVoice {
                 + 0.08 * bright * e4 * std::sin(phase * 4.0);
 
             ++ageSamples;
-            if (ageSamples > maxSamples || e1 < 0.0005) active = false;
+            if (ageSamples > effMaxSamples || e1 < 0.0005) active = false;
             return static_cast<float>(tone * attack * velocity * gain * exprGain);
         }
 
         if (timbreMode == SAYR_TIMBRE_HARMONIUM) {
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / 0.068);
-            const double decay = std::exp(-std::max(0.0, t - 0.35) * std::max(0.45, 1.05 - exprPressure * 0.42));
+            const double decay = std::exp(-std::max(0.0, t - 0.35) * std::max(0.15, (1.05 - exprPressure * 0.42) * susDecayMult));
             const double env = attack * decay;
             const double instFreq = freqHz * clampedRatio;
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
@@ -395,7 +404,32 @@ struct KSStringVoice {
             const double tone = (reedA + reedB) * 0.62 + bellowsAir;
 
             ++ageSamples;
-            if (ageSamples > maxSamples || env < 0.0005) active = false;
+            if (ageSamples > effMaxSamples || env < 0.0005) active = false;
+            return static_cast<float>(tone * env * velocity * gain * exprGain);
+        }
+
+        if (timbreMode == SAYR_TIMBRE_MODAL_VOICE) {
+            const double t = static_cast<double>(ageSamples) * invSr;
+            const double attack = std::min(1.0, t / 0.095);
+            const double decay = std::exp(-std::max(0.0, t - 0.28) * std::max(0.14, (1.12 - exprPressure * 0.45) * susDecayMult));
+            const double env = attack * decay;
+            const double vibDepth = (std::clamp((t - 0.16) * 1.5, 0.0, 1.0) * 0.0085) + exprPressure * 0.006;
+            vibPhase += kTwoPi * 5.4 * invSr;
+            const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
+            phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
+
+            rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+            const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+            breathLP = breathLP * 0.78 + white * 0.22;
+            const double bright = 0.35 + 0.65 * effBright;
+            const double tone = 0.62 * std::sin(phase)
+                + (0.34 * bright) * std::sin(phase * 2.0 + 0.20)
+                + (0.24 * bright) * std::sin(phase * 3.0)
+                + (0.12 * bright) * std::sin(phase * 4.0)
+                + 0.055 * breathLP;
+
+            ++ageSamples;
+            if (ageSamples > effMaxSamples || env < 0.0005) active = false;
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
@@ -407,15 +441,17 @@ struct KSStringVoice {
         const float frac = static_cast<float>(readPos - std::floor(readPos));
 
         const float delayed = buf[idx0] * (1.0f - frac) + buf[idx1] * frac;
-        const double effDamp = std::clamp(damping * (1.15 - 0.30 * exprSlide), 0.08, 0.82);
+        const double baseDamp = damping * (1.15 - 0.30 * exprSlide);
+        const double effDamp = std::clamp(sustainHeld ? (baseDamp * 0.62) : baseDamp, 0.05, 0.82);
+        const double effFeedback = sustainHeld ? (decayFeedback + (0.99945 - decayFeedback) * 0.72) : decayFeedback;
         lpState = lpState * effDamp + static_cast<double>(delayed) * (1.0 - effDamp);
-        buf[writeIdx] = static_cast<float>(lpState * decayFeedback);
+        buf[writeIdx] = static_cast<float>(lpState * effFeedback);
 
         ++writeIdx;
         if (writeIdx >= bufLen) writeIdx = 0;
 
         ++ageSamples;
-        if (ageSamples > maxSamples) active = false;
+        if (ageSamples > effMaxSamples) active = false;
         return delayed * static_cast<float>(gain);
     }
 };
@@ -598,6 +634,7 @@ struct SayrDSPKernel {
     double vibratoPhase = 0.0;
     double portamentoGlideMs = 0.0;
     double lastTriggeredFreqHz = 0.0;
+    bool sustainPedal = false;
 
     // Master Mini-Mixer & Per-Drum Mixer
     double instrumentGain = 1.0;
@@ -923,6 +960,14 @@ struct SayrDSPKernel {
             bodyM1.configureBandpass(240.0, 3.0, sampleRate);
             bodyM2.configureBandpass(820.0, 3.4, sampleRate);
             bodyM3.configureBandpass(2100.0, 2.8, sampleRate);
+        } else if (t == SAYR_TIMBRE_ACOUSTIC_BASS) {
+            bodyM1.configureBandpass(78.0, 3.2, sampleRate);
+            bodyM2.configureBandpass(185.0, 3.6, sampleRate);
+            bodyM3.configureBandpass(620.0, 2.6, sampleRate);
+        } else if (t == SAYR_TIMBRE_MODAL_VOICE) {
+            bodyM1.configureBandpass(540.0, 3.6, sampleRate);
+            bodyM2.configureBandpass(1180.0, 4.0, sampleRate);
+            bodyM3.configureBandpass(2650.0, 3.2, sampleRate);
         } else {
             bodyM1.configureBandpass(105.0, 3.4, sampleRate);
             bodyM2.configureBandpass(245.0, 4.2, sampleRate);
@@ -990,7 +1035,7 @@ struct SayrDSPKernel {
                     break;
                 }
                 case EventType::Model: {
-                    const int32_t clampedT = std::clamp(ev.iArg, 0, 19);
+                    const int32_t clampedT = std::clamp(ev.iArg, 0, 21);
                     if (clampedT != timbreId) {
                         timbreId = clampedT;
                         configureFormants(timbreId);
@@ -1079,6 +1124,10 @@ struct SayrDSPKernel {
                     hybridBodyResonance = std::clamp(ev.d2, 0.0, 1.0);
                     break;
                 }
+                case EventType::Sustain: {
+                    sustainPedal = (ev.iArg != 0);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -1132,7 +1181,7 @@ struct SayrDSPKernel {
             float sDiff = 0.0f;
             for (int i = 0; i < kMaxVoices; ++i) {
                 if (voices[i].active) {
-                    const float sample = voices[i].nextSample(rng, effPitchRatio, exprPressure, exprSlide);
+                    const float sample = voices[i].nextSample(rng, effPitchRatio, exprPressure, exprSlide, sustainPedal);
                     const float l = sample * voices[i].panL;
                     const float r = sample * voices[i].panR;
                     sMono += 0.5f * (l + r);
@@ -1151,7 +1200,8 @@ struct SayrDSPKernel {
         int irSlotIdx = 0;
         switch (timbreId) {
             case SAYR_TIMBRE_GUITAR:
-            case SAYR_TIMBRE_CONCERT_PIANO: irSlotIdx = 1; break;
+            case SAYR_TIMBRE_CONCERT_PIANO:
+            case SAYR_TIMBRE_ACOUSTIC_BASS: irSlotIdx = 1; break;
             case SAYR_TIMBRE_QANUN:
             case SAYR_TIMBRE_BAGLAMA:
             case SAYR_TIMBRE_SANTUR:
@@ -1164,7 +1214,8 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_DUDUK:
             case SAYR_TIMBRE_PERSIAN_NEY:
             case SAYR_TIMBRE_PIPE_ORGAN:
-            case SAYR_TIMBRE_HARMONIUM: irSlotIdx = 3; break;
+            case SAYR_TIMBRE_HARMONIUM:
+            case SAYR_TIMBRE_MODAL_VOICE: irSlotIdx = 3; break;
             case SAYR_TIMBRE_BOWED:
             case SAYR_TIMBRE_KAMANCHEH: irSlotIdx = 4; break;
             default: irSlotIdx = 0; break;
@@ -1645,6 +1696,14 @@ void sayr_dsp_set_hybrid_body(SayrDSPKernel* kernel, double pickAttackMix, doubl
     ev.type = EventType::HybridBody;
     ev.d1 = finiteOr(pickAttackMix, 0.32);
     ev.d2 = finiteOr(bodyModalResonance, 0.38);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_sustain(SayrDSPKernel* kernel, int32_t enabled) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Sustain;
+    ev.iArg = enabled ? 1 : 0;
     kernel->pushEvent(ev);
 }
 

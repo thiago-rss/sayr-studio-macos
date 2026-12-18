@@ -865,7 +865,8 @@ struct FretLabPortalView: View {
             palette: p,
             body: body,
             focalRadius: vFocalR,
-            pulseEnergy: pulseEnergy
+            pulseEnergy: pulseEnergy,
+            time: now
         )
 
         // 2. Exact Web Sculptural Open Pegbox + 6/7/8 Clickable Tuning Jewels

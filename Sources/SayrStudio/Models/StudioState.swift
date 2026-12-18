@@ -146,6 +146,54 @@ public struct StudyScene: Identifiable, Codable, Hashable {
     public var mirrorPortal: PortalKind?
 }
 
+public enum MicroLabQwertyProfile: String, CaseIterable, Identifiable, Codable, Sendable {
+    case auto
+    case piano2Row
+    case pianoHomeRow
+    case linear4Row
+    case isomorphic4Row
+    case abnt2
+    case custom
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .auto: return "Auto (Adaptativo ao Teclado)"
+        case .piano2Row: return "Piano 2 Fileiras (Z–M + Q–P)"
+        case .pianoHomeRow: return "Piano Fileira Central (A–L + W–U)"
+        case .linear4Row: return "Contínuo 4 Fileiras (36 passos)"
+        case .isomorphic4Row: return "Isomórfico (Quintas × Tons)"
+        case .abnt2: return "ABNT2 Brasil (Inclui Ç e acentos)"
+        case .custom: return "Personalizado (Mapeamento Livre)"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .auto: return "Auto"
+        case .piano2Row: return "Piano 2F"
+        case .pianoHomeRow: return "Piano A–L"
+        case .linear4Row: return "4 Fileiras"
+        case .isomorphic4Row: return "Isomórfico"
+        case .abnt2: return "ABNT2"
+        case .custom: return "Custom"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .auto: return "Seleciona Piano 2F para 12-TET, Contínuo 4 Fileiras para 24/32/53-TET."
+        case .piano2Row: return "Duas oitavas cromáticas: Z–M (oitava grave) e Q–P (oitava aguda) com sustenidos acima."
+        case .pianoHomeRow: return "Clássico DAW: A S D F G H J K L (brancas) e W E T Y U O P (pretas)."
+        case .linear4Row: return "Mapeia até 36 passos microtonais sequenciais de Z–/ até 1–0 sem lacunas."
+        case .isomorphic4Row: return "Eixo horizontal por graus vizinhos e fileiras superiores transpostas por quarta/quinta."
+        case .abnt2: return "Estende a fileira central com Ç e teclas adjacentes do teclado brasileiro ABNT2."
+        case .custom: return "Usa suas teclas personalizadas salvas localmente — clique em Editar Teclas para redefinir."
+        }
+    }
+}
+
 public enum MirrorAxisPreference: String {
     case auto
     case horizontal
@@ -346,9 +394,13 @@ public final class StudioState: ObservableObject {
     @Published public var highlightedChordSteps: Set<Int> = []
     @Published public var activeStaffPitchQ: Int? = nil
 
-    // Musical QWERTY Keyboard (Onda A)
+    // Musical QWERTY Keyboard (Onda A + MicroLab Multi-Profile & Custom Bindings + Sustain)
     @Published public var qwertyPlayEnabled: Bool = true
     @Published public var qwertyOctaveShift: Int = 0 // -1, 0, +1
+    @Published public var microLabSustainEnabled: Bool = false
+    @Published public var microLabQwertyProfile: MicroLabQwertyProfile = .auto
+    @Published public var microLabCustomQwertyBindings: [Int: String] = [:]
+    @Published public var microLabQwertyLearnStep: Int? = nil
     public var microLabKeyHandler: ((Character) -> Bool)? = nil
 
     // Ear Trainer 24-TET State
@@ -527,6 +579,7 @@ public final class StudioState: ObservableObject {
     @Published public var themeGalleryOpen: Bool = false
     @Published public var studyDrawerOpen: Bool = false
     @Published public var chordDictionaryOpen: Bool = false
+    @Published public var scenesSheetOpen: Bool = false
     @Published public var selectedDossierId: String = StudyDossierLibrary.all[0].id
     @Published public var studyChapterFilter: String = "Todos"
 
@@ -586,6 +639,7 @@ public final class StudioState: ObservableObject {
 
     public init() {
         loadPersistedPrefs()
+        loadMicroLabQwertyCustomBindings()
         syncAcousticModel()
         syncMixerAndEQ()
         syncDrumMix()
@@ -732,14 +786,20 @@ public final class StudioState: ObservableObject {
             let mods = event.modifierFlags.intersection([.command, .control, .option])
             guard mods.isEmpty else { return event }
 
-            // Escape closes overlays or exits Zen Mode cleanly
+            // Escape closes overlays, cancels QWERTY key-learn, or exits Zen Mode cleanly
             if event.keyCode == 53 {
-                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.chordDictionaryOpen || self.mixerSheetOpen || self.zenMode {
+                if self.microLabQwertyLearnStep != nil {
+                    self.microLabQwertyLearnStep = nil
+                    self.whisper("Mapeamento QWERTY cancelado")
+                    return nil
+                }
+                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.chordDictionaryOpen || self.mixerSheetOpen || self.scenesSheetOpen || self.zenMode {
                     self.commandMirrorOpen = false
                     self.themeGalleryOpen = false
                     self.studyDrawerOpen = false
                     self.chordDictionaryOpen = false
                     self.mixerSheetOpen = false
+                    self.scenesSheetOpen = false
                     self.zenMode = false
                     return nil
                 }
@@ -749,13 +809,36 @@ public final class StudioState: ObservableObject {
             if let responder = NSApp.keyWindow?.firstResponder, responder is NSTextView {
                 return event
             }
-            guard self.qwertyPlayEnabled,
-                  !self.commandMirrorOpen,
+            guard !self.commandMirrorOpen,
                   !self.themeGalleryOpen,
                   !self.studyDrawerOpen,
-                  !self.chordDictionaryOpen else {
+                  !self.chordDictionaryOpen,
+                  !self.scenesSheetOpen else {
                 return event
             }
+
+            // Interactive QWERTY key-rebinding capture in MicroLab
+            if let learnStep = self.microLabQwertyLearnStep,
+               !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab)),
+               let chars = event.charactersIgnoringModifiers?.lowercased(),
+               let ch = chars.first,
+               !ch.isWhitespace {
+                self.setCustomQwertyBinding(step: learnStep, key: String(ch))
+                self.microLabQwertyLearnStep = nil
+                return nil
+            }
+
+            guard self.qwertyPlayEnabled else {
+                return event
+            }
+
+            // Spacebar toggles Sustain in MicroLab
+            if event.keyCode == 49,
+               !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab)) {
+                self.toggleMicroLabSustain()
+                return nil
+            }
+
             guard let chars = event.charactersIgnoringModifiers?.lowercased(), let ch = chars.first else {
                 return event
             }
@@ -3182,7 +3265,118 @@ public final class StudioState: ObservableObject {
         whisper("Áudio silenciado")
     }
 
+    // MARK: - MicroLab Sustain, QWERTY Profiles & Custom Key-Rebinding
+
+    private let microLabQwertyCustomKey = "labs.sayraudio.microlab.qwerty.custom.v1"
+    private let microLabQwertyProfileKey = "labs.sayraudio.microlab.qwerty.profile.v1"
+
+    public func setMicroLabSustain(_ enabled: Bool) {
+        microLabSustainEnabled = enabled
+        audio.setSustain(enabled)
+        whisper(enabled ? "Sustain ativado (Pedal DSP)" : "Sustain liberado")
+    }
+
+    public func toggleMicroLabSustain() {
+        setMicroLabSustain(!microLabSustainEnabled)
+    }
+
+    public func setMicroLabQwertyProfile(_ profile: MicroLabQwertyProfile) {
+        microLabQwertyProfile = profile
+        UserDefaults.standard.set(profile.rawValue, forKey: microLabQwertyProfileKey)
+        whisper("Layout QWERTY: \(profile.shortLabel)")
+    }
+
+    public func setCustomQwertyBinding(step: Int, key: String) {
+        let clean = key.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ch = clean.first else { return }
+        let keyStr = String(ch)
+        // Remove any previous step bound to the same physical key
+        for (existingStep, existingKey) in microLabCustomQwertyBindings where existingKey == keyStr {
+            microLabCustomQwertyBindings.removeValue(forKey: existingStep)
+        }
+        microLabCustomQwertyBindings[step] = keyStr
+        if microLabQwertyProfile != .custom {
+            microLabQwertyProfile = .custom
+            UserDefaults.standard.set(MicroLabQwertyProfile.custom.rawValue, forKey: microLabQwertyProfileKey)
+        }
+        persistMicroLabQwertyCustomBindings()
+        whisper("Tecla '\(keyStr.uppercased())' atribuída ao passo \(step + 1)")
+    }
+
+    public func clearCustomQwertyBinding(step: Int) {
+        microLabCustomQwertyBindings.removeValue(forKey: step)
+        persistMicroLabQwertyCustomBindings()
+    }
+
+    public func clonePresetToCustomQwertyBindings(_ map: [Int: String]) {
+        microLabCustomQwertyBindings = map
+        microLabQwertyProfile = .custom
+        UserDefaults.standard.set(MicroLabQwertyProfile.custom.rawValue, forKey: microLabQwertyProfileKey)
+        persistMicroLabQwertyCustomBindings()
+        whisper("Preset clonado para mapa personalizado (\(map.count) teclas)")
+    }
+
+    public func resetCustomQwertyBindings() {
+        microLabCustomQwertyBindings.removeAll()
+        persistMicroLabQwertyCustomBindings()
+        whisper("Mapa QWERTY personalizado restaurado")
+    }
+
+    private func persistMicroLabQwertyCustomBindings() {
+        var encoded: [String: String] = [:]
+        for (k, v) in microLabCustomQwertyBindings {
+            encoded[String(k)] = v
+        }
+        if let data = try? JSONEncoder().encode(encoded) {
+            UserDefaults.standard.set(data, forKey: microLabQwertyCustomKey)
+        }
+    }
+
+    private func loadMicroLabQwertyCustomBindings() {
+        if let raw = UserDefaults.standard.string(forKey: microLabQwertyProfileKey),
+           let prof = MicroLabQwertyProfile(rawValue: raw) {
+            microLabQwertyProfile = prof
+        }
+        if let data = UserDefaults.standard.data(forKey: microLabQwertyCustomKey),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            var map: [Int: String] = [:]
+            for (k, v) in decoded {
+                if let idx = Int(k), !v.isEmpty { map[idx] = v }
+            }
+            microLabCustomQwertyBindings = map
+        }
+    }
+
+    public func applyMicroLabListenSeeLesson(_ lesson: MicroLabListenSeeLesson) {
+        if let temp = TemperamentProfile(rawValue: lesson.temperamentRaw) {
+            selectTemperament(temp)
+        }
+        rootQ = (lesson.rootPc * 2) % 24
+        if let edo = lesson.edo {
+            customEdoDivisions = edo
+        }
+        syncDrone()
+        previewTask?.cancel()
+        let midis = lesson.demoMidis
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, m) in midis.enumerated() {
+                if Task.isCancelled { return }
+                let q = (m - 60) * 2 + 120
+                self.playNote(quarterTone: q, velocity: idx == 0 ? 0.90 : 0.80, recordToMotif: false)
+                try? await Task.sleep(nanoseconds: 240_000_000)
+            }
+        }
+        whisper("Lição Ouvir & Ver: \(lesson.title)")
+    }
+
     // MARK: - Scenes
+
+    public func deleteScene(_ scene: StudyScene) {
+        scenes.removeAll { $0.id == scene.id }
+        persistPrefs()
+        whisper("Cena removida: \(scene.name)")
+    }
 
     public func saveCurrentScene(named rawName: String) {
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
