@@ -63,6 +63,19 @@ private final class StudyCoachUIState: ObservableObject {
     @Published var warmupRemainingSec: Int = 600
     private var warmupTimer: Timer?
 
+    // Frente 4: Structured 3-Phase Guided Study Session
+    @Published var guidedSessionActive: Bool = false
+    @Published var guidedStepIndex: Int = 0
+
+    func applyGuidedStep(_ step: GuidedPracticeStep, state: StudioState) {
+        state.bpm = step.suggestedBpm
+        state.rescheduleTransportIfRunning()
+        if step.enableDrone && !state.droneEnabled { state.toggleDrone() }
+        if step.enableIqa && !state.transportRunning { state.toggleTransport() }
+        if !step.enableIqa && state.transportRunning { state.toggleTransport() }
+        state.whisper("Sessão Guiada · \(step.title) (\(step.suggestedBpm) BPM)")
+    }
+
     var warmupPhaseTitle: String {
         if warmupRemainingSec > 420 { return "Fase 1/3 · Afinação & Escala (3m)" }
         if warmupRemainingSec > 180 { return "Fase 2/3 · Posição & Técnica (4m)" }
@@ -910,8 +923,85 @@ struct StudyDossiersView: View {
     private func coachPracticePane(_ active: StudyDossier, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let maqam = state.allMaqamat.first { $0.id == active.maqamId } ?? MicrotonalTheory.maqamat[0]
         let baseQ = 120 + active.rootQ
+        let rootLbl = MicrotonalTheory.roots.first { $0.id == active.rootQ }?.label ?? state.currentRoot.label
+        let guidedPlan = GuidedStudySessionEngine.buildPlan(entityName: maqam.name, rootLabel: rootLbl, iqaName: state.currentIqa.name, baseBpm: active.bpm)
 
         return VStack(alignment: .leading, spacing: 14) {
+            // Frente 4: Structured 3-Phase Guided Study Session Card
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SESSÃO GUIADA EM 3 FASES · \(guidedPlan.totalDurationSec / 60) MIN")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(1.4)
+                            .foregroundStyle(p.micro)
+                        Text("\(guidedPlan.entityName) em \(guidedPlan.rootLabel) · \(guidedPlan.iqaName)")
+                            .font(.system(size: 12.5, weight: .semibold, design: .serif))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Button {
+                        if coach.guidedSessionActive {
+                            coach.guidedSessionActive = false
+                            state.whisper("Sessão Guiada encerrada")
+                        } else {
+                            coach.guidedSessionActive = true
+                            coach.guidedStepIndex = 0
+                            state.applyDossier(active, playPreview: false, keepDrawerOpen: true)
+                            if let first = guidedPlan.steps.first {
+                                coach.applyGuidedStep(first, state: state)
+                            }
+                        }
+                    } label: {
+                        Label(coach.guidedSessionActive ? "Encerrar" : "Iniciar Sessão Guiada", systemImage: coach.guidedSessionActive ? "stop.fill" : "play.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(coach.guidedSessionActive ? p.statusDanger.opacity(0.20) : p.micro.opacity(0.22)))
+                            .overlay(Capsule().stroke(coach.guidedSessionActive ? p.statusDanger.opacity(0.55) : p.micro.opacity(0.60), lineWidth: 0.9))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(Array(guidedPlan.steps.enumerated()), id: \.element.id) { idx, step in
+                        let isCurrent = coach.guidedSessionActive && coach.guidedStepIndex == idx
+                        Button {
+                            coach.guidedSessionActive = true
+                            coach.guidedStepIndex = idx
+                            coach.applyGuidedStep(step, state: state)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(step.title)
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundStyle(isCurrent ? p.micro : p.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(step.suggestedBpm) BPM")
+                                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(p.brass)
+                                }
+                                Text(step.instruction)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(p.muted)
+                                    .lineLimit(3)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 11).fill(isCurrent ? p.micro.opacity(0.15) : p.ground.opacity(p.isLight ? 0.55 : 0.42)))
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(isCurrent ? p.micro.opacity(0.65) : p.ink.opacity(0.10), lineWidth: isCurrent ? 1.2 : 0.8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.micro.opacity(0.26), lineWidth: 0.9))
+
             SayrAcademyProEarAndProjectPanel(state: state)
 
             // 1. Call & Response Coach (3 Speeds)

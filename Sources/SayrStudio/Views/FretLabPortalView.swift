@@ -1137,17 +1137,19 @@ struct FretLabPortalView: View {
         }
 
         // Acoustic resonance transfer: concentric ripple on pickup/body focal point without wires crossing body
-        if peakVibEnergy > 0.04 {
-            let r1 = vFocalR * (0.95 + CGFloat(1.0 - peakVibEnergy) * 0.72)
-            let r2 = vFocalR * (1.18 + CGFloat(1.0 - peakVibEnergy) * 1.05)
+        let ambientSymp = state.droneEnabled ? 0.24 : (state.sympatheticResonance > 0.15 ? state.sympatheticResonance * 0.22 : 0.0)
+        let shimmerEnergy = max(peakVibEnergy, ambientSymp * (0.65 + 0.35 * sin(now * 2.1)))
+        if shimmerEnergy > 0.03 {
+            let r1 = vFocalR * (0.95 + CGFloat(1.0 - shimmerEnergy) * 0.68)
+            let r2 = vFocalR * (1.18 + CGFloat(1.0 - shimmerEnergy) * 1.02)
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: vPickupX - r1, y: vCenterY - r1, width: r1 * 2, height: r1 * 2)),
-                with: .color(p.brass.opacity(peakVibEnergy * 0.42)),
+                with: .color(p.brass.opacity(shimmerEnergy * 0.42)),
                 lineWidth: 1.4
             )
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: vPickupX - r2, y: vCenterY - r2, width: r2 * 2, height: r2 * 2)),
-                with: .color(p.micro.opacity(peakVibEnergy * 0.24)),
+                with: .color(p.micro.opacity(shimmerEnergy * 0.24)),
                 lineWidth: 0.9
             )
         }

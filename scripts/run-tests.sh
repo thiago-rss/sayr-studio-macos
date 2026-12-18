@@ -136,6 +136,7 @@ int main() {
     require(maxBin > 0.001f, "Expected non-zero spectrum energy");
     SayrDSPTelemetry tel = sayr_dsp_get_telemetry(k);
     require(std::isfinite(tel.gainReductionDb) && tel.gainReductionDb >= 0.0f, "Invalid compressor gainReductionDb telemetry");
+    require(std::isfinite(tel.cpuLoadEstimate) && tel.cpuLoadEstimate >= 0.0f && tel.cpuLoadEstimate <= 100.0f, "Invalid real-time CPU load telemetry");
 
     // 3. Heavy Security & Robustness Fuzzing: NaN/Inf/Extreme parameters & IR poisoning
     const double nanVal = std::numeric_limits<double>::quiet_NaN();
@@ -590,10 +591,11 @@ expect(oscDecoded != nil && oscDecoded!.address == "/sayr/note/on" && oscDecoded
 let bleEvents = BLEMidiPacketParser.decodePacket(Data([0x80, 0x80, 0x90, 60, 100]))
 expect(bleEvents.count == 1 && bleEvents[0].status == 0x90 && bleEvents[0].d1 == 60 && bleEvents[0].d2 == 100, "BLEMidiPacketParser Note-On decode failed")
 
-// Pillar 5: 5-Language i18n & RTL Support
-expect(SayrLanguage.allCases.count == 5, "Expected 5 UI languages")
-expect(SayrLanguage.ar.isRTL && !SayrLanguage.ptBR.isRTL, "Arabic must be RTL and PT-BR LTR")
-expect(!SayrStrings.t("nav.stage", lang: .ar).isEmpty && !SayrStrings.t("nav.stage", lang: .tr).isEmpty, "SayrStrings translations missing")
+// Pillar 5 + Frente 2: 6-Language i18n (including French .fr), RTL & Anti-Orientalist Glossary Labels
+expect(SayrLanguage.allCases.count == 6, "Expected 6 UI languages (including French)")
+expect(SayrLanguage.ar.isRTL && !SayrLanguage.ptBR.isRTL && !SayrLanguage.fr.isRTL, "Arabic must be RTL and PT-BR/FR LTR")
+expect(!SayrStrings.t("nav.stage", lang: .ar).isEmpty && !SayrStrings.t("nav.stage", lang: .tr).isEmpty && !SayrStrings.t("nav.stage", lang: .fr).isEmpty, "SayrStrings translations missing")
+expect(SayrStrings.t("term.maqam", lang: .fr).lowercased().contains("modal"), "French explanatory term.maqam missing")
 
 // Pillars 6 & 7: Extended Repertoire (27), Classroom Codec, URL Codec, Manual & Workbook PDF
 expect(ExtendedRepertoireCatalog.allEntries.count == 27, "Expected 27 Extended Repertoire entries, got \(ExtendedRepertoireCatalog.allEntries.count)")
@@ -622,7 +624,24 @@ for cbMode in SayrColorblindMode.allCases {
     }
 }
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, and Pre-Roadmap Patch (Free Mode + Colorblind Palettes) verified.")
+// 15. 4-Front Roadmap: Portable .sayrpack Bundle (FNV-1a Integrity) & 3-Phase Guided Study Session
+let packBundle = SayrPackBundle(title: "Bundle Rast", project: proj, scalaScl: scl, setlist: setlist, customTunings: [customRec], assignments: [assign], colorblindModeRaw: SayrColorblindMode.universal.rawValue, languageRaw: SayrLanguage.fr.rawValue)
+let packData = try! SayrPackCodec.encode(packBundle)
+let packDecoded = try! SayrPackCodec.decode(packData)
+expect(packDecoded.title == "Bundle Rast" && packDecoded.languageRaw == "fr" && packDecoded.checksumHex != nil, "SayrPackCodec round-trip failed")
+let tamperedStr = String(data: packData, encoding: .utf8)!.replacingOccurrences(of: "Bundle Rast", with: "Bundle Tampered")
+var tamperedRejected = false
+do {
+    _ = try SayrPackCodec.decode(tamperedStr.data(using: .utf8)!)
+} catch {
+    tamperedRejected = true
+}
+expect(tamperedRejected, "SayrPackCodec must reject checksum-tampered .sayrpack bundles")
+
+let guidedPlan = GuidedStudySessionEngine.buildPlan(entityName: "Rast", rootLabel: "C", iqaName: "Maqsum", baseBpm: 100)
+expect(guidedPlan.steps.count == 3 && guidedPlan.steps[0].suggestedBpm < guidedPlan.steps[2].suggestedBpm && guidedPlan.steps[2].enableIqa, "GuidedStudySessionEngine 3-phase plan invalid")
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch (Free Mode + Colorblind), and 4-Front Roadmap (.fr i18n, .sayrpack FNV-1a, Guided Study 3-Phase) verified.")
 EOF
 
 swiftc -O \
@@ -656,6 +675,8 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/AudioAnalysisProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrLocalization.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ClassroomAndHelpEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/SayrPackSyncEngine.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/GuidedStudySessionEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \

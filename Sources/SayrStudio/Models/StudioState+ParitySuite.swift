@@ -650,4 +650,98 @@ extension StudioState {
             self.activeStaffPitchQ = nil
         }
     }
+
+    // MARK: - Frente 3: Portable .sayrpack Bundle (sayrpack/1.0 Web <-> macOS Sync with FNV-1a Integrity)
+
+    public func exportSayrPackBundlePanel() {
+        let stringBindings = Dictionary(uniqueKeysWithValues: microLabCustomQwertyBindings.map { (String($0.key), $0.value) })
+        let project = SayrProjectDocument(
+            schemaVersion: "sayrproj/2.0",
+            title: "Sayr \(currentMaqam.name) · \(currentRoot.label)",
+            maqamId: maqamId,
+            rootQuarterTone: rootQ,
+            a4Hz: a4Hz,
+            temperament: temperament.rawValue,
+            timbre: acousticTimbre.rawValue,
+            customEDO: customEdoDivisions,
+            iqaId: iqaId,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            fxRack: fxRack,
+            atmosphere: soundBodyAtmosphere.rawValue,
+            scalaSclContent: useCustomCentsMode ? ScalaCodec.exportCustomCentsToScl(name: "Sayr \(customEdoDivisions)-EDO", cents: customCentsTable) : nil,
+            arranger: iqaArranger,
+            customCentsTable: customCentsTable,
+            qwertyProfileRaw: microLabQwertyProfile.rawValue,
+            customQwertyBindings: stringBindings,
+            culturalSwingRaw: iqaCulturalSwing.rawValue,
+            looperTracks: looper.tracks
+        )
+        let bundle = SayrPackBundle(
+            title: "Sayr Pack · \(currentMaqam.name) (\(currentRoot.label))",
+            project: project,
+            scalaScl: project.scalaSclContent,
+            setlist: setlistStore,
+            customTunings: customTunings,
+            assignments: activeAssignment.map { [$0] } ?? [],
+            colorblindModeRaw: colorblindMode.rawValue,
+            languageRaw: appLanguage.rawValue
+        )
+        guard let data = try? SayrPackCodec.encode(bundle) else {
+            whisper("Falha ao gerar pacote .sayrpack portátil")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = "Exportar Pacote Portátil .sayrpack (Web ↔ macOS)"
+        panel.nameFieldStringValue = "sayr-bundle-\(maqamId)-\(bpm)bpm.sayrpack"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Pacote .sayrpack (FNV-1a) exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    public func importSayrPackBundlePanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Importar Pacote Portátil .sayrpack (Web ↔ macOS)"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url,
+              let data = StudioState.readBoundedData(from: url, maxBytes: SayrPackCodec.maxBundleBytes) else {
+            return
+        }
+        do {
+            let bundle = try SayrPackCodec.decode(data)
+            let doc = bundle.project
+            if allMaqamat.contains(where: { $0.id == doc.maqamId }) { maqamId = doc.maqamId }
+            entityMode = .maqam
+            rootQ = max(0, min(22, doc.rootQuarterTone))
+            a4Hz = max(415, min(446, doc.a4Hz))
+            if let t = TemperamentProfile(rawValue: doc.temperament) { temperament = t }
+            if let tm = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tm }
+            customEdoDivisions = doc.customEDO
+            if !doc.customCentsTable.isEmpty {
+                customCentsTable = doc.customCentsTable
+                useCustomCentsMode = true
+            }
+            if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == doc.iqaId }) { selectIqa(doc.iqaId) }
+            bpm = max(40, min(220, doc.bpm))
+            iqaSwingAmount = doc.swingAmount
+            fxRack = doc.fxRack
+            if let sl = bundle.setlist { setlistStore = sl }
+            if !bundle.customTunings.isEmpty { customTunings = bundle.customTunings }
+            if let assign = bundle.assignments.first { activeAssignment = assign }
+            if let cbRaw = bundle.colorblindModeRaw, let cb = SayrColorblindMode(rawValue: cbRaw) { colorblindMode = cb }
+            if let langRaw = bundle.languageRaw, let lang = SayrLanguage(rawValue: langRaw) { appLanguage = lang }
+            syncAcousticModel()
+            syncFXRack()
+            syncDrone()
+            rescheduleTransportIfRunning()
+            persistPrefs()
+            persistParitySuitePrefs()
+            whisper("Pacote .sayrpack verificado e aplicado: \(bundle.title)")
+        } catch {
+            whisper(error.localizedDescription)
+        }
+    }
 }

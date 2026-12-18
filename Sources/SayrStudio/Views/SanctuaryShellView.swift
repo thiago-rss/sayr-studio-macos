@@ -582,7 +582,10 @@ struct SanctuaryShellView: View {
                 Button("Copiar Link Compartilhável (sayr://)") { state.copyShareableURLToClipboard() }
                 Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
                 Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
-                Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
+                Button("Sessão (.sayrpack v3)...") { state.saveSayrPackPanel() }
+                Divider()
+                Button("Exportar Pacote Portátil .sayrpack (Web ↔ Mac)...") { state.exportSayrPackBundlePanel() }
+                Button("Importar Pacote Portátil .sayrpack...") { state.importSayrPackBundlePanel() }
             }
 
             Button {

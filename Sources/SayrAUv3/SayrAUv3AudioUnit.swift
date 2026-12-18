@@ -32,6 +32,10 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         case fxChorusMix = 20
         case fxSaturationDrive = 21
         case fxShimmerMix = 22
+        // v43.0: Full IR Preset, Stereo Stage & Drone Timbre Parity
+        case irPresetId = 23
+        case stereoWidth = 24
+        case droneTimbre = 25
     }
 
     private static let maqamLabels = [
@@ -56,6 +60,8 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
 
     private static let rootLabels = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     private static let temperamentLabels = ["24-TET Árabe", "53-TET Turco", "Justo 3/4", "12-TET"]
+    private static let irPresetLabels = ["Nativo (Instrumento)", "Oud Sírio (Cedro)", "Oud Turco (Abeto)", "Sala de Câmara", "Pátio de Pedra"]
+    private static let droneTimbreLabels = ["Bourdon", "Tanpura", "Pad Estéreo"]
 
     private var kernel: OpaquePointer?
     private var outputBus: AUAudioUnitBus!
@@ -218,6 +224,9 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let pFxChorus = AUParameterTree.createParameter(withIdentifier: "fxChorusMix", name: "BBD Chorus Mix", address: ParameterAddress.fxChorusMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pFxSat = AUParameterTree.createParameter(withIdentifier: "fxSaturationDrive", name: "Tube Saturation Drive", address: ParameterAddress.fxSaturationDrive.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pFxShimmer = AUParameterTree.createParameter(withIdentifier: "fxShimmerMix", name: "Shimmer Reverb Mix", address: ParameterAddress.fxShimmerMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pIrPreset = AUParameterTree.createParameter(withIdentifier: "irPresetId", name: "Acoustic Body IR Preset", address: ParameterAddress.irPresetId.rawValue, min: 0, max: Float(Self.irPresetLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.irPresetLabels, dependentParameters: nil)
+        let pStereoW = AUParameterTree.createParameter(withIdentifier: "stereoWidth", name: "Stereo Width", address: ParameterAddress.stereoWidth.rawValue, min: 0, max: 1.5, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pDroneTimbre = AUParameterTree.createParameter(withIdentifier: "droneTimbre", name: "Drone Texture", address: ParameterAddress.droneTimbre.rawValue, min: 0, max: Float(Self.droneTimbreLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.droneTimbreLabels, dependentParameters: nil)
 
         pRisha.value = 0.42
         pRoom.value = 0.24
@@ -241,11 +250,15 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         pFxChorus.value = 0.0
         pFxSat.value = 0.0
         pFxShimmer.value = 0.0
+        pIrPreset.value = 0
+        pStereoW.value = 1.0
+        pDroneTimbre.value = 0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate,
             pMaqam, pRoot, pTemp, pA4, pDroneOn, pDroneVol,
-            pSustain, pFxDelay, pFxChorus, pFxSat, pFxShimmer
+            pSustain, pFxDelay, pFxChorus, pFxSat, pFxShimmer,
+            pIrPreset, pStereoW, pDroneTimbre
         ])
 
         _parameterTree.implementorValueObserver = { [weak self] param, value in
@@ -273,14 +286,17 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                 if let k = self.kernel { sayr_dsp_set_hybrid_body(k, Double(pPick.value), Double(pPlate.value)) }
             case .maqamIndex:
                 self.cachedMaqamIndex = max(0, min(Self.maqamIntervals24.count - 1, Int(round(value))))
+                self.syncSympatheticScaleToKernel()
             case .rootPitchClass:
                 self.cachedRootPitchClass = max(0, min(11, Int(round(value))))
                 self.syncDroneToKernel()
+                self.syncSympatheticScaleToKernel()
             case .temperamentId:
                 self.cachedTemperamentId = max(0, min(3, Int(round(value))))
             case .a4Hz:
                 self.cachedA4Hz = max(415.0, min(466.0, Double(value)))
                 self.syncDroneToKernel()
+                self.syncSympatheticScaleToKernel()
             case .droneEnabled:
                 self.cachedDroneEnabled = value >= 0.5
                 self.syncDroneToKernel()
@@ -301,6 +317,12 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                         Double(pFxShimmer.value)
                     )
                 }
+            case .irPresetId:
+                if let k = self.kernel { _ = sayr_dsp_load_ir_preset(k, Int32(round(value))) }
+            case .stereoWidth:
+                if let k = self.kernel { sayr_dsp_set_stereo_stage(k, 0.35, Double(value)) }
+            case .droneTimbre:
+                if let k = self.kernel { sayr_dsp_set_drone_timbre(k, Int32(round(value))) }
             case .none:
                 break
             }
@@ -312,6 +334,72 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let rootMidi = 48 + cachedRootPitchClass // C3..B3
         let rootHz = cachedA4Hz * pow(2.0, (Double(rootMidi) - 69.0) / 12.0)
         sayr_dsp_set_drone(k, cachedDroneEnabled ? 1 : 0, rootHz, cachedDroneVolume)
+    }
+
+    private func syncSympatheticScaleToKernel() {
+        guard let k = kernel else { return }
+        let rootMidi = 48 + cachedRootPitchClass
+        let intervals: [Double]
+        if cachedMaqamIndex > 0, cachedMaqamIndex < Self.maqamIntervals24.count {
+            let sc = Self.maqamIntervals24[cachedMaqamIndex]
+            let pickIdx = [0, min(2, sc.count - 1), min(4, sc.count - 1), min(6, sc.count - 1), sc.count - 1]
+            intervals = pickIdx.map { sc[$0] }
+        } else {
+            intervals = [0, 8, 14, 20, 24]
+        }
+        let freqs = intervals.map { q -> Double in
+            let effMidi = Double(rootMidi) + q * 0.5
+            return cachedA4Hz * pow(2.0, (effMidi - 69.0) / 12.0)
+        }
+        freqs.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                sayr_dsp_set_sympathetic_scale(k, base, Int32(ptr.count))
+            }
+        }
+    }
+
+    private func pushAllParametersToKernel() {
+        guard let k = kernel else { return }
+        func val(_ addr: ParameterAddress, fallback: Float = 0) -> Float {
+            _parameterTree.parameter(withAddress: addr.rawValue)?.value ?? fallback
+        }
+        sayr_dsp_set_acoustic_model(k, Int32(val(.timbreId)), Double(val(.rishaPosition, fallback: 0.42)), Double(val(.roomAmbience, fallback: 0.24)), Double(val(.irMix, fallback: 0.58)))
+        sayr_dsp_set_sympathetic(k, Double(val(.sympathetic, fallback: 0.32)))
+        sayr_dsp_set_vibrato(k, Double(val(.vibratoRateHz, fallback: 5.2)), Double(val(.vibratoDepthCents)))
+        sayr_dsp_set_portamento(k, Double(val(.portamentoMs)))
+        sayr_dsp_set_compressor(k, Double(val(.compThresholdDb, fallback: -8.0)), Double(val(.compRatio, fallback: 2.4)), 0.0)
+        sayr_dsp_set_hybrid_body(k, Double(val(.hybridPickAttack, fallback: 0.32)), Double(val(.hybridBodyResonance, fallback: 0.38)))
+        sayr_dsp_set_sustain(k, val(.sustainPedal) >= 0.5 ? 1 : 0)
+        sayr_dsp_set_fx_rack(k, Double(val(.fxDelayMix)), 340.0, 0.38, Double(val(.fxChorusMix)), Double(val(.fxSaturationDrive)), Double(val(.fxShimmerMix)))
+        _ = sayr_dsp_load_ir_preset(k, Int32(round(val(.irPresetId))))
+        sayr_dsp_set_stereo_stage(k, 0.35, Double(val(.stereoWidth, fallback: 1.0)))
+        sayr_dsp_set_drone_timbre(k, Int32(round(val(.droneTimbre))))
+        syncDroneToKernel()
+        syncSympatheticScaleToKernel()
+    }
+
+    public override var fullState: [String: Any]? {
+        get {
+            var state = super.fullState ?? [:]
+            if !customScalaCents.isEmpty {
+                state["sayrCustomScalaCents"] = customScalaCents
+            }
+            if let name = activeScalaName {
+                state["sayrActiveScalaName"] = name
+            }
+            return state
+        }
+        set {
+            super.fullState = newValue
+            if let cents = newValue?["sayrCustomScalaCents"] as? [Double], !cents.isEmpty {
+                customScalaCents = cents
+                activeScalaName = (newValue?["sayrActiveScalaName"] as? String) ?? "Scala (" + String(cents.count) + " graus)"
+            } else {
+                customScalaCents = []
+                activeScalaName = nil
+            }
+            pushAllParametersToKernel()
+        }
     }
 
     /// Maps an incoming MIDI note number to a microtonal frequency honoring custom Scala (.scl) tuning or active Maqam, Root, Temperament & A4.
@@ -373,7 +461,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
             sayr_dsp_destroy(existing)
         }
         kernel = sayr_dsp_create(sr > 8000 ? sr : 48000.0)
-        syncDroneToKernel()
+        pushAllParametersToKernel()
     }
 
     public override func deallocateRenderResources() {

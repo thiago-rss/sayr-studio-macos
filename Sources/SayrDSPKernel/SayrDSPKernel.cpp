@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -1029,6 +1030,11 @@ struct SayrDSPKernel {
     std::atomic<int32_t> activeCustomIRSlot{0};
     std::atomic<int32_t> customIRLength{0};
     std::atomic<bool> useCustomIR{false};
+    std::atomic<uint32_t> irGeneration{0};
+    uint32_t lastSeenIrGeneration = 0;
+    int32_t irFadeSamplesRemaining = 0;
+    int32_t convTailFramesRemaining = 0;
+    float smoothedCpuPercent = 0.0f;
 
     std::array<float, kMaxBlockFrames + kMaxIRLength> convInputBuf{};
     std::array<float, kMaxBlockFrames> dryMonoBuf{};
@@ -1227,6 +1233,7 @@ struct SayrDSPKernel {
         activeCustomIRSlot.store(nextSlot, std::memory_order_release);
         customIRLength.store(len, std::memory_order_release);
         useCustomIR.store(true, std::memory_order_release);
+        irGeneration.fetch_add(1, std::memory_order_release);
         return len;
     }
 
@@ -1281,6 +1288,7 @@ struct SayrDSPKernel {
 
     void resetIR() {
         useCustomIR.store(false, std::memory_order_release);
+        irGeneration.fetch_add(1, std::memory_order_release);
     }
 
     void configureFormants(int32_t t) {
@@ -1591,6 +1599,7 @@ struct SayrDSPKernel {
     }
 
     void renderChunk(float* outLeft, float* outRight, int32_t frameCount) {
+        const auto renderStart = std::chrono::steady_clock::now();
         drainEvents();
         if (frameCount <= 0) return;
 
@@ -1604,6 +1613,7 @@ struct SayrDSPKernel {
 
         // Write mono voice sum after (kMaxIRLength - 1) overlap history + stereo side delta
         const int histOffset = kMaxIRLength - 1;
+        float voiceBlockPeak = 0.0f;
         for (int f = 0; f < frames; ++f) {
             smoothPitchRatio += (targetPitchRatio - smoothPitchRatio) * 0.0028;
             double effPitchRatio = smoothPitchRatio;
@@ -1627,6 +1637,8 @@ struct SayrDSPKernel {
             convInputBuf[histOffset + f] = sMono;
             dryMonoBuf[f] = sMono;
             stereoDeltaBuf[f] = sDiff;
+            const float absS = std::fabs(sMono);
+            if (absS > voiceBlockPeak) voiceBlockPeak = absS;
         }
 
         // Select active IR (external custom .wav IR or built-in acoustic body IR)
@@ -1634,6 +1646,11 @@ struct SayrDSPKernel {
         const int32_t irLen = customActive
             ? std::clamp(customIRLength.load(std::memory_order_acquire), 1, kMaxIRLength)
             : kBuiltInIRLength;
+        const uint32_t curIrGen = irGeneration.load(std::memory_order_acquire);
+        if (curIrGen != lastSeenIrGeneration) {
+            lastSeenIrGeneration = curIrGen;
+            irFadeSamplesRemaining = 256; // click-free 256-sample raised-cosine fade-in on IR switch
+        }
         int irSlotIdx = 0;
         switch (timbreId) {
             case SAYR_TIMBRE_GUITAR:
@@ -1661,15 +1678,31 @@ struct SayrDSPKernel {
             ? customIRSlots[activeCustomIRSlot.load(std::memory_order_acquire)].data()
             : bodyIRs[irSlotIdx].data();
 
-        // Hardware-accelerated SIMD Convolution via Accelerate vDSP_conv
-        const int startIdx = histOffset - (irLen - 1);
-        vDSP_conv(
-            convInputBuf.data() + startIdx, 1,
-            irPtr + (irLen - 1), -1,
-            convOutputBuf.data(), 1,
-            static_cast<vDSP_Length>(frames),
-            static_cast<vDSP_Length>(irLen)
-        );
+        // CPU Optimization: bypass vDSP_conv completely when voice energy & IR tail are silent
+        if (voiceBlockPeak > 1e-6f || activeCount > 0) {
+            convTailFramesRemaining = irLen + frames;
+        }
+        if (convTailFramesRemaining > 0 && irMix > 0.002) {
+            const int startIdx = histOffset - (irLen - 1);
+            vDSP_conv(
+                convInputBuf.data() + startIdx, 1,
+                irPtr + (irLen - 1), -1,
+                convOutputBuf.data(), 1,
+                static_cast<vDSP_Length>(frames),
+                static_cast<vDSP_Length>(irLen)
+            );
+            if (irFadeSamplesRemaining > 0) {
+                for (int f = 0; f < frames && irFadeSamplesRemaining > 0; ++f) {
+                    const double prog = 1.0 - (static_cast<double>(irFadeSamplesRemaining) / 256.0);
+                    const float gain = static_cast<float>(0.5 - 0.5 * std::cos(3.14159265358979323846 * prog));
+                    convOutputBuf[f] *= gain;
+                    --irFadeSamplesRemaining;
+                }
+            }
+            convTailFramesRemaining = std::max(0, convTailFramesRemaining - frames);
+        } else {
+            std::memset(convOutputBuf.data(), 0, static_cast<size_t>(frames) * sizeof(float));
+        }
 
         // Shift overlap history for next block
         std::memmove(
@@ -1978,9 +2011,11 @@ struct SayrDSPKernel {
         telemetryRms.store(rms, std::memory_order_relaxed);
         telemetryGainReductionDb.store(grDb, std::memory_order_relaxed);
         telemetryLufs.store(lufsVal, std::memory_order_relaxed);
-        const float irCost = customActive ? (static_cast<float>(irLen) / 1024.0f) * 2.2f : 1.8f;
-        const float estLoad = std::min(99.0f, 1.6f + static_cast<float>(activeCount) * 0.65f + (irBlend > 0.01f ? irCost : 0.0f));
-        telemetryCpu.store(estLoad, std::memory_order_relaxed);
+        const auto renderElapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - renderStart).count();
+        const double budgetNs = (static_cast<double>(frames) / std::max(8000.0, sampleRate)) * 1e9;
+        const float rawCpuPct = static_cast<float>(std::clamp((static_cast<double>(renderElapsedNs) / std::max(1.0, budgetNs)) * 100.0, 0.1, 99.0));
+        smoothedCpuPercent = smoothedCpuPercent * 0.85f + rawCpuPct * 0.15f;
+        telemetryCpu.store(smoothedCpuPercent, std::memory_order_relaxed);
     }
 
     int32_t copyWaveform(float* dst, int32_t maxSamples) const {
