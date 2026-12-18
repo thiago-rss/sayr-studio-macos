@@ -580,18 +580,26 @@ public enum SayrArtisticFormRenderer {
         let collar = luth.pegCollar
         let eye = luth.inlayStripe
 
+        // Contact shadow beneath sculpted tuning jewel
+        let shadowRect = CGRect(x: center.x - r * 1.08 + 1.5, y: center.y - r * 1.08 + 3.0, width: r * 2.16, height: r * 2.16)
+        ctx.fill(Path(ellipseIn: shadowRect), with: .radialGradient(Gradient(colors: [Color.black.opacity(0.42), Color.clear]), center: CGPoint(x: center.x + 1.5, y: center.y + 3.0), startRadius: r * 0.3, endRadius: r * 1.15))
+
         if isHot {
-            let glow = CGRect(x: center.x - r * 1.45, y: center.y - r * 1.45, width: r * 2.9, height: r * 2.9)
-            ctx.fill(Path(ellipseIn: glow), with: .color(p.brass.opacity(0.30)))
+            let glow = CGRect(x: center.x - r * 1.55, y: center.y - r * 1.55, width: r * 3.1, height: r * 3.1)
+            ctx.fill(Path(ellipseIn: glow), with: .radialGradient(Gradient(colors: [p.brass.opacity(0.42), p.brass.opacity(0.10), Color.clear]), center: center, startRadius: r * 0.4, endRadius: r * 1.55))
         }
 
         let outerGrad = Gradient(colors: [luth.ebonyLight, luth.ebony, luth.ebonyDark])
-        let coreGrad = Gradient(colors: [luth.ebony, luth.ebonyDark, Color(hex: 0x060403)])
+        let coreGrad = Gradient(colors: [luth.ebonyLight.opacity(0.92), luth.ebony, luth.ebonyDark, Color(hex: 0x050302)])
 
         func fillCoreCircle(_ cr: CGFloat, strokeColor: Color, lw: CGFloat = 0.65) {
             let rect = CGRect(x: center.x - cr, y: center.y - cr, width: cr * 2, height: cr * 2)
-            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - cr * 0.25, y: center.y - cr * 0.25), startRadius: 1, endRadius: cr * 1.25))
+            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - cr * 0.30, y: center.y - cr * 0.32), startRadius: 0.8, endRadius: cr * 1.28))
             ctx.stroke(Path(ellipseIn: rect), with: .color(strokeColor), lineWidth: lw)
+            // Top-left cabochon specular crescent
+            var specArc = Path()
+            specArc.addArc(center: center, radius: cr * 0.78, startAngle: .degrees(205), endAngle: .degrees(315), clockwise: false)
+            ctx.stroke(specArc, with: .color(Color.white.opacity(isHot ? 0.36 : 0.20)), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
         }
 
         switch formId {
@@ -976,19 +984,68 @@ public enum SayrArtisticFormRenderer {
             extraCircles.append((pt(body.rosetteU, 0), W * 0.68, accent.opacity(0.42), 0.95, true))
         }
 
-        // Fill primary sculptural body
-        ctx.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
-        ctx.stroke(primaryD, with: .color(accent.opacity(0.82 * primaryOpacity)), lineWidth: 1.25)
+        // Grounded ambient occlusion drop shadow beneath primary soundboard
+        ctx.drawLayer { shadowLayer in
+            shadowLayer.translateBy(x: 2.0, y: 5.5)
+            shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.28)))
+        }
 
-        // Floating negative-space planes
+        // Fill primary sculptural body + procedural spruce/cedar wood grain + French-polish sheen
+        ctx.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+        ctx.drawLayer { grainLayer in
+            grainLayer.clip(to: primaryD)
+            // Subtle longitudinal tonewood fibers
+            for idx in stride(from: -14, through: 14, by: 1) {
+                let frac = CGFloat(idx) / 14.0
+                let vPos = frac * W * 0.96
+                let wave = CGFloat(sin(Double(idx) * 1.17)) * 3.8
+                var fiber = Path()
+                fiber.move(to: pt(-8, vPos))
+                fiber.addQuadCurve(to: pt(farU + 4, vPos + wave * 0.4), control: pt(farU * 0.52, vPos - wave))
+                let isDarkFiber = (idx % 2 == 0)
+                grainLayer.stroke(
+                    fiber,
+                    with: .color((isDarkFiber ? luth.soundboardEdge : Color.white).opacity(isDarkFiber ? 0.14 : 0.06)),
+                    lineWidth: isDarkFiber ? 0.95 : 0.65
+                )
+            }
+            // Diagonal French-polish satin sheen across soundboard
+            grainLayer.fill(
+                primaryD,
+                with: .linearGradient(
+                    Gradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03), Color.clear, Color.black.opacity(0.18)]),
+                    startPoint: pt(0, -W * 0.95),
+                    endPoint: pt(farU * 0.92, W * 0.95)
+                )
+            )
+        }
+        ctx.stroke(primaryD, with: .color(accent.opacity(0.84 * primaryOpacity)), lineWidth: 1.35)
+        ctx.stroke(primaryD, with: .color(Color.white.opacity(0.14)), lineWidth: 0.6)
+
+        // Floating negative-space planes with subtle tonewood sheen & contact shadow
         for (pl, useSB, strokeColor) in planes {
+            ctx.drawLayer { plShadow in
+                plShadow.translateBy(x: 1.5, y: 4.0)
+                plShadow.fill(pl, with: .color(Color.black.opacity(0.22)))
+            }
             if useSB {
                 ctx.fill(pl, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+                ctx.drawLayer { plGrain in
+                    plGrain.clip(to: pl)
+                    plGrain.fill(
+                        pl,
+                        with: .linearGradient(
+                            Gradient(colors: [Color.white.opacity(0.14), Color.clear, Color.black.opacity(0.16)]),
+                            startPoint: pt(0, -W),
+                            endPoint: pt(farU, W)
+                        )
+                    )
+                }
             } else {
                 ctx.fill(pl, with: .linearGradient(glassBGrad, startPoint: pt(farU, -W), endPoint: pt(0, W)))
             }
             if let strokeColor {
-                ctx.stroke(pl, with: .color(strokeColor.opacity(0.76)), lineWidth: 1.05)
+                ctx.stroke(pl, with: .color(strokeColor.opacity(0.78)), lineWidth: 1.1)
             }
         }
 
@@ -1159,8 +1216,23 @@ public enum SayrArtisticFormRenderer {
             ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r2, y: focalPt.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(inlay), lineWidth: 1.0)
         }
 
+        // Acoustic cavity ambient bloom + specular rim glint
+        let bloomR = R * (0.48 + pulse * 0.24)
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: focalPt.x - bloomR, y: focalPt.y - bloomR, width: bloomR * 2, height: bloomR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [accent.opacity(0.32 + Double(pulse) * 0.28), accent.opacity(0.06), Color.clear]),
+                center: focalPt,
+                startRadius: 1.5,
+                endRadius: bloomR
+            )
+        )
+        var rimSpec = Path()
+        rimSpec.addArc(center: focalPt, radius: R * 0.96, startAngle: .degrees(205), endAngle: .degrees(320), clockwise: false)
+        ctx.stroke(rimSpec, with: .color(Color.white.opacity(0.28)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+
         // Warm core glow bead
-        ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - 4.5, y: focalPt.y - 4.5, width: 9, height: 9)), with: .color(accent.opacity(0.75)))
+        ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - 4.5, y: focalPt.y - 4.5, width: 9, height: 9)), with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF7E2), accent, accent.opacity(0.25)]), center: CGPoint(x: focalPt.x - 1.2, y: focalPt.y - 1.2), startRadius: 0.5, endRadius: 5.0))
     }
 
     // MARK: - 6. Exact Web renderArtisticNeckDress (Inlay Filetes & Smooth 10q Dissolution)
@@ -1202,6 +1274,25 @@ public enum SayrArtisticFormRenderer {
             var botF = Path(); botF.move(to: CGPoint(x: nutX, y: b1)); botF.addLine(to: CGPoint(x: endX, y: b2))
             ctx.stroke(botF, with: .color(inlay.opacity(0.44)), lineWidth: 0.90)
         }
+
+        // Subtle ebony wood grain & satin upper bevel along fingerboard
+        for g in 1...7 {
+            let frac = CGFloat(g) / 8.0
+            let yStart = nutTop + (nutBot - nutTop) * frac
+            let yFinish = endTop + (endBot - endTop) * frac
+            var grain = Path()
+            grain.move(to: CGPoint(x: nutX + 4, y: yStart))
+            grain.addLine(to: CGPoint(x: endX - 2, y: yFinish))
+            ctx.stroke(grain, with: .color((g % 2 == 0 ? Color.white : Color.black).opacity(g % 2 == 0 ? 0.045 : 0.14)), lineWidth: 0.75)
+        }
+        var topBevel = Path()
+        topBevel.move(to: CGPoint(x: nutX, y: nutTop + 0.8))
+        topBevel.addLine(to: CGPoint(x: endX, y: endTop + 0.8))
+        ctx.stroke(topBevel, with: .color(Color.white.opacity(0.16)), lineWidth: 1.0)
+        var botBevel = Path()
+        botBevel.move(to: CGPoint(x: nutX, y: nutBot - 0.8))
+        botBevel.addLine(to: CGPoint(x: endX, y: endBot - 0.8))
+        ctx.stroke(botBevel, with: .color(Color.black.opacity(0.45)), lineWidth: 1.2)
 
         // Smooth liquid neck dissolution at 10q
         let centerY = (endTop + endBot) * 0.5

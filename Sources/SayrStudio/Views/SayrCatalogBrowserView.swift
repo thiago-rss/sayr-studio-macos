@@ -158,15 +158,21 @@ struct SayrEntityCatalogBrowser: View {
                         ui.expandedHeight.toggle()
                     }
                 } label: {
-                    Image(systemName: ui.expandedHeight ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 26, height: 24)
-                        .background(Capsule().fill(ui.expandedHeight ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                        .overlay(Capsule().stroke(ui.expandedHeight ? p.brass.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
-                        .foregroundStyle(ui.expandedHeight ? p.brass : p.muted)
+                    HStack(spacing: 4) {
+                        Image(systemName: ui.expandedHeight ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text(ui.expandedHeight ? "Compactar" : "Expandir")
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8.5)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(ui.expandedHeight ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                    .overlay(Capsule().stroke(ui.expandedHeight ? p.brass.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
+                    .foregroundStyle(ui.expandedHeight ? p.brass : p.ink)
                 }
                 .buttonStyle(.plain)
-                .help(ui.expandedHeight ? "Reduzir altura da lista" : "Expandir altura da lista")
+                .help(ui.expandedHeight ? "Reduzir altura da lista de rolagem" : "Expandir altura da lista de rolagem")
 
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -177,15 +183,21 @@ struct SayrEntityCatalogBrowser: View {
                         }
                     }
                 } label: {
-                    Image(systemName: ui.collapsedGroups.isEmpty ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 26, height: 24)
-                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                        .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
-                        .foregroundStyle(p.muted)
+                    HStack(spacing: 3.5) {
+                        Image(systemName: ui.collapsedGroups.isEmpty ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text(ui.collapsedGroups.isEmpty ? "Recolher" : "Abrir Grupos")
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                    .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
+                    .foregroundStyle(p.muted)
                 }
                 .buttonStyle(.plain)
-                .help(ui.collapsedGroups.isEmpty ? "Recolher grupos" : "Expandir todos os grupos")
+                .help(ui.collapsedGroups.isEmpty ? "Recolher todos os grupos" : "Expandir todos os grupos")
 
                 Button {
                     ui.showAllSheet = true
@@ -498,7 +510,7 @@ struct SayrEntityCatalogBrowser: View {
                 }
                 .padding(.trailing, 4)
             }
-            .frame(maxHeight: ui.expandedHeight ? 420 : 256)
+            .frame(height: ui.expandedHeight ? 420 : 280)
 
             // 4. Optional Contextual Footer (Modulation Overlay or Root Selector)
             if showModulation && state.entityMode == .maqam {
@@ -775,15 +787,21 @@ struct SayrRhythmCatalogBrowser: View {
                         ui.expandedHeight.toggle()
                     }
                 } label: {
-                    Image(systemName: ui.expandedHeight ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 26, height: 24)
-                        .background(Capsule().fill(ui.expandedHeight ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                        .overlay(Capsule().stroke(ui.expandedHeight ? p.brass.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
-                        .foregroundStyle(ui.expandedHeight ? p.brass : p.muted)
+                    HStack(spacing: 4) {
+                        Image(systemName: ui.expandedHeight ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text(ui.expandedHeight ? "Compactar" : "Expandir")
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8.5)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(ui.expandedHeight ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                    .overlay(Capsule().stroke(ui.expandedHeight ? p.brass.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
+                    .foregroundStyle(ui.expandedHeight ? p.brass : p.ink)
                 }
                 .buttonStyle(.plain)
-                .help(ui.expandedHeight ? "Reduzir altura" : "Expandir altura")
+                .help(ui.expandedHeight ? "Reduzir altura da lista" : "Expandir altura da lista")
 
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -794,12 +812,18 @@ struct SayrRhythmCatalogBrowser: View {
                         }
                     }
                 } label: {
-                    Image(systemName: ui.collapsedRegions.isEmpty ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 26, height: 24)
-                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                        .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
-                        .foregroundStyle(p.muted)
+                    HStack(spacing: 3.5) {
+                        Image(systemName: ui.collapsedRegions.isEmpty ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text(ui.collapsedRegions.isEmpty ? "Recolher" : "Abrir Regiões")
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                    .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
+                    .foregroundStyle(p.muted)
                 }
                 .buttonStyle(.plain)
                 .help(ui.collapsedRegions.isEmpty ? "Recolher regiões" : "Expandir todas as regiões")
@@ -942,7 +966,7 @@ struct SayrRhythmCatalogBrowser: View {
                 }
                 .padding(.trailing, 4)
             }
-            .frame(maxHeight: ui.expandedHeight ? max(380, maxListHeight + 180) : maxListHeight)
+            .frame(height: ui.expandedHeight ? max(380, maxListHeight + 175) : max(220, maxListHeight + 35))
 
             // 4. Optional A->B Sequencer Row (Iqa' Studio)
             if showABControls {

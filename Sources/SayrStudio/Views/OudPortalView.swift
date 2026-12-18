@@ -799,16 +799,28 @@ struct OudPortalView: View {
             dir: 1.0
         )
 
-        // Ivory ANF Nut
+        // Sculpted 3D Ivory ANF Nut (cast shadow + cylindrical ivory bevel + carved string slots)
         let nutRect = CGRect(x: vNutX - 8, y: vCenterY - nutHH - 2, width: 10, height: nutHH * 2 + 4)
+        ctx.fill(
+            Path(roundedRect: nutRect.offsetBy(dx: 3.2, dy: 1.2), cornerRadius: 3),
+            with: .color(Color.black.opacity(0.42))
+        )
         ctx.fill(
             Path(roundedRect: nutRect, cornerRadius: 3),
             with: .linearGradient(
-                Gradient(colors: [luth.inlayStripe, luth.sadaf.opacity(0.92)]),
-                startPoint: CGPoint(x: nutRect.minX, y: nutRect.minY),
-                endPoint: CGPoint(x: nutRect.maxX, y: nutRect.maxY)
+                Gradient(colors: [Color(hex: 0xFFFBF2), luth.inlayStripe, luth.sadaf.opacity(0.86), Color(hex: 0x8F7F6B)]),
+                startPoint: CGPoint(x: nutRect.minX, y: nutRect.midY),
+                endPoint: CGPoint(x: nutRect.maxX, y: nutRect.midY)
             )
         )
+        ctx.stroke(Path(roundedRect: nutRect, cornerRadius: 3), with: .color(Color.black.opacity(0.28)), lineWidth: 0.7)
+        for c in 0..<courses {
+            let sy = vStringY(courseIdx: c, totalCourses: courses, atX: vNutX)
+            var groove = Path()
+            groove.move(to: CGPoint(x: nutRect.minX + 1.5, y: sy))
+            groove.addLine(to: CGPoint(x: nutRect.maxX - 1.5, y: sy))
+            ctx.stroke(groove, with: .color(Color.black.opacity(0.32)), lineWidth: 1.2)
+        }
 
         // 4. Quarter-tone Guides & Position Labels
         if state.showNeckGuides {
@@ -970,10 +982,23 @@ struct OudPortalView: View {
                         }
                     }
                 } else {
+                    // Realistic cast shadow onto fingerboard
+                    var shadowPath = Path()
+                    shadowPath.move(to: CGPoint(x: vNutX, y: yNut + 2.4))
+                    shadowPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd + 2.4))
+                    ctx.stroke(shadowPath, with: .color(Color.black.opacity(0.36)), lineWidth: thickness + 0.6)
+
+                    // Main cylindrical string body
                     var restPath = Path()
                     restPath.move(to: CGPoint(x: vNutX, y: yNut))
                     restPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd))
-                    ctx.stroke(restPath, with: .color(baseColor.opacity(0.86)), lineWidth: thickness)
+                    ctx.stroke(restPath, with: .color(baseColor.opacity(0.92)), lineWidth: thickness)
+
+                    // Top specular highlight filament
+                    var specPath = Path()
+                    specPath.move(to: CGPoint(x: vNutX, y: yNut - 0.45))
+                    specPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd - 0.45))
+                    ctx.stroke(specPath, with: .color(Color.white.opacity(isBass ? 0.36 : 0.46)), lineWidth: max(0.45, thickness * 0.28))
                 }
             }
         }
@@ -1050,26 +1075,42 @@ struct OudPortalView: View {
                     ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 19.5, y: center.y - 19.5, width: 39, height: 39)), with: .color(p.brass.opacity(0.68)), lineWidth: 2.0)
                 }
 
+                // Grounded contact shadow under every marquetry cabochon marker
+                let sR: CGFloat = isRoot ? 16.5 : (isMicro ? 16.0 : (isGhammaz ? 15.0 : 13.0))
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: center.x - sR + 1.4, y: center.y - sR + 2.8, width: sR * 2, height: sR * 2)),
+                    with: .radialGradient(Gradient(colors: [Color.black.opacity(0.46), Color.clear]), center: CGPoint(x: center.x + 1.4, y: center.y + 2.8), startRadius: sR * 0.25, endRadius: sR)
+                )
+
                 if isRoot {
                     let r: CGFloat = 15.2
                     ctx.fill(octagonPath(center: center, radius: r + 2.4), with: .color(luth.ebonyDark))
                     let gem = octagonPath(center: center, radius: r)
-                    ctx.fill(gem, with: .linearGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                    ctx.fill(gem, with: .radialGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30), startRadius: 1.5, endRadius: r * 1.25))
                     ctx.stroke(gem, with: .color(luth.rosetteRing), lineWidth: 2.0)
+                    var glint = Path()
+                    glint.addArc(center: center, radius: r * 0.68, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+                    ctx.stroke(glint, with: .color(Color.white.opacity(0.38)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                 } else if isMicro {
                     let r: CGFloat = 15.8
                     let star = octagramPath(center: center, outerR: r, innerR: r * 0.68)
-                    ctx.fill(star, with: .linearGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-                    ctx.stroke(star, with: .color(luth.sadaf.opacity(0.92)), lineWidth: 1.5)
+                    ctx.fill(star, with: .radialGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.28), startRadius: 1.5, endRadius: r * 1.20))
+                    ctx.stroke(star, with: .color(luth.sadaf.opacity(0.94)), lineWidth: 1.5)
+                    var glint = Path()
+                    glint.addArc(center: center, radius: r * 0.50, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+                    ctx.stroke(glint, with: .color(Color.white.opacity(0.36)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
                 } else if isGhammaz {
                     let r: CGFloat = 14.2
                     let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                    ctx.fill(Path(ellipseIn: rect), with: .linearGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), startPoint: CGPoint(x: rect.minX, y: rect.minY), endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
+                    ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30), startRadius: 1.2, endRadius: r * 1.25))
                     ctx.stroke(Path(ellipseIn: rect), with: .color(luth.rosetteRing), lineWidth: 2.0)
+                    var glint = Path()
+                    glint.addArc(center: center, radius: r * 0.68, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+                    ctx.stroke(glint, with: .color(Color.white.opacity(0.34)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
                 } else {
                     let r: CGFloat = 12.2
                     let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                    ctx.fill(Path(ellipseIn: rect), with: .color(luth.ebonyDark.opacity(0.94)))
+                    ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [luth.ebonyLight.opacity(0.92), luth.ebonyDark.opacity(0.96)]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25), startRadius: 1.0, endRadius: r * 1.2))
                     ctx.stroke(Path(ellipseIn: rect), with: .color(luth.sadaf.opacity(0.95)), style: q == 0 ? StrokeStyle(lineWidth: 2.0, dash: [4, 3]) : StrokeStyle(lineWidth: 2.0))
                 }
 

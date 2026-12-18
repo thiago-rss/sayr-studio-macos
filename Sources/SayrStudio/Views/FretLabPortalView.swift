@@ -899,34 +899,67 @@ struct FretLabPortalView: View {
             dir: 1.0
         )
 
-        // Fretboard pearl dot inlays (up to 24th fret with double octave dots at 12 & 24)
+        // Iridescent mother-of-pearl fretboard dot inlays (double octave dots at 12 & 24)
         let inlayFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter { $0 <= fretCount }
+        func drawPearlDot(at pt: CGPoint, radius r: CGFloat) {
+            let rect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [Color(hex: 0xFFFDF8, alpha: 0.78), luth.sadaf.opacity(0.62), Color(hex: 0x7D92A0, alpha: 0.44)]), center: CGPoint(x: pt.x - r * 0.25, y: pt.y - r * 0.28), startRadius: 0.5, endRadius: r * 1.15))
+            ctx.stroke(Path(ellipseIn: rect), with: .color(Color.black.opacity(0.32)), lineWidth: 0.65)
+        }
         for dotFret in inlayFrets {
             let cx = vFretCenterX(dotFret)
             let dotScale: CGFloat = dotFret >= 19 ? 0.80 : 1.0
             if dotFret == 12 || dotFret == 24 {
                 let off = vHalfH(atX: cx, stringCount: count) * 0.44
-                let r = 5.2 * dotScale
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: vCenterY - off - r, width: r * 2, height: r * 2)), with: .color(luth.sadaf.opacity(0.52)))
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: vCenterY + off - r, width: r * 2, height: r * 2)), with: .color(luth.sadaf.opacity(0.52)))
+                let r = 5.4 * dotScale
+                drawPearlDot(at: CGPoint(x: cx, y: vCenterY - off), radius: r)
+                drawPearlDot(at: CGPoint(x: cx, y: vCenterY + off), radius: r)
             } else {
-                let r = 5.5 * dotScale
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: vCenterY - r, width: r * 2, height: r * 2)), with: .color(luth.sadaf.opacity(0.50)))
+                let r = 5.6 * dotScale
+                drawPearlDot(at: CGPoint(x: cx, y: vCenterY), radius: r)
             }
         }
 
-        // Ivory Nut & Fret Wires
+        // Sculpted 3D Ivory Nut (cast shadow + cylindrical bevel + string slots)
+        let nutRect = CGRect(x: vNutX - 8, y: vCenterY - nutHH - 2, width: 10, height: nutHH * 2 + 4)
+        ctx.fill(Path(roundedRect: nutRect.offsetBy(dx: 3.0, dy: 1.2), cornerRadius: 3), with: .color(Color.black.opacity(0.42)))
         ctx.fill(
-            Path(roundedRect: CGRect(x: vNutX - 8, y: vCenterY - nutHH - 2, width: 10, height: nutHH * 2 + 4), cornerRadius: 3),
-            with: .color(luth.inlayStripe)
+            Path(roundedRect: nutRect, cornerRadius: 3),
+            with: .linearGradient(
+                Gradient(colors: [Color(hex: 0xFFFBF2), luth.inlayStripe, luth.sadaf.opacity(0.84), Color(hex: 0x8F7F6B)]),
+                startPoint: CGPoint(x: nutRect.minX, y: nutRect.midY),
+                endPoint: CGPoint(x: nutRect.maxX, y: nutRect.midY)
+            )
         )
+        ctx.stroke(Path(roundedRect: nutRect, cornerRadius: 3), with: .color(Color.black.opacity(0.28)), lineWidth: 0.7)
+        for i in 0..<count {
+            let sy = vStringY(index: i, total: count, atX: vNutX)
+            var slot = Path()
+            slot.move(to: CGPoint(x: nutRect.minX + 1.5, y: sy))
+            slot.addLine(to: CGPoint(x: nutRect.maxX - 1.5, y: sy))
+            ctx.stroke(slot, with: .color(Color.black.opacity(0.32)), lineWidth: 1.1)
+        }
+
+        // 3D Crowned Nickel-Silver Fret Wires (cast shadow + metallic body + specular crest)
         for f in 1...fretCount {
             let fx = vFretX(f)
             let hh = vHalfH(atX: fx, stringCount: count)
+            let wireW: CGFloat = f >= 18 ? 2.0 : 2.6
+
+            var fretShadow = Path()
+            fretShadow.move(to: CGPoint(x: fx + 1.6, y: vCenterY - hh + 2.5))
+            fretShadow.addLine(to: CGPoint(x: fx + 1.6, y: vCenterY + hh - 2.5))
+            ctx.stroke(fretShadow, with: .color(Color.black.opacity(0.46)), lineWidth: wireW + 0.5)
+
             var wire = Path()
             wire.move(to: CGPoint(x: fx, y: vCenterY - hh + 2))
             wire.addLine(to: CGPoint(x: fx, y: vCenterY + hh - 2))
-            ctx.stroke(wire, with: .color(Color(hex: 0xD8E0E8, alpha: 0.72)), lineWidth: f >= 18 ? 1.8 : 2.3)
+            ctx.stroke(wire, with: .color(Color(hex: 0xB8C4D0, alpha: 0.88)), lineWidth: wireW)
+
+            var crest = Path()
+            crest.move(to: CGPoint(x: fx - 0.5, y: vCenterY - hh + 2.5))
+            crest.addLine(to: CGPoint(x: fx - 0.5, y: vCenterY + hh - 2.5))
+            ctx.stroke(crest, with: .color(Color(hex: 0xFFFFFF, alpha: 0.76)), lineWidth: 0.85)
 
             if inlayFrets.contains(f) {
                 drawUnflippedText(
@@ -985,10 +1018,23 @@ struct FretLabPortalView: View {
                     ctx.stroke(wave, with: .color(baseColor), lineWidth: thick + 0.4)
                 }
             } else {
+                // Cast shadow on fretboard
+                var restShadow = Path()
+                restShadow.move(to: CGPoint(x: vNutX, y: yNut + 2.3))
+                restShadow.addLine(to: CGPoint(x: vNeckEndX, y: yEnd + 2.3))
+                ctx.stroke(restShadow, with: .color(Color.black.opacity(0.38)), lineWidth: thick + 0.5)
+
+                // Metallic string body
                 var rest = Path()
                 rest.move(to: CGPoint(x: vNutX, y: yNut))
                 rest.addLine(to: CGPoint(x: vNeckEndX, y: yEnd))
-                ctx.stroke(rest, with: .color(baseColor.opacity(0.86)), lineWidth: thick)
+                ctx.stroke(rest, with: .color(baseColor.opacity(0.92)), lineWidth: thick)
+
+                // Specular metallic top highlight
+                var restSpec = Path()
+                restSpec.move(to: CGPoint(x: vNutX, y: yNut - 0.45))
+                restSpec.addLine(to: CGPoint(x: vNeckEndX, y: yEnd - 0.45))
+                ctx.stroke(restSpec, with: .color(Color.white.opacity(isWound ? 0.34 : 0.48)), lineWidth: max(0.45, thick * 0.26))
             }
         }
 
@@ -1102,11 +1148,21 @@ struct FretLabPortalView: View {
     }
 
     private func drawThemedFretNode(ctx: inout GraphicsContext, center: CGPoint, isRoot: Bool, isGhammaz: Bool, isBend: Bool, shape: FretNodeShape, luth: LuthierColors, scale: CGFloat = 1.0) {
+        // Grounded contact shadow beneath every 3D cabochon fret node
+        let sR: CGFloat = (isRoot ? 15.6 : (isBend ? 15.8 : (isGhammaz ? 14.8 : 12.6))) * scale
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: center.x - sR + 1.3, y: center.y - sR + 2.6, width: sR * 2, height: sR * 2)),
+            with: .radialGradient(Gradient(colors: [Color.black.opacity(0.46), Color.clear]), center: CGPoint(x: center.x + 1.3, y: center.y + 2.6), startRadius: sR * 0.25, endRadius: sR)
+        )
+
         if isRoot {
             let r: CGFloat = 14.2 * scale
             let path = polygonPath(center: center, radius: r, sides: shape == .bauhaus || shape == .hanko ? 4 : (shape == .hex ? 6 : 8), rotation: .pi / 8.0)
-            ctx.fill(path, with: .linearGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.fill(path, with: .radialGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30), startRadius: 1.2, endRadius: r * 1.25))
             ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.9 * scale)
+            var glint = Path()
+            glint.addArc(center: center, radius: r * 0.66, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+            ctx.stroke(glint, with: .color(Color.white.opacity(0.38)), style: StrokeStyle(lineWidth: 1.3 * scale, lineCap: .round))
         } else if isBend {
             let r: CGFloat = 14.8 * scale
             var star = Path()
@@ -1117,8 +1173,11 @@ struct FretLabPortalView: View {
                 if k == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
             }
             star.closeSubpath()
-            ctx.fill(star, with: .linearGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(star, with: .color(luth.sadaf.opacity(0.90)), lineWidth: 1.4 * scale)
+            ctx.fill(star, with: .radialGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.28), startRadius: 1.2, endRadius: r * 1.2))
+            ctx.stroke(star, with: .color(luth.sadaf.opacity(0.92)), lineWidth: 1.4 * scale)
+            var glint = Path()
+            glint.addArc(center: center, radius: r * 0.48, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+            ctx.stroke(glint, with: .color(Color.white.opacity(0.34)), style: StrokeStyle(lineWidth: 1.15 * scale, lineCap: .round))
         } else if isGhammaz {
             let r: CGFloat = 13.5 * scale
             let path: Path
@@ -1127,8 +1186,11 @@ struct FretLabPortalView: View {
             case .bauhaus, .hanko: path = Path(roundedRect: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), cornerRadius: shape == .hanko ? 5 : 2.5)
             default: path = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
             }
-            ctx.fill(path, with: .linearGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+            ctx.fill(path, with: .radialGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30), startRadius: 1.0, endRadius: r * 1.25))
             ctx.stroke(path, with: .color(luth.rosetteRing), lineWidth: 1.9 * scale)
+            var glint = Path()
+            glint.addArc(center: center, radius: r * 0.66, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+            ctx.stroke(glint, with: .color(Color.white.opacity(0.34)), style: StrokeStyle(lineWidth: 1.25 * scale, lineCap: .round))
         } else {
             let r: CGFloat = 11.4 * scale
             let path: Path
@@ -1139,7 +1201,7 @@ struct FretLabPortalView: View {
             case .ceramic: path = polygonPath(center: center, radius: r + 0.8, sides: 8, rotation: .pi / 8.0)
             default: path = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
             }
-            ctx.fill(path, with: .color(luth.ebonyDark.opacity(0.94)))
+            ctx.fill(path, with: .radialGradient(Gradient(colors: [luth.ebonyLight.opacity(0.92), luth.ebonyDark.opacity(0.96)]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25), startRadius: 0.8, endRadius: r * 1.2))
             ctx.stroke(path, with: .color(shape == .brassRing ? luth.rosetteRing : luth.sadaf.opacity(0.95)), lineWidth: 1.9)
         }
     }

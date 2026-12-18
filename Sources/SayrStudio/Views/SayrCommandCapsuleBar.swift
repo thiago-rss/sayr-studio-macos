@@ -23,9 +23,10 @@ final class SayrCapsuleController: ObservableObject {
     }
 }
 
-/// Barra de Comando Unificada "Smoke & Mirrors" (1:1 Web `atelier-organic.css` §3 & §12)
-/// Vidro fumê translúcido, divisores hairline em gradiente, tipografia serifada em `cmd-val`
-/// e popover flutuante em vidro fumê (`cornerRadius: 24`) sem blocos sólidos pesados.
+/// Barra de Comando Unificada "Smoke & Mirrors" com NSPopover nativo do macOS.
+/// Usar `.popover(isPresented:arrowEdge:.bottom)` em cada segmento garante rolagem
+/// nativa 100% fluida com inércia/trackpad, zero recorte por ScrollViews abaixo e
+/// fechamento automático com ESC ou clique fora.
 struct SayrCommandCapsuleBar<PopoverContent: View>: View {
     let palette: SayrPalette
     let architecture: SayrArchitecture
@@ -61,6 +62,16 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
         HStack(spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
                 let isOpen = controller.openIndex == seg.id
+                let isPresentedBinding = Binding<Bool>(
+                    get: { controller.openIndex == seg.id },
+                    set: { newValue in
+                        if newValue {
+                            controller.openIndex = seg.id
+                        } else if controller.openIndex == seg.id {
+                            controller.openIndex = nil
+                        }
+                    }
+                )
 
                 Button {
                     controller.toggle(seg.id)
@@ -108,6 +119,53 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .popover(isPresented: isPresentedBinding, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Image(systemName: seg.icon)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(p.brass)
+
+                            Text(seg.kicker)
+                                .font(.system(size: 15, weight: .semibold, design: .serif))
+                                .foregroundStyle(p.ink)
+
+                            Spacer()
+
+                            Button {
+                                controller.close()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(p.muted)
+                                    .frame(width: 26, height: 26)
+                                    .background(Circle().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                                    .overlay(Circle().stroke(hairlineColor, lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Fechar painel")
+                        }
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.clear, hairlineColor, Color.clear],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(height: 1)
+                        }
+
+                        popoverContent(seg.id)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 15)
+                    .frame(minWidth: 560, idealWidth: 780, maxWidth: 860)
+                    .background(p.ground.opacity(p.isLight ? 0.94 : 0.92))
+                    .preferredColorScheme(p.isLight ? .light : .dark)
+                }
 
                 if idx < segments.count - 1 {
                     Rectangle()
@@ -130,78 +188,6 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
             tintOpacity: p.isLight ? 0.58 : 0.48,
             shadowRadius: 18
         )
-        .overlay(alignment: .top) {
-            if let activeIdx = controller.openIndex,
-               let activeSeg = segments.first(where: { $0.id == activeIdx }) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Image(systemName: activeSeg.icon)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(p.brass)
-
-                        Text(activeSeg.kicker)
-                            .font(.system(size: 15, weight: .semibold, design: .serif))
-                            .foregroundStyle(p.ink)
-
-                        Spacer()
-
-                        Button {
-                            controller.close()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(p.muted)
-                                .frame(width: 26, height: 26)
-                                .background(Circle().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
-                                .overlay(Circle().stroke(hairlineColor, lineWidth: 0.8))
-                        }
-                        .buttonStyle(.plain)
-                        .help("Fechar painel")
-                    }
-                    .padding(.bottom, 8)
-                    .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.clear, hairlineColor, Color.clear],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(height: 1)
-                    }
-
-                    popoverContent(activeIdx)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 15)
-                .frame(maxWidth: 860)
-                .sayrSmokeGlass(
-                    palette: p,
-                    cornerRadius: architecture.popoverRadius,
-                    material: .popover,
-                    tintOpacity: p.isLight ? 0.80 : 0.74,
-                    borderAccent: p.brass.opacity(0.42),
-                    shadowRadius: 34
-                )
-                .overlay(alignment: .top) {
-                    RoundedRectangle(cornerRadius: architecture.popoverRadius, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(p.isLight ? 0.65 : 0.22), Color.clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: max(0.9, architecture.borderWidth)
-                        )
-                        .allowsHitTesting(false)
-                }
-                .offset(y: 56)
-                .zIndex(200)
-                .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
-            }
-        }
-        .zIndex(controller.openIndex != nil ? 200 : 20)
     }
 }
 
