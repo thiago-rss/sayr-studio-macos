@@ -159,26 +159,34 @@ public final class SayrAudioEngine {
         }
     }
 
+    private static func dspTimbreID(for timbre: AcousticTimbre) -> Int32 {
+        switch timbre {
+        case .oud: return Int32(SAYR_TIMBRE_OUD.rawValue)
+        case .guitar: return Int32(SAYR_TIMBRE_GUITAR.rawValue)
+        case .qanun: return Int32(SAYR_TIMBRE_QANUN.rawValue)
+        case .ney: return Int32(SAYR_TIMBRE_NEY.rawValue)
+        case .bowed: return Int32(SAYR_TIMBRE_BOWED.rawValue)
+        case .baglama: return Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
+        case .santur: return Int32(SAYR_TIMBRE_SANTUR.rawValue)
+        case .kamancheh: return Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
+        case .tar: return Int32(SAYR_TIMBRE_TAR.rawValue)
+        case .setar: return Int32(SAYR_TIMBRE_SETAR.rawValue)
+        case .sarod: return Int32(SAYR_TIMBRE_SAROD.rawValue)
+        case .tanbur: return Int32(SAYR_TIMBRE_TANBUR.rawValue)
+        case .duduk: return Int32(SAYR_TIMBRE_DUDUK.rawValue)
+        case .persianNey: return Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
+        case .concertPiano: return Int32(SAYR_TIMBRE_CONCERT_PIANO.rawValue)
+        case .harpsichord: return Int32(SAYR_TIMBRE_HARPSICHORD.rawValue)
+        case .pipeOrgan: return Int32(SAYR_TIMBRE_PIPE_ORGAN.rawValue)
+        case .clavichord: return Int32(SAYR_TIMBRE_CLAVICHORD.rawValue)
+        case .celesta: return Int32(SAYR_TIMBRE_CELESTA.rawValue)
+        case .harmonium: return Int32(SAYR_TIMBRE_HARMONIUM.rawValue)
+        }
+    }
+
     public func updateAcousticModel(timbre: AcousticTimbre, rishaPosition: Double, roomAmbience: Double, irMix: Double = 0.55) {
         guard let k = dspKernel else { return }
-        let tid: Int32
-        switch timbre {
-        case .oud: tid = Int32(SAYR_TIMBRE_OUD.rawValue)
-        case .guitar: tid = Int32(SAYR_TIMBRE_GUITAR.rawValue)
-        case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
-        case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
-        case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
-        case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
-        case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
-        case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
-        case .tar: tid = Int32(SAYR_TIMBRE_TAR.rawValue)
-        case .setar: tid = Int32(SAYR_TIMBRE_SETAR.rawValue)
-        case .sarod: tid = Int32(SAYR_TIMBRE_SAROD.rawValue)
-        case .tanbur: tid = Int32(SAYR_TIMBRE_TANBUR.rawValue)
-        case .duduk: tid = Int32(SAYR_TIMBRE_DUDUK.rawValue)
-        case .persianNey: tid = Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
-        }
-        sayr_dsp_set_acoustic_model(k, tid, rishaPosition, roomAmbience, irMix)
+        sayr_dsp_set_acoustic_model(k, Self.dspTimbreID(for: timbre), rishaPosition, roomAmbience, irMix)
     }
 
     public func updateSympatheticResonance(_ amount: Double) {
@@ -1073,23 +1081,7 @@ public final class SayrAudioEngine {
         let baseQ = 96 + rootQ
         let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
 
-        let tid: Int32
-        switch timbre {
-        case .oud: tid = Int32(SAYR_TIMBRE_OUD.rawValue)
-        case .guitar: tid = Int32(SAYR_TIMBRE_GUITAR.rawValue)
-        case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
-        case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
-        case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
-        case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
-        case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
-        case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
-        case .tar: tid = Int32(SAYR_TIMBRE_TAR.rawValue)
-        case .setar: tid = Int32(SAYR_TIMBRE_SETAR.rawValue)
-        case .sarod: tid = Int32(SAYR_TIMBRE_SAROD.rawValue)
-        case .tanbur: tid = Int32(SAYR_TIMBRE_TANBUR.rawValue)
-        case .duduk: tid = Int32(SAYR_TIMBRE_DUDUK.rawValue)
-        case .persianNey: tid = Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
-        }
+        let tid = Self.dspTimbreID(for: timbre)
 
         func renderTrack(
             trackTimbre: Int32,
@@ -1282,23 +1274,7 @@ public final class SayrAudioEngine {
         guard let kernel = sayr_dsp_create(sr) else { return nil }
         defer { sayr_dsp_destroy(kernel) }
 
-        let tid: Int32
-        switch timbre {
-        case .oud: tid = Int32(SAYR_TIMBRE_OUD.rawValue)
-        case .guitar: tid = Int32(SAYR_TIMBRE_GUITAR.rawValue)
-        case .qanun: tid = Int32(SAYR_TIMBRE_QANUN.rawValue)
-        case .ney: tid = Int32(SAYR_TIMBRE_NEY.rawValue)
-        case .bowed: tid = Int32(SAYR_TIMBRE_BOWED.rawValue)
-        case .baglama: tid = Int32(SAYR_TIMBRE_BAGLAMA.rawValue)
-        case .santur: tid = Int32(SAYR_TIMBRE_SANTUR.rawValue)
-        case .kamancheh: tid = Int32(SAYR_TIMBRE_KAMANCHEH.rawValue)
-        case .tar: tid = Int32(SAYR_TIMBRE_TAR.rawValue)
-        case .setar: tid = Int32(SAYR_TIMBRE_SETAR.rawValue)
-        case .sarod: tid = Int32(SAYR_TIMBRE_SAROD.rawValue)
-        case .tanbur: tid = Int32(SAYR_TIMBRE_TANBUR.rawValue)
-        case .duduk: tid = Int32(SAYR_TIMBRE_DUDUK.rawValue)
-        case .persianNey: tid = Int32(SAYR_TIMBRE_PERSIAN_NEY.rawValue)
-        }
+        let tid = Self.dspTimbreID(for: timbre)
         sayr_dsp_set_acoustic_model(kernel, tid, 0.45, 0.26, 0.55)
         sayr_dsp_set_mixer(kernel, 1.0, 0.85, 0.90)
         if includeDrone {

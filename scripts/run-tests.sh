@@ -29,14 +29,14 @@ int main() {
     SayrDSPKernel* k = sayr_dsp_create(48000.0);
     require(k != nullptr, "sayr_dsp_create returned null");
 
-    // 1. Test all 14 physical models + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
+    // 1. Test all 20 physical/modal/keyboard models + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
     double modalSymp[5] = { 146.83, 220.0, 293.66, 369.99, 440.0 };
     sayr_dsp_set_sympathetic_scale(k, modalSymp, 5);
     sayr_dsp_set_vibrato(k, 5.5, 18.0);
     sayr_dsp_set_portamento(k, 42.0);
     sayr_dsp_set_compressor(k, -14.0, 4.0, 3.0);
     sayr_dsp_set_hybrid_body(k, 0.55, 0.65);
-    for (int model = 0; model < 14; ++model) {
+    for (int model = 0; model < 20; ++model) {
         int taps = sayr_dsp_load_ir_preset(k, model % 5);
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
         sayr_dsp_set_acoustic_model(k, model, 0.45, 0.30, 0.60);
@@ -148,7 +148,7 @@ int main() {
     }
 
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 14 models, 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 20 models (14 acoustic + 6 keyboards), 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
     return 0;
 }
 EOF

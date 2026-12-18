@@ -136,7 +136,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         outputBus = try AUAudioUnitBus(format: format)
         outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
 
-        let pTimbre = AUParameterTree.createParameter(withIdentifier: "timbre", name: "Acoustic Timbre", address: ParameterAddress.timbreId.rawValue, min: 0, max: 13, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pTimbre = AUParameterTree.createParameter(withIdentifier: "timbre", name: "Acoustic Timbre", address: ParameterAddress.timbreId.rawValue, min: 0, max: 19, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pRisha = AUParameterTree.createParameter(withIdentifier: "risha", name: "Risha Position", address: ParameterAddress.rishaPosition.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pRoom = AUParameterTree.createParameter(withIdentifier: "room", name: "Room Ambience", address: ParameterAddress.roomAmbience.rawValue, min: 0, max: 0.85, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pIR = AUParameterTree.createParameter(withIdentifier: "irMix", name: "Acoustic Body IR Mix", address: ParameterAddress.irMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)

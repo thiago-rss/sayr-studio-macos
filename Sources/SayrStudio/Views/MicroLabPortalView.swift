@@ -1,24 +1,48 @@
 import Combine
 import SwiftUI
 
+private enum MicroKeyboardLayout: String, CaseIterable, Identifiable {
+    case piano24 = "24-TET"
+    case keyboard32 = "32-TET"
+    case keyboard53 = "53-TET"
+    case isomorphic = "Isomórfico"
+
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .piano24: return "pianokeys"
+        case .keyboard32: return "square.grid.3x2.fill"
+        case .keyboard53: return "square.grid.4x3.fill"
+        case .isomorphic: return "hexagon.fill"
+        }
+    }
+    var edoDivisions: Int {
+        switch self {
+        case .piano24, .isomorphic: return 24
+        case .keyboard32: return 32
+        case .keyboard53: return 53
+        }
+    }
+}
+
 private final class MicroLabPortalUI: ObservableObject {
     @Published var focusKeyboard: Bool = false
     @Published var showStaff: Bool = false
     @Published var showDeck: Bool = false
-    @Published var isomorphicMode: Bool = false
+    @Published var keyboardLayout: MicroKeyboardLayout = .piano24
     @Published var visualLabTab: Int = 0 // 0 = Polar 360°, 1 = Série Harmônica 1–16, 2 = Comparador A/B, 3 = Curva Microtonal
     @Published var activeHarmonic: Int = 0
     @Published var curveCompare24TET: Bool = false
-    @Published var pressedKeyQ: Int? = nil
+    @Published var pressedKeyId: String? = nil
 
-    func pulseKeyPress(_ q: Int) {
+    func pulseKeyPress(_ id: String) {
         withAnimation(.spring(response: 0.14, dampingFraction: 0.62)) {
-            pressedKeyQ = q
+            pressedKeyId = id
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
-            guard let self, self.pressedKeyQ == q else { return }
+            guard let self, self.pressedKeyId == id else { return }
             withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                self.pressedKeyQ = nil
+                self.pressedKeyId = nil
             }
         }
     }
@@ -138,9 +162,35 @@ struct MicroLabPortalView: View {
                         .padding(.vertical, 4)
                         .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
 
-                        togglePill(ui.isomorphicMode ? "Isomórfico" : "Piano 24-TET", icon: ui.isomorphicMode ? "hexagon.fill" : "pianokeys", active: ui.isomorphicMode, palette: p) {
-                            withAnimation(.easeInOut(duration: 0.16)) { ui.isomorphicMode.toggle() }
+                        HStack(spacing: 2) {
+                            ForEach(MicroKeyboardLayout.allCases) { mode in
+                                let active = ui.keyboardLayout == mode
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                        ui.keyboardLayout = mode
+                                        if mode == .keyboard32 {
+                                            state.customEdoDivisions = 32
+                                        } else if mode == .keyboard53 {
+                                            state.customEdoDivisions = 53
+                                        } else if state.customEdoDivisions == 32 || state.customEdoDivisions == 53 {
+                                            state.customEdoDivisions = 24
+                                        }
+                                    }
+                                } label: {
+                                    Label(mode.rawValue, systemImage: mode.icon)
+                                        .font(.system(size: 9.8, weight: active ? .bold : .medium))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4.5)
+                                        .background(Capsule().fill(active ? p.brass : Color.clear))
+                                        .foregroundStyle(active ? p.ground : p.ink)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
+                        .padding(2)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.line.opacity(0.35), lineWidth: 0.7))
+
                         togglePill("Foco Teclado", icon: "arrow.up.left.and.arrow.down.right", active: ui.focusKeyboard, palette: p) {
                             withAnimation(.easeInOut(duration: 0.16)) { ui.focusKeyboard.toggle() }
                         }
@@ -152,7 +202,7 @@ struct MicroLabPortalView: View {
 
                         legendDot("Tônica", color: p.luthier.rootGem, palette: p)
                         legendDot("Escala", color: p.accentBlue, palette: p)
-                        legendDot("¼ Tom", color: p.luthier.microGem, palette: p)
+                        legendDot(ui.keyboardLayout == .keyboard53 ? "Koma" : (ui.keyboardLayout == .keyboard32 ? "37.5¢" : "¼ Tom"), color: p.luthier.microGem, palette: p)
 
                         HStack(spacing: 5) {
                             Text(state.lastPlayedLabel)
@@ -175,12 +225,17 @@ struct MicroLabPortalView: View {
                         shadowRadius: 10
                     )
 
-                    // Borderless Sculptural 24-TET Concert Keyboard OR Isomorphic Wicki-Hayden Lattice
+                    // Borderless Sculptural Keyboards: 24-TET, 32-TET, 53-TET Holdrian & Isomorphic Wicki-Hayden
                     Group {
-                        if ui.isomorphicMode {
-                            isomorphicWickiHaydenKeyboard(palette: p, entity: entity)
-                        } else {
+                        switch ui.keyboardLayout {
+                        case .piano24:
                             sculpturalMicrotonalKeyboard(palette: p, entity: entity)
+                        case .keyboard32:
+                            sculptural32TETKeyboard(palette: p, entity: entity)
+                        case .keyboard53:
+                            sculptural53TETKeyboard(palette: p, entity: entity)
+                        case .isomorphic:
+                            isomorphicWickiHaydenKeyboard(palette: p, entity: entity)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -531,12 +586,22 @@ struct MicroLabPortalView: View {
                 SayrPopoverField("Divisão de Oitava (EDO)", palette: p) {
                     Picker("EDO", selection: Binding(
                         get: { state.customEdoDivisions },
-                        set: { state.applyEdoPreset($0) }
+                        set: { newEdo in
+                            state.applyEdoPreset(newEdo)
+                            if newEdo == 32 {
+                                ui.keyboardLayout = .keyboard32
+                            } else if newEdo == 53 {
+                                ui.keyboardLayout = .keyboard53
+                            } else if newEdo == 24 && (ui.keyboardLayout == .keyboard32 || ui.keyboardLayout == .keyboard53) {
+                                ui.keyboardLayout = .piano24
+                            }
+                        }
                     )) {
                         Text("19-EDO").tag(19)
                         Text("24-TET (Padrão)").tag(24)
                         Text("31-EDO").tag(31)
-                        Text("53-EDO").tag(53)
+                        Text("32-TET (37.5¢)").tag(32)
+                        Text("53-TET (Holdriano)").tag(53)
                     }
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
@@ -862,10 +927,10 @@ struct MicroLabPortalView: View {
                             let inScale = entity.contains(quarterToneFromRoot: rel)
                             let isRoot = rel == entity.activeRootOffsetQ
                             let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
-                            let isPressed = ui.pressedKeyQ == q
+                            let isPressed = ui.pressedKeyId == "24-\(q)"
 
                             Button {
-                                ui.pulseKeyPress(q)
+                                ui.pulseKeyPress("24-\(q)")
                                 state.playNote(quarterTone: q)
                             } label: {
                                 VStack(spacing: 4) {
@@ -956,10 +1021,10 @@ struct MicroLabPortalView: View {
                         let inScale = entity.contains(quarterToneFromRoot: rel)
                         let isRoot = rel == entity.activeRootOffsetQ
                         let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
-                        let isPressed = ui.pressedKeyQ == q
+                        let isPressed = ui.pressedKeyId == "24-\(q)"
 
                         Button {
-                            ui.pulseKeyPress(q)
+                            ui.pulseKeyPress("24-\(q)")
                             state.playNote(quarterTone: q)
                         } label: {
                             VStack {
@@ -1020,10 +1085,10 @@ struct MicroLabPortalView: View {
                         let rel = ((q - state.rootQ) % 24 + 24) % 24
                         let inScale = entity.contains(quarterToneFromRoot: rel)
                         let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
-                        let isPressed = ui.pressedKeyQ == q
+                        let isPressed = ui.pressedKeyId == "24-\(q)"
 
                         Button {
-                            ui.pulseKeyPress(q)
+                            ui.pulseKeyPress("24-\(q)")
                             state.playNote(quarterTone: q)
                         } label: {
                             VStack {
@@ -1077,8 +1142,352 @@ struct MicroLabPortalView: View {
         }
     }
 
+    // MARK: - 32-TET & 53-TET Projection + Playback Helpers
+
+    private func projectedEdoSteps(for entity: ActiveEntitySnapshot, divisions: Int) -> Set<Int> {
+        var out = Set<Int>()
+        for step24 in entity.steps24 {
+            let exactCents = Double(step24 * 50) + state.temperament.centsOffset(forRelativeQ: step24)
+            let mapped = Int(round((exactCents / 1200.0) * Double(divisions))) % divisions
+            out.insert((mapped + divisions) % divisions)
+        }
+        return out
+    }
+
+    private func playEdoStep(_ step: Int, divisions: Int, keyId: String, milestone: String? = nil) {
+        ui.pulseKeyPress(keyId)
+        let baseQ = state.microOctaveBaseQ + state.rootQ
+        let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), a4Hz: state.a4Hz)
+        let cents = (Double(step) / Double(divisions)) * 1200.0
+        let freq = rootHz * pow(2.0, cents / 1200.0)
+        state.audio.playPluck(frequencyHz: freq, velocity: 0.88)
+        let suffix = divisions == 53 ? "\(step)K" : "\(step)/32"
+        if let milestone, !milestone.isEmpty {
+            state.lastPlayedLabel = "\(milestone) · \(suffix)"
+        } else {
+            state.lastPlayedLabel = String(format: "%@ (%.0f¢)", suffix, cents)
+        }
+        state.lastPlayedHz = freq
+    }
+
+    private func milestone32Label(for step: Int) -> String? {
+        switch step {
+        case 0: return "1:1"
+        case 5: return "2ªn"
+        case 8: return "3ªm"
+        case 10: return "3ªn"
+        case 13: return "4ªJ"
+        case 16: return "√2"
+        case 19: return "5ªJ"
+        case 24: return "6ªM"
+        case 27: return "7ªh"
+        case 32: return "2:1"
+        default: return nil
+        }
+    }
+
+    private func milestone53Label(for step: Int) -> String? {
+        switch step {
+        case 0: return "Karar"
+        case 4: return "Bakiye"
+        case 5: return "K.Müc"
+        case 8: return "B.Müc"
+        case 9: return "Tanini"
+        case 14: return "3ªm"
+        case 16: return "Segâh"
+        case 17: return "3ªM"
+        case 22: return "4ª 4:3"
+        case 26: return "Trít"
+        case 31: return "5ª 3:2"
+        case 36: return "6ªm"
+        case 39: return "6ªn"
+        case 40: return "6ªM"
+        case 44: return "7ªm"
+        case 48: return "7ªM"
+        case 53: return "8ª 2:1"
+        default: return nil
+        }
+    }
+
+    /// Teclado 32-TET em Matéria dos Sonhos (37.5¢/passo · Híbrido 7-limit & 11-limit · 2 fileiras escalonadas 0–32)
+    private func sculptural32TETKeyboard(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
+        let rmsEnergy = min(1.0, Double(state.dspRmsLevel) * 2.2)
+        let activeSteps = projectedEdoSteps(for: entity, divisions: 32)
+        let evenSteps = Array(stride(from: 0, through: 32, by: 2))
+        let oddSteps = Array(stride(from: 1, through: 31, by: 2))
+
+        return VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 10)
+                    .fill(LinearGradient(colors: [p.luthier.ebonyLight, p.luthier.ebony, p.luthier.ebonyDark], startPoint: .top, endPoint: .bottom))
+                Rectangle()
+                    .fill(LinearGradient(colors: [p.accentBlue.opacity(0.65), p.brass, p.luthier.microGem, p.accentBlue.opacity(0.65)], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 2.8)
+                    .shadow(color: p.brass.opacity(0.35 + rmsEnergy * 0.45), radius: 5, y: 1)
+            }
+            .frame(height: 12)
+
+            VStack(spacing: 6) {
+                // Upper tier: 16 crystalline odd steps (1, 3, 5 ... 31) — 37.5¢ offset
+                HStack(spacing: 4) {
+                    ForEach(oddSteps, id: \.self) { step in
+                        let inScale = activeSteps.contains(step)
+                        let milestone = milestone32Label(for: step)
+                        let keyId = "32-\(step)"
+                        let isPressed = ui.pressedKeyId == keyId
+                        let cents = Double(step) * 37.5
+
+                        Button {
+                            playEdoStep(step, divisions: 32, keyId: keyId, milestone: milestone)
+                        } label: {
+                            VStack(spacing: 2) {
+                                if let milestone {
+                                    Text(milestone)
+                                        .font(.system(size: 7.5, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(p.brass)
+                                }
+                                Spacer(minLength: 0)
+                                Text("\(step)")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0xFFFDF8))
+                                Text(String(format: "%.0f¢", cents))
+                                    .font(.system(size: 7, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0xFFFDF8).opacity(0.76))
+                            }
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(
+                                ZStack(alignment: .top) {
+                                    UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 3)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: isPressed
+                                                    ? [Color(hex: 0xFFF6D6), p.brass]
+                                                    : (inScale
+                                                        ? [p.luthier.microGem, p.luthier.microGemDark]
+                                                        : [Color(hex: 0x26222B), p.luthier.ebonyDark]),
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 6, bottomTrailingRadius: 6, topTrailingRadius: 2)
+                                        .fill(LinearGradient(colors: [Color.white.opacity(inScale ? 0.34 : 0.14), Color.clear], startPoint: .top, endPoint: .bottom))
+                                        .padding(.horizontal, 2)
+                                        .padding(.top, 2)
+                                        .padding(.bottom, 10)
+                                }
+                            )
+                            .overlay(
+                                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 3)
+                                    .stroke(isPressed ? Color(hex: 0xFFFDF8) : (inScale ? p.luthier.sadaf : p.brass.opacity(milestone != nil ? 0.55 : 0.22)), lineWidth: isPressed ? 1.8 : (inScale ? 1.3 : 0.7))
+                            )
+                            .shadow(color: isPressed ? p.brass.opacity(0.55) : (inScale ? p.luthier.microGem.opacity(0.32) : .black.opacity(0.35)), radius: isPressed ? 2.5 : 4.5, y: isPressed ? 1.2 : 3.2)
+                            .scaleEffect(y: isPressed ? 0.96 : 1.0, anchor: .top)
+                            .offset(y: isPressed ? 2.2 : 0)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(maxHeight: .infinity)
+
+                // Lower tier: 17 alabaster-silk even steps (0, 2, 4 ... 32)
+                HStack(spacing: 3) {
+                    ForEach(evenSteps, id: \.self) { step in
+                        let norm = step % 32
+                        let isRoot = (step == 0 || step == 32)
+                        let inScale = isRoot || activeSteps.contains(norm)
+                        let milestone = milestone32Label(for: step)
+                        let keyId = "32-\(step)"
+                        let isPressed = ui.pressedKeyId == keyId
+                        let cents = Double(step) * 37.5
+
+                        Button {
+                            playEdoStep(step, divisions: 32, keyId: keyId, milestone: milestone)
+                        } label: {
+                            VStack(spacing: 3) {
+                                if let milestone {
+                                    Text(milestone)
+                                        .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(isRoot ? p.luthier.rootGemDark : p.brass)
+                                        .padding(.top, 5)
+                                }
+                                Spacer(minLength: 0)
+                                if inScale {
+                                    Circle()
+                                        .fill(isRoot ? p.luthier.rootGem : p.accentBlue)
+                                        .frame(width: isRoot ? 10 : 7.5, height: isRoot ? 10 : 7.5)
+                                }
+                                Text("\(step)")
+                                    .font(.system(size: 10.5, weight: isRoot ? .heavy : .bold, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0x241C14))
+                                Text(String(format: "%.0f¢", cents))
+                                    .font(.system(size: 7.5, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0x5A4C3C))
+                                    .padding(.bottom, isPressed ? 6 : 9)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(
+                                ZStack(alignment: .bottom) {
+                                    UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 3)
+                                        .fill(LinearGradient(colors: [Color(hex: 0xECE6DC), Color(hex: 0xFCF9F4), Color(hex: 0xE8DEC9)], startPoint: .top, endPoint: .bottom))
+                                    UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 0)
+                                        .fill(LinearGradient(colors: [Color.white.opacity(0.65), Color(hex: 0xC6B79F)], startPoint: .top, endPoint: .bottom))
+                                        .frame(height: isPressed ? 2.5 : 6.5)
+                                    if isPressed {
+                                        UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 3)
+                                            .fill(p.brass.opacity(0.36))
+                                    }
+                                }
+                            )
+                            .overlay(
+                                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 3)
+                                    .stroke(isPressed ? p.brass : (isRoot ? p.luthier.rootGem : (inScale ? p.accentBlue.opacity(0.65) : Color.black.opacity(0.18))), lineWidth: isPressed || isRoot ? 2.0 : (inScale ? 1.2 : 0.7))
+                            )
+                            .scaleEffect(y: isPressed ? 0.98 : 1.0, anchor: .top)
+                            .offset(y: isPressed ? 2.4 : 0)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+
+                HStack(spacing: 12) {
+                    Text("TECLADO 32-TET · 37.5¢ / PASSO (HÍBRIDO 7-LIMIT & 11-LIMIT)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundStyle(p.brass.opacity(0.88))
+                    Text("10/32 (3ª Neutra 375¢) · 13/32 (4ª 487.5¢) · 19/32 (5ª 712.5¢) · 27/32 (7ª Harmônica 1012.5¢)")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+                .padding(.top, 2)
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    /// Teclado 53-TET Holdriano (Koma Otomano-Turco · 22.6415¢/koma · 3 fileiras em terraço 0K–53K)
+    private func sculptural53TETKeyboard(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
+        let rmsEnergy = min(1.0, Double(state.dspRmsLevel) * 2.2)
+        let activeSteps = projectedEdoSteps(for: entity, divisions: 53)
+        let rows: [[Int]] = [
+            Array(0...17),
+            Array(18...35),
+            Array(36...53)
+        ]
+
+        return VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 10)
+                    .fill(LinearGradient(colors: [p.luthier.ebonyLight, p.luthier.ebony, p.luthier.ebonyDark], startPoint: .top, endPoint: .bottom))
+                Rectangle()
+                    .fill(LinearGradient(colors: [p.luthier.rootGem, p.brass, p.luthier.sadaf, p.luthier.microGem, p.luthier.rootGem], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 2.8)
+                    .shadow(color: p.brass.opacity(0.38 + rmsEnergy * 0.45), radius: 5, y: 1)
+            }
+            .frame(height: 11)
+
+            VStack(spacing: 5) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { rowIdx, rowSteps in
+                    HStack(spacing: 3) {
+                        ForEach(rowSteps, id: \.self) { koma in
+                            let norm = koma % 53
+                            let isRoot = (koma == 0 || koma == 53)
+                            let inScale = isRoot || activeSteps.contains(norm)
+                            let milestone = milestone53Label(for: koma)
+                            let isLandmark = milestone != nil
+                            let keyId = "53-\(koma)"
+                            let isPressed = ui.pressedKeyId == keyId
+                            let cents = Double(koma) * (1200.0 / 53.0)
+
+                            Button {
+                                playEdoStep(koma, divisions: 53, keyId: keyId, milestone: milestone)
+                            } label: {
+                                VStack(spacing: 1.5) {
+                                    if let milestone {
+                                        Text(milestone)
+                                            .font(.system(size: 7.0, weight: .heavy, design: .monospaced))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                            .foregroundStyle(isRoot ? Color(hex: 0xFFFDF8) : p.brass)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Text("\(koma)K")
+                                        .font(.system(size: 9.5, weight: isRoot || inScale ? .heavy : .semibold, design: .monospaced))
+                                        .foregroundStyle(
+                                            isRoot || inScale
+                                                ? Color(hex: 0xFFFDF8)
+                                                : (isLandmark ? p.ink : p.muted.opacity(0.85))
+                                        )
+                                    Text(String(format: "%.0f¢", cents))
+                                        .font(.system(size: 6.8, design: .monospaced))
+                                        .foregroundStyle(
+                                            isRoot || inScale
+                                                ? Color(hex: 0xFFFDF8).opacity(0.82)
+                                                : p.muted.opacity(0.68)
+                                        )
+                                }
+                                .padding(.vertical, 4)
+                                .padding(.horizontal, 1.5)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(
+                                                isPressed
+                                                    ? p.brass
+                                                    : (isRoot
+                                                        ? p.luthier.rootGem
+                                                        : (inScale
+                                                            ? p.luthier.microGem
+                                                            : (isLandmark
+                                                                ? p.panel.opacity(p.isLight ? 0.85 : 0.56)
+                                                                : p.panel.opacity(p.isLight ? 0.50 : 0.28))))
+                                            )
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(LinearGradient(colors: [Color.white.opacity(isRoot || inScale ? 0.22 : 0.08), Color.clear], startPoint: .top, endPoint: .center))
+                                    }
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(
+                                            isPressed ? Color(hex: 0xFFFDF8) : (isRoot ? p.brass : (inScale ? p.luthier.sadaf : (isLandmark ? p.brass.opacity(0.45) : p.line.opacity(0.28)))),
+                                            lineWidth: isPressed || isRoot ? 1.8 : (inScale ? 1.2 : 0.65)
+                                        )
+                                )
+                                .shadow(color: isPressed ? p.brass.opacity(0.55) : (inScale ? p.luthier.microGem.opacity(0.28) : Color.clear), radius: isPressed ? 4 : 3)
+                                .scaleEffect(y: isPressed ? 0.95 : 1.0, anchor: .top)
+                                .offset(y: isPressed ? 1.8 : 0)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, CGFloat(rowIdx) * 3)
+                    .frame(maxHeight: .infinity)
+                }
+
+                HStack(spacing: 12) {
+                    Text("TECLADO 53-TET HOLDRIANO (MAKAM OTOMANO-TURCO · 22.64¢ / KOMA)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundStyle(p.brass.opacity(0.88))
+                    Text("Bakiye 4K · K.Müc 5K · B.Müc 8K · Tanini 9K · Segâh 16K · 4ª (4:3) 22K · 5ª (3:2) 31K")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+                .padding(.top, 1)
+            }
+            .padding(.top, 5)
+        }
+    }
+
     private func polarDiagramView(size: CGFloat, palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+        let divisions = ui.keyboardLayout.edoDivisions
+        let projectedSet = projectedEdoSteps(for: entity, divisions: divisions)
+        let sortedProjected = projectedSet.sorted()
+
+        return TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let pulse = state.droneEnabled ? CGFloat(1.0 + 0.025 * sin(now * 2.4)) : 1.0
             Canvas { ctx, sz in
@@ -1111,37 +1520,66 @@ struct MicroLabPortalView: View {
                 let inner = Path(ellipseIn: CGRect(x: center.x - innerR, y: center.y - innerR, width: innerR * 2, height: innerR * 2))
                 ctx.stroke(inner, with: .color(p.micro.opacity(0.34)), lineWidth: 1)
 
-                // 24-TET perimeter graduation ticks (12-TET major vs 24-TET minor)
-                for tick in 0..<24 {
-                    let a = -Double.pi / 2.0 + (Double(tick) / 24.0) * 2.0 * Double.pi
-                    let isSemi = (tick % 2 == 0)
-                    let r0 = radius + (isSemi ? 2.0 : 3.5)
-                    let r1 = radius + (isSemi ? 7.5 : 5.5)
+                // Perimeter graduation ticks (adaptive to 24, 32, or 53 divisions)
+                for tick in 0..<divisions {
+                    let a = -Double.pi / 2.0 + (Double(tick) / Double(divisions)) * 2.0 * Double.pi
+                    let isMajor: Bool
+                    if divisions == 24 {
+                        isMajor = (tick % 2 == 0)
+                    } else if divisions == 32 {
+                        isMajor = (tick % 4 == 0) || milestone32Label(for: tick) != nil
+                    } else {
+                        isMajor = milestone53Label(for: tick) != nil
+                    }
+                    let r0 = radius + (isMajor ? 2.0 : 3.5)
+                    let r1 = radius + (isMajor ? 7.5 : 5.2)
                     var tp = Path()
                     tp.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
                     tp.addLine(to: CGPoint(x: center.x + cos(a) * r1, y: center.y + sin(a) * r1))
-                    ctx.stroke(tp, with: .color((isSemi ? p.brass : p.micro).opacity(isSemi ? 0.52 : 0.30)), lineWidth: isSemi ? 1.1 : 0.7)
+                    ctx.stroke(tp, with: .color((isMajor ? p.brass : p.micro).opacity(isMajor ? 0.56 : 0.28)), lineWidth: isMajor ? 1.1 : 0.65)
                 }
 
+                // Active scale polygon
                 var poly = Path()
-                for (idx, step) in entity.steps24.enumerated() {
-                    let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
-                    let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
-                    if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
+                if divisions == 24 {
+                    for (idx, step) in entity.steps24.enumerated() {
+                        let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
+                        let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+                        if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
+                    }
+                } else {
+                    for (idx, step) in sortedProjected.enumerated() {
+                        let angle = -Double.pi / 2.0 + (Double(step) / Double(divisions)) * 2.0 * Double.pi
+                        let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+                        if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
+                    }
                 }
                 poly.closeSubpath()
                 ctx.fill(poly, with: .color(p.brass.opacity(0.15)))
                 ctx.stroke(poly, with: .color(p.brass.opacity(0.88)), lineWidth: 1.7)
 
-                for step in 0..<24 {
-                    let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
+                // Degree nodes
+                for step in 0..<divisions {
+                    let angle = -Double.pi / 2.0 + (Double(step) / Double(divisions)) * 2.0 * Double.pi
                     let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
-                    let inScale = entity.contains(quarterToneFromRoot: step)
-                    let isRoot = step == entity.activeRootOffsetQ
-                    let isMicro = step % 2 != 0
-                    let pcLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step)
-                    let isPlaying = state.lastPlayedHz > 0 && state.lastPlayedLabel.hasPrefix(pcLbl)
-                    let r: CGFloat = isRoot ? 8.2 : (inScale ? 6.0 : 2.6)
+                    let inScale: Bool
+                    let isRoot: Bool
+                    let isMicro: Bool
+                    let lbl: String
+                    if divisions == 24 {
+                        inScale = entity.contains(quarterToneFromRoot: step)
+                        isRoot = step == entity.activeRootOffsetQ
+                        isMicro = step % 2 != 0
+                        lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step)
+                    } else {
+                        inScale = projectedSet.contains(step)
+                        isRoot = (step == 0)
+                        isMicro = (divisions == 32 ? step % 2 != 0 : milestone53Label(for: step) == nil)
+                        lbl = divisions == 53 ? "\(step)K" : "\(step)"
+                    }
+
+                    let isPlaying = state.lastPlayedHz > 0 && state.lastPlayedLabel.contains(lbl)
+                    let r: CGFloat = isRoot ? 8.0 : (inScale ? (divisions == 53 ? 5.0 : 5.8) : (divisions == 53 ? 1.6 : 2.3))
                     if isPlaying && inScale {
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: pt.x - 13, y: pt.y - 13, width: 26, height: 26)),
@@ -1149,7 +1587,7 @@ struct MicroLabPortalView: View {
                         )
                     }
                     let dot = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
-                    ctx.fill(dot, with: .color(isRoot ? p.luthier.rootGem : (inScale ? (isMicro ? p.luthier.microGem : p.ink) : p.muted.opacity(0.28))))
+                    ctx.fill(dot, with: .color(isRoot ? p.luthier.rootGem : (inScale ? (isMicro ? p.luthier.microGem : p.ink) : p.muted.opacity(0.24))))
                     if isRoot || isPlaying {
                         ctx.stroke(dot, with: .color(p.brass), lineWidth: 1.4)
                     }
@@ -1157,7 +1595,7 @@ struct MicroLabPortalView: View {
                     if inScale {
                         let lblPt = CGPoint(x: center.x + cos(angle) * (radius + 17), y: center.y + sin(angle) * (radius + 17))
                         ctx.draw(
-                            Text(pcLbl).font(.system(size: 9.5, weight: .bold)).foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)),
+                            Text(lbl).font(.system(size: divisions == 53 ? 8.5 : 9.5, weight: .bold)).foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)),
                             at: lblPt
                         )
                     }
@@ -1168,7 +1606,7 @@ struct MicroLabPortalView: View {
                     at: CGPoint(x: center.x, y: center.y - 7)
                 )
                 ctx.draw(
-                    Text(state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : "24-TET")
+                    Text("\(divisions)-TET")
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.muted),
                     at: CGPoint(x: center.x, y: center.y + 12)
@@ -1186,8 +1624,13 @@ struct MicroLabPortalView: View {
                         guard hypot(dx, dy) > size * 0.14 else { return }
                         var angle = atan2(dy, dx) + Double.pi / 2.0
                         if angle < 0 { angle += 2.0 * Double.pi }
-                        let step = Int(round((angle / (2.0 * Double.pi)) * 24.0)) % 24
-                        state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ + step)
+                        let step = Int(round((angle / (2.0 * Double.pi)) * Double(divisions))) % divisions
+                        if divisions == 24 {
+                            state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ + step)
+                        } else {
+                            let ms = divisions == 32 ? milestone32Label(for: step) : milestone53Label(for: step)
+                            playEdoStep(step, divisions: divisions, keyId: "\(divisions)-\(step)", milestone: ms)
+                        }
                     }
             )
         }

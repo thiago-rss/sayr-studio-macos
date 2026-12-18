@@ -18,6 +18,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
     case tanbur
     case duduk
     case persianNey
+    case concertPiano
+    case harpsichord
+    case pipeOrgan
+    case clavichord
+    case celesta
+    case harmonium
 
     public var id: String { rawValue }
 
@@ -37,6 +43,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .tanbur: return "Tanbur Turco"
         case .duduk: return "Duduk Armênio"
         case .persianNey: return "Ney Persa (Haft-Band)"
+        case .concertPiano: return "Piano de Concerto"
+        case .harpsichord: return "Cravo Barroco (8'+4')"
+        case .pipeOrgan: return "Órgão de Tubos"
+        case .clavichord: return "Clavicórdio (Tangente)"
+        case .celesta: return "Celesta / Cristal"
+        case .harmonium: return "Harmônio (Palheta)"
         }
     }
 
@@ -56,6 +68,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .tanbur: return "Tanbur"
         case .duduk: return "Duduk"
         case .persianNey: return "Ney Persa"
+        case .concertPiano: return "Piano"
+        case .harpsichord: return "Cravo"
+        case .pipeOrgan: return "Órgão"
+        case .clavichord: return "Clavicórdio"
+        case .celesta: return "Celesta"
+        case .harmonium: return "Harmônio"
         }
     }
 
@@ -75,6 +93,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .tanbur: return "waveform"
         case .duduk: return "lungs"
         case .persianNey: return "wind.circle"
+        case .concertPiano: return "pianokeys.inverse"
+        case .harpsichord: return "pianokeys"
+        case .pipeOrgan: return "music.note.house"
+        case .clavichord: return "rectangle.split.3x1"
+        case .celesta: return "sparkles"
+        case .harmonium: return "wind.snow"
         }
     }
 }
@@ -759,6 +783,30 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 510, q: 3.2, sampleRate: sampleRate)
             mode2.configure(freq: 1340, q: 3.8, sampleRate: sampleRate)
             mode3.configure(freq: 2980, q: 3.0, sampleRate: sampleRate)
+        case .concertPiano:
+            mode1.configure(freq: 115, q: 2.8, sampleRate: sampleRate)
+            mode2.configure(freq: 390, q: 3.0, sampleRate: sampleRate)
+            mode3.configure(freq: 1650, q: 2.4, sampleRate: sampleRate)
+        case .harpsichord:
+            mode1.configure(freq: 280, q: 2.8, sampleRate: sampleRate)
+            mode2.configure(freq: 1350, q: 3.4, sampleRate: sampleRate)
+            mode3.configure(freq: 3800, q: 3.0, sampleRate: sampleRate)
+        case .pipeOrgan:
+            mode1.configure(freq: 160, q: 2.4, sampleRate: sampleRate)
+            mode2.configure(freq: 680, q: 2.6, sampleRate: sampleRate)
+            mode3.configure(freq: 2200, q: 2.4, sampleRate: sampleRate)
+        case .clavichord:
+            mode1.configure(freq: 210, q: 3.2, sampleRate: sampleRate)
+            mode2.configure(freq: 760, q: 3.6, sampleRate: sampleRate)
+            mode3.configure(freq: 2450, q: 3.0, sampleRate: sampleRate)
+        case .celesta:
+            mode1.configure(freq: 420, q: 2.6, sampleRate: sampleRate)
+            mode2.configure(freq: 1680, q: 3.0, sampleRate: sampleRate)
+            mode3.configure(freq: 4200, q: 2.8, sampleRate: sampleRate)
+        case .harmonium:
+            mode1.configure(freq: 240, q: 3.0, sampleRate: sampleRate)
+            mode2.configure(freq: 820, q: 3.4, sampleRate: sampleRate)
+            mode3.configure(freq: 2100, q: 2.8, sampleRate: sampleRate)
         }
     }
 

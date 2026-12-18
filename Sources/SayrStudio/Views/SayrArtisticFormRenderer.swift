@@ -713,7 +713,7 @@ public enum SayrArtisticFormRenderer {
         )
     }
 
-    // MARK: - 4. Exact Web renderArtisticSoundboard (All 16 Post-Skeuomorphic Bodies)
+    // MARK: - 4. Abstract Dream-Matter Sculptural Soundboards (All 16 Elevated Forms)
 
     public static func drawArtisticSoundboard(
         ctx: inout GraphicsContext,
@@ -732,189 +732,270 @@ public enum SayrArtisticFormRenderer {
         let inlay = luth.inlayStripe
         let pt: (CGFloat, CGFloat) -> CGPoint = { body.pt($0, $1) }
         let sbGrad = Gradient(colors: [luth.soundboard, luth.soundboard, luth.soundboardEdge])
-        let glassBGrad = Gradient(colors: [inlay.opacity(0.34), accent.opacity(0.22), luth.ebony.opacity(0.44)])
+        let glassBGrad = Gradient(colors: [inlay.opacity(0.38), accent.opacity(0.24), luth.ebony.opacity(0.46)])
+        let nebulaWingGrad = Gradient(colors: [
+            p.accentBlue.opacity(0.24 + pulseEnergy * 0.14),
+            accent.opacity(0.22 + pulseEnergy * 0.12),
+            inlay.opacity(0.14),
+            Color.clear
+        ])
 
         var primaryD = Path()
-        var primaryOpacity: Double = 0.84
+        var primaryOpacity: Double = 0.86
         var planes: [(Path, Bool, Color?)] = [] // (path, useSoundboardGrad, strokeColor)
+        var etherealWings: [(Path, Color)] = [] // Cantilevered translucent dream-matter fins floating in negative space
         var lines: [(Path, Color, Double, Bool)] = []
         var extraCircles: [(CGPoint, CGFloat, Color, Double, Bool)] = []
+        var constellationNodes: [(CGPoint, CGFloat, Color)] = []
 
         switch opt.id {
         case "vanguarda":
+            // Neoconcrete suspended folded planes (cantilevered spatial sculpture)
             primaryD.move(to: pt(-6, -(hE * 0.96)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.42)), control1: pt(34, -(W * 1.04)), control2: pt(108, -(W * 0.92)))
-            primaryD.addLine(to: pt(farU, -(W * 0.06)))
-            primaryD.addCurve(to: pt(-6, -(hE * 0.32)), control1: pt(98, -(W * 0.24)), control2: pt(42, -(W * 0.36)))
+            primaryD.addCurve(to: pt(farU * 0.96, -(W * 0.52)), control1: pt(30, -(W * 1.12)), control2: pt(104, -(W * 1.02)))
+            primaryD.addLine(to: pt(farU, -(W * 0.10)))
+            primaryD.addCurve(to: pt(14, -(hE * 0.24)), control1: pt(102, -(W * 0.22)), control2: pt(48, -(W * 0.34)))
+            primaryD.addLine(to: pt(-6, -(hE * 0.42)))
             primaryD.closeSubpath()
-            primaryOpacity = 0.86
+            primaryOpacity = 0.88
             var p2 = Path()
-            p2.move(to: pt(18, W * 0.26)); p2.addLine(to: pt(farU, W * 0.14)); p2.addLine(to: pt(farU, W * 0.94)); p2.addLine(to: pt(46, W * 0.88)); p2.closeSubpath()
+            p2.move(to: pt(16, W * 0.24)); p2.addLine(to: pt(farU, W * 0.10)); p2.addLine(to: pt(farU * 0.94, W * 0.98)); p2.addLine(to: pt(40, W * 0.92)); p2.closeSubpath()
             planes.append((p2, false, accent))
+            // Levitating folded spatial wing
+            var w1 = Path()
+            w1.move(to: pt(44, -(W * 1.08))); w1.addLine(to: pt(farU * 1.04, -(W * 0.84))); w1.addLine(to: pt(farU * 0.86, -(W * 0.36))); w1.addLine(to: pt(26, -(W * 0.62))); w1.closeSubpath()
+            etherealWings.append((w1, inlay))
             var l1 = Path()
-            l1.move(to: pt(4, -(hE * 0.92))); l1.addCurve(to: pt(farU - 2, -(W * 0.38)), control1: pt(46, -(W * 1.00)), control2: pt(112, -(W * 0.86)))
-            lines.append((l1, accent.opacity(0.78), 1.6, false))
-            var l2 = Path()
-            l2.move(to: pt(12, W * 0.24)); l2.addLine(to: pt(farU - 2, W * 0.12))
-            lines.append((l2, inlay.opacity(0.62), 1.1, false))
+            l1.move(to: pt(2, -(hE * 0.92))); l1.addCurve(to: pt(farU - 2, -(W * 0.46)), control1: pt(46, -(W * 1.06)), control2: pt(112, -(W * 0.92)))
+            lines.append((l1, accent.opacity(0.84), 1.6, false))
+            var tension = Path()
+            tension.move(to: pt(36, -(W * 1.04))); tension.addLine(to: pt(farU * 0.82, W * 0.94))
+            lines.append((tension, inlay.opacity(0.62), 1.0, true))
+            constellationNodes.append((pt(36, -(W * 1.04)), 3.2, accent))
+            constellationNodes.append((pt(farU * 0.82, W * 0.94), 3.6, inlay))
 
         case "safavid":
+            // Split ogival dome into floating twin luminous crescent shells + Shamsa fin
             primaryD.move(to: pt(-4, -(hE * 0.92)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.42)), control1: pt(24, -(W * 1.02)), control2: pt(88, -(W * 1.04)))
-            primaryD.addLine(to: pt(farU, W * 0.42))
-            primaryD.addCurve(to: pt(-4, hE * 0.92), control1: pt(88, W * 1.04), control2: pt(24, W * 1.02))
-            primaryD.addCurve(to: pt(-4, -(hE * 0.92)), control1: pt(20, W * 0.44), control2: pt(20, -(W * 0.44)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.36)), control1: pt(22, -(W * 1.10)), control2: pt(88, -(W * 1.12)))
+            primaryD.addLine(to: pt(farU * 0.86, -(W * 0.14)))
+            primaryD.addCurve(to: pt(-4, -(hE * 0.32)), control1: pt(76, -(W * 0.56)), control2: pt(26, -(W * 0.54)))
             primaryD.closeSubpath()
+            var lowerShell = Path()
+            lowerShell.move(to: pt(-4, hE * 0.92))
+            lowerShell.addCurve(to: pt(farU, W * 0.36), control1: pt(22, W * 1.10), control2: pt(88, W * 1.12))
+            lowerShell.addLine(to: pt(farU * 0.86, W * 0.14))
+            lowerShell.addCurve(to: pt(-4, hE * 0.32), control1: pt(76, W * 0.56), control2: pt(26, W * 0.54))
+            lowerShell.closeSubpath()
+            planes.append((lowerShell, true, accent))
             for sgn: CGFloat in [-1, 1] {
-                var pl = Path()
-                pl.move(to: pt(22, sgn * W * 0.78))
-                pl.addCurve(to: pt(farU, sgn * W * 0.24), control1: pt(64, sgn * W * 0.96), control2: pt(112, sgn * W * 0.76))
-                pl.addLine(to: pt(farU, sgn * W * 0.56))
-                pl.addCurve(to: pt(22, sgn * W * 0.78), control1: pt(108, sgn * W * 0.94), control2: pt(58, sgn * W * 1.06))
-                pl.closeSubpath()
-                planes.append((pl, false, accent))
+                var fin = Path()
+                fin.move(to: pt(28, sgn * W * 0.86))
+                fin.addCurve(to: pt(farU * 1.02, sgn * W * 0.44), control1: pt(72, sgn * W * 1.16), control2: pt(118, sgn * W * 0.92))
+                fin.addCurve(to: pt(28, sgn * W * 0.86), control1: pt(104, sgn * W * 0.72), control2: pt(64, sgn * W * 0.90))
+                fin.closeSubpath()
+                etherealWings.append((fin, accent))
             }
+            constellationNodes.append((pt(farU * 0.96, 0), 3.4, accent))
 
         case "khatam":
-            primaryD.move(to: pt(-2, -(hE * 0.94)))
-            primaryD.addLine(to: pt(38, -(W * 0.94))); primaryD.addLine(to: pt(98, -(W * 1.02))); primaryD.addLine(to: pt(farU, -(W * 0.54)))
-            primaryD.addLine(to: pt(farU, W * 0.54)); primaryD.addLine(to: pt(98, W * 1.02)); primaryD.addLine(to: pt(38, W * 0.94)); primaryD.addLine(to: pt(-2, hE * 0.94))
+            // Faceted crystalline prism + levitating diamond-cut crystal shards
+            primaryD.move(to: pt(-2, -(hE * 0.92)))
+            primaryD.addLine(to: pt(34, -(W * 0.98))); primaryD.addLine(to: pt(98, -(W * 1.08))); primaryD.addLine(to: pt(farU, -(W * 0.52)))
+            primaryD.addLine(to: pt(farU * 0.90, 0))
+            primaryD.addLine(to: pt(farU, W * 0.52)); primaryD.addLine(to: pt(98, W * 1.08)); primaryD.addLine(to: pt(34, W * 0.98)); primaryD.addLine(to: pt(-2, hE * 0.92))
             primaryD.closeSubpath()
             for sgn: CGFloat in [-1, 1] {
+                var shard = Path()
+                shard.move(to: pt(44, sgn * W * 0.96)); shard.addLine(to: pt(102, sgn * W * 1.14)); shard.addLine(to: pt(farU * 1.02, sgn * W * 0.70)); shard.addLine(to: pt(84, sgn * W * 0.62)); shard.closeSubpath()
+                etherealWings.append((shard, inlay))
                 var pl = Path()
-                pl.move(to: pt(42, sgn * W * 0.86)); pl.addLine(to: pt(96, sgn * W * 0.94)); pl.addLine(to: pt(132, sgn * W * 0.62)); pl.addLine(to: pt(80, sgn * W * 0.54)); pl.closeSubpath()
+                pl.move(to: pt(40, sgn * W * 0.82)); pl.addLine(to: pt(94, sgn * W * 0.90)); pl.addLine(to: pt(128, sgn * W * 0.58)); pl.addLine(to: pt(76, sgn * W * 0.52)); pl.closeSubpath()
                 planes.append((pl, false, inlay))
+                constellationNodes.append((pt(102, sgn * W * 1.14), 2.8, inlay))
             }
 
         case "baroque":
+            // Sculpted hollow-ribbed lute volute + levitating pearlescent soundboard rib
             primaryD.move(to: pt(-6, -(hE * 0.86)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.72)), control1: pt(28, -(W * 0.82)), control2: pt(74, -(W * 1.08)))
-            primaryD.addLine(to: pt(farU, W * 0.72))
-            primaryD.addCurve(to: pt(-6, hE * 0.86), control1: pt(74, W * 1.08), control2: pt(28, W * 0.82))
+            primaryD.addCurve(to: pt(farU, -(W * 0.72)), control1: pt(26, -(W * 0.88)), control2: pt(76, -(W * 1.14)))
+            primaryD.addLine(to: pt(farU * 0.94, -(W * 0.16)))
+            primaryD.addCurve(to: pt(farU, W * 0.72), control1: pt(farU * 1.02, 0), control2: pt(farU * 0.94, W * 0.16))
+            primaryD.addCurve(to: pt(-6, hE * 0.86), control1: pt(76, W * 1.14), control2: pt(26, W * 0.88))
             primaryD.closeSubpath()
-            primaryOpacity = 0.86
+            primaryOpacity = 0.88
             for sgn: CGFloat in [-1, 1] {
+                var rib = Path()
+                rib.move(to: pt(12, sgn * W * 0.74))
+                rib.addCurve(to: pt(farU * 1.03, sgn * W * 0.68), control1: pt(62, sgn * W * 1.18), control2: pt(112, sgn * W * 1.06))
+                rib.addCurve(to: pt(12, sgn * W * 0.74), control1: pt(102, sgn * W * 0.84), control2: pt(54, sgn * W * 0.92))
+                rib.closeSubpath()
+                etherealWings.append((rib, accent))
                 var l = Path()
                 l.move(to: pt(6, sgn * hE * 0.64))
                 l.addCurve(to: pt(farU - 4, sgn * W * 0.56), control1: pt(52, sgn * W * 0.78), control2: pt(104, sgn * W * 0.84))
-                lines.append((l, inlay.opacity(0.52), 1.0, false))
+                lines.append((l, inlay.opacity(0.62), 1.1, false))
             }
 
         case "zellij":
+            // Interlocking octagonal star-portal + floating cantilevered mosaic lozenges
             primaryD.move(to: pt(-2, -(hE * 0.88)))
-            primaryD.addCurve(to: pt(118, -(W * 0.76)), control1: pt(16, -(W * 1.08)), control2: pt(78, -(W * 1.06)))
-            primaryD.addLine(to: pt(farU, -(W * 0.66))); primaryD.addLine(to: pt(farU, W * 0.66)); primaryD.addLine(to: pt(118, W * 0.76))
-            primaryD.addCurve(to: pt(-2, hE * 0.88), control1: pt(78, W * 1.06), control2: pt(16, W * 1.08))
+            primaryD.addCurve(to: pt(116, -(W * 0.78)), control1: pt(16, -(W * 1.12)), control2: pt(76, -(W * 1.10)))
+            primaryD.addLine(to: pt(farU, -(W * 0.64))); primaryD.addLine(to: pt(farU, W * 0.64)); primaryD.addLine(to: pt(116, W * 0.78))
+            primaryD.addCurve(to: pt(-2, hE * 0.88), control1: pt(76, W * 1.10), control2: pt(16, W * 1.12))
             primaryD.closeSubpath()
             for sgn: CGFloat in [-1, 1] {
                 var pl = Path()
-                pl.move(to: pt(24, sgn * W * 0.92)); pl.addLine(to: pt(72, sgn * W * 0.98)); pl.addLine(to: pt(102, sgn * W * 0.78)); pl.addLine(to: pt(54, sgn * W * 0.72)); pl.closeSubpath()
+                pl.move(to: pt(24, sgn * W * 0.94)); pl.addLine(to: pt(74, sgn * W * 1.06)); pl.addLine(to: pt(108, sgn * W * 0.82)); pl.addLine(to: pt(54, sgn * W * 0.72)); pl.closeSubpath()
                 planes.append((pl, false, accent))
+                var wing = Path()
+                wing.move(to: pt(88, sgn * W * 1.06)); wing.addLine(to: pt(farU * 1.02, sgn * W * 0.88)); wing.addLine(to: pt(farU * 0.94, sgn * W * 0.62)); wing.addLine(to: pt(78, sgn * W * 0.80)); wing.closeSubpath()
+                etherealWings.append((wing, inlay))
+                constellationNodes.append((pt(74, sgn * W * 1.06), 2.8, accent))
             }
 
         case "tezhip":
+            // Illuminated tulip-crown silhouette + levitating gilded Rumi scroll wings
             primaryD.move(to: pt(-4, -(hE * 0.90)))
-            primaryD.addCurve(to: pt(126, -(W * 0.98)), control1: pt(34, -(W * 1.04)), control2: pt(86, -(W * 0.90)))
-            primaryD.addLine(to: pt(farU, -(W * 0.48))); primaryD.addLine(to: pt(farU, W * 0.48)); primaryD.addLine(to: pt(126, W * 0.98))
-            primaryD.addCurve(to: pt(-4, hE * 0.90), control1: pt(86, W * 0.90), control2: pt(34, W * 1.04))
+            primaryD.addCurve(to: pt(124, -(W * 1.02)), control1: pt(34, -(W * 1.10)), control2: pt(86, -(W * 0.92)))
+            primaryD.addLine(to: pt(farU, -(W * 0.46))); primaryD.addLine(to: pt(farU, W * 0.46)); primaryD.addLine(to: pt(124, W * 1.02))
+            primaryD.addCurve(to: pt(-4, hE * 0.90), control1: pt(86, W * 0.92), control2: pt(34, W * 1.10))
             primaryD.closeSubpath()
             for sgn: CGFloat in [-1, 1] {
+                var rumi = Path()
+                rumi.move(to: pt(18, sgn * W * 0.82))
+                rumi.addCurve(to: pt(farU * 1.04, sgn * W * 0.74), control1: pt(64, sgn * W * 1.18), control2: pt(116, sgn * W * 1.06))
+                rumi.addCurve(to: pt(18, sgn * W * 0.82), control1: pt(106, sgn * W * 0.82), control2: pt(60, sgn * W * 0.94))
+                rumi.closeSubpath()
+                etherealWings.append((rumi, accent))
                 var l = Path()
                 l.move(to: pt(14, sgn * W * 0.74))
-                l.addCurve(to: pt(farU - 4, sgn * W * 0.52), control1: pt(58, sgn * W * 0.92), control2: pt(98, sgn * W * 0.68))
-                lines.append((l, accent.opacity(0.64), 1.2, false))
+                l.addCurve(to: pt(farU - 4, sgn * W * 0.52), control1: pt(58, sgn * W * 0.94), control2: pt(98, sgn * W * 0.68))
+                lines.append((l, accent.opacity(0.72), 1.3, false))
             }
 
         case "kufic":
-            primaryD.move(to: pt(2, -(W * 0.88))); primaryD.addLine(to: pt(farU, -(W * 0.88))); primaryD.addLine(to: pt(farU, W * 0.88))
-            primaryD.addLine(to: pt(2, W * 0.88)); primaryD.addLine(to: pt(2, W * 0.54)); primaryD.addLine(to: pt(28, W * 0.54))
-            primaryD.addLine(to: pt(28, -(W * 0.54))); primaryD.addLine(to: pt(2, -(W * 0.54))); primaryD.closeSubpath()
-            primaryOpacity = 0.78
+            // Monumental orthogonal monolith portal + floating cantilevered lintel bars
+            primaryD.move(to: pt(2, -(W * 0.90))); primaryD.addLine(to: pt(farU, -(W * 0.90))); primaryD.addLine(to: pt(farU, -(W * 0.42)))
+            primaryD.addLine(to: pt(32, -(W * 0.42))); primaryD.addLine(to: pt(32, W * 0.42)); primaryD.addLine(to: pt(farU, W * 0.42))
+            primaryD.addLine(to: pt(farU, W * 0.90)); primaryD.addLine(to: pt(2, W * 0.90)); primaryD.closeSubpath()
+            primaryOpacity = 0.82
             for sgn: CGFloat in [-1, 1] {
+                var lintel = Path()
+                lintel.move(to: pt(24, sgn * W * 1.08)); lintel.addLine(to: pt(farU * 1.02, sgn * W * 1.08)); lintel.addLine(to: pt(farU * 1.02, sgn * W * 0.94)); lintel.addLine(to: pt(24, sgn * W * 0.94)); lintel.closeSubpath()
+                etherealWings.append((lintel, accent))
                 var pl = Path()
-                pl.move(to: pt(38, sgn * W * 0.78)); pl.addLine(to: pt(farU - 8, sgn * W * 0.78)); pl.addLine(to: pt(farU - 8, sgn * W * 0.56)); pl.addLine(to: pt(38, sgn * W * 0.56)); pl.closeSubpath()
+                pl.move(to: pt(42, sgn * W * 0.78)); pl.addLine(to: pt(farU - 6, sgn * W * 0.78)); pl.addLine(to: pt(farU - 6, sgn * W * 0.54)); pl.addLine(to: pt(42, sgn * W * 0.54)); pl.closeSubpath()
                 planes.append((pl, false, accent))
             }
 
         case "bauhaus":
-            primaryD.move(to: pt(10, -(W * 0.92)))
-            primaryD.addQuadCurve(to: pt(farU, W * 0.20), control: pt(45, W * 0.05))
-            primaryD.addLine(to: pt(farU, -(W * 0.92))); primaryD.closeSubpath()
-            primaryOpacity = 0.74
+            // Constructivist intersecting primary arc + floating cantilevered triangle + golden ring
+            primaryD.move(to: pt(8, -(W * 0.96)))
+            primaryD.addQuadCurve(to: pt(farU, W * 0.18), control: pt(44, W * 0.04))
+            primaryD.addLine(to: pt(farU, -(W * 0.96))); primaryD.closeSubpath()
+            primaryOpacity = 0.78
             var p2 = Path()
-            p2.move(to: pt(26, W * 0.34))
-            p2.addCurve(to: pt(farU, W * 0.88), control1: pt(68, W * 0.16), control2: pt(122, W * 0.38))
-            p2.addLine(to: pt(48, W * 0.96))
-            p2.addCurve(to: pt(26, W * 0.34), control1: pt(18, W * 0.84), control2: pt(10, W * 0.52))
+            p2.move(to: pt(24, W * 0.32))
+            p2.addCurve(to: pt(farU, W * 0.92), control1: pt(68, W * 0.14), control2: pt(122, W * 0.36))
+            p2.addLine(to: pt(46, W * 1.02))
+            p2.addCurve(to: pt(24, W * 0.32), control1: pt(16, W * 0.88), control2: pt(8, W * 0.54))
             p2.closeSubpath()
             planes.append((p2, false, accent))
-            extraCircles.append((pt(52, -(W * 0.56)), 22, accent.opacity(0.68), 1.4, false))
+            var triWing = Path()
+            triWing.move(to: pt(18, -(W * 1.08))); triWing.addLine(to: pt(farU * 0.84, -(W * 1.08))); triWing.addLine(to: pt(farU * 0.52, -(W * 0.44))); triWing.closeSubpath()
+            etherealWings.append((triWing, inlay))
+            extraCircles.append((pt(52, -(W * 0.56)), 24, accent.opacity(0.76), 1.5, false))
+            constellationNodes.append((pt(52, -(W * 0.56)), 3.6, accent))
 
         case "ukiyoe":
-            primaryD.move(to: pt(4, -(W * 0.78)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.54)), control1: pt(44, -(W * 1.04)), control2: pt(102, -(W * 0.90)))
-            primaryD.addLine(to: pt(farU, -(W * 0.12)))
-            primaryD.addCurve(to: pt(4, -(W * 0.78)), control1: pt(98, -(W * 0.42)), control2: pt(46, -(W * 0.52)))
+            // Dramatic Sumi-e negative-space split wave + floating gold-leaf Kintsugi river + moonlit mist fin
+            primaryD.move(to: pt(2, -(W * 0.82)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.54)), control1: pt(42, -(W * 1.12)), control2: pt(104, -(W * 0.96)))
+            primaryD.addLine(to: pt(farU, -(W * 0.10)))
+            primaryD.addCurve(to: pt(2, -(W * 0.82)), control1: pt(96, -(W * 0.42)), control2: pt(46, -(W * 0.52)))
             primaryD.closeSubpath()
             var p2 = Path()
-            p2.move(to: pt(22, W * 0.84))
-            p2.addCurve(to: pt(farU, W * 0.56), control1: pt(58, W * 0.46), control2: pt(106, W * 0.36))
-            p2.addLine(to: pt(farU, W * 0.96))
-            p2.addCurve(to: pt(22, W * 0.84), control1: pt(104, W * 0.94), control2: pt(60, W * 0.96))
+            p2.move(to: pt(20, W * 0.88))
+            p2.addCurve(to: pt(farU, W * 0.54), control1: pt(58, W * 0.44), control2: pt(106, W * 0.34))
+            p2.addLine(to: pt(farU, W * 1.00))
+            p2.addCurve(to: pt(20, W * 0.88), control1: pt(104, W * 1.00), control2: pt(60, W * 1.02))
             p2.closeSubpath()
             planes.append((p2, false, accent))
+            var mistFin = Path()
+            mistFin.move(to: pt(36, -(W * 0.12)))
+            mistFin.addCurve(to: pt(farU * 1.04, W * 0.28), control1: pt(76, -(W * 0.28)), control2: pt(118, W * 0.04))
+            mistFin.addCurve(to: pt(36, -(W * 0.12)), control1: pt(110, W * 0.24), control2: pt(68, 0))
+            mistFin.closeSubpath()
+            etherealWings.append((mistFin, Color(hex: 0xEAB949)))
             var kintsugi = Path()
-            kintsugi.move(to: pt(12, -(W * 0.72)))
+            kintsugi.move(to: pt(10, -(W * 0.74)))
             kintsugi.addCurve(to: pt(96, W * 0.24), control1: pt(48, -(W * 0.46)), control2: pt(68, -10))
-            kintsugi.addQuadCurve(to: pt(farU - 4, W * 0.74), control: pt(132, W * 0.58))
-            lines.append((kintsugi, Color(hex: 0xEAB949, alpha: 0.86), 1.8, false))
+            kintsugi.addQuadCurve(to: pt(farU - 2, W * 0.78), control: pt(132, W * 0.58))
+            lines.append((kintsugi, Color(hex: 0xEAB949, alpha: 0.92), 2.0, false))
 
         case "artnouveau":
+            // Sinuous whiplash S-spiral stained-glass wing + levitating iridescent opal lobe
             primaryD.move(to: pt(-4, -(hE * 0.88)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.46)), control1: pt(22, -(W * 1.06)), control2: pt(92, -(W * 1.00)))
-            primaryD.addCurve(to: pt(28, -(W * 0.16)), control1: pt(112, -(W * 0.08)), control2: pt(68, W * 0.14))
+            primaryD.addCurve(to: pt(farU, -(W * 0.48)), control1: pt(22, -(W * 1.12)), control2: pt(94, -(W * 1.06)))
+            primaryD.addCurve(to: pt(26, -(W * 0.14)), control1: pt(114, -(W * 0.06)), control2: pt(68, W * 0.16))
             primaryD.addCurve(to: pt(-4, -(hE * 0.88)), control1: pt(8, -(W * 0.32)), control2: pt(0, -(hE * 0.58)))
             primaryD.closeSubpath()
             var p2 = Path()
-            p2.move(to: pt(26, W * 0.58))
-            p2.addCurve(to: pt(farU, W * 0.64), control1: pt(64, W * 0.94), control2: pt(114, W * 0.92))
-            p2.addCurve(to: pt(26, W * 0.58), control1: pt(112, W * 0.72), control2: pt(66, W * 0.64))
+            p2.move(to: pt(24, W * 0.56))
+            p2.addCurve(to: pt(farU, W * 0.66), control1: pt(64, W * 1.02), control2: pt(116, W * 0.98))
+            p2.addCurve(to: pt(24, W * 0.56), control1: pt(112, W * 0.72), control2: pt(66, W * 0.64))
             p2.closeSubpath()
             planes.append((p2, false, accent))
+            var opalLobe = Path()
+            opalLobe.move(to: pt(42, -(W * 1.08)))
+            opalLobe.addCurve(to: pt(farU * 1.04, -(W * 0.14)), control1: pt(98, -(W * 1.16)), control2: pt(farU * 1.06, -(W * 0.64)))
+            opalLobe.addCurve(to: pt(42, -(W * 1.08)), control1: pt(114, -(W * 0.56)), control2: pt(76, -(W * 0.88)))
+            opalLobe.closeSubpath()
+            etherealWings.append((opalLobe, inlay))
 
         case "egyptian":
+            // Winged solar horizon + cantilevered Usekh collar arcs + floating alabaster feather-planes
             primaryD.move(to: pt(4, -(hE * 0.78)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.78)), control1: pt(38, -(W * 1.04)), control2: pt(104, -(W * 0.98)))
-            primaryD.addLine(to: pt(farU, -(W * 0.32)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.80)), control1: pt(38, -(W * 1.10)), control2: pt(104, -(W * 1.04)))
+            primaryD.addLine(to: pt(farU, -(W * 0.30)))
             primaryD.addCurve(to: pt(4, -(hE * 0.78)), control1: pt(96, -(W * 0.44)), control2: pt(44, -(W * 0.50)))
             primaryD.closeSubpath()
             var wingB = Path()
             wingB.move(to: pt(4, hE * 0.78))
-            wingB.addCurve(to: pt(farU, W * 0.78), control1: pt(38, W * 1.04), control2: pt(104, W * 0.98))
-            wingB.addLine(to: pt(farU, W * 0.32))
+            wingB.addCurve(to: pt(farU, W * 0.80), control1: pt(38, W * 1.10), control2: pt(104, W * 1.04))
+            wingB.addLine(to: pt(farU, W * 0.30))
             wingB.addCurve(to: pt(4, hE * 0.78), control1: pt(96, W * 0.44), control2: pt(44, W * 0.50))
             wingB.closeSubpath()
             planes.append((wingB, true, accent))
             for sgn: CGFloat in [-1, 1] {
+                var feather = Path()
+                feather.move(to: pt(30, sgn * W * 0.96))
+                feather.addCurve(to: pt(farU * 1.04, sgn * W * 0.94), control1: pt(72, sgn * W * 1.18), control2: pt(116, sgn * W * 1.14))
+                feather.addLine(to: pt(farU * 0.98, sgn * W * 0.78))
+                feather.addCurve(to: pt(30, sgn * W * 0.96), control1: pt(108, sgn * W * 0.96), control2: pt(66, sgn * W * 0.98))
+                feather.closeSubpath()
+                etherealWings.append((feather, accent))
                 for r: CGFloat in [0.54, 0.72, 0.88] {
                     var pl = Path()
                     pl.move(to: pt(18, sgn * hE * 0.82))
                     pl.addCurve(to: pt(farU - 2, sgn * W * (r - 0.14)), control1: pt(54, sgn * W * r), control2: pt(104, sgn * W * (r - 0.04)))
-                    lines.append((pl, accent.opacity(0.52), 0.95, false))
+                    lines.append((pl, accent.opacity(0.58), 0.95, false))
                 }
             }
 
         case "artdeco":
-            primaryD.move(to: pt(12, -(W * 0.84)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.82)), control1: pt(64, -(W * 1.02)), control2: pt(118, -(W * 0.96)))
+            // Multi-blade sunburst streamline louver fins + brushed brass speedlines
+            primaryD.move(to: pt(10, -(W * 0.86)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.84)), control1: pt(64, -(W * 1.08)), control2: pt(118, -(W * 1.02)))
             primaryD.addLine(to: pt(farU, -(W * 0.44)))
-            primaryD.addCurve(to: pt(12, -(W * 0.84)), control1: pt(112, -(W * 0.58)), control2: pt(64, -(W * 0.62)))
+            primaryD.addCurve(to: pt(10, -(W * 0.86)), control1: pt(112, -(W * 0.58)), control2: pt(64, -(W * 0.62)))
             primaryD.closeSubpath()
             var pBot = Path()
-            pBot.move(to: pt(12, W * 0.84))
-            pBot.addCurve(to: pt(farU, W * 0.82), control1: pt(64, W * 1.02), control2: pt(118, W * 0.96))
+            pBot.move(to: pt(10, W * 0.86))
+            pBot.addCurve(to: pt(farU, W * 0.84), control1: pt(64, W * 1.08), control2: pt(118, W * 1.02))
             pBot.addLine(to: pt(farU, W * 0.44))
-            pBot.addCurve(to: pt(12, W * 0.84), control1: pt(112, W * 0.58), control2: pt(64, W * 0.62))
+            pBot.addCurve(to: pt(10, W * 0.86), control1: pt(112, W * 0.58), control2: pt(64, W * 0.62))
             pBot.closeSubpath()
             planes.append((pBot, true, accent))
             var pMid = Path()
@@ -925,97 +1006,168 @@ public enum SayrArtisticFormRenderer {
             pMid.addCurve(to: pt(34, -(W * 0.42)), control1: pt(54, 0), control2: pt(54, 0))
             pMid.closeSubpath()
             planes.append((pMid, false, inlay))
+            for sgn: CGFloat in [-1, 1] {
+                var blade = Path()
+                blade.move(to: pt(36, sgn * W * 1.02)); blade.addLine(to: pt(farU * 1.04, sgn * W * 0.98)); blade.addLine(to: pt(farU * 0.98, sgn * W * 0.86)); blade.addLine(to: pt(48, sgn * W * 0.90)); blade.closeSubpath()
+                etherealWings.append((blade, accent))
+            }
 
         case "african":
-            primaryD.move(to: pt(8, -(W * 0.72)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.64)), control1: pt(46, -(W * 1.04)), control2: pt(108, -(W * 0.96)))
+            // Opposing carved negative-space totemic crescents + levitating sculptural mask-wing
+            primaryD.move(to: pt(6, -(W * 0.74)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.66)), control1: pt(46, -(W * 1.10)), control2: pt(108, -(W * 1.02)))
             primaryD.addCurve(to: pt(24, -(W * 0.28)), control1: pt(106, -(W * 0.66)), control2: pt(58, -(W * 0.64)))
-            primaryD.addCurve(to: pt(8, -(W * 0.72)), control1: pt(12, -(W * 0.44)), control2: pt(8, -(W * 0.58)))
+            primaryD.addCurve(to: pt(6, -(W * 0.74)), control1: pt(12, -(W * 0.44)), control2: pt(6, -(W * 0.58)))
             primaryD.closeSubpath()
-            primaryOpacity = 0.86
+            primaryOpacity = 0.88
             var pBot = Path()
-            pBot.move(to: pt(8, W * 0.72))
-            pBot.addCurve(to: pt(farU, W * 0.64), control1: pt(46, W * 1.04), control2: pt(108, W * 0.96))
+            pBot.move(to: pt(6, W * 0.74))
+            pBot.addCurve(to: pt(farU, W * 0.66), control1: pt(46, W * 1.10), control2: pt(108, W * 1.02))
             pBot.addCurve(to: pt(24, W * 0.28), control1: pt(106, W * 0.66), control2: pt(58, W * 0.64))
-            pBot.addCurve(to: pt(8, W * 0.72), control1: pt(12, W * 0.44), control2: pt(8, W * 0.58))
+            pBot.addCurve(to: pt(6, W * 0.74), control1: pt(12, W * 0.44), control2: pt(6, W * 0.58))
             pBot.closeSubpath()
             planes.append((pBot, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var horn = Path()
+                horn.move(to: pt(34, sgn * W * 0.96))
+                horn.addCurve(to: pt(farU * 1.02, sgn * W * 0.86), control1: pt(76, sgn * W * 1.18), control2: pt(118, sgn * W * 1.08))
+                horn.addCurve(to: pt(34, sgn * W * 0.96), control1: pt(104, sgn * W * 0.88), control2: pt(68, sgn * W * 0.92))
+                horn.closeSubpath()
+                etherealWings.append((horn, inlay))
+                var scar = Path()
+                scar.move(to: pt(22, sgn * W * 0.54)); scar.addQuadCurve(to: pt(farU * 0.88, sgn * W * 0.52), control: pt(farU * 0.52, sgn * W * 0.74))
+                lines.append((scar, inlay.opacity(0.54), 1.1, true))
+            }
 
         case "iznik":
-            primaryD.move(to: pt(6, -(hE * 0.76)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.44)), control1: pt(42, -(W * 1.02)), control2: pt(108, -(W * 0.94)))
-            primaryD.addCurve(to: pt(6, -(hE * 0.76)), control1: pt(106, -(W * 0.56)), control2: pt(52, -(W * 0.48)))
+            // Sweeping asymmetrical Saz-leaf cantilevered plume + translucent turquoise-silk secondary petal
+            primaryD.move(to: pt(4, -(hE * 0.76)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.42)), control1: pt(40, -(W * 1.10)), control2: pt(108, -(W * 1.02)))
+            primaryD.addCurve(to: pt(4, -(hE * 0.76)), control1: pt(106, -(W * 0.54)), control2: pt(52, -(W * 0.46)))
             primaryD.closeSubpath()
             var pBot = Path()
-            pBot.move(to: pt(6, hE * 0.76))
-            pBot.addCurve(to: pt(farU, W * 0.44), control1: pt(42, W * 1.02), control2: pt(108, W * 0.94))
-            pBot.addCurve(to: pt(6, hE * 0.76), control1: pt(106, W * 0.56), control2: pt(52, W * 0.48))
+            pBot.move(to: pt(4, hE * 0.76))
+            pBot.addCurve(to: pt(farU, W * 0.42), control1: pt(40, W * 1.10), control2: pt(108, W * 1.02))
+            pBot.addCurve(to: pt(4, hE * 0.76), control1: pt(106, W * 0.54), control2: pt(52, W * 0.46))
             pBot.closeSubpath()
             planes.append((pBot, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var saz = Path()
+                saz.move(to: pt(32, sgn * W * 0.84))
+                saz.addCurve(to: pt(farU * 1.05, sgn * W * 0.68), control1: pt(76, sgn * W * 1.18), control2: pt(124, sgn * W * 1.02))
+                saz.addCurve(to: pt(32, sgn * W * 0.84), control1: pt(106, sgn * W * 0.72), control2: pt(64, sgn * W * 0.78))
+                saz.closeSubpath()
+                etherealWings.append((saz, p.accentBlue))
+            }
 
         case "mesopotamia":
-            primaryD.move(to: pt(16, -(W * 0.94)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.34)), control1: pt(78, -(W * 1.00)), control2: pt(126, -(W * 0.70)))
+            // Stepped floating ziggurat resonance terraces (3 cantilevered tiers with air gaps)
+            primaryD.move(to: pt(14, -(W * 0.96)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.34)), control1: pt(78, -(W * 1.06)), control2: pt(126, -(W * 0.74)))
             primaryD.addLine(to: pt(farU, -(W * 0.08)))
-            primaryD.addCurve(to: pt(16, -(W * 0.58)), control1: pt(118, -(W * 0.40)), control2: pt(72, -(W * 0.64)))
+            primaryD.addCurve(to: pt(14, -(W * 0.58)), control1: pt(118, -(W * 0.40)), control2: pt(72, -(W * 0.64)))
             primaryD.closeSubpath()
             var pBot = Path()
-            pBot.move(to: pt(16, W * 0.94))
-            pBot.addCurve(to: pt(farU, W * 0.34), control1: pt(78, W * 1.00), control2: pt(126, W * 0.70))
+            pBot.move(to: pt(14, W * 0.96))
+            pBot.addCurve(to: pt(farU, W * 0.34), control1: pt(78, W * 1.06), control2: pt(126, W * 0.74))
             pBot.addLine(to: pt(farU, W * 0.08))
-            pBot.addCurve(to: pt(16, W * 0.58), control1: pt(118, W * 0.40), control2: pt(72, W * 0.64))
+            pBot.addCurve(to: pt(14, W * 0.58), control1: pt(118, W * 0.40), control2: pt(72, W * 0.64))
             pBot.closeSubpath()
             planes.append((pBot, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var tier = Path()
+                tier.move(to: pt(38, sgn * W * 1.08))
+                tier.addCurve(to: pt(farU * 1.02, sgn * W * 0.64), control1: pt(88, sgn * W * 1.14), control2: pt(128, sgn * W * 0.92))
+                tier.addLine(to: pt(farU * 0.96, sgn * W * 0.52))
+                tier.addCurve(to: pt(38, sgn * W * 0.96), control1: pt(116, sgn * W * 0.80), control2: pt(78, sgn * W * 0.98))
+                tier.closeSubpath()
+                etherealWings.append((tier, accent))
+            }
 
-        default: // arabesque
-            primaryD.move(to: pt(6, -(W * 0.88)))
-            primaryD.addCurve(to: pt(farU, -(W * 0.24)), control1: pt(56, -(W * 1.04)), control2: pt(118, -(W * 0.78)))
-            primaryD.addCurve(to: pt(18, -(W * 0.36)), control1: pt(112, -(W * 0.46)), control2: pt(64, -(W * 0.56)))
-            primaryD.addCurve(to: pt(6, -(W * 0.88)), control1: pt(10, -(W * 0.56)), control2: pt(6, -(W * 0.72)))
+        default: // arabesque — Astrolabe Orbital Sculpture
+            primaryD.move(to: pt(4, -(W * 0.90)))
+            primaryD.addCurve(to: pt(farU, -(W * 0.22)), control1: pt(56, -(W * 1.10)), control2: pt(118, -(W * 0.84)))
+            primaryD.addCurve(to: pt(18, -(W * 0.34)), control1: pt(112, -(W * 0.44)), control2: pt(64, -(W * 0.56)))
+            primaryD.addCurve(to: pt(4, -(W * 0.90)), control1: pt(10, -(W * 0.56)), control2: pt(4, -(W * 0.72)))
             primaryD.closeSubpath()
-            primaryOpacity = 0.86
+            primaryOpacity = 0.88
             var pBot = Path()
-            pBot.move(to: pt(22, W * 0.86))
-            pBot.addCurve(to: pt(farU, W * 0.36), control1: pt(68, W * 1.02), control2: pt(122, W * 0.84))
-            pBot.addCurve(to: pt(30, W * 0.38), control1: pt(114, W * 0.54), control2: pt(70, W * 0.58))
-            pBot.addCurve(to: pt(22, W * 0.86), control1: pt(24, W * 0.56), control2: pt(22, W * 0.72))
+            pBot.move(to: pt(20, W * 0.88))
+            pBot.addCurve(to: pt(farU, W * 0.34), control1: pt(68, W * 1.08), control2: pt(122, W * 0.88))
+            pBot.addCurve(to: pt(30, W * 0.36), control1: pt(114, W * 0.54), control2: pt(70, W * 0.58))
+            pBot.addCurve(to: pt(20, W * 0.88), control1: pt(24, W * 0.56), control2: pt(20, W * 0.72))
             pBot.closeSubpath()
             planes.append((pBot, false, accent))
-            extraCircles.append((pt(body.rosetteU, 0), W * 0.68, accent.opacity(0.42), 0.95, true))
+            var orbitalWing = Path()
+            orbitalWing.move(to: pt(38, -(W * 1.08)))
+            orbitalWing.addCurve(to: pt(farU * 1.04, -(W * 0.54)), control1: pt(88, -(W * 1.18)), control2: pt(132, -(W * 0.94)))
+            orbitalWing.addCurve(to: pt(38, -(W * 1.08)), control1: pt(118, -(W * 0.78)), control2: pt(78, -(W * 0.96)))
+            orbitalWing.closeSubpath()
+            etherealWings.append((orbitalWing, inlay))
+            extraCircles.append((pt(body.rosetteU, 0), W * 0.74, accent.opacity(0.48), 1.05, true))
+            extraCircles.append((pt(body.rosetteU + 12, -4), W * 0.96, inlay.opacity(0.30), 0.85, false))
+            constellationNodes.append((pt(body.rosetteU + W * 0.68, -(W * 0.28)), 3.2, accent))
+            constellationNodes.append((pt(body.rosetteU - W * 0.54, W * 0.52), 2.8, inlay))
         }
 
-        // Ethereal grounded aura shadow beneath primary dream-matter body
+        // 0. Volumetric dream-matter ambient under-aura radiating behind the floating sculpture
+        let portalCenter = pt(body.rosetteU, 0)
+        let haloR = max(farU, W) * (1.16 + CGFloat(pulseEnergy) * 0.14)
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: portalCenter.x - haloR, y: portalCenter.y - haloR, width: haloR * 2, height: haloR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [
+                    accent.opacity(0.14 + pulseEnergy * 0.16),
+                    p.accentBlue.opacity(0.08 + pulseEnergy * 0.10),
+                    Color.clear
+                ]),
+                center: portalCenter,
+                startRadius: 12,
+                endRadius: haloR
+            )
+        )
+
+        // 1. Cantilevered translucent dream-matter outer wings (levitating in negative space with parallax)
+        for (wing, rimColor) in etherealWings {
+            ctx.drawLayer { wShadow in
+                wShadow.translateBy(x: 2.5, y: 6.0)
+                wShadow.fill(wing, with: .color(Color.black.opacity(0.18)))
+            }
+            ctx.fill(wing, with: .linearGradient(nebulaWingGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
+            ctx.stroke(wing, with: .color(rimColor.opacity(0.62 + pulseEnergy * 0.28)), lineWidth: 1.05)
+            ctx.stroke(wing, with: .color(Color.white.opacity(0.24)), lineWidth: 0.55)
+        }
+
+        // 2. Grounded contact shadow beneath primary dream-matter body
         ctx.drawLayer { shadowLayer in
             shadowLayer.translateBy(x: 2.0, y: 5.5)
-            shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.32)))
+            shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.34)))
         }
 
-        // Fill primary sculptural body in dream-matter nebular silk lacquer + luminous caustic filaments
+        // 3. Primary sculptural body in dream-matter nebular silk lacquer + luminous caustic filaments
         ctx.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
         ctx.drawLayer { dreamLayer in
             dreamLayer.clip(to: primaryD)
-            // Radial luminous heart radiating from the acoustic portal across the body
-            let portalPt = pt(body.rosetteU, 0)
             let auraR = max(farU, W) * 1.18
             dreamLayer.fill(
-                Path(ellipseIn: CGRect(x: portalPt.x - auraR, y: portalPt.y - auraR, width: auraR * 2, height: auraR * 2)),
+                Path(ellipseIn: CGRect(x: portalCenter.x - auraR, y: portalCenter.y - auraR, width: auraR * 2, height: auraR * 2)),
                 with: .radialGradient(
                     Gradient(colors: [
-                        accent.opacity(0.24 + pulseEnergy * 0.22),
-                        inlay.opacity(0.10 + pulseEnergy * 0.08),
-                        p.accentBlue.opacity(0.08),
+                        accent.opacity(0.26 + pulseEnergy * 0.24),
+                        inlay.opacity(0.12 + pulseEnergy * 0.10),
+                        p.accentBlue.opacity(0.10),
                         Color.clear
                     ]),
-                    center: portalPt,
+                    center: portalCenter,
                     startRadius: 8,
                     endRadius: auraR
                 )
             )
-            // Flowing dream-silk harmonic currents (abstracted beyond literal wood grain)
+            // Flowing dream-silk harmonic currents
             for idx in stride(from: -8, through: 8, by: 2) {
                 let frac = CGFloat(idx) / 9.0
                 let vPos = frac * W * 0.92
-                let wave = CGFloat(sin(Double(idx) * 0.95)) * 11.0
+                let wave = CGFloat(sin(Double(idx) * 0.95)) * 11.5
                 var silk = Path()
                 silk.move(to: pt(-8, vPos))
                 silk.addCurve(
@@ -1026,28 +1178,28 @@ public enum SayrArtisticFormRenderer {
                 let isLuminous = (idx % 4 == 0)
                 dreamLayer.stroke(
                     silk,
-                    with: .color((isLuminous ? inlay : Color.white).opacity(isLuminous ? (0.16 + pulseEnergy * 0.14) : 0.07)),
-                    lineWidth: isLuminous ? 1.35 : 0.75
+                    with: .color((isLuminous ? inlay : Color.white).opacity(isLuminous ? (0.18 + pulseEnergy * 0.16) : 0.08)),
+                    lineWidth: isLuminous ? 1.4 : 0.75
                 )
             }
             // Diagonal pearlescent satin sheen
             dreamLayer.fill(
                 primaryD,
                 with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.20), inlay.opacity(0.06), Color.clear, Color.black.opacity(0.22)]),
+                    Gradient(colors: [Color.white.opacity(0.22), inlay.opacity(0.08), Color.clear, Color.black.opacity(0.22)]),
                     startPoint: pt(0, -W * 0.95),
                     endPoint: pt(farU * 0.92, W * 0.95)
                 )
             )
         }
-        ctx.stroke(primaryD, with: .color(accent.opacity(0.90 * primaryOpacity)), lineWidth: 1.5)
-        ctx.stroke(primaryD, with: .color(Color.white.opacity(0.24)), lineWidth: 0.7)
+        ctx.stroke(primaryD, with: .color(accent.opacity(0.92 * primaryOpacity)), lineWidth: 1.55)
+        ctx.stroke(primaryD, with: .color(Color.white.opacity(0.28)), lineWidth: 0.7)
 
-        // Floating negative-space planes with subtle tonewood sheen & contact shadow
+        // 4. Floating counter-planes with satin sheen & contact shadow
         for (pl, useSB, strokeColor) in planes {
             ctx.drawLayer { plShadow in
                 plShadow.translateBy(x: 1.5, y: 4.0)
-                plShadow.fill(pl, with: .color(Color.black.opacity(0.22)))
+                plShadow.fill(pl, with: .color(Color.black.opacity(0.24)))
             }
             if useSB {
                 ctx.fill(pl, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
@@ -1056,7 +1208,7 @@ public enum SayrArtisticFormRenderer {
                     plGrain.fill(
                         pl,
                         with: .linearGradient(
-                            Gradient(colors: [Color.white.opacity(0.14), Color.clear, Color.black.opacity(0.16)]),
+                            Gradient(colors: [Color.white.opacity(0.16), Color.clear, Color.black.opacity(0.16)]),
                             startPoint: pt(0, -W),
                             endPoint: pt(farU, W)
                         )
@@ -1066,10 +1218,11 @@ public enum SayrArtisticFormRenderer {
                 ctx.fill(pl, with: .linearGradient(glassBGrad, startPoint: pt(farU, -W), endPoint: pt(0, W)))
             }
             if let strokeColor {
-                ctx.stroke(pl, with: .color(strokeColor.opacity(0.78)), lineWidth: 1.1)
+                ctx.stroke(pl, with: .color(strokeColor.opacity(0.82)), lineWidth: 1.15)
             }
         }
 
+        // 5. Luminous filigree lines, orbital rings & suspended star-nodes
         for (lp, lc, lw, dashed) in lines {
             if dashed {
                 ctx.stroke(lp, with: .color(lc), style: StrokeStyle(lineWidth: lw, dash: [5, 4]))
@@ -1087,7 +1240,24 @@ public enum SayrArtisticFormRenderer {
             }
         }
 
-        // Render clickable acoustic focal aperture
+        for (nc, nr, ncol) in constellationNodes {
+            let glowR = nr * (2.6 + CGFloat(pulseEnergy) * 1.1)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: nc.x - glowR, y: nc.y - glowR, width: glowR * 2, height: glowR * 2)),
+                with: .radialGradient(Gradient(colors: [ncol.opacity(0.48), Color.clear]), center: nc, startRadius: 0.5, endRadius: glowR)
+            )
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: nc.x - nr, y: nc.y - nr, width: nr * 2, height: nr * 2)),
+                with: .color(Color(hex: 0xFFFDF8))
+            )
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: nc.x - nr, y: nc.y - nr, width: nr * 2, height: nr * 2)),
+                with: .color(ncol),
+                lineWidth: 1.0
+            )
+        }
+
+        // 6. Render clickable acoustic focal aperture
         drawArtisticAcousticFocal(
             ctx: &ctx,
             formId: opt.id,
