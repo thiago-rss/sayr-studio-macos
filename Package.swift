@@ -18,7 +18,9 @@ let package = Package(
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("CoreAudio"),
-                .linkedFramework("CoreMIDI")
+                .linkedFramework("CoreMIDI"),
+                .linkedFramework("CoreBluetooth"),
+                .linkedFramework("Network")
             ]
         )
     ]

@@ -165,6 +165,24 @@ struct SanctuaryShellView: View {
                     scenesOverlay(palette: p, arch: arch)
                         .transition(.opacity)
                 }
+
+                // 13. Stage, Vamps, Setlists & Hands-Free Pedal Overlay
+                if state.stageWorkflowSheetOpen {
+                    StageVampSetlistSheetView(state: state)
+                        .transition(.opacity)
+                }
+
+                // 14. Classroom Assignments, Vault, 27-Piece Repertoire & Manual Overlay
+                if state.classroomVaultSheetOpen {
+                    ClassroomVaultManualSheetView(state: state)
+                        .transition(.opacity)
+                }
+
+                // 15. OSC & BLE-MIDI Native Connectivity Bridge Overlay
+                if state.connectivitySheetOpen {
+                    ConnectivityBridgeSheetView(state: state)
+                        .transition(.opacity)
+                }
             }
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
             .animation(.easeInOut(duration: 0.18), value: state.scenesSheetOpen)
@@ -176,10 +194,14 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.auv3SheetOpen)
             .animation(.easeInOut(duration: 0.18), value: state.onboardingSheetOpen)
             .animation(.easeInOut(duration: 0.18), value: state.chordDictionaryOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.stageWorkflowSheetOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.classroomVaultSheetOpen)
+            .animation(.easeInOut(duration: 0.18), value: state.connectivitySheetOpen)
         }
         .background(p.ground)
         .contrast(state.highContrastEnabled ? 1.24 : 1.0)
         .preferredColorScheme(p.isLight ? .light : .dark)
+        .environment(\.layoutDirection, state.appLanguage.layoutDirection)
     }
 
     // MARK: - Airy Smoked-Glass Left Studio Rail
@@ -424,6 +446,87 @@ struct SanctuaryShellView: View {
                 .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
                 .frame(height: 1)
                 .padding(.vertical, 3)
+
+            Button {
+                state.stageWorkflowSheetOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "music.mic.circle")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(state.stageWorkflowSheetOpen ? p.brass : p.micro)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Palco & Vamps")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("Setlists · Pedal")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 5)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Palco: Vamps, Setlists, Pedal Mãos-Livres & Afinações")
+
+            Button {
+                state.classroomVaultSheetOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "books.vertical")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(state.classroomVaultSheetOpen ? p.brass : p.accentBlue)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Sala & Vault")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("27 peças · Manual")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 5)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Sala de Aula, Vault, Repertório (27) & Manual")
+
+            Button {
+                state.connectivitySheetOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(state.connectivitySheetOpen ? p.brass : p.statusOk)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("OSC & BLE-MIDI")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text(state.oscBridge.isListening ? "OSC :\(state.oscBridge.listenPort)" : "Ponte Nativa")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                .padding(.vertical, 5)
+                .padding(.horizontal, expanded ? 8 : 4)
+            }
+            .buttonStyle(.plain)
+            .help("Ponte OSC UDP & Bluetooth BLE-MIDI")
 
             Button {
                 state.scenesSheetOpen = true
@@ -707,6 +810,21 @@ struct SanctuaryShellView: View {
                         Label("Cenas de Estudo (\(state.scenes.count))", systemImage: "bookmark.square")
                     }
                     Button {
+                        state.stageWorkflowSheetOpen = true
+                    } label: {
+                        Label("Palco: Vamps, Setlists & Pedal", systemImage: "music.mic.circle")
+                    }
+                    Button {
+                        state.classroomVaultSheetOpen = true
+                    } label: {
+                        Label("Sala, Vault, Repertório & Manual", systemImage: "books.vertical")
+                    }
+                    Button {
+                        state.connectivitySheetOpen = true
+                    } label: {
+                        Label("Ponte OSC & BLE-MIDI", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    Button {
                         state.toggleMirror()
                     } label: {
                         Label(state.mirrorOpen ? "Fechar Tela Dividida" : "Dividir Tela", systemImage: "rectangle.split.2x1")
@@ -714,11 +832,20 @@ struct SanctuaryShellView: View {
                     Divider()
                     Menu("Exportar") {
                         Button("Folha de Estudo (PDF Vetorial)...") { state.exportVectorPDFPanel() }
+                        Button("Workbook Didático (PDF 2 Págs)...") { state.exportWorkbookPDFPanel() }
                         Button("Captura PNG (Alta Resolução)...") { state.exportSnapshotPNGPanel() }
                         Divider()
+                        Button("Copiar Link Compartilhável (sayr://)") { state.copyShareableURLToClipboard() }
                         Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
                         Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
                         Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
+                    }
+                    Menu("Idioma (\(state.appLanguage.shortCode))") {
+                        ForEach(SayrLanguage.allCases) { lang in
+                            Button(lang.displayName + (state.appLanguage == lang ? " ✓" : "")) {
+                                state.setAppLanguage(lang)
+                            }
+                        }
                     }
                     Button {
                         state.commandMirrorOpen = true
@@ -1573,6 +1700,36 @@ struct SanctuaryShellView: View {
                             cmdRow(title: "Cenas de Estudo (\(state.scenes.count) salvas)", tag: "CENAS", palette: p) {
                                 state.commandMirrorOpen = false
                                 state.scenesSheetOpen = true
+                            }
+                        }
+                        if q.isEmpty || "palco vamps setlists pedal afinacoes".contains(q) {
+                            cmdRow(title: "Palco: Vamps, Setlists, Pedal Mãos-Livres & Afinações", tag: "PALCO", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.stageWorkflowSheetOpen = true
+                            }
+                        }
+                        if q.isEmpty || "sala aula classroom vault repertorio manual ajuda".contains(q) {
+                            cmdRow(title: "Sala de Aula, Vault, Repertório (27) & Manual", tag: "SALA", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.classroomVaultSheetOpen = true
+                            }
+                        }
+                        if q.isEmpty || "osc ble midi bluetooth udp ponte".contains(q) {
+                            cmdRow(title: "Ponte OSC UDP & Bluetooth BLE-MIDI", tag: "PONTE", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.connectivitySheetOpen = true
+                            }
+                        }
+                        if q.isEmpty || "workbook caderno pdf didatico".contains(q) {
+                            cmdRow(title: "Exportar Workbook Didático (PDF 2 Páginas)", tag: "EXPORT", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.exportWorkbookPDFPanel()
+                            }
+                        }
+                        if q.isEmpty || "link url compartilhar sayr".contains(q) {
+                            cmdRow(title: "Copiar Link Compartilhável (sayr://)", tag: "LINK", palette: p) {
+                                state.commandMirrorOpen = false
+                                state.copyShareableURLToClipboard()
                             }
                         }
                         if q.isEmpty || "temas paletas galeria".contains(q) {

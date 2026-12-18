@@ -537,7 +537,79 @@ let legacyV1Json = """
 let decodedV1 = try! SayrProjectCodec.decode(legacyV1Json)
 expect(decodedV1.maqamId == "bayati" && decodedV1.customCentsTable.isEmpty && decodedV1.looperTracks.isEmpty, "SayrProjectCodec v1.0 backward compatibility failed")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, and 6-Pillar Pro Engines verified.")
+// 13. Full 7-Pillar Web Parity Suite Tests
+// Pillar 1: FretLab Pedagogy (CAGED/3NPS, Clarity, Line Mode, Voicings, Modal Diff, Tension)
+let stdGuitar = MicrotonalTheory.guitarTunings[0]
+let cagedBoxes = FretLabFingeringEngine.computeBoxes(system: .caged, tuning: stdGuitar, rootQ: 0, steps24: rast.steps24, maxFret: 15)
+expect(cagedBoxes.count >= 5, "CAGED must produce >= 5 boxes")
+let npsBoxes = FretLabFingeringEngine.computeBoxes(system: .threeNPS, tuning: stdGuitar, rootQ: 0, steps24: rast.steps24, maxFret: 15)
+expect(!npsBoxes.isEmpty, "3NPS must produce boxes")
+let clarityRoot = FretLabFingeringEngine.clarityOpacity(mode: .rootsAndFifths, relativeQ: 0, ghammazQ: 14, emphasisSteps: rast.emphasisSteps)
+let clarityPassing = FretLabFingeringEngine.clarityOpacity(mode: .rootsAndFifths, relativeQ: 4, ghammazQ: 14, emphasisSteps: rast.emphasisSteps)
+expect(clarityRoot > clarityPassing, "Clarity rootsAndFifths mode must emphasize root over passing tone")
+let linePath = FretLabLineModeEngine.buildHorizontalLine(tuning: stdGuitar, rootQ: 0, steps24: rast.steps24, emphasisSteps: rast.emphasisSteps, primaryStringIndex: 0, includeAdjacentString: true, maxFret: 15)
+expect(!linePath.nodes.isEmpty, "FretLabLineModeEngine must produce melodic nodes")
+let drop2Voicings = GuitarVoicingEngine.generateVoicings(chordName: "Cmaj7", intervalsQ: [0, 8, 14, 22], rootQ: 0, tuning: stdGuitar, style: .drop2, maxSpan: 4, maxFret: 12)
+expect(!drop2Voicings.isEmpty, "GuitarVoicingEngine Drop-2 must find voicings for Maj7")
+let hijaz = MicrotonalTheory.maqamat.first { $0.id == "hijaz" }!
+let modalDiff = ModalDiffEngine.compare(nameA: rast.name, stepsA: rast.steps24, nameB: hijaz.name, stepsB: hijaz.steps24)
+expect(!modalDiff.commonStepsQ.isEmpty && !modalDiff.onlyInA.isEmpty && !modalDiff.onlyInB.isEmpty, "ModalDiffEngine Rast vs Hijaz must detect shared and unique degrees")
+let tensionRep = TensionEngine.analyze(entityName: rast.name, steps24: rast.steps24, ghammazQ: rast.ghammazQ)
+expect(tensionRep.profiles.count == rast.steps24.count && tensionRep.averageTension >= 0.0, "TensionEngine must profile every degree")
+
+// Pillar 2: Stage Workflow (Vamp, Setlist, Command Palette, Hands-Free Pedal, Custom Tuning)
+expect(VampCatalog.presets.count >= 6, "VampCatalog must have >= 6 presets")
+var setlist = SetlistStore(name: "Teste", items: [])
+setlist.items.append(SetlistItem(title: "Dulab Rast", portalRaw: "oud", maqamId: "rast", rootQ: 0, iqaId: "maqsum", bpm: 96, stageNotes: "Entrada"))
+expect(setlist.items.count == 1 && setlist.activeItem?.title == "Dulab Rast", "SetlistStore append/activeItem failed")
+let customRec = CustomTuningRecord(name: "Oud Teste", targetInstrument: "oud", strings: [CustomStringSpec(openQ: 120), CustomStringSpec(openQ: 110)])
+let instTun = customRec.toInstrumentTuning()
+expect(instTun.courses.map(\.openQ) == [120, 110], "CustomTuningRecord conversion failed")
+
+// Pillar 3: Poly-CQT 24-TET (Accelerate vDSP) & TakeLab A/B
+var polyBuf = [Float](repeating: 0, count: 4096)
+for i in 0..<4096 {
+    let t = Double(i) / 48000.0
+    polyBuf[i] = Float(0.35 * sin(2.0 * .pi * 261.63 * t) + 0.35 * sin(2.0 * .pi * 329.63 * t) + 0.35 * sin(2.0 * .pi * 392.00 * t))
+}
+let polyFrame = PolyCQTEngine.analyze(samples: polyBuf, sampleRate: 48000.0, a4Hz: 440.0)
+expect(polyFrame.peaks.count >= 2 && !polyFrame.detectedChordSymbol.isEmpty, "PolyCQTEngine must detect polyphonic peaks and chord symbol")
+let ptsA = [TakePitchPoint(timeSec: 0, hz: 261.63, quarterTone: 120, centsError: 14.0), TakePitchPoint(timeSec: 0.5, hz: 329.63, quarterTone: 127, centsError: -12.0)]
+let ptsB = [TakePitchPoint(timeSec: 0, hz: 261.63, quarterTone: 120, centsError: 3.0), TakePitchPoint(timeSec: 0.5, hz: 329.63, quarterTone: 127, centsError: -2.0)]
+let takeA = TakeLabTake(name: "Take A", maqamId: rast.id, rootQ: 0, temperamentRaw: "Cairo", points: ptsA, metrics: TakeLabEngine.computeMetrics(points: ptsA, maqam: rast, rootQ: 0))
+let takeB = TakeLabTake(name: "Take B", maqamId: rast.id, rootQ: 0, temperamentRaw: "Cairo", points: ptsB, metrics: TakeLabEngine.computeMetrics(points: ptsB, maqam: rast, rootQ: 0))
+let cmpAB = TakeLabEngine.compare(takeA: takeA, takeB: takeB)
+expect(cmpAB.deltaRMSCents < 0.0 && cmpAB.verdict.contains("Take B"), "TakeLabEngine A/B comparison must identify lower RMS error in Take B")
+let fieldReport = TakeLabEngine.exportFieldReportMarkdown(takes: [takeA, takeB], comparison: cmpAB)
+expect(fieldReport.contains("# Relatório de Campo") && fieldReport.contains("Take A") && fieldReport.contains("Take B"), "TakeLabEngine Markdown Field Report invalid")
+
+// Pillar 4: OSC 1.0 Codec & BLE-MIDI Parser
+let oscData = OSCPacketCodec.encode(address: "/sayr/note/on", floatArgs: [0.85], stringArgs: ["rast"], intArgs: [60])
+let oscDecoded = OSCPacketCodec.decode(oscData)
+expect(oscDecoded != nil && oscDecoded!.address == "/sayr/note/on" && oscDecoded!.arguments.count == 3, "OSCPacketCodec round-trip failed")
+let bleEvents = BLEMidiPacketParser.decodePacket(Data([0x80, 0x80, 0x90, 60, 100]))
+expect(bleEvents.count == 1 && bleEvents[0].status == 0x90 && bleEvents[0].d1 == 60 && bleEvents[0].d2 == 100, "BLEMidiPacketParser Note-On decode failed")
+
+// Pillar 5: 5-Language i18n & RTL Support
+expect(SayrLanguage.allCases.count == 5, "Expected 5 UI languages")
+expect(SayrLanguage.ar.isRTL && !SayrLanguage.ptBR.isRTL, "Arabic must be RTL and PT-BR LTR")
+expect(!SayrStrings.t("nav.stage", lang: .ar).isEmpty && !SayrStrings.t("nav.stage", lang: .tr).isEmpty, "SayrStrings translations missing")
+
+// Pillars 6 & 7: Extended Repertoire (27), Classroom Codec, URL Codec, Manual & Workbook PDF
+expect(ExtendedRepertoireCatalog.allEntries.count == 27, "Expected 27 Extended Repertoire entries, got \(ExtendedRepertoireCatalog.allEntries.count)")
+let assign = ClassroomAssignment(title: "Estudo Rast", teacherName: "Prof. Sayr", studentName: "Aluno", maqamId: "rast", rootQ: 0, tuningId: "arabic_cc", iqaId: "maqsum", targetBpm: 92)
+let shareCode = AssignmentCodec.encodeShareCode(assign)
+let decodedAssign = AssignmentCodec.decodeShareCode(shareCode)
+expect(decodedAssign != nil && decodedAssign!.title == "Estudo Rast" && shareCode.hasPrefix("sayrassign://v1/"), "AssignmentCodec round-trip failed")
+let urlState = SayrUrlState(portal: "fretlab", maqamId: "hijaz", rootQ: 4, iqaId: "baladi", bpm: 108, temperament: "cairo", tuningId: "std_6")
+let encodedUrl = SayrUrlCodec.encode(urlState)
+let decodedUrl = SayrUrlCodec.decode(encodedUrl)
+expect(decodedUrl == urlState, "SayrUrlCodec round-trip failed")
+expect(SayrManualCatalog.sections.count >= 6 && SayrManualCatalog.lookupTerm("Ghammaz") != nil, "SayrManualCatalog incomplete")
+let pdfData = SayrWorkbookExporter.renderWorkbookPDF(maqam: rast, rootQ: 0, iqa: MicrotonalTheory.iqaPatterns[0], bpm: 96, tuning: stdGuitar, temperament: .cairo, tensionReport: tensionRep, repertoire: ExtendedRepertoireCatalog.allEntries, lang: .ptBR)
+expect(pdfData != nil && pdfData!.count > 1000 && String(data: pdfData!.prefix(4), encoding: .ascii) == "%PDF", "SayrWorkbookExporter must render valid PDF")
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, 6-Pillar Pro Engines, and all 7 Web Parity Pillars (FretLab Pedagogy, Stage/Vamp/Setlist, Poly-CQT + TakeLab, OSC/BLE-MIDI, 5-Lang/RTL, Classroom/Vault/URL/Workbook PDF, 27 Repertoire) verified.")
 EOF
 
 swiftc -O \
@@ -548,9 +620,14 @@ swiftc -O \
   -framework CoreAudio \
   -framework AudioToolbox \
   -framework Accelerate \
+  -framework AppKit \
+  -framework SwiftUI \
+  -framework CoreBluetooth \
+  -framework Network \
   -lc++ \
   "$TEST_BUILD/SayrDSPKernel.o" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/SayrTheme.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicroLabWebDatabase.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyCurriculumData.swift" \
@@ -560,8 +637,15 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/RepertoireAndIqaPro.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ProStudioModules.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/ExtendedRepertoireCatalog.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/FretLabPedagogyEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/StageAndWorkflowEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/AudioAnalysisProEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/SayrLocalization.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/ClassroomAndHelpEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 

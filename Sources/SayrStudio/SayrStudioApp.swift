@@ -36,6 +36,9 @@ struct SayrStudioApp: App {
         WindowGroup("Sayr Studio") {
             SanctuaryShellView(state: state)
                 .frame(minWidth: 720, minHeight: 540)
+                .onOpenURL { url in
+                    state.handleIncomingURL(url)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
@@ -114,6 +117,14 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
 
+                Button("Exportar Workbook Didático (PDF 2 Págs)...") {
+                    state.exportWorkbookPDFPanel()
+                }
+
+                Button("Copiar Link Compartilhável (sayr://)") {
+                    state.copyShareableURLToClipboard()
+                }
+
                 Button("Exportar Captura PNG (Alta Resolução)...") {
                     state.exportSnapshotPNGPanel()
                 }
@@ -186,6 +197,23 @@ struct SayrStudioApp: App {
                     state.commandMirrorOpen.toggle()
                 }
                 .keyboardShortcut("k", modifiers: .command)
+
+                Divider()
+
+                Button("Palco · Vamps, Setlists & Pedal") {
+                    state.stageWorkflowSheetOpen.toggle()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+
+                Button("Sala de Aula, Vault, Repertório & Manual") {
+                    state.classroomVaultSheetOpen.toggle()
+                }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
+
+                Button("Ponte OSC & BLE-MIDI") {
+                    state.connectivitySheetOpen.toggle()
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
             }
 
             CommandMenu("Áudio & Visual") {
@@ -258,6 +286,14 @@ struct SayrStudioApp: App {
                     state.highContrastEnabled.toggle()
                     state.persistPrefs()
                     state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG AAA ativo" : "Alto Contraste desativado")
+                }
+
+                Menu("Idioma da Interface (\(state.appLanguage.shortCode))") {
+                    ForEach(SayrLanguage.allCases, id: \.self) { lang in
+                        Button(lang.displayName) {
+                            state.setAppLanguage(lang)
+                        }
+                    }
                 }
             }
         }

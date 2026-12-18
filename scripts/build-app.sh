@@ -43,6 +43,8 @@ build_arch() {
     -framework AVFoundation \
     -framework CoreAudio \
     -framework CoreMIDI \
+    -framework CoreBluetooth \
+    -framework Network \
     -framework Accelerate \
     -framework Metal \
     -framework MetalKit \
@@ -116,6 +118,20 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
   <true/>
   <key>NSMicrophoneUsageDescription</key>
   <string>O Sayr Studio usa o microfone para análise microtonal de entonação em tempo real no Melograph.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>O Sayr Studio usa Bluetooth Low Energy para conectar controladores e teclados BLE-MIDI sem fio.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>Sayr Studio State &amp; Classroom Deep Links</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>sayr</string>
+        <string>sayrassign</string>
+      </array>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

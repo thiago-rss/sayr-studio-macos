@@ -661,6 +661,44 @@ public final class StudioState: ObservableObject {
     @Published public var proEarFeedback: String? = nil
     public var microLabKeyUpHandler: ((Character) -> Void)? = nil
     public var microLabModifierKeyHandler: ((Character, Double, Double) -> Bool)? = nil
+
+    // v43.0 Full Web Parity Suite (7 Pillars)
+    @Published public var fretFingeringSystem: FretFingeringSystem = .none
+    @Published public var fretSelectedBoxIndex: Int = 0
+    @Published public var fretClarityMode: FretClarityMode = .all
+    @Published public var fretLineModeEnabled: Bool = false
+    @Published public var fretLineStringIndex: Int = 0
+    @Published public var fretLineIncludeAdjacent: Bool = true
+    @Published public var fretVoicingStyle: GuitarVoicingStyle = .drop2
+    @Published public var fretSelectedVoicingIndex: Int = -1
+    @Published public var fretModalDiffTargetId: String = "hijaz"
+    @Published public var fretPedagogyPanelOpen: Bool = false
+
+    @Published public var vampPresetId: String = VampCatalog.presets[0].id
+    @Published public var vampPlaying: Bool = false
+    @Published public var vampActiveEventIndex: Int = 0
+    @Published public var setlistStore: SetlistStore = SetlistStore()
+    @Published public var handsFreeConfig: HandsFreePedalConfig = HandsFreePedalConfig()
+    @Published public var customTunings: [CustomTuningRecord] = []
+    @Published public var stageWorkflowSheetOpen: Bool = false
+
+    @Published public var polyCqtFrame: PolyChordFrame? = nil
+    @Published public var takeLabTakes: [TakeLabTake] = []
+    @Published public var takeLabCompareAId: UUID? = nil
+    @Published public var takeLabCompareBId: UUID? = nil
+    @Published public var takeLabComparison: TakeComparisonResult? = nil
+
+    public let oscBridge = SayrOSCBridge()
+    public let bleMidi = SayrBLEMidiManager()
+    @Published public var connectivitySheetOpen: Bool = false
+
+    @Published public var appLanguage: SayrLanguage = .ptBR
+
+    @Published public var classroomVaultSheetOpen: Bool = false
+    @Published public var activeAssignment: ClassroomAssignment? = nil
+    @Published public var vaultPacks: [SayrVaultPack] = SayrVaultPack.curatedDefaults
+    internal var vampTask: Task<Void, Never>?
+
     private let realtimeMaqamDetector = RealtimeMaqamDetector()
     private var transportTimer: Timer?
     private var recordingTimer: Timer?
@@ -675,12 +713,14 @@ public final class StudioState: ObservableObject {
 
     public init() {
         loadPersistedPrefs()
+        loadParitySuitePrefs()
         loadMicroLabQwertyCustomBindings()
         syncAcousticModel()
         syncMixerAndEQ()
         syncDrumMix()
         installQwertyKeyboardMonitor()
         startTelemetryMeterTimer()
+        wireConnectivityBridges()
 
         refreshInputDevices()
         audio.updateMicPreprocess(micPreprocess)
@@ -858,14 +898,35 @@ public final class StudioState: ObservableObject {
                     self.whisper("Mapeamento QWERTY cancelado")
                     return nil
                 }
-                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.chordDictionaryOpen || self.mixerSheetOpen || self.scenesSheetOpen || self.zenMode {
+                if self.commandMirrorOpen || self.themeGalleryOpen || self.studyDrawerOpen || self.chordDictionaryOpen || self.mixerSheetOpen || self.scenesSheetOpen || self.stageWorkflowSheetOpen || self.classroomVaultSheetOpen || self.connectivitySheetOpen || self.zenMode {
                     self.commandMirrorOpen = false
                     self.themeGalleryOpen = false
                     self.studyDrawerOpen = false
                     self.chordDictionaryOpen = false
                     self.mixerSheetOpen = false
                     self.scenesSheetOpen = false
+                    self.stageWorkflowSheetOpen = false
+                    self.classroomVaultSheetOpen = false
+                    self.connectivitySheetOpen = false
                     self.zenMode = false
+                    return nil
+                }
+            }
+
+            // Hands-Free Stage Pedal Key Triggers
+            if self.handsFreeConfig.isEnabled {
+                let pedalKeyName: String?
+                switch event.keyCode {
+                case 121: pedalKeyName = "PageDown"
+                case 116: pedalKeyName = "PageUp"
+                case 96: pedalKeyName = "F5"
+                case 97: pedalKeyName = "F6"
+                case 98: pedalKeyName = "F7"
+                case 100: pedalKeyName = "F8"
+                default: pedalKeyName = nil
+                }
+                if let pk = pedalKeyName, let act = self.handsFreeConfig.action(forKey: pk) {
+                    self.triggerHandsFreeAction(act)
                     return nil
                 }
             }
@@ -878,7 +939,10 @@ public final class StudioState: ObservableObject {
                   !self.themeGalleryOpen,
                   !self.studyDrawerOpen,
                   !self.chordDictionaryOpen,
-                  !self.scenesSheetOpen else {
+                  !self.scenesSheetOpen,
+                  !self.stageWorkflowSheetOpen,
+                  !self.classroomVaultSheetOpen,
+                  !self.connectivitySheetOpen else {
                 return event
             }
 
@@ -1160,12 +1224,20 @@ public final class StudioState: ObservableObject {
         return currentIqa
     }
 
+    public var allOudTunings: [InstrumentTuning] {
+        MicrotonalTheory.oudTunings + customTunings.filter { $0.targetInstrument == "oud" }.map { $0.toInstrumentTuning() }
+    }
+
+    public var allGuitarTunings: [InstrumentTuning] {
+        MicrotonalTheory.guitarTunings + customTunings.filter { $0.targetInstrument == "fretlab" }.map { $0.toInstrumentTuning() }
+    }
+
     public var currentOudTuning: InstrumentTuning {
-        MicrotonalTheory.oudTunings.first { $0.id == oudTuningId } ?? MicrotonalTheory.oudTunings[0]
+        allOudTunings.first { $0.id == oudTuningId } ?? MicrotonalTheory.oudTunings[0]
     }
 
     public var currentGuitarTuning: InstrumentTuning {
-        MicrotonalTheory.guitarTunings.first { $0.id == guitarTuningId } ?? MicrotonalTheory.guitarTunings[0]
+        allGuitarTunings.first { $0.id == guitarTuningId } ?? MicrotonalTheory.guitarTunings[0]
     }
 
     public var guitarStringCount: Int {

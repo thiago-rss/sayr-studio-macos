@@ -907,6 +907,10 @@ struct MelographPortalView: View {
 
             Rectangle().fill(p.line.opacity(0.34)).frame(height: 0.8)
 
+            MelographTakeLabAndPolyCQTView(state: state)
+
+            Rectangle().fill(p.line.opacity(0.34)).frame(height: 0.8)
+
             Text("DESEMPENHO POR GRAU (CLIQUE PARA OUVIR)")
                 .font(.system(size: 9, weight: .bold))
                 .tracking(1.1)

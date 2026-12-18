@@ -245,6 +245,9 @@ struct FretLabPortalView: View {
                         stageToolbarPill("Canhoto", icon: "arrow.left.and.right", active: state.leftHandedMode, palette: p) {
                             state.leftHandedMode.toggle(); state.persistPrefs()
                         }
+                        stageToolbarPill("Pedagogia", icon: "square.grid.3x3.topright.filled", active: state.fretPedagogyPanelOpen, palette: p) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
+                        }
                         Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 15)
                         HStack(spacing: 3) {
                             Text("CASAS")
@@ -281,6 +284,11 @@ struct FretLabPortalView: View {
                         tintOpacity: p.isLight ? 0.54 : 0.42,
                         shadowRadius: 10
                     )
+
+                    if state.fretPedagogyPanelOpen {
+                        FretLabPedagogyPanelView(state: state)
+                            .padding(.horizontal, 18)
+                    }
 
                     // Inline Interactive Cadence Step Bar (when entityMode == .cadence)
                     if entity.mode == .cadence, let cad = entity.cadence {
@@ -1035,6 +1043,36 @@ struct FretLabPortalView: View {
             }
         }
 
+        // Fingering Box Highlight Overlay (CAGED / 3NPS / Berklee)
+        if let box = state.activeFretBox {
+            let x0 = vFretX(max(0, box.startFret - 1))
+            let x1 = vFretX(min(fretCount, box.endFret))
+            let hhTop = max(vHalfH(atX: x0, stringCount: count), vHalfH(atX: x1, stringCount: count))
+            let boxRect = CGRect(x: x0, y: vCenterY - hhTop - 4, width: max(18, x1 - x0), height: hhTop * 2 + 8)
+            ctx.fill(Path(roundedRect: boxRect, cornerRadius: 8), with: .color(p.brass.opacity(0.11)))
+            ctx.stroke(Path(roundedRect: boxRect, cornerRadius: 8), with: .color(p.brass.opacity(0.58)), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            drawUnflippedText(
+                ctx: &ctx,
+                text: box.shapeName,
+                font: .system(size: 10, weight: .bold, design: .monospaced),
+                color: p.brass,
+                at: CGPoint(x: boxRect.midX, y: boxRect.minY - 12)
+            )
+        }
+
+        // Line Mode Glowing Polyline Overlay (1-String / Diagonal)
+        if let line = state.currentFretLinePath, line.nodes.count >= 2 {
+            let sorted = line.nodes.sorted { $0.fret < $1.fret }
+            var linePath = Path()
+            for (idx, n) in sorted.enumerated() where n.stringIndex >= 0 && n.stringIndex < count && n.fret <= fretCount {
+                let lx = vFretCenterX(n.fret)
+                let ly = vStringY(index: n.stringIndex, total: count, atX: max(vNutX, lx))
+                if idx == 0 { linePath.move(to: CGPoint(x: lx, y: ly)) } else { linePath.addLine(to: CGPoint(x: lx, y: ly)) }
+            }
+            ctx.stroke(linePath, with: .color(p.micro.opacity(0.35)), style: StrokeStyle(lineWidth: 7.0, lineCap: .round, lineJoin: .round))
+            ctx.stroke(linePath, with: .color(p.micro.opacity(0.92)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+        }
+
         // Multi-harmonic dream-matter strings with shifting caustic shadow & attack spark burst
         for i in 0..<count {
             let isWound = i >= 3
@@ -1154,18 +1192,30 @@ struct FretLabPortalView: View {
                     ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 18.5, y: center.y - 18.5, width: 37, height: 37)), with: .color(p.brass.opacity(0.65)), lineWidth: 2.0)
                 }
 
+                let clarity = FretLabFingeringEngine.clarityOpacity(
+                    mode: state.fretClarityMode,
+                    relativeQ: relQ,
+                    ghammazQ: ghammazRel,
+                    emphasisSteps: state.currentMaqam.emphasisSteps
+                )
+                if let voicing = state.activeGuitarVoicing, i < voicing.fretsByString.count, voicing.fretsByString[i] == f {
+                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 19.5, y: center.y - 19.5, width: 39, height: 39)), with: .color(p.statusOk.opacity(0.92)), lineWidth: 2.6)
+                }
+
                 let fretScale: CGFloat = f >= 20 ? 0.74 : (f >= 16 ? 0.84 : 1.0)
                 let nodeScale = mScale * fretScale
-                drawThemedFretNode(ctx: &ctx, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth, scale: nodeScale)
-
                 let lbl = formattedLabel(absQ: absQ, relQ: relQ, entity: entity, isBend: microBendMatch)
-                drawUnflippedText(
-                    ctx: &ctx,
-                    text: lbl,
-                    font: .system(size: (state.neckLabelMode == .cents ? 8.8 : 11.0) * nodeScale, weight: .bold, design: .monospaced),
-                    color: Color(hex: 0xFFFDF8),
-                    at: center
-                )
+                ctx.drawLayer { layer in
+                    layer.opacity = clarity
+                    drawThemedFretNode(ctx: &layer, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth, scale: nodeScale)
+                    drawUnflippedText(
+                        ctx: &layer,
+                        text: lbl,
+                        font: .system(size: (state.neckLabelMode == .cents ? 8.8 : 11.0) * nodeScale, weight: .bold, design: .monospaced),
+                        color: Color(hex: 0xFFFDF8),
+                        at: center
+                    )
+                }
             }
         }
 
