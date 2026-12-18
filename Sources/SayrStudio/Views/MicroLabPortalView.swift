@@ -9,6 +9,19 @@ private final class MicroLabPortalUI: ObservableObject {
     @Published var visualLabTab: Int = 0 // 0 = Polar 360°, 1 = Série Harmônica 1–16, 2 = Comparador A/B, 3 = Curva Microtonal
     @Published var activeHarmonic: Int = 0
     @Published var curveCompare24TET: Bool = false
+    @Published var pressedKeyQ: Int? = nil
+
+    func pulseKeyPress(_ q: Int) {
+        withAnimation(.spring(response: 0.14, dampingFraction: 0.62)) {
+            pressedKeyQ = q
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+            guard let self, self.pressedKeyQ == q else { return }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                self.pressedKeyQ = nil
+            }
+        }
+    }
 }
 
 struct MicroLabPortalView: View {
@@ -794,12 +807,13 @@ struct MicroLabPortalView: View {
         .padding(.vertical, 4)
     }
 
-    /// Teclado 24-TET escultural em palco aberto com régua acústica de ébano, feltro carmesim e teclas 3D facetadas
+    /// Fase 4D: Teclado 24-TET em Matéria dos Sonhos (seda-alabastro translúcida, obsidiana lapidada, cristais ½-tom e depressão física por mola)
     private func sculpturalMicrotonalKeyboard(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
-        VStack(spacing: 0) {
-            // Recessed Concert Keybed Rail (Brushed Ebony + Brass Hairline + Crimson Felt Strip)
+        let rmsEnergy = min(1.0, Double(state.dspRmsLevel) * 2.2)
+        return VStack(spacing: 0) {
+            // Liquid-Obsidian & Spun-Brass Dream Keybed Rail with Luminous Harmonic Filament
             ZStack(alignment: .bottom) {
-                UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 9)
+                UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 10)
                     .fill(
                         LinearGradient(
                             colors: [p.luthier.ebonyLight, p.luthier.ebony, p.luthier.ebonyDark],
@@ -808,19 +822,26 @@ struct MicroLabPortalView: View {
                         )
                     )
                     .overlay(alignment: .top) {
-                        Rectangle().fill(p.brass.opacity(0.55)).frame(height: 1.1)
+                        LinearGradient(
+                            colors: [p.brass.opacity(0.25), p.luthier.sadaf.opacity(0.80), p.brass.opacity(0.65), p.accentBlue.opacity(0.35)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(height: 1.3)
                     }
+                // Luminous crimson-gold energy filament reacting to audio RMS
                 Rectangle()
                     .fill(
                         LinearGradient(
-                            colors: [p.luthier.rootGem, p.luthier.rootGemDark],
-                            startPoint: .top,
-                            endPoint: .bottom
+                            colors: [p.luthier.rootGemDark, p.luthier.rootGem, p.brass.opacity(0.85), p.luthier.rootGemDark],
+                            startPoint: .leading,
+                            endPoint: .trailing
                         )
                     )
-                    .frame(height: 2.8)
+                    .frame(height: 3.0)
+                    .shadow(color: p.brass.opacity(0.35 + rmsEnergy * 0.45), radius: 5, y: 1)
             }
-            .frame(height: 12)
+            .frame(height: 13)
 
             GeometryReader { geo in
                 let w = max(360, geo.size.width)
@@ -833,7 +854,7 @@ struct MicroLabPortalView: View {
                 let microH = h * 0.36
 
                 ZStack(alignment: .topLeading) {
-                    // 3D Carved Ivory White Keys with top rail shadow and visible front lip bevel
+                    // Translucent Alabaster-Silk Natural Keys with spring depression & celestial degree orbs
                     HStack(spacing: 2) {
                         ForEach(whiteOffsets, id: \.self) { off in
                             let q = state.microOctaveBaseQ + off
@@ -841,29 +862,35 @@ struct MicroLabPortalView: View {
                             let inScale = entity.contains(quarterToneFromRoot: rel)
                             let isRoot = rel == entity.activeRootOffsetQ
                             let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
+                            let isPressed = ui.pressedKeyQ == q
 
                             Button {
+                                ui.pulseKeyPress(q)
                                 state.playNote(quarterTone: q)
                             } label: {
                                 VStack(spacing: 4) {
                                     Spacer()
                                     if inScale {
-                                        Circle()
-                                            .fill(
-                                                RadialGradient(
-                                                    colors: [Color.white.opacity(0.55), isRoot ? p.luthier.rootGem : p.accentBlue, isRoot ? p.luthier.rootGemDark : p.accentBlue.opacity(0.75)],
-                                                    center: .topLeading,
-                                                    startRadius: 0.5,
-                                                    endRadius: 8
+                                        ZStack {
+                                            Circle()
+                                                .fill((isRoot ? p.luthier.rootGem : p.accentBlue).opacity(isLastPlayed ? 0.42 : 0.24))
+                                                .frame(width: isRoot ? 19 : 14, height: isRoot ? 19 : 14)
+                                            Circle()
+                                                .fill(
+                                                    RadialGradient(
+                                                        colors: [Color.white.opacity(0.75), isRoot ? p.luthier.rootGem : p.accentBlue, isRoot ? p.luthier.rootGemDark : p.accentBlue.opacity(0.80)],
+                                                        center: .topLeading,
+                                                        startRadius: 0.4,
+                                                        endRadius: 8
+                                                    )
                                                 )
-                                            )
-                                            .frame(width: isRoot ? 12 : 8.5, height: isRoot ? 12 : 8.5)
-                                            .shadow(color: (isRoot ? p.luthier.rootGem : p.accentBlue).opacity(0.55), radius: 4, y: 1.5)
+                                                .frame(width: isRoot ? 12 : 8.5, height: isRoot ? 12 : 8.5)
+                                        }
                                     }
                                     Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
                                         .font(.system(size: 10.5, weight: isRoot || isLastPlayed ? .heavy : .bold))
                                         .foregroundStyle(isLastPlayed ? p.luthier.rootGemDark : Color(hex: 0x261E16))
-                                        .padding(.bottom, 12)
+                                        .padding(.bottom, isPressed ? 9 : 12)
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background(
@@ -871,55 +898,68 @@ struct MicroLabPortalView: View {
                                         UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
                                             .fill(
                                                 LinearGradient(
-                                                    colors: [Color(hex: 0xE7DFD2), Color(hex: 0xFAF6EE), Color(hex: 0xF1E8DA), Color(hex: 0xDFD2BE)],
+                                                    colors: [Color(hex: 0xEAE4DA), Color(hex: 0xFCF9F4), Color(hex: 0xF3ECE1), Color(hex: 0xE2D6C5)],
                                                     startPoint: .top,
                                                     endPoint: .bottom
                                                 )
                                             )
-                                        // Top cast shadow under the crimson felt rail
+                                        // Subtle opalescent silk sheen across key face
+                                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [Color.white.opacity(0.32), Color.clear, p.brass.opacity(inScale ? 0.08 : 0.02)],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                )
+                                            )
+                                        // Top cast shadow under the luminous rail
                                         VStack {
                                             LinearGradient(
-                                                colors: [Color.black.opacity(0.24), Color.clear],
+                                                colors: [Color.black.opacity(isPressed ? 0.32 : 0.22), Color.clear],
                                                 startPoint: .top,
                                                 endPoint: .bottom
                                             )
                                             .frame(height: 11)
                                             Spacer()
                                         }
-                                        // Visible carved 3D key-front lip
+                                        // Sculpted alabaster-glass front lip bevel (compresses on press)
                                         UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 0)
                                             .fill(
                                                 LinearGradient(
-                                                    colors: [Color.white.opacity(0.55), Color(hex: 0xC4B49C), Color(hex: 0xA8967D)],
+                                                    colors: [Color.white.opacity(0.68), Color(hex: 0xC8B9A3), Color(hex: 0xA8967D)],
                                                     startPoint: .top,
                                                     endPoint: .bottom
                                                 )
                                             )
-                                            .frame(height: isLastPlayed ? 4.5 : 7.5)
-                                        if isLastPlayed {
+                                            .frame(height: isPressed ? 3.0 : (isLastPlayed ? 5.0 : 8.0))
+                                        if isLastPlayed || isPressed {
                                             UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
-                                                .fill(LinearGradient(colors: [p.brass.opacity(0.36), p.brass.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+                                                .fill(LinearGradient(colors: [p.brass.opacity(isPressed ? 0.44 : 0.30), p.brass.opacity(0.10)], startPoint: .top, endPoint: .bottom))
                                         }
                                     }
                                 )
                                 .overlay(
                                     UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
-                                        .stroke(isLastPlayed ? p.brass : (isRoot ? p.luthier.rootGem : Color.black.opacity(0.22)), lineWidth: isLastPlayed ? 2.2 : (isRoot ? 2.0 : 0.7))
+                                        .stroke(isLastPlayed || isPressed ? p.brass : (isRoot ? p.luthier.rootGem : Color.black.opacity(0.20)), lineWidth: isLastPlayed || isPressed ? 2.2 : (isRoot ? 2.0 : 0.7))
                                 )
+                                .scaleEffect(y: isPressed ? 0.985 : 1.0, anchor: .top)
+                                .offset(y: isPressed ? 2.8 : 0)
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
-                    // Faceted 3D Ebony Black Keys with top bevel specular plane & realistic cast shadow
+                    // Faceted Obsidian-Glass Black Keys with opalescent top plane & physical spring depression
                     ForEach(blackKeys, id: \.q) { bk in
                         let q = state.microOctaveBaseQ + bk.q
                         let rel = ((q - state.rootQ) % 24 + 24) % 24
                         let inScale = entity.contains(quarterToneFromRoot: rel)
                         let isRoot = rel == entity.activeRootOffsetQ
                         let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
+                        let isPressed = ui.pressedKeyQ == q
 
                         Button {
+                            ui.pulseKeyPress(q)
                             state.playNote(quarterTone: q)
                         } label: {
                             VStack {
@@ -928,104 +968,109 @@ struct MicroLabPortalView: View {
                                     Circle()
                                         .fill(
                                             RadialGradient(
-                                                colors: [Color.white.opacity(0.5), isRoot ? p.luthier.rootGem : p.luthier.sadaf],
+                                                colors: [Color.white.opacity(0.75), isRoot ? p.luthier.rootGem : p.luthier.sadaf],
                                                 center: .topLeading,
                                                 startRadius: 0.4,
                                                 endRadius: 6
                                             )
                                         )
-                                        .frame(width: isRoot ? 9.0 : 7.5, height: isRoot ? 9.0 : 7.5)
+                                        .frame(width: isRoot ? 9.5 : 7.8, height: isRoot ? 9.5 : 7.8)
+                                        .shadow(color: (isRoot ? p.luthier.rootGem : p.luthier.sadaf).opacity(0.65), radius: 3.5)
                                         .padding(.bottom, 10)
                                 }
                             }
                             .frame(width: blackW, height: blackH)
                             .background(
                                 ZStack(alignment: .top) {
-                                    // Outer ebony base body
+                                    // Outer obsidian-glass body
                                     UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 2)
-                                        .fill(LinearGradient(colors: [Color(hex: 0x221E1A), p.luthier.ebonyDark, Color(hex: 0x090706)], startPoint: .top, endPoint: .bottom))
-                                    // Inner carved upper facet with satin sheen
+                                        .fill(LinearGradient(colors: [Color(hex: 0x26222B), p.luthier.ebonyDark, Color(hex: 0x070609)], startPoint: .top, endPoint: .bottom))
+                                    // Inner carved opalescent prism facet
                                     UnevenRoundedRectangle(topLeadingRadius: 1.5, bottomLeadingRadius: 5, bottomTrailingRadius: 5, topTrailingRadius: 1.5)
                                         .fill(
                                             LinearGradient(
-                                                colors: [Color.white.opacity(0.16), p.luthier.ebonyLight.opacity(0.92), p.luthier.ebony],
+                                                colors: [Color.white.opacity(0.22), p.luthier.ebonyLight.opacity(0.92), p.luthier.ebony],
                                                 startPoint: .top,
                                                 endPoint: .bottom
                                             )
                                         )
                                         .padding(.horizontal, 3.2)
                                         .padding(.top, 2)
-                                        .padding(.bottom, 10)
-                                    if isLastPlayed {
+                                        .padding(.bottom, isPressed ? 7 : 10)
+                                    if isLastPlayed || isPressed {
                                         UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 2)
-                                            .fill(p.brass.opacity(0.32))
+                                            .fill(p.brass.opacity(isPressed ? 0.42 : 0.30))
                                     }
                                 }
                             )
                             .overlay(
                                 UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 7, bottomTrailingRadius: 7, topTrailingRadius: 2)
-                                    .stroke(isLastPlayed ? p.brass : (isRoot ? p.luthier.rosetteRing : Color.white.opacity(0.16)), lineWidth: isLastPlayed ? 2.0 : (isRoot ? 1.8 : 0.7))
+                                    .stroke(isLastPlayed || isPressed ? p.brass : (isRoot ? p.luthier.rosetteRing : Color.white.opacity(0.20)), lineWidth: isLastPlayed || isPressed ? 2.0 : (isRoot ? 1.8 : 0.7))
                             )
-                            .shadow(color: isLastPlayed ? p.brass.opacity(0.48) : .black.opacity(0.56), radius: 6, x: 1.5, y: 5)
+                            .shadow(color: isLastPlayed || isPressed ? p.brass.opacity(0.55) : .black.opacity(0.56), radius: isPressed ? 2.5 : 6, x: isPressed ? 0.6 : 1.5, y: isPressed ? 2.0 : 5.2)
+                            .scaleEffect(y: isPressed ? 0.975 : 1.0, anchor: .top)
                         }
                         .buttonStyle(.plain)
-                        .offset(x: bk.pos * keyW, y: 0)
+                        .offset(x: bk.pos * keyW, y: isPressed ? 2.4 : 0)
                     }
 
-                    // Faceted Translucent Quarter-Tone (½) Jewel Keys
+                    // Luminous Opalescent Crystal Quarter-Tone (½) Keys with internal caustic glow
                     ForEach(quarterKeys, id: \.q) { mk in
                         let q = state.microOctaveBaseQ + mk.q
                         let rel = ((q - state.rootQ) % 24 + 24) % 24
                         let inScale = entity.contains(quarterToneFromRoot: rel)
                         let isLastPlayed = state.lastPlayedHz > 0 && MicrotonalTheory.noteLabel(forQuarterTone: q) == state.lastPlayedLabel
+                        let isPressed = ui.pressedKeyQ == q
 
                         Button {
+                            ui.pulseKeyPress(q)
                             state.playNote(quarterTone: q)
                         } label: {
                             VStack {
                                 Spacer()
                                 Text("½")
-                                    .font(.system(size: 8.5, weight: .bold))
+                                    .font(.system(size: 8.5, weight: .heavy))
                                     .foregroundStyle(Color(hex: 0xFFFDF8))
                                     .padding(.bottom, 4)
                             }
                             .frame(width: microW, height: microH)
                             .background(
                                 ZStack(alignment: .top) {
-                                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 5.5, bottomTrailingRadius: 5.5, topTrailingRadius: 2)
+                                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 6, bottomTrailingRadius: 6, topTrailingRadius: 2)
                                         .fill(
                                             LinearGradient(
-                                                colors: isLastPlayed
-                                                    ? [Color(hex: 0xFFF0C2), p.brass, p.brass.opacity(0.8)]
+                                                colors: isLastPlayed || isPressed
+                                                    ? [Color(hex: 0xFFF6D6), p.brass, p.brass.opacity(0.82)]
                                                     : (inScale
                                                         ? [p.luthier.microGem, p.luthier.microGemDark]
-                                                        : [p.luthier.ebonyLight.opacity(0.92), p.luthier.ebonyDark.opacity(0.94)]),
+                                                        : [p.luthier.ebonyLight.opacity(0.90), p.luthier.ebonyDark.opacity(0.95)]),
                                                 startPoint: .top,
                                                 endPoint: .bottom
                                             )
                                         )
-                                    // Top faceted specular prism highlight
-                                    UnevenRoundedRectangle(topLeadingRadius: 1.5, bottomLeadingRadius: 3.5, bottomTrailingRadius: 3.5, topTrailingRadius: 1.5)
+                                    // Top crystal refraction facet
+                                    UnevenRoundedRectangle(topLeadingRadius: 1.5, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 1.5)
                                         .fill(
                                             LinearGradient(
-                                                colors: [Color.white.opacity(inScale || isLastPlayed ? 0.34 : 0.14), Color.clear],
+                                                colors: [Color.white.opacity(inScale || isLastPlayed || isPressed ? 0.44 : 0.16), Color.clear],
                                                 startPoint: .top,
                                                 endPoint: .bottom
                                             )
                                         )
                                         .padding(.horizontal, 2)
                                         .padding(.top, 1.5)
-                                        .padding(.bottom, 10)
+                                        .padding(.bottom, isPressed ? 7 : 10)
                                 }
                             )
                             .overlay(
-                                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 5.5, bottomTrailingRadius: 5.5, topTrailingRadius: 2)
-                                    .stroke(isLastPlayed ? Color(hex: 0xFFFDF8) : (inScale ? p.luthier.sadaf : p.micro.opacity(0.45)), lineWidth: isLastPlayed ? 1.6 : (inScale ? 1.2 : 0.7))
+                                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 6, bottomTrailingRadius: 6, topTrailingRadius: 2)
+                                    .stroke(isLastPlayed || isPressed ? Color(hex: 0xFFFDF8) : (inScale ? p.luthier.sadaf : p.micro.opacity(0.48)), lineWidth: isLastPlayed || isPressed ? 1.7 : (inScale ? 1.25 : 0.7))
                             )
-                            .shadow(color: isLastPlayed ? p.brass.opacity(0.55) : .black.opacity(0.42), radius: 3.5, x: 0.8, y: 2.5)
+                            .shadow(color: isLastPlayed || isPressed ? p.brass.opacity(0.65) : (inScale ? p.luthier.microGem.opacity(0.35) : .black.opacity(0.42)), radius: isPressed ? 2.0 : 4.2, x: 0.8, y: isPressed ? 1.2 : 2.8)
+                            .scaleEffect(y: isPressed ? 0.96 : 1.0, anchor: .top)
                         }
                         .buttonStyle(.plain)
-                        .offset(x: mk.pos * keyW, y: 0)
+                        .offset(x: mk.pos * keyW, y: isPressed ? 2.2 : 0)
                     }
                 }
             }

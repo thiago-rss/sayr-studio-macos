@@ -190,31 +190,76 @@ fragment float4 melographSpectrogramFragment(
     return float4(col, alpha);
 }
 
-// MARK: - Fase 4 Foundation: Anisotropic Tonewood & Satin Lacquer Shader
+// MARK: - Fase 4A: Dream-Matter Ethereal Nebula & Iridescent Silk Shader
 
-struct WoodGrainUniforms {
-    float2 lightPos;
-    float grainScale;
-    float sheenStrength;
-    float4 darkGrain;
-    float4 lightGrain;
-    float4 sheenColor;
+struct DreamMatterUniforms {
+    float time;
+    float energy;      // 0..1 audio RMS + string resonance breathing
+    float isLight;     // 1.0 light theme, 0.0 dark theme
+    float pad0;
+    float2 lightPos;   // normalized [0..1] cursor / harmonic spotlight
+    float2 pad1;
+    float4 deepColor;
+    float4 accentColor;
+    float4 pearlColor;
+    float4 microColor;
 };
 
-fragment float4 anisotropicWoodFragment(
+static float sayrFbm(float2 p) {
+    float v = 0.0;
+    float a = 0.52;
+    float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+    for (int i = 0; i < 4; i++) {
+        v += a * sayrValueNoise(p);
+        p = rot * p * 2.02 + float2(1.7, 3.1);
+        a *= 0.50;
+    }
+    return v;
+}
+
+fragment float4 dreamMatterFragment(
     SayrVertexOut in [[stage_in]],
-    constant WoodGrainUniforms &u [[buffer(0)]]
+    constant DreamMatterUniforms &u [[buffer(0)]]
 ) {
     float2 uv = in.uv;
-    float n1 = sayrValueNoise(float2(uv.x * u.grainScale * 0.6, uv.y * u.grainScale * 18.0));
-    float n2 = sayrValueNoise(float2(uv.x * u.grainScale * 1.4, uv.y * u.grainScale * 42.0));
-    float fibers = sin((uv.y * 55.0 + n1 * 4.2) * 3.14159) * 0.5 + 0.5;
-    float grain = clamp(fibers * 0.55 + n2 * 0.45, 0.0, 1.0);
+    float2 centered = (uv - 0.5) * float2(1.92, 2.08);
+    float dist = length(centered);
+    if (dist > 1.05) {
+        return float4(0.0);
+    }
 
-    float3 col = mix(u.darkGrain.rgb, u.lightGrain.rgb, grain);
-    float dLight = length(uv - u.lightPos);
-    float sheen = exp(-dLight * dLight * 5.2) * u.sheenStrength;
-    col += u.sheenColor.rgb * sheen;
+    float auraMask = smoothstep(1.02, 0.24, dist);
+    float t = u.time * 0.14;
+    float e = clamp(u.energy, 0.0, 1.0);
 
-    return float4(col, 1.0);
+    // Two-stage domain-warped liquid silk currents
+    float2 p = uv * float2(3.2, 2.2);
+    float2 q = float2(
+        sayrFbm(p + float2(t * 0.8, -t * 0.4)),
+        sayrFbm(p + float2(4.2 - t * 0.5, 2.7 + t * 0.6))
+    );
+    float2 r = float2(
+        sayrFbm(p + 1.85 * q + float2(1.4, 6.2) + t * 0.35),
+        sayrFbm(p + 1.85 * q + float2(5.1, 2.4) - t * 0.28)
+    );
+    float silk = sayrFbm(p + 1.65 * r);
+
+    // Iridescent pearlescent caustic following cursor / active focus
+    float2 lp = float2(u.lightPos.x, 1.0 - u.lightPos.y);
+    float dLight = length((uv - lp) * float2(1.35, 1.0));
+    float pearlSpot = exp(-dLight * dLight * 5.8);
+    float iridPhase = sin(silk * 9.0 + dLight * 6.5 - u.time * 0.7) * 0.5 + 0.5;
+
+    // Harmonic silk bands
+    float vein = pow(clamp(1.0 - abs(silk - 0.52) * 3.8, 0.0, 1.0), 2.2);
+    float breath = 0.75 + 0.25 * sin(u.time * 1.35) + e * 0.65;
+
+    float3 col = mix(u.deepColor.rgb, u.accentColor.rgb, clamp(silk * 0.58 + vein * 0.32, 0.0, 1.0));
+    col = mix(col, u.microColor.rgb, clamp(q.x * vein * 0.42 + e * 0.16, 0.0, 0.65));
+    col += mix(u.pearlColor.rgb, u.accentColor.rgb, iridPhase) * pearlSpot * (0.28 + 0.24 * breath);
+    col += u.pearlColor.rgb * vein * (0.14 + 0.16 * e);
+
+    float baseAlpha = u.isLight > 0.5 ? 0.22 : 0.34;
+    float alpha = auraMask * clamp(baseAlpha + pearlSpot * 0.16 + e * 0.14, 0.0, 0.56);
+    return float4(col, alpha);
 }

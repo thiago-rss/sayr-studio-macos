@@ -82,21 +82,37 @@ struct OudPortalView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
-                    // Open-Air Instrument Protagonist — Exact 1:1 Web SVG 1120×430 Scaled Canvas
+                    // Open-Air Instrument Protagonist — Exact 1:1 Web SVG 1120×430 Scaled Canvas + Metal Dream-Matter Aura
                     GeometryReader { geo in
+                        let normFocus = CGPoint(
+                            x: ui.hoverInfo != nil ? (ui.hoverPoint.x / max(1, geo.size.width)) : 0.54,
+                            y: ui.hoverInfo != nil ? (ui.hoverPoint.y / max(1, geo.size.height)) : 0.48
+                        )
+                        let stageEnergy = min(1.0, max(Double(state.dspRmsLevel) * 2.2, state.droneEnabled ? 0.30 : 0.0))
                         ZStack(alignment: .topLeading) {
-                            Ellipse()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [p.stageSpot, p.stageSpot.opacity(0.20), Color.clear],
-                                        center: .center,
-                                        startRadius: 24,
-                                        endRadius: max(geo.size.width, geo.size.height) * 0.56
-                                    )
+                            if SayrMetalRuntime.shared.isDreamMatterAvailable {
+                                SayrDreamMatterMetalView(
+                                    normalizedFocus: normFocus,
+                                    energy: stageEnergy,
+                                    palette: p
                                 )
-                                .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.94)
+                                .frame(width: geo.size.width * 0.98, height: geo.size.height * 0.96)
                                 .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
                                 .allowsHitTesting(false)
+                            } else {
+                                Ellipse()
+                                    .fill(
+                                        RadialGradient(
+                                            colors: [p.stageSpot, p.stageSpot.opacity(0.20), Color.clear],
+                                            center: .center,
+                                            startRadius: 24,
+                                            endRadius: max(geo.size.width, geo.size.height) * 0.56
+                                        )
+                                    )
+                                    .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.94)
+                                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                                    .allowsHitTesting(false)
+                            }
 
                             TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
                                 let now = timeline.date.timeIntervalSinceReferenceDate
@@ -108,13 +124,15 @@ struct OudPortalView: View {
                                         ctx.translateBy(x: vW, y: 0)
                                         ctx.scaleBy(x: -1, y: 1)
                                     }
+                                    let hoverVirt = ui.hoverInfo != nil ? screenToVirtual(ui.hoverPoint, in: size) : nil
                                     drawVirtualOud(
                                         ctx: &ctx,
                                         now: now,
                                         palette: p,
                                         entity: entity,
                                         tuning: tuning,
-                                        formId: activeFormId
+                                        formId: activeFormId,
+                                        hoverVirtual: hoverVirt
                                     )
                                 }
                                 .drawingGroup()
@@ -717,7 +735,8 @@ struct OudPortalView: View {
         palette p: SayrPalette,
         entity: ActiveEntitySnapshot,
         tuning: InstrumentTuning,
-        formId: String
+        formId: String,
+        hoverVirtual: CGPoint?
     ) {
         let luth = p.luthier
         let courses = tuning.openQuarterTones.count
@@ -725,9 +744,10 @@ struct OudPortalView: View {
         let endHH = vHalfHeightAt(x: vNeckEndX)
 
         let recentVib = state.oudVibrations.map { max(0.0, 1.0 - (now - $0.startedAt) / 1.4) }.max() ?? 0.0
-        let pulseEnergy = state.droneEnabled ? max(recentVib, 0.25 + 0.14 * sin(now * 2.4)) : recentVib
+        let rmsLift = min(1.0, Double(state.dspRmsLevel) * 2.0)
+        let pulseEnergy = max(rmsLift, state.droneEnabled ? max(recentVib, 0.25 + 0.14 * sin(now * 2.4)) : recentVib)
 
-        // 1. Exact Web Soundboard + Acoustic Focal Aperture
+        // 1. Exact Web Soundboard + Volumetric Dream-Matter Acoustic Portal
         let body = SculpturalBodyFrame(
             dir: 1.0,
             axisOrigin: vNeckEndX,
@@ -769,7 +789,7 @@ struct OudPortalView: View {
             nodeRadius: vNodeRadius
         )
 
-        // 3. Detailed Tapered Ebony Fingerboard (1120 × 430 proportions)
+        // 3. Detailed Tapered Liquid-Obsidian Silk Fingerboard (1120 × 430 proportions)
         var neck = Path()
         neck.move(to: CGPoint(x: vNutX, y: vCenterY - nutHH))
         neck.addLine(to: CGPoint(x: vNeckEndX, y: vCenterY - endHH))
@@ -785,7 +805,7 @@ struct OudPortalView: View {
             )
         )
 
-        // Sculptural Neck Purfling & 10q Liquid Dissolution
+        // Sculptural Neck Purfling & 10q Liquid-Gold Dissolution
         SayrArtisticFormRenderer.drawArtisticNeckDress(
             ctx: &ctx,
             formId: formId,
@@ -799,8 +819,28 @@ struct OudPortalView: View {
             dir: 1.0
         )
 
-        // Sculpted 3D Ivory ANF Nut (cast shadow + cylindrical ivory bevel + carved string slots)
+        // Fase 4B: Dream-Matter Silk Curvature, Flowing Harmonic Veins & Cursor-Reactive Iridescent Sheen
+        SayrDreamLuthierPrimitives.drawDreamNeckOverlay(
+            ctx: &ctx,
+            neckPath: neck,
+            nutX: vNutX,
+            endX: vNeckEndX,
+            nutTop: vCenterY - nutHH,
+            nutBot: vCenterY + nutHH,
+            endTop: vCenterY - endHH,
+            endBot: vCenterY + endHH,
+            hoverVirtual: hoverVirtual,
+            now: now,
+            energy: pulseEnergy,
+            palette: p
+        )
+
+        // Sculpted Translucent Pearl-Brass ANF Nut (luminous dream rim + cast shadow + carved string slots)
         let nutRect = CGRect(x: vNutX - 8, y: vCenterY - nutHH - 2, width: 10, height: nutHH * 2 + 4)
+        ctx.fill(
+            Path(roundedRect: nutRect.insetBy(dx: -3, dy: -2), cornerRadius: 5),
+            with: .color(p.brass.opacity(0.16 + pulseEnergy * 0.14))
+        )
         ctx.fill(
             Path(roundedRect: nutRect.offsetBy(dx: 3.2, dy: 1.2), cornerRadius: 3),
             with: .color(Color.black.opacity(0.42))
@@ -808,12 +848,12 @@ struct OudPortalView: View {
         ctx.fill(
             Path(roundedRect: nutRect, cornerRadius: 3),
             with: .linearGradient(
-                Gradient(colors: [Color(hex: 0xFFFBF2), luth.inlayStripe, luth.sadaf.opacity(0.86), Color(hex: 0x8F7F6B)]),
+                Gradient(colors: [Color(hex: 0xFFFDF8), luth.sadaf, p.brass.opacity(0.88), luth.inlayStripe.opacity(0.75)]),
                 startPoint: CGPoint(x: nutRect.minX, y: nutRect.midY),
                 endPoint: CGPoint(x: nutRect.maxX, y: nutRect.midY)
             )
         )
-        ctx.stroke(Path(roundedRect: nutRect, cornerRadius: 3), with: .color(Color.black.opacity(0.28)), lineWidth: 0.7)
+        ctx.stroke(Path(roundedRect: nutRect, cornerRadius: 3), with: .color(Color.white.opacity(0.45)), lineWidth: 0.8)
         for c in 0..<courses {
             let sy = vStringY(courseIdx: c, totalCourses: courses, atX: vNutX)
             var groove = Path()
@@ -934,71 +974,47 @@ struct OudPortalView: View {
 
                 if let v = vib {
                     let dt = now - v.startedAt
-                    let decay = exp(-dt * (v.isSympathetic ? 1.65 : 2.35))
                     let xStart = v.isSympathetic ? vNutX : vXForQuarterStep(Double(v.stepIndex))
                     let yStart = vStringY(courseIdx: c, totalCourses: courses, atX: xStart) + sub * pairGap
-
-                    if xStart > vNutX + 1 {
-                        var staticSeg = Path()
-                        staticSeg.move(to: CGPoint(x: vNutX, y: yNut))
-                        staticSeg.addLine(to: CGPoint(x: xStart, y: yStart))
-                        ctx.stroke(staticSeg, with: .color(baseColor.opacity(0.80)), lineWidth: thickness)
-                    }
-
                     let visualFreq = (v.isSympathetic ? 18.0 : 26.0) + Double(courses - c) * 5.0
-                    let maxAmp: CGFloat = (isBass ? 8.0 : 5.8) * CGFloat(decay * v.amplitude)
-                    let phase = sin(2.0 * .pi * visualFreq * dt + Double(sub) * 0.45)
-
-                    var wavePath = Path()
-                    for s in 0...36 {
-                        let u = CGFloat(s) / 36.0
-                        let px = xStart + (vRosetteX - xStart) * u
-                        let baseY = yStart + (yEnd - yStart) * u
-                        let modeShape = v.isSympathetic
-                            ? (sin(.pi * Double(u)) + 0.35 * sin(2.0 * .pi * Double(u)))
-                            : sin(.pi * Double(u))
-                        let dy = CGFloat(modeShape * phase) * maxAmp
-                        let pt = CGPoint(x: px, y: baseY + dy)
-                        if s == 0 { wavePath.move(to: pt) } else { wavePath.addLine(to: pt) }
-                    }
-                    if v.isSympathetic {
-                        ctx.stroke(wavePath, with: .color(p.accentBlue.opacity(0.36 * decay)), lineWidth: thickness + 4.4)
-                        ctx.stroke(wavePath, with: .color(p.brass.opacity(0.24 * decay)), lineWidth: thickness + 1.8)
-                        ctx.stroke(wavePath, with: .color(baseColor.opacity(0.92)), lineWidth: thickness)
-                    } else {
-                        ctx.stroke(wavePath, with: .color(p.brass.opacity(0.42 * decay)), lineWidth: thickness + 5.0)
-                        ctx.stroke(wavePath, with: .color(baseColor), lineWidth: thickness + 0.4)
-                        // Harmonic standing-wave nodal shimmer (2nd & 3rd partials)
-                        if sub > 0 && decay > 0.18 {
-                            for nodeU in [0.333, 0.50, 0.667] as [CGFloat] {
-                                let nx = xStart + (vRosetteX - xStart) * nodeU
-                                let ny = yStart + (yEnd - yStart) * nodeU - pairGap * 0.5
-                                let nr: CGFloat = nodeU == 0.50 ? 3.2 : 2.3
-                                ctx.fill(
-                                    Path(ellipseIn: CGRect(x: nx - nr, y: ny - nr, width: nr * 2, height: nr * 2)),
-                                    with: .color((nodeU == 0.50 ? p.brass : p.accentBlue).opacity(0.55 * decay))
-                                )
-                            }
-                        }
-                    }
+                    SayrDreamLuthierPrimitives.drawDreamMultiHarmonicString(
+                        ctx: &ctx,
+                        xNut: vNutX,
+                        yNut: yNut,
+                        xStart: xStart,
+                        yStart: yStart,
+                        xEnd: vNeckEndX,
+                        yEnd: yEnd,
+                        xAnchor: vRosetteX,
+                        thickness: thickness,
+                        isBass: isBass,
+                        baseColor: baseColor,
+                        dt: dt,
+                        amplitude: v.amplitude,
+                        isSympathetic: v.isSympathetic,
+                        visualFreq: visualFreq,
+                        phaseOffset: Double(sub) * 0.45,
+                        drawNodesAndSparks: sub > 0,
+                        palette: p
+                    )
                 } else {
-                    // Realistic cast shadow onto fingerboard
+                    // Soft caustic shadow onto dream-silk fingerboard
                     var shadowPath = Path()
-                    shadowPath.move(to: CGPoint(x: vNutX, y: yNut + 2.4))
-                    shadowPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd + 2.4))
+                    shadowPath.move(to: CGPoint(x: vNutX, y: yNut + 2.5))
+                    shadowPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd + 2.5))
                     ctx.stroke(shadowPath, with: .color(Color.black.opacity(0.36)), lineWidth: thickness + 0.6)
 
-                    // Main cylindrical string body
+                    // Spun-starlight / burnished dream filament body
                     var restPath = Path()
                     restPath.move(to: CGPoint(x: vNutX, y: yNut))
                     restPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd))
-                    ctx.stroke(restPath, with: .color(baseColor.opacity(0.92)), lineWidth: thickness)
+                    ctx.stroke(restPath, with: .color(baseColor.opacity(0.94)), lineWidth: thickness)
 
-                    // Top specular highlight filament
+                    // Luminous specular filament core
                     var specPath = Path()
                     specPath.move(to: CGPoint(x: vNutX, y: yNut - 0.45))
                     specPath.addLine(to: CGPoint(x: vNeckEndX, y: yEnd - 0.45))
-                    ctx.stroke(specPath, with: .color(Color.white.opacity(isBass ? 0.36 : 0.46)), lineWidth: max(0.45, thickness * 0.28))
+                    ctx.stroke(specPath, with: .color(Color.white.opacity(isBass ? 0.42 : 0.56)), lineWidth: max(0.5, thickness * 0.30))
                 }
             }
         }

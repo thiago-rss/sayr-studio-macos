@@ -81,9 +81,14 @@ final class SayrMetalRuntime {
     let commandQueue: MTLCommandQueue?
     let iqaMembranePipeline: MTLRenderPipelineState?
     let spectrogramPipeline: MTLRenderPipelineState?
+    let dreamMatterPipeline: MTLRenderPipelineState?
 
     var isAvailable: Bool {
         device != nil && commandQueue != nil && iqaMembranePipeline != nil && spectrogramPipeline != nil
+    }
+
+    var isDreamMatterAvailable: Bool {
+        device != nil && commandQueue != nil && dreamMatterPipeline != nil
     }
 
     private init() {
@@ -93,6 +98,7 @@ final class SayrMetalRuntime {
             self.commandQueue = nil
             self.iqaMembranePipeline = nil
             self.spectrogramPipeline = nil
+            self.dreamMatterPipeline = nil
             return
         }
 
@@ -115,6 +121,7 @@ final class SayrMetalRuntime {
               let vert = lib.makeFunction(name: "sayrFullscreenVertex") else {
             self.iqaMembranePipeline = nil
             self.spectrogramPipeline = nil
+            self.dreamMatterPipeline = nil
             return
         }
 
@@ -127,6 +134,11 @@ final class SayrMetalRuntime {
             device: dev,
             vertex: vert,
             fragment: lib.makeFunction(name: "melographSpectrogramFragment")
+        )
+        self.dreamMatterPipeline = SayrMetalRuntime.makeAlphaPipeline(
+            device: dev,
+            vertex: vert,
+            fragment: lib.makeFunction(name: "dreamMatterFragment")
         )
     }
 
@@ -197,6 +209,22 @@ final class SayrMetalRuntime {
         if (e < 0.02) return float4(0.0);
         float3 col = mix(u.lowColor.rgb, mix(u.midColor.rgb, u.highColor.rgb, smoothstep(0.35, 0.85, e)), smoothstep(0.0, 0.65, e));
         return float4(col, clamp(e * 0.40, 0.0, 0.48));
+    }
+    struct DreamMatterUniforms {
+        float time; float energy; float isLight; float pad0;
+        float2 lightPos; float2 pad1;
+        float4 deepColor; float4 accentColor; float4 pearlColor; float4 microColor;
+    };
+    fragment float4 dreamMatterFragment(SayrVertexOut in [[stage_in]], constant DreamMatterUniforms &u [[buffer(0)]]) {
+        float2 uv = in.uv;
+        float d = length((uv - 0.5) * float2(1.9, 2.05));
+        if (d > 1.05) return float4(0.0);
+        float mask = smoothstep(1.02, 0.24, d);
+        float2 lp = float2(u.lightPos.x, 1.0 - u.lightPos.y);
+        float spot = exp(-dot(uv - lp, uv - lp) * 6.0);
+        float wave = sin(uv.x * 8.0 + u.time * 0.45) * cos(uv.y * 6.0 - u.time * 0.32) * 0.5 + 0.5;
+        float3 col = mix(u.deepColor.rgb, u.accentColor.rgb, wave * 0.55) + u.pearlColor.rgb * spot * 0.32;
+        return float4(col, mask * clamp((u.isLight > 0.5 ? 0.20 : 0.30) + spot * 0.16 + u.energy * 0.12, 0.0, 0.50));
     }
     """
 }
@@ -454,6 +482,325 @@ struct SayrSpectrogramMetalView: NSViewRepresentable {
             enc.endEncoding()
             cmd.present(drawable)
             cmd.commit()
+        }
+    }
+}
+
+// MARK: - Fase 4A: Dream-Matter Ethereal Nebula Metal View (Oud & FretLab Stage Aura)
+
+private struct DreamMatterUniformsSwift {
+    var time: Float
+    var energy: Float
+    var isLight: Float
+    var pad0: Float = 0
+    var lightPos: SIMD2<Float>
+    var pad1: SIMD2<Float> = SIMD2<Float>(0, 0)
+    var deepColor: SIMD4<Float>
+    var accentColor: SIMD4<Float>
+    var pearlColor: SIMD4<Float>
+    var microColor: SIMD4<Float>
+}
+
+struct SayrDreamMatterMetalView: NSViewRepresentable {
+    var normalizedFocus: CGPoint
+    var energy: Double
+    var palette: SayrPalette
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: SayrMetalRuntime.shared.device)
+        view.colorPixelFormat = .bgra8Unorm
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        view.layer?.isOpaque = false
+        view.preferredFramesPerSecond = 60
+        view.enableSetNeedsDisplay = false
+        view.isPaused = false
+        view.delegate = context.coordinator
+        context.coordinator.update(focus: normalizedFocus, energy: energy, palette: palette)
+        return view
+    }
+
+    func updateNSView(_ nsView: MTKView, context: Context) {
+        context.coordinator.update(focus: normalizedFocus, energy: energy, palette: palette)
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate {
+        private var targetFocus = SIMD2<Float>(0.52, 0.50)
+        private var currentFocus = SIMD2<Float>(0.52, 0.50)
+        private var targetEnergy: Float = 0.0
+        private var currentEnergy: Float = 0.0
+        private var isLight: Float = 0.0
+        private var deepCol = SIMD4<Float>(0.09, 0.08, 0.12, 1)
+        private var accentCol = SIMD4<Float>(0.76, 0.60, 0.34, 1)
+        private var pearlCol = SIMD4<Float>(0.96, 0.94, 0.88, 1)
+        private var microCol = SIMD4<Float>(0.42, 0.64, 0.88, 1)
+
+        func update(focus: CGPoint, energy: Double, palette: SayrPalette) {
+            let fx = Float(max(0.05, min(0.95, focus.x)))
+            let fy = Float(max(0.08, min(0.92, focus.y)))
+            self.targetFocus = SIMD2<Float>(fx, fy)
+            self.targetEnergy = Float(max(0.0, min(1.0, energy)))
+            self.isLight = palette.isLight ? 1.0 : 0.0
+            self.deepCol = SayrVisualPhysics.rgba(palette.luthier.ebony)
+            self.accentCol = SayrVisualPhysics.rgba(palette.brass)
+            self.pearlCol = SayrVisualPhysics.rgba(palette.luthier.sadaf)
+            self.microCol = SayrVisualPhysics.rgba(palette.accentBlue)
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+        func draw(in view: MTKView) {
+            guard let queue = SayrMetalRuntime.shared.commandQueue,
+                  let pipeline = SayrMetalRuntime.shared.dreamMatterPipeline,
+                  let rpd = view.currentRenderPassDescriptor,
+                  let drawable = view.currentDrawable,
+                  let cmd = queue.makeCommandBuffer(),
+                  let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else {
+                return
+            }
+
+            currentFocus += (targetFocus - currentFocus) * 0.10
+            currentEnergy += (targetEnergy - currentEnergy) * 0.14
+
+            let now = Date().timeIntervalSinceReferenceDate
+            var uniforms = DreamMatterUniformsSwift(
+                time: Float(now.truncatingRemainder(dividingBy: 3600.0)),
+                energy: currentEnergy,
+                isLight: isLight,
+                lightPos: currentFocus,
+                deepColor: deepCol,
+                accentColor: accentCol,
+                pearlColor: pearlCol,
+                microColor: microCol
+            )
+
+            enc.setRenderPipelineState(pipeline)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<DreamMatterUniformsSwift>.stride, index: 0)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            enc.endEncoding()
+            cmd.present(drawable)
+            cmd.commit()
+        }
+    }
+}
+
+// MARK: - Fase 4A: Dream-Matter Shared Instrument Primitives (Neck, Strings & Celestial Gems)
+
+enum SayrDreamLuthierPrimitives {
+    /// Dream-matter liquid-obsidian silk sheen, flowing harmonic veins, and cursor-reactive pearlescence over a tapered neck.
+    static func drawDreamNeckOverlay(
+        ctx: inout GraphicsContext,
+        neckPath: Path,
+        nutX: CGFloat,
+        endX: CGFloat,
+        nutTop: CGFloat,
+        nutBot: CGFloat,
+        endTop: CGFloat,
+        endBot: CGFloat,
+        hoverVirtual: CGPoint?,
+        now: TimeInterval,
+        energy: Double,
+        palette p: SayrPalette
+    ) {
+        let luth = p.luthier
+        let midY = (nutTop + nutBot + endTop + endBot) * 0.25
+        let halfSpan = max(endBot - endTop, nutBot - nutTop) * 0.5
+        let breath = 0.5 + 0.5 * sin(now * 1.6)
+
+        ctx.drawLayer { layer in
+            layer.clip(to: neckPath)
+
+            // 1. Sculpted cylindrical dream-silk curvature
+            layer.fill(
+                neckPath,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        Color.white.opacity(0.14),
+                        luth.rosetteRing.opacity(0.06 + energy * 0.08),
+                        Color.clear,
+                        Color.black.opacity(0.28)
+                    ]),
+                    startPoint: CGPoint(x: nutX, y: endTop),
+                    endPoint: CGPoint(x: nutX, y: endBot)
+                )
+            )
+
+            // 2. Flowing ethereal harmonic light veins drifting along the neck
+            let drift = CGFloat(sin(now * 0.55) * 28.0)
+            for idx in 0..<3 {
+                let f = CGFloat(idx) - 1.0
+                let y0 = midY + f * halfSpan * 0.44
+                let y1 = midY + f * halfSpan * 0.56
+                var vein = Path()
+                vein.move(to: CGPoint(x: nutX - 10, y: y0))
+                vein.addCurve(
+                    to: CGPoint(x: endX + 10, y: y1),
+                    control1: CGPoint(x: nutX + (endX - nutX) * 0.34 + drift, y: y0 - 16 * f + CGFloat(cos(now * 0.7 + Double(idx)) * 9)),
+                    control2: CGPoint(x: nutX + (endX - nutX) * 0.68 - drift, y: y1 + 14 * f - CGFloat(sin(now * 0.6 + Double(idx)) * 9))
+                )
+                let veinColor = (idx == 1) ? luth.sadaf : (idx == 0 ? p.brass : p.accentBlue)
+                layer.stroke(
+                    vein,
+                    with: .color(veinColor.opacity((idx == 1 ? 0.14 : 0.10) + energy * 0.12)),
+                    lineWidth: idx == 1 ? 2.2 : 1.3
+                )
+            }
+
+            // 3. Cursor-reactive iridescent pearlescent spotlight (or gentle resting drift)
+            let spotCenter: CGPoint = {
+                if let hp = hoverVirtual, hp.x >= nutX - 30 && hp.x <= endX + 30 {
+                    return hp
+                }
+                let idleX = nutX + (endX - nutX) * CGFloat(0.46 + 0.14 * sin(now * 0.45))
+                return CGPoint(x: idleX, y: midY - halfSpan * 0.15)
+            }()
+            let spotR: CGFloat = 155 + CGFloat(energy) * 48
+            let spotRect = CGRect(x: spotCenter.x - spotR, y: spotCenter.y - spotR * 0.72, width: spotR * 2, height: spotR * 1.44)
+            layer.fill(
+                Path(ellipseIn: spotRect),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        luth.sadaf.opacity(0.18 + energy * 0.12),
+                        p.brass.opacity(0.09 + breath * 0.04),
+                        p.accentBlue.opacity(0.06),
+                        Color.clear
+                    ]),
+                    center: spotCenter,
+                    startRadius: 4,
+                    endRadius: spotR
+                )
+            )
+        }
+
+        // Luminous ethereal edge rim along upper neck silhouette
+        var topRim = Path()
+        topRim.move(to: CGPoint(x: nutX, y: nutTop + 0.6))
+        topRim.addLine(to: CGPoint(x: endX, y: endTop + 0.6))
+        ctx.stroke(topRim, with: .color(luth.sadaf.opacity(0.32 + energy * 0.22)), lineWidth: 1.1)
+    }
+
+    /// Multi-harmonic (n=1,2,3) luminous dream-matter string with dynamic shifting caustic shadow & attack spark burst.
+    static func drawDreamMultiHarmonicString(
+        ctx: inout GraphicsContext,
+        xNut: CGFloat,
+        yNut: CGFloat,
+        xStart: CGFloat,
+        yStart: CGFloat,
+        xEnd: CGFloat,
+        yEnd: CGFloat,
+        xAnchor: CGFloat,
+        thickness: CGFloat,
+        isBass: Bool,
+        baseColor: Color,
+        dt: TimeInterval,
+        amplitude: Double,
+        isSympathetic: Bool,
+        visualFreq: Double,
+        phaseOffset: Double = 0.0,
+        drawNodesAndSparks: Bool = true,
+        palette p: SayrPalette
+    ) {
+        let decay = exp(-dt * (isSympathetic ? 1.55 : 2.25))
+        let maxAmp: CGFloat = (isBass ? 8.2 : 5.8) * CGFloat(decay * amplitude)
+
+        // Static segment behind fretted / stopped finger
+        if xStart > xNut + 1.0 {
+            var staticShadow = Path()
+            staticShadow.move(to: CGPoint(x: xNut, y: yNut + 2.2))
+            staticShadow.addLine(to: CGPoint(x: xStart, y: yStart + 2.2))
+            ctx.stroke(staticShadow, with: .color(Color.black.opacity(0.30)), lineWidth: thickness + 0.5)
+
+            var staticSeg = Path()
+            staticSeg.move(to: CGPoint(x: xNut, y: yNut))
+            staticSeg.addLine(to: CGPoint(x: xStart, y: yStart))
+            ctx.stroke(staticSeg, with: .color(baseColor.opacity(0.84)), lineWidth: thickness)
+        }
+
+        let p1 = sin(2.0 * .pi * visualFreq * dt + phaseOffset)
+        let p2 = sin(2.0 * .pi * (visualFreq * 1.98) * dt + phaseOffset * 1.4 + 0.7)
+        let p3 = sin(2.0 * .pi * (visualFreq * 2.95) * dt + phaseOffset * 1.8 + 1.3)
+        let h2Weight = isSympathetic ? 0.34 : 0.22 * exp(-dt * 1.8)
+        let h3Weight = isSympathetic ? 0.14 : 0.10 * exp(-dt * 2.6)
+
+        var wavePath = Path()
+        var shadowPath = Path()
+        let steps = 40
+        for s in 0...steps {
+            let u = CGFloat(s) / CGFloat(steps)
+            let px = xStart + (xAnchor - xStart) * u
+            let uNeck = (xEnd > xStart + 1) ? min(1.0, (px - xStart) / (xEnd - xStart)) : 1.0
+            let baseY = yStart + (yEnd - yStart) * uNeck
+            let m1 = sin(.pi * Double(u)) * p1
+            let m2 = sin(2.0 * .pi * Double(u)) * p2 * h2Weight
+            let m3 = sin(3.0 * .pi * Double(u)) * p3 * h3Weight
+            let dy = CGFloat(m1 + m2 + m3) * maxAmp
+            let pt = CGPoint(x: px, y: baseY + dy)
+            let shPt = CGPoint(x: px + 1.0, y: baseY + 3.0 + dy * 0.45)
+            if s == 0 {
+                wavePath.move(to: pt)
+                shadowPath.move(to: shPt)
+            } else {
+                wavePath.addLine(to: pt)
+                shadowPath.addLine(to: shPt)
+            }
+        }
+
+        // Dynamic caustic shadow shifting underneath the vibrating filament
+        ctx.stroke(shadowPath, with: .color(Color.black.opacity(0.32 * max(0.35, decay))), lineWidth: thickness + 1.0)
+
+        if isSympathetic {
+            ctx.stroke(wavePath, with: .color(p.accentBlue.opacity(0.42 * decay)), lineWidth: thickness + 5.2)
+            ctx.stroke(wavePath, with: .color(p.luthier.sadaf.opacity(0.28 * decay)), lineWidth: thickness + 2.0)
+            ctx.stroke(wavePath, with: .color(baseColor.opacity(0.95)), lineWidth: thickness)
+        } else {
+            ctx.stroke(wavePath, with: .color(p.brass.opacity(0.46 * decay)), lineWidth: thickness + 6.0)
+            ctx.stroke(wavePath, with: .color(p.luthier.sadaf.opacity(0.34 * decay)), lineWidth: thickness + 2.2)
+            ctx.stroke(wavePath, with: .color(baseColor), lineWidth: thickness + 0.35)
+            ctx.stroke(wavePath, with: .color(Color.white.opacity(0.75 * decay)), lineWidth: max(0.55, thickness * 0.34))
+        }
+
+        // Nodal harmonic starlight glints (2nd & 3rd partials) + delicate pluck spark burst
+        if drawNodesAndSparks {
+            if decay > 0.16 {
+                for nodeU in [0.333, 0.50, 0.667] as [CGFloat] {
+                    let nx = xStart + (xAnchor - xStart) * nodeU
+                    let uNeck = (xEnd > xStart + 1) ? min(1.0, (nx - xStart) / (xEnd - xStart)) : 1.0
+                    let ny = yStart + (yEnd - yStart) * uNeck
+                    let nr: CGFloat = nodeU == 0.50 ? 3.8 : 2.6
+                    let glintCol = nodeU == 0.50 ? p.brass : p.accentBlue
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: nx - nr * 2.1, y: ny - nr * 2.1, width: nr * 4.2, height: nr * 4.2)),
+                        with: .radialGradient(Gradient(colors: [glintCol.opacity(0.55 * decay), Color.clear]), center: CGPoint(x: nx, y: ny), startRadius: 0.4, endRadius: nr * 2.1)
+                    )
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: nx - nr * 0.6, y: ny - nr * 0.6, width: nr * 1.2, height: nr * 1.2)),
+                        with: .color(Color.white.opacity(0.82 * decay))
+                    )
+                }
+            }
+
+            // Delicate stardust attack spark burst on pluck impact (dt < 0.45s)
+            if !isSympathetic && dt >= 0 && dt < 0.45 {
+                let t = CGFloat(dt / 0.45)
+                let ease = 1.0 - pow(1.0 - t, 3.0)
+                let fade = Double(1.0 - t)
+                for k in 0..<6 {
+                    let ang = (Double(k) / 6.0) * 2.0 * .pi + 0.35
+                    let rad = (5.0 + CGFloat(k % 2) * 4.5) + ease * 18.0
+                    let sx = xStart + CGFloat(cos(ang)) * rad
+                    let sy = yStart + CGFloat(sin(ang)) * rad
+                    let sr: CGFloat = (1.9 - t * 1.1)
+                    if sr > 0.3 {
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: sx - sr, y: sy - sr, width: sr * 2, height: sr * 2)),
+                            with: .color((k % 2 == 0 ? Color(hex: 0xFFF7E2) : p.brass).opacity(fade * 0.85))
+                        )
+                    }
+                }
+            }
         }
     }
 }

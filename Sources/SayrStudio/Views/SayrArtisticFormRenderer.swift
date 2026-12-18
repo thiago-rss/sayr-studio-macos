@@ -984,43 +984,64 @@ public enum SayrArtisticFormRenderer {
             extraCircles.append((pt(body.rosetteU, 0), W * 0.68, accent.opacity(0.42), 0.95, true))
         }
 
-        // Grounded ambient occlusion drop shadow beneath primary soundboard
+        // Ethereal grounded aura shadow beneath primary dream-matter body
         ctx.drawLayer { shadowLayer in
             shadowLayer.translateBy(x: 2.0, y: 5.5)
-            shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.28)))
+            shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.32)))
         }
 
-        // Fill primary sculptural body + procedural spruce/cedar wood grain + French-polish sheen
+        // Fill primary sculptural body in dream-matter nebular silk lacquer + luminous caustic filaments
         ctx.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(0, -W), endPoint: pt(farU, W)))
-        ctx.drawLayer { grainLayer in
-            grainLayer.clip(to: primaryD)
-            // Subtle longitudinal tonewood fibers
-            for idx in stride(from: -14, through: 14, by: 1) {
-                let frac = CGFloat(idx) / 14.0
-                let vPos = frac * W * 0.96
-                let wave = CGFloat(sin(Double(idx) * 1.17)) * 3.8
-                var fiber = Path()
-                fiber.move(to: pt(-8, vPos))
-                fiber.addQuadCurve(to: pt(farU + 4, vPos + wave * 0.4), control: pt(farU * 0.52, vPos - wave))
-                let isDarkFiber = (idx % 2 == 0)
-                grainLayer.stroke(
-                    fiber,
-                    with: .color((isDarkFiber ? luth.soundboardEdge : Color.white).opacity(isDarkFiber ? 0.14 : 0.06)),
-                    lineWidth: isDarkFiber ? 0.95 : 0.65
+        ctx.drawLayer { dreamLayer in
+            dreamLayer.clip(to: primaryD)
+            // Radial luminous heart radiating from the acoustic portal across the body
+            let portalPt = pt(body.rosetteU, 0)
+            let auraR = max(farU, W) * 1.18
+            dreamLayer.fill(
+                Path(ellipseIn: CGRect(x: portalPt.x - auraR, y: portalPt.y - auraR, width: auraR * 2, height: auraR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        accent.opacity(0.24 + pulseEnergy * 0.22),
+                        inlay.opacity(0.10 + pulseEnergy * 0.08),
+                        p.accentBlue.opacity(0.08),
+                        Color.clear
+                    ]),
+                    center: portalPt,
+                    startRadius: 8,
+                    endRadius: auraR
+                )
+            )
+            // Flowing dream-silk harmonic currents (abstracted beyond literal wood grain)
+            for idx in stride(from: -8, through: 8, by: 2) {
+                let frac = CGFloat(idx) / 9.0
+                let vPos = frac * W * 0.92
+                let wave = CGFloat(sin(Double(idx) * 0.95)) * 11.0
+                var silk = Path()
+                silk.move(to: pt(-8, vPos))
+                silk.addCurve(
+                    to: pt(farU + 6, vPos - wave * 0.35),
+                    control1: pt(farU * 0.34, vPos + wave),
+                    control2: pt(farU * 0.72, vPos - wave * 0.85)
+                )
+                let isLuminous = (idx % 4 == 0)
+                dreamLayer.stroke(
+                    silk,
+                    with: .color((isLuminous ? inlay : Color.white).opacity(isLuminous ? (0.16 + pulseEnergy * 0.14) : 0.07)),
+                    lineWidth: isLuminous ? 1.35 : 0.75
                 )
             }
-            // Diagonal French-polish satin sheen across soundboard
-            grainLayer.fill(
+            // Diagonal pearlescent satin sheen
+            dreamLayer.fill(
                 primaryD,
                 with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03), Color.clear, Color.black.opacity(0.18)]),
+                    Gradient(colors: [Color.white.opacity(0.20), inlay.opacity(0.06), Color.clear, Color.black.opacity(0.22)]),
                     startPoint: pt(0, -W * 0.95),
                     endPoint: pt(farU * 0.92, W * 0.95)
                 )
             )
         }
-        ctx.stroke(primaryD, with: .color(accent.opacity(0.84 * primaryOpacity)), lineWidth: 1.35)
-        ctx.stroke(primaryD, with: .color(Color.white.opacity(0.14)), lineWidth: 0.6)
+        ctx.stroke(primaryD, with: .color(accent.opacity(0.90 * primaryOpacity)), lineWidth: 1.5)
+        ctx.stroke(primaryD, with: .color(Color.white.opacity(0.24)), lineWidth: 0.7)
 
         // Floating negative-space planes with subtle tonewood sheen & contact shadow
         for (pl, useSB, strokeColor) in planes {
@@ -1216,23 +1237,44 @@ public enum SayrArtisticFormRenderer {
             ctx.stroke(Path(ellipseIn: CGRect(x: focalPt.x - r2, y: focalPt.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(inlay), lineWidth: 1.0)
         }
 
-        // Acoustic cavity ambient bloom + specular rim glint
-        let bloomR = R * (0.48 + pulse * 0.24)
+        // Volumetric dream-matter acoustic portal: breathing concentric light rings + starlight vortex
+        let outerHaloR = R * (1.28 + pulse * 0.34)
         ctx.fill(
-            Path(ellipseIn: CGRect(x: focalPt.x - bloomR, y: focalPt.y - bloomR, width: bloomR * 2, height: bloomR * 2)),
+            Path(ellipseIn: CGRect(x: focalPt.x - outerHaloR, y: focalPt.y - outerHaloR, width: outerHaloR * 2, height: outerHaloR * 2)),
             with: .radialGradient(
-                Gradient(colors: [accent.opacity(0.32 + Double(pulse) * 0.28), accent.opacity(0.06), Color.clear]),
+                Gradient(colors: [
+                    accent.opacity(0.42 + Double(pulse) * 0.32),
+                    p.accentBlue.opacity(0.14 + Double(pulse) * 0.16),
+                    Color.clear
+                ]),
                 center: focalPt,
-                startRadius: 1.5,
-                endRadius: bloomR
+                startRadius: 2.0,
+                endRadius: outerHaloR
             )
         )
+        for ringScale: CGFloat in [0.58, 0.82] {
+            let rr = R * ringScale * (1.0 + pulse * 0.08)
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: focalPt.x - rr, y: focalPt.y - rr, width: rr * 2, height: rr * 2)),
+                with: .color(inlay.opacity(0.26 + Double(pulse) * 0.32)),
+                lineWidth: 0.9
+            )
+        }
         var rimSpec = Path()
-        rimSpec.addArc(center: focalPt, radius: R * 0.96, startAngle: .degrees(205), endAngle: .degrees(320), clockwise: false)
-        ctx.stroke(rimSpec, with: .color(Color.white.opacity(0.28)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+        rimSpec.addArc(center: focalPt, radius: R * 0.96, startAngle: .degrees(200), endAngle: .degrees(325), clockwise: false)
+        ctx.stroke(rimSpec, with: .color(Color.white.opacity(0.38)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
 
-        // Warm core glow bead
-        ctx.fill(Path(ellipseIn: CGRect(x: focalPt.x - 4.5, y: focalPt.y - 4.5, width: 9, height: 9)), with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF7E2), accent, accent.opacity(0.25)]), center: CGPoint(x: focalPt.x - 1.2, y: focalPt.y - 1.2), startRadius: 0.5, endRadius: 5.0))
+        // Luminous starlight portal core
+        let coreR: CGFloat = 5.2 + pulse * 2.2
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: focalPt.x - coreR, y: focalPt.y - coreR, width: coreR * 2, height: coreR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [Color(hex: 0xFFFDF8), accent, accent.opacity(0.18)]),
+                center: CGPoint(x: focalPt.x - 1.0, y: focalPt.y - 1.0),
+                startRadius: 0.4,
+                endRadius: coreR
+            )
+        )
     }
 
     // MARK: - 6. Exact Web renderArtisticNeckDress (Inlay Filetes & Smooth 10q Dissolution)
@@ -1294,10 +1336,10 @@ public enum SayrArtisticFormRenderer {
         botBevel.addLine(to: CGPoint(x: endX, y: endBot - 0.8))
         ctx.stroke(botBevel, with: .color(Color.black.opacity(0.45)), lineWidth: 1.2)
 
-        // Smooth liquid neck dissolution at 10q
+        // Smooth liquid-gold dream dissolution at 10q
         let centerY = (endTop + endBot) * 0.5
         let endHalf = abs(endBot - endTop) * 0.5
-        let waveOut: CGFloat = 24
+        let waveOut: CGFloat = 26
         let asym: CGFloat = ["vanguarda", "artnouveau", "ukiyoe", "bauhaus"].contains(formId) ? 12 : 0
         var dissolve = Path()
         dissolve.move(to: CGPoint(x: endX - dir * 2, y: endTop))
@@ -1311,11 +1353,19 @@ public enum SayrArtisticFormRenderer {
         ctx.fill(
             dissolve,
             with: .linearGradient(
-                Gradient(colors: [luth.ebony.opacity(0.86), luth.ebony.opacity(0.32), luth.ebony.opacity(0)]),
+                Gradient(colors: [luth.ebony.opacity(0.84), accent.opacity(0.24), luth.ebony.opacity(0)]),
                 startPoint: CGPoint(x: endX, y: centerY),
                 endPoint: CGPoint(x: endX + dir * (waveOut + asym), y: centerY)
             )
         )
+        var dissolveLip = Path()
+        dissolveLip.move(to: CGPoint(x: endX - dir * 1, y: endTop))
+        dissolveLip.addCurve(
+            to: CGPoint(x: endX + dir * (waveOut * 0.65), y: endBot),
+            control1: CGPoint(x: endX + dir * (waveOut + asym), y: centerY - endHalf * 0.54),
+            control2: CGPoint(x: endX + dir * (waveOut * 0.25), y: centerY + endHalf * 0.16)
+        )
+        ctx.stroke(dissolveLip, with: .color(accent.opacity(0.42)), lineWidth: 1.0)
     }
 
     // MARK: - 7. Iqa' Wheel Aura (Preserved for IqaPortalView)
