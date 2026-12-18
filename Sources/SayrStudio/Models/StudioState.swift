@@ -349,6 +349,7 @@ public final class StudioState: ObservableObject {
     // Musical QWERTY Keyboard (Onda A)
     @Published public var qwertyPlayEnabled: Bool = true
     @Published public var qwertyOctaveShift: Int = 0 // -1, 0, +1
+    public var microLabKeyHandler: ((Character) -> Bool)? = nil
 
     // Ear Trainer 24-TET State
     @Published public var earTrainerMode: String = "maqam"
@@ -757,6 +758,13 @@ public final class StudioState: ObservableObject {
             }
             guard let chars = event.charactersIgnoringModifiers?.lowercased(), let ch = chars.first else {
                 return event
+            }
+
+            // Route QWERTY directly to MicroLab keyboard when MicroLab is active (or open in Mirror)
+            if !self.inSanctuary && (self.activePortal == .microlab || (self.mirrorOpen && self.mirrorPortal == .microlab)) {
+                if self.microLabKeyHandler?(ch) == true {
+                    return nil
+                }
             }
 
             // Scale degrees (2 Octaves): A-L (base) and Q-O (+1 octave)
