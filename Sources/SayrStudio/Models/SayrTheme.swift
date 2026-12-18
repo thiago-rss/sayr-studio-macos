@@ -1036,4 +1036,180 @@ public struct SayrPalette: Identifiable, Hashable {
         }
         return all.first { $0.id == mapped } ?? all[0]
     }
+
+    /// Applies global Colorblind-safe remapping (Okabe-Ito / Deuteranopia / Protanopia / Tritanopia)
+    public func applyingColorblind(_ mode: SayrColorblindMode) -> SayrPalette {
+        guard mode != .off else { return self }
+
+        let cbBrass: Color
+        let cbMicro: Color
+        let cbBlue: Color
+        let cbOk: Color
+        let cbWarn: Color
+        let cbDanger: Color
+        let cbRoot: Color
+        let cbRootDark: Color
+        let cbGhammaz: Color
+        let cbGhammazDark: Color
+        let cbFixed: Color
+        let cbMicroGem: Color
+        let cbMicroGemDark: Color
+
+        switch mode {
+        case .off:
+            return self
+        case .universal, .deuteranopia, .protanopia:
+            if isLight {
+                cbBrass = Color(hex: 0xB86B00)
+                cbMicro = Color(hex: 0x9C2B70)
+                cbBlue = Color(hex: 0x005C99)
+                cbOk = Color(hex: 0x006E52)
+                cbWarn = Color(hex: 0xB86B00)
+                cbDanger = Color(hex: 0xB83D00)
+                cbRoot = Color(hex: 0xC44600)
+                cbRootDark = Color(hex: 0x7A2B00)
+                cbGhammaz = Color(hex: 0xC98200)
+                cbGhammazDark = Color(hex: 0x7A4E00)
+                cbFixed = Color(hex: 0x0065A8)
+                cbMicroGem = Color(hex: 0xA83A7E)
+                cbMicroGemDark = Color(hex: 0x621E49)
+            } else {
+                cbBrass = Color(hex: 0xE69F00)
+                cbMicro = Color(hex: 0xCC79A7)
+                cbBlue = Color(hex: 0x56B4E9)
+                cbOk = Color(hex: 0x009E73)
+                cbWarn = Color(hex: 0xF0E442)
+                cbDanger = Color(hex: 0xD55E00)
+                cbRoot = Color(hex: 0xD55E00)
+                cbRootDark = Color(hex: 0x803600)
+                cbGhammaz = Color(hex: 0xE69F00)
+                cbGhammazDark = Color(hex: 0x8C5E00)
+                cbFixed = Color(hex: 0x0072B2)
+                cbMicroGem = Color(hex: 0xCC79A7)
+                cbMicroGemDark = Color(hex: 0x783C5E)
+            }
+        case .tritanopia:
+            if isLight {
+                cbBrass = Color(hex: 0x9E2B3B)
+                cbMicro = Color(hex: 0x006D77)
+                cbBlue = Color(hex: 0x007A87)
+                cbOk = Color(hex: 0x006D77)
+                cbWarn = Color(hex: 0xB8384A)
+                cbDanger = Color(hex: 0xB01E2E)
+                cbRoot = Color(hex: 0xC41E3A)
+                cbRootDark = Color(hex: 0x701020)
+                cbGhammaz = Color(hex: 0xD95D6F)
+                cbGhammazDark = Color(hex: 0x82303C)
+                cbFixed = Color(hex: 0x007A87)
+                cbMicroGem = Color(hex: 0x0096A6)
+                cbMicroGemDark = Color(hex: 0x00525B)
+            } else {
+                cbBrass = Color(hex: 0xFF6B7A)
+                cbMicro = Color(hex: 0x4ECDC4)
+                cbBlue = Color(hex: 0x38D9D9)
+                cbOk = Color(hex: 0x4ECDC4)
+                cbWarn = Color(hex: 0xFF8FA3)
+                cbDanger = Color(hex: 0xFF4D6D)
+                cbRoot = Color(hex: 0xE63946)
+                cbRootDark = Color(hex: 0x8A1C26)
+                cbGhammaz = Color(hex: 0xFF85A1)
+                cbGhammazDark = Color(hex: 0x993D54)
+                cbFixed = Color(hex: 0x2EC4B6)
+                cbMicroGem = Color(hex: 0x72EFDD)
+                cbMicroGemDark = Color(hex: 0x287A70)
+            }
+        }
+
+        let newLuthier = LuthierColors(
+            soundboard: luthier.soundboard,
+            soundboardEdge: luthier.soundboardEdge,
+            ebony: luthier.ebony,
+            ebonyLight: luthier.ebonyLight,
+            ebonyDark: luthier.ebonyDark,
+            rosetteRing: cbBrass,
+            inlayStripe: luthier.inlayStripe,
+            sadaf: luthier.sadaf,
+            raqma: luthier.raqma,
+            bassString: luthier.bassString,
+            trebleString: luthier.trebleString,
+            pegWoodLight: luthier.pegWoodLight,
+            pegWoodDark: luthier.pegWoodDark,
+            pegCollar: cbBrass,
+            rootGem: cbRoot,
+            rootGemDark: cbRootDark,
+            ghammazGem: cbGhammaz,
+            ghammazGemDark: cbGhammazDark,
+            fixedGem: cbFixed,
+            microGem: cbMicroGem,
+            microGemDark: cbMicroGemDark
+        )
+
+        return SayrPalette(
+            id: id,
+            name: name,
+            fullTitle: fullTitle,
+            ornamentTag: ornamentTag,
+            subtitle: subtitle,
+            isLight: isLight,
+            defaultArch: defaultArch,
+            motifId: motifId,
+            motifFamily: motifFamily,
+            material: material,
+            oudArtisticForm: oudArtisticForm,
+            guitarArtisticForm: guitarArtisticForm,
+            fretNodeShape: fretNodeShape,
+            ground: ground,
+            panel: panel,
+            elevated: elevated,
+            control: control,
+            ink: ink,
+            muted: muted,
+            brass: cbBrass,
+            micro: cbMicro,
+            accentBlue: cbBlue,
+            ambientA: ambientA,
+            ambientB: ambientB,
+            statusOk: cbOk,
+            statusWarn: cbWarn,
+            statusDanger: cbDanger,
+            line: line,
+            lineStrong: cbBrass.opacity(0.42),
+            swatches: [ground, elevated, cbBrass, cbBlue, cbMicro],
+            luthier: newLuthier
+        )
+    }
+}
+
+// MARK: - Global Colorblind Accessibility Modes (Suite-wide)
+
+public enum SayrColorblindMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case off
+    case universal
+    case deuteranopia
+    case protanopia
+    case tritanopia
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .off: return "Desligado (Padrão)"
+        case .universal: return "Universal (Okabe-Ito)"
+        case .deuteranopia: return "Deuteranopia (Verde)"
+        case .protanopia: return "Protanopia (Vermelho)"
+        case .tritanopia: return "Tritanopia (Azul/Amarelo)"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .off: return "Off"
+        case .universal: return "Okabe-Ito"
+        case .deuteranopia: return "Deuteran."
+        case .protanopia: return "Protan."
+        case .tritanopia: return "Tritan."
+        }
+    }
+
+    public var isEnabled: Bool { self != .off }
 }

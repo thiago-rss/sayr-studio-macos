@@ -319,6 +319,8 @@ private struct PersistedPrefs: Codable {
     var acousticTimbreId: String?
     var droneTimbreId: String?
     var sympatheticResonance: Double?
+    var colorblindModeId: String?
+    var highContrastEnabled: Bool?
 }
 
 public struct ActiveEntitySnapshot {
@@ -372,7 +374,7 @@ public final class StudioState: ObservableObject {
     @Published public var railExpanded: Bool = true
     @Published public var zenMode: Bool = false
 
-    @Published public var entityMode: EntityMode = .maqam
+    @Published public var entityMode: EntityMode = .free
     @Published public var maqamId: String = "rast"
     @Published public var selectedJinsId: String = "jins_rast"
     @Published public var selectedScaleId: String = "scale_ionian"
@@ -447,6 +449,7 @@ public final class StudioState: ObservableObject {
     @Published public var stereoMicPosition: Double = 0.35
     @Published public var stereoWidth: Double = 1.0
     @Published public var highContrastEnabled: Bool = false
+    @Published public var colorblindMode: SayrColorblindMode = .off
     @Published public var studyPackNote: String = ""
     @Published public var activeEtude: StudyEtude? = nil
     @Published public var customIRName: String? = nil
@@ -1075,6 +1078,25 @@ public final class StudioState: ObservableObject {
 
     public var activeEntity: ActiveEntitySnapshot {
         switch entityMode {
+        case .free:
+            return ActiveEntitySnapshot(
+                mode: .free,
+                title: "Modo Livre",
+                shortName: "Livre",
+                subtitle: "Exploração livre sem escala ativa",
+                description: "Toque livremente no braço ou teclado. Selecione um Maqam, Escala, Acorde, Bloco ou Cadência quando desejar visualizar graus e notas.",
+                steps24: [],
+                orderedIntervalsQ: [],
+                degrees: [],
+                ghammazQ: -1,
+                traditionalRootQ: rootQ,
+                centsDev: [:],
+                bridgeMaqamId: nil,
+                bridgeText: nil,
+                cadence: nil,
+                activeCadenceStep: nil,
+                activeRootOffsetQ: 0
+            )
         case .maqam:
             let m = currentMaqam
             return ActiveEntitySnapshot(
@@ -1256,7 +1278,7 @@ public final class StudioState: ObservableObject {
     }
 
     public var palette: SayrPalette {
-        SayrPalette.find(paletteId)
+        SayrPalette.find(paletteId).applyingColorblind(colorblindMode)
     }
 
     public var effectiveOudFormId: String {
@@ -1328,7 +1350,9 @@ public final class StudioState: ObservableObject {
             artisticFormOverride: artisticFormOverride,
             acousticTimbreId: acousticTimbre.rawValue,
             droneTimbreId: droneTimbre.rawValue,
-            sympatheticResonance: sympatheticResonance
+            sympatheticResonance: sympatheticResonance,
+            colorblindModeId: colorblindMode.rawValue,
+            highContrastEnabled: highContrastEnabled
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -1388,6 +1412,8 @@ public final class StudioState: ObservableObject {
         if let tId = prefs.acousticTimbreId, let t = AcousticTimbre(rawValue: tId) { acousticTimbre = t }
         if let dId = prefs.droneTimbreId, let d = DroneTimbre(rawValue: dId) { droneTimbre = d }
         if let sr = prefs.sympatheticResonance { sympatheticResonance = max(0.0, min(1.0, sr)) }
+        if let cbId = prefs.colorblindModeId, let cb = SayrColorblindMode(rawValue: cbId) { colorblindMode = cb }
+        if let hc = prefs.highContrastEnabled { highContrastEnabled = hc }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
@@ -1419,6 +1445,16 @@ public final class StudioState: ObservableObject {
             let next = all[(idx + 1) % all.count]
             selectPalette(next.id)
         }
+    }
+
+    public func selectColorblindMode(_ mode: SayrColorblindMode) {
+        colorblindMode = mode
+        persistPrefs()
+        whisper(mode == .off ? "Modo daltônico desligado" : "Modo daltônico ativo: \(mode.label)")
+    }
+
+    public func toggleColorblindMode() {
+        selectColorblindMode(colorblindMode.isEnabled ? .off : .universal)
     }
 
     public func applyDossier(_ dossier: StudyDossier, playPreview: Bool = true, keepDrawerOpen: Bool = false) {
@@ -1468,6 +1504,7 @@ public final class StudioState: ObservableObject {
 
     public func modulateTo(_ targetMaqamId: String) {
         guard let m = allMaqamat.first(where: { $0.id == targetMaqamId }) else { return }
+        entityMode = .maqam
         maqamId = m.id
         clearChordHighlight()
         if smartDroneFollowModulation && droneEnabled {
@@ -1523,6 +1560,10 @@ public final class StudioState: ObservableObject {
     }
 
     public func playSayrPreview() {
+        if entityMode == .free {
+            whisper("Modo Livre ativo — selecione um Maqam ou Escala para ouvir o fraseado")
+            return
+        }
         if entityMode == .cadence {
             playActiveCadence()
             return
@@ -2029,7 +2070,13 @@ public final class StudioState: ObservableObject {
     public func syncSympatheticScale() {
         let steps = activeEntity.steps24
         let baseQ = 96 + rootQ
-        let picks: [Int] = [0, steps.count > 2 ? steps[2] : 7, activeEntity.ghammazQ, 24, 24 + activeEntity.ghammazQ]
+        let picks: [Int]
+        if steps.isEmpty {
+            picks = [0, 7, 14, 24, 38]
+        } else {
+            let gham = activeEntity.ghammazQ >= 0 ? activeEntity.ghammazQ : 14
+            picks = [0, steps.count > 2 ? steps[2] : 7, gham, 24, 24 + gham]
+        }
         let freqs = picks.map { off in
             MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ + off), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
         }
@@ -3788,6 +3835,7 @@ public final class StudioState: ObservableObject {
     }
 
     public func applyScene(_ scene: StudyScene) {
+        entityMode = .maqam
         maqamId = scene.maqamId
         rootQ = scene.rootQ
         bpm = scene.bpm

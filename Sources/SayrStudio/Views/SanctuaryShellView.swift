@@ -1,7 +1,15 @@
 import SwiftUI
 
+private final class SidebarSectionUIState: ObservableObject {
+    @Published var studiosExpanded: Bool = true
+    @Published var studyExpanded: Bool = true
+    @Published var stageExpanded: Bool = true
+    @Published var toolsExpanded: Bool = false
+}
+
 struct SanctuaryShellView: View {
     @ObservedObject var state: StudioState
+    @StateObject private var sidebarUI = SidebarSectionUIState()
 
     var body: some View {
         let p = state.palette
@@ -204,42 +212,61 @@ struct SanctuaryShellView: View {
         .environment(\.layoutDirection, state.appLanguage.layoutDirection)
     }
 
-    // MARK: - Airy Smoked-Glass Left Studio Rail
+    // MARK: - Scrollable, Compartmentalized Smoked-Glass Left Studio Rail
 
     private func portalRail(palette p: SayrPalette, arch: SayrArchitecture, expanded: Bool, isNarrow: Bool) -> some View {
         let hairline = p.ink.opacity(p.isLight ? 0.09 : 0.10)
+        let doneLessons = state.analytics.completedCount(in: StudyDossierLibrary.all)
+        let totalLessons = max(1, StudyDossierLibrary.all.count)
 
-        return VStack(spacing: 5) {
-            Spacer().frame(height: 24)
-
-            HStack(spacing: 6) {
-                Button {
-                    state.showSanctuary()
-                } label: {
-                    HStack(spacing: 8) {
-                        SayrBrandMedallionView(palette: p, size: 22)
-                        if expanded {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("Sayr Studio")
-                                    .font(.system(size: 13.5, weight: .semibold, design: .serif))
-                                    .foregroundStyle(p.ink)
-                                Text(p.ornamentTag)
-                                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(p.brass)
-                                    .lineLimit(1)
+        return VStack(spacing: 0) {
+            // 1. Fixed Top Header (Brand + Collapse/Expand)
+            VStack(spacing: 5) {
+                Spacer().frame(height: 24)
+                HStack(spacing: 6) {
+                    Button {
+                        state.showSanctuary()
+                    } label: {
+                        HStack(spacing: 8) {
+                            SayrBrandMedallionView(palette: p, size: 22)
+                            if expanded {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text("Sayr Studio")
+                                        .font(.system(size: 13.5, weight: .semibold, design: .serif))
+                                        .foregroundStyle(p.ink)
+                                    Text(p.ornamentTag)
+                                        .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(p.brass)
+                                        .lineLimit(1)
+                                }
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, expanded ? 8 : 4)
+                        .background(Capsule().fill(state.inSanctuary ? p.brass.opacity(p.isLight ? 0.15 : 0.18) : Color.clear))
+                        .overlay(Capsule().stroke(state.inSanctuary ? p.brass.opacity(0.42) : Color.clear, lineWidth: 0.9))
                     }
-                    .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                    .padding(.vertical, 7)
-                    .padding(.horizontal, expanded ? 8 : 4)
-                    .background(Capsule().fill(state.inSanctuary ? p.brass.opacity(p.isLight ? 0.15 : 0.18) : Color.clear))
-                    .overlay(Capsule().stroke(state.inSanctuary ? p.brass.opacity(0.42) : Color.clear, lineWidth: 0.9))
-                }
-                .buttonStyle(.plain)
-                .help("Tela Inicial (⌘0)")
+                    .buttonStyle(.plain)
+                    .help("Tela Inicial (⌘0)")
 
-                if expanded {
+                    if expanded {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                state.railExpanded.toggle()
+                            }
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(p.muted)
+                                .padding(5)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Recolher barra lateral (⌘\\)")
+                    }
+                }
+
+                if !expanded {
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             state.railExpanded.toggle()
@@ -251,366 +278,250 @@ struct SanctuaryShellView: View {
                             .padding(5)
                     }
                     .buttonStyle(.plain)
-                    .help("Recolher barra lateral (⌘\\)")
+                    .help("Expandir barra lateral (⌘\\)")
                 }
+
+                Rectangle()
+                    .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 1)
+                    .padding(.vertical, 3)
             }
+            .padding(.horizontal, isNarrow ? 5 : 7)
 
-            if !expanded {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        state.railExpanded.toggle()
-                    }
-                } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(p.muted)
-                        .padding(5)
-                }
-                .buttonStyle(.plain)
-                .help("Expandir barra lateral (⌘\\)")
-            }
-
-            Rectangle()
-                .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 1)
-                .padding(.vertical, 3)
-
-            if expanded {
-                Text("ESTÚDIOS")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .tracking(1.6)
-                    .foregroundStyle(p.muted.opacity(0.85))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-            }
-
-            ForEach(PortalKind.allCases) { portal in
-                let active = !state.inSanctuary && state.activePortal == portal
-                Button {
-                    state.enterPortal(portal)
-                } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: portal.sfSymbol)
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(active ? p.brass : p.muted)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(active ? p.brass.opacity(p.isLight ? 0.16 : 0.20) : Color.clear))
-                        if expanded {
-                            Text("\(portal.numeral) · \(portal.shortTitle)")
-                                .font(.system(size: 12.5, weight: active ? .semibold : .medium, design: active ? .serif : .default))
-                                .foregroundStyle(active ? p.ink : p.muted)
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, expanded ? 8 : 4)
-                    .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.13 : 0.15) : Color.clear))
-                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.38) : Color.clear, lineWidth: 0.9))
-                }
-                .buttonStyle(.plain)
-                .help(portal.title)
-            }
-
-            Rectangle()
-                .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 1)
-                .padding(.vertical, 4)
-
-            if expanded {
-                Text("TRILHA DIDÁTICA")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .tracking(1.6)
-                    .foregroundStyle(p.accentBlue.opacity(0.92))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-            }
-
-            let doneLessons = state.analytics.completedCount(in: StudyDossierLibrary.all)
-            let totalLessons = max(1, StudyDossierLibrary.all.count)
-            let studyRatio = Double(doneLessons) / Double(totalLessons)
-            Button {
-                state.studyDrawerOpen = true
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "graduationcap.fill")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(state.studyDrawerOpen ? p.ground : p.accentBlue)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(state.studyDrawerOpen ? p.accentBlue : p.accentBlue.opacity(p.isLight ? 0.14 : 0.18)))
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Guia de Estudos")
-                                .font(.system(size: 12, weight: .semibold, design: .serif))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text("\(doneLessons)/\(totalLessons) lições · 5 níveis")
-                                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(p.accentBlue)
-                                .lineLimit(1)
-                            GeometryReader { g in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(p.ink.opacity(0.10))
-                                    Capsule()
-                                        .fill(p.accentBlue)
-                                        .frame(width: max(3, g.size.width * CGFloat(studyRatio)))
-                                }
+            // 2. Scrollable Compartmentalized Navigation Body
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 8) {
+                    // Compartment 1: Estúdios
+                    SayrSidebarSection(
+                        title: "Estúdios",
+                        expanded: sidebarUI.studiosExpanded,
+                        isCollapsedRail: !expanded,
+                        palette: p,
+                        onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.studiosExpanded.toggle() } }
+                    ) {
+                        ForEach(PortalKind.allCases) { portal in
+                            let active = !state.inSanctuary && state.activePortal == portal
+                            SayrSidebarNavRow(
+                                icon: portal.sfSymbol,
+                                title: "\(portal.numeral) · \(portal.shortTitle)",
+                                isActive: active,
+                                accent: p.brass,
+                                isExpandedRail: expanded,
+                                palette: p,
+                                arch: arch
+                            ) {
+                                state.enterPortal(portal)
                             }
-                            .frame(height: 3)
                         }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 7)
-                .padding(.horizontal, expanded ? 8 : 4)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.accentBlue.opacity(p.isLight ? 0.10 : 0.12)))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.accentBlue.opacity(state.studyDrawerOpen ? 0.65 : 0.30), lineWidth: 0.9))
-            }
-            .buttonStyle(.plain)
-            .help("Guia de Estudos & Trilha Didática Progressiva (⌘J)")
 
-            Button {
-                state.chordDictionaryOpen = true
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "pianokeys")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(state.chordDictionaryOpen ? p.ground : p.brass)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(state.chordDictionaryOpen ? p.brass : p.brass.opacity(p.isLight ? 0.14 : 0.18)))
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Acordes & Equiv.")
-                                .font(.system(size: 12, weight: .semibold, design: .serif))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text("\(MicrotonalTheory.chordsCatalog.count) acordes · 24-TET")
-                                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(p.brass)
-                                .lineLimit(1)
+                    // Compartment 2: Estudo & Referência
+                    SayrSidebarSection(
+                        title: "Estudo & Referência",
+                        expanded: sidebarUI.studyExpanded,
+                        isCollapsedRail: !expanded,
+                        palette: p,
+                        onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.studyExpanded.toggle() } }
+                    ) {
+                        SayrSidebarNavRow(
+                            icon: "graduationcap.fill",
+                            title: "Guia de Estudos",
+                            badge: "\(doneLessons)/\(totalLessons)",
+                            isActive: state.studyDrawerOpen,
+                            accent: p.accentBlue,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.studyDrawerOpen = true
+                        }
+
+                        SayrSidebarNavRow(
+                            icon: "pianokeys",
+                            title: "Acordes & Equiv.",
+                            badge: "\(MicrotonalTheory.chordsCatalog.count)",
+                            isActive: state.chordDictionaryOpen,
+                            accent: p.brass,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.chordDictionaryOpen = true
+                        }
+
+                        SayrSidebarNavRow(
+                            icon: "books.vertical",
+                            title: "Sala & Vault",
+                            badge: "27",
+                            isActive: state.classroomVaultSheetOpen,
+                            accent: p.accentBlue,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.classroomVaultSheetOpen = true
                         }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 6)
-                .padding(.horizontal, expanded ? 8 : 4)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.brass.opacity(p.isLight ? 0.08 : 0.10)))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.brass.opacity(state.chordDictionaryOpen ? 0.65 : 0.28), lineWidth: 0.9))
-            }
-            .buttonStyle(.plain)
-            .help("Dicionário de Acordes, Construtor & Equivalentes (⌘⇧C)")
 
-            Rectangle()
-                .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 1)
-                .padding(.vertical, 4)
+                    // Compartment 3: Palco & Sessão
+                    SayrSidebarSection(
+                        title: "Palco & Sessão",
+                        expanded: sidebarUI.stageExpanded,
+                        isCollapsedRail: !expanded,
+                        palette: p,
+                        onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.stageExpanded.toggle() } }
+                    ) {
+                        SayrSidebarNavRow(
+                            icon: "bookmark.square",
+                            title: "Cenas de Estudo",
+                            badge: state.scenes.isEmpty ? nil : "\(state.scenes.count)",
+                            isActive: state.scenesSheetOpen,
+                            accent: p.accentBlue,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.scenesSheetOpen = true
+                        }
 
-            if expanded {
-                Text("TELA DIVIDIDA")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .tracking(1.6)
-                    .foregroundStyle(p.muted.opacity(0.85))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-            }
+                        SayrSidebarNavRow(
+                            icon: "music.mic.circle",
+                            title: "Palco & Vamps",
+                            isActive: state.stageWorkflowSheetOpen,
+                            accent: p.micro,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.stageWorkflowSheetOpen = true
+                        }
 
-            ForEach(MirrorRitual.presets) { preset in
-                Button {
-                    state.launchRitual(preset)
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(preset.code)
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.micro)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Capsule().stroke(p.micro.opacity(0.40), lineWidth: 0.9))
+                        SayrSidebarNavRow(
+                            icon: "slider.vertical.3",
+                            title: "Mixer & IR",
+                            isActive: state.mixerSheetOpen,
+                            accent: p.statusOk,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.mixerSheetOpen = true
+                        }
+
+                        SayrSidebarNavRow(
+                            icon: "rectangle.split.2x1",
+                            title: state.mirrorOpen ? "Fechar Divisão" : "Tela Dividida",
+                            isActive: state.mirrorOpen,
+                            accent: p.micro,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.toggleMirror()
+                        }
+
                         if expanded {
-                            Text(preset.title)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
+                            ForEach(MirrorRitual.presets) { preset in
+                                Button {
+                                    state.launchRitual(preset)
+                                } label: {
+                                    HStack(spacing: 7) {
+                                        Text(preset.code)
+                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(p.micro)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1.5)
+                                            .background(Capsule().stroke(p.micro.opacity(0.40), lineWidth: 0.8))
+                                        Text(preset.title)
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .foregroundStyle(p.muted)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Tela dividida: \(preset.title)")
+                            }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                    .padding(.vertical, 4.5)
-                    .padding(.horizontal, expanded ? 8 : 2)
-                }
-                .buttonStyle(.plain)
-                .help("Tela dividida: \(preset.title)")
-            }
 
-            Spacer()
-
-            Rectangle()
-                .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 1)
-                .padding(.vertical, 3)
-
-            Button {
-                state.stageWorkflowSheetOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "music.mic.circle")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(state.stageWorkflowSheetOpen ? p.brass : p.micro)
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Palco & Vamps")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text("Setlists · Pedal")
-                                .font(.system(size: 8.5, design: .monospaced))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
+                    // Compartment 4: Conectividade & Espaço
+                    SayrSidebarSection(
+                        title: "Conectividade & Espaço",
+                        expanded: sidebarUI.toolsExpanded,
+                        isCollapsedRail: !expanded,
+                        palette: p,
+                        onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.toolsExpanded.toggle() } }
+                    ) {
+                        SayrSidebarNavRow(
+                            icon: "antenna.radiowaves.left.and.right",
+                            title: "OSC & BLE-MIDI",
+                            badge: state.oscBridge.isListening ? ":\(state.oscBridge.listenPort)" : nil,
+                            isActive: state.connectivitySheetOpen,
+                            accent: p.statusOk,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.connectivitySheetOpen = true
                         }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5)
-                .padding(.horizontal, expanded ? 8 : 4)
-            }
-            .buttonStyle(.plain)
-            .help("Palco: Vamps, Setlists, Pedal Mãos-Livres & Afinações")
 
-            Button {
-                state.classroomVaultSheetOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "books.vertical")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(state.classroomVaultSheetOpen ? p.brass : p.accentBlue)
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Sala & Vault")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text("27 peças · Manual")
-                                .font(.system(size: 8.5, design: .monospaced))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
+                        SayrSidebarNavRow(
+                            icon: "paintpalette.fill",
+                            title: state.palette.name,
+                            isActive: state.themeGalleryOpen,
+                            accent: p.brass,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.themeGalleryOpen = true
                         }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5)
-                .padding(.horizontal, expanded ? 8 : 4)
-            }
-            .buttonStyle(.plain)
-            .help("Sala de Aula, Vault, Repertório (27) & Manual")
 
-            Button {
-                state.connectivitySheetOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(state.connectivitySheetOpen ? p.brass : p.statusOk)
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("OSC & BLE-MIDI")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text(state.oscBridge.isListening ? "OSC :\(state.oscBridge.listenPort)" : "Ponte Nativa")
-                                .font(.system(size: 8.5, design: .monospaced))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
+                        SayrSidebarNavRow(
+                            icon: "puzzlepiece.extension",
+                            title: "Plugin AUv3 (DAW)",
+                            isActive: state.auv3SheetOpen,
+                            accent: p.brass,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.auv3SheetOpen = true
+                        }
+
+                        SayrSidebarNavRow(
+                            icon: "waveform.badge.magnifyingglass",
+                            title: "Calibração Áudio",
+                            isActive: state.onboardingSheetOpen,
+                            accent: p.micro,
+                            isExpandedRail: expanded,
+                            palette: p,
+                            arch: arch
+                        ) {
+                            state.onboardingSheetOpen = true
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5)
-                .padding(.horizontal, expanded ? 8 : 4)
+                .padding(.horizontal, isNarrow ? 5 : 7)
+                .padding(.vertical, 6)
             }
-            .buttonStyle(.plain)
-            .help("Ponte OSC UDP & Bluetooth BLE-MIDI")
 
-            Button {
-                state.scenesSheetOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "bookmark.square")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(state.scenesSheetOpen ? p.brass : p.accentBlue)
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Cenas de Estudo")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text("\(state.scenes.count) salvas · sob demanda")
-                                .font(.system(size: 8.5, design: .monospaced))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5.5)
-                .padding(.horizontal, expanded ? 8 : 4)
-            }
-            .buttonStyle(.plain)
-            .help("Gerenciar e carregar Cenas de Estudo sob demanda")
+            // 3. Fixed Bottom Settings Footer (All Global Settings, Accessibility, Export & Panic Stop)
+            VStack(spacing: 4) {
+                Rectangle()
+                    .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 1)
 
-            Button {
-                state.mixerSheetOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "slider.vertical.3")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(p.statusOk)
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Mixer & IR")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text(state.customIRName ?? "IR Interno · \(state.customIRTaps)t")
-                                .font(.system(size: 8.5, design: .monospaced))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5.5)
-                .padding(.horizontal, expanded ? 8 : 4)
+                sidebarSettingsFooterMenu(palette: p, arch: arch, expanded: expanded)
             }
-            .buttonStyle(.plain)
-            .help("Mini-Mixer Master, EQ 3 Bandas & IR Externo (⌘⇧X)")
-
-            Button {
-                state.themeGalleryOpen = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "paintpalette.fill")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(p.brass)
-                    if expanded {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(state.palette.name)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                            Text("\(state.architecture.label) · \(state.palette.material.labelPt)")
-                                .font(.system(size: 8.5))
-                                .foregroundStyle(p.muted)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
-                .padding(.vertical, 5.5)
-                .padding(.horizontal, expanded ? 8 : 4)
-            }
-            .buttonStyle(.plain)
-            .help("Galeria de 16 Paletas & 4 Arquiteturas (⌘⇧T)")
+            .padding(.horizontal, isNarrow ? 5 : 7)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
         }
-        .padding(.horizontal, isNarrow ? 5 : 7)
-        .padding(.bottom, 10)
         .background {
             ZStack {
                 SayrNativeGlassBackdrop(material: .sidebar, blendingMode: .withinWindow)
@@ -620,6 +531,119 @@ struct SanctuaryShellView: View {
         .overlay(alignment: .trailing) {
             Rectangle().fill(hairline).frame(width: 0.8)
         }
+    }
+
+    private func sidebarSettingsFooterMenu(palette p: SayrPalette, arch: SayrArchitecture, expanded: Bool) -> some View {
+        let hasAccessibilityActive = state.colorblindMode.isEnabled || state.highContrastEnabled
+        return Menu {
+            // Global Colorblind Mode (applies across entire suite instantly)
+            Menu("Modo Daltônico (\(state.colorblindMode.shortLabel))") {
+                ForEach(SayrColorblindMode.allCases) { mode in
+                    Button {
+                        state.selectColorblindMode(mode)
+                    } label: {
+                        Text(mode.label + (state.colorblindMode == mode ? " ✓" : ""))
+                    }
+                }
+            }
+
+            Button {
+                state.highContrastEnabled.toggle()
+                state.persistPrefs()
+                state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG AAA ativo" : "Contraste padrão")
+            } label: {
+                Label(
+                    state.highContrastEnabled ? "Alto Contraste (WCAG AAA) ✓" : "Alto Contraste (WCAG AAA)",
+                    systemImage: state.highContrastEnabled ? "eye.fill" : "eye"
+                )
+            }
+
+            Button {
+                state.themeGalleryOpen = true
+            } label: {
+                Label("Galeria de Temas (16 Paletas)", systemImage: "paintpalette.fill")
+            }
+
+            Menu("Idioma (\(state.appLanguage.shortCode))") {
+                ForEach(SayrLanguage.allCases) { lang in
+                    Button(lang.displayName + (state.appLanguage == lang ? " ✓" : "")) {
+                        state.setAppLanguage(lang)
+                    }
+                }
+            }
+
+            Divider()
+
+            Menu("Exportar") {
+                Button("Folha de Estudo (PDF Vetorial)...") { state.exportVectorPDFPanel() }
+                Button("Workbook Didático (PDF 2 Págs)...") { state.exportWorkbookPDFPanel() }
+                Button("Captura PNG (Alta Resolução)...") { state.exportSnapshotPNGPanel() }
+                Divider()
+                Button("Copiar Link Compartilhável (sayr://)") { state.copyShareableURLToClipboard() }
+                Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
+                Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
+                Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
+            }
+
+            Button {
+                state.commandMirrorOpen = true
+            } label: {
+                Label("Paleta de Comandos (⌘K)", systemImage: "magnifyingglass")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                state.panicStopAll()
+            } label: {
+                Label("Silenciar Tudo", systemImage: "speaker.slash.fill")
+            }
+        } label: {
+            HStack(spacing: 9) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(hasAccessibilityActive ? p.brass : p.ink)
+                        .frame(width: 24, height: 24)
+                    if hasAccessibilityActive {
+                        Circle()
+                            .fill(p.statusOk)
+                            .frame(width: 7, height: 7)
+                            .offset(x: 2, y: -1)
+                    }
+                }
+                if expanded {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Ajustes")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                            .lineLimit(1)
+                        Text(state.colorblindMode.isEnabled ? "Daltônico: \(state.colorblindMode.shortLabel)" : "Acessibilidade · Exportar")
+                            .font(.system(size: 8.5, design: .monospaced))
+                            .foregroundStyle(state.colorblindMode.isEnabled ? p.brass : p.muted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(p.muted)
+                }
+            }
+            .padding(.horizontal, expanded ? 10 : 6)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
+            .background(
+                RoundedRectangle(cornerRadius: min(12, arch.cardRadius), style: .continuous)
+                    .fill(hasAccessibilityActive ? p.brass.opacity(0.14) : p.control.opacity(0.75))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: min(12, arch.cardRadius), style: .continuous)
+                    .stroke(hasAccessibilityActive ? p.brass.opacity(0.45) : p.line, lineWidth: 0.9)
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .help("Ajustes Globais, Modo Daltônico, Idioma, Exportações e Paleta de Comandos")
     }
 
     // MARK: - Invisible Smoke & Mirrors Header (1:1 Web `header.studio-header`, atelier-organic.css §2 & §12)
@@ -802,74 +826,7 @@ struct SanctuaryShellView: View {
                 .buttonStyle(.plain)
                 .help("Modo Zen (Foco Total)")
 
-                // Circular Smoked-Glass Overflow Menu (⋯)
-                Menu {
-                    Button {
-                        state.scenesSheetOpen = true
-                    } label: {
-                        Label("Cenas de Estudo (\(state.scenes.count))", systemImage: "bookmark.square")
-                    }
-                    Button {
-                        state.stageWorkflowSheetOpen = true
-                    } label: {
-                        Label("Palco: Vamps, Setlists & Pedal", systemImage: "music.mic.circle")
-                    }
-                    Button {
-                        state.classroomVaultSheetOpen = true
-                    } label: {
-                        Label("Sala, Vault, Repertório & Manual", systemImage: "books.vertical")
-                    }
-                    Button {
-                        state.connectivitySheetOpen = true
-                    } label: {
-                        Label("Ponte OSC & BLE-MIDI", systemImage: "antenna.radiowaves.left.and.right")
-                    }
-                    Button {
-                        state.toggleMirror()
-                    } label: {
-                        Label(state.mirrorOpen ? "Fechar Tela Dividida" : "Dividir Tela", systemImage: "rectangle.split.2x1")
-                    }
-                    Divider()
-                    Menu("Exportar") {
-                        Button("Folha de Estudo (PDF Vetorial)...") { state.exportVectorPDFPanel() }
-                        Button("Workbook Didático (PDF 2 Págs)...") { state.exportWorkbookPDFPanel() }
-                        Button("Captura PNG (Alta Resolução)...") { state.exportSnapshotPNGPanel() }
-                        Divider()
-                        Button("Copiar Link Compartilhável (sayr://)") { state.copyShareableURLToClipboard() }
-                        Button("Escala Scala (.scl)...") { state.exportScalaPanel() }
-                        Button("Mapeamento (.kbm)...") { state.exportKbmPanel() }
-                        Button("Sessão (.sayrpack)...") { state.saveSayrPackPanel() }
-                    }
-                    Menu("Idioma (\(state.appLanguage.shortCode))") {
-                        ForEach(SayrLanguage.allCases) { lang in
-                            Button(lang.displayName + (state.appLanguage == lang ? " ✓" : "")) {
-                                state.setAppLanguage(lang)
-                            }
-                        }
-                    }
-                    Button {
-                        state.commandMirrorOpen = true
-                    } label: {
-                        Label("Paleta de Comandos (⌘K)", systemImage: "magnifyingglass")
-                    }
-                    Divider()
-                    Button(role: .destructive) {
-                        state.panicStopAll()
-                    } label: {
-                        Label("Silenciar Tudo", systemImage: "speaker.slash.fill")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(p.ink)
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(glassFill))
-                        .overlay(Circle().stroke(hairline, lineWidth: 0.9))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Mais ações, exportação e mixer")
+
             }
         }
         .padding(.horizontal, 20)
@@ -1041,22 +998,20 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
 
-            Button {
-                state.highContrastEnabled.toggle()
-                state.persistPrefs()
-                state.whisper(state.highContrastEnabled ? "Alto Contraste WCAG AAA ativo" : "Contraste padrão")
-            } label: {
-                Text("AAA")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(state.highContrastEnabled ? p.ground : p.muted)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2.5)
-                    .background(Capsule().fill(state.highContrastEnabled ? p.brass : Color.clear))
-                    .overlay(Capsule().stroke(state.highContrastEnabled ? p.brass : hairline, lineWidth: 0.8))
+            if state.colorblindMode.isEnabled {
+                Button {
+                    state.toggleColorblindMode()
+                } label: {
+                    Text("DALTÔNICO · \(state.colorblindMode.shortLabel.uppercased())")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.ground)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(p.brass))
+                }
+                .buttonStyle(.plain)
+                .help("Modo Daltônico global ativo — clique para desativar ou ajuste no menu Ajustes da barra lateral")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Alternar Alto Contraste WCAG AAA")
-            .help("Alternar Alto Contraste (WCAG AAA)")
 
             Button {
                 state.mixerSheetOpen = true

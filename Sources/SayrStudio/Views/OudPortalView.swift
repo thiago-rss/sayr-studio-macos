@@ -249,16 +249,16 @@ struct OudPortalView: View {
 
                     // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar · zero duplicate Teoria button)
                     HStack(spacing: 6) {
-                        stageToolbarPill("Pauta", icon: "music.quarternote.3", active: state.showStaffAboveNeck, palette: p) {
+                        SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                         }
-                        stageToolbarPill("Guias 24-TET", icon: "ruler", active: state.showNeckGuides, palette: p) {
+                        SayrStageToolbarPill(title: "Guias 24-TET", icon: "ruler", isActive: state.showNeckGuides, palette: p, arch: arch) {
                             state.showNeckGuides.toggle()
                         }
-                        stageToolbarPill("Dedilhado", icon: "hand.point.up.left", active: state.showOudFingering, palette: p) {
+                        SayrStageToolbarPill(title: "Dedilhado", icon: "hand.point.up.left", isActive: state.showOudFingering, palette: p, arch: arch) {
                             state.showOudFingering.toggle(); state.persistPrefs()
                         }
-                        stageToolbarPill("Canhoto", icon: "arrow.left.and.right", active: state.leftHandedMode, palette: p) {
+                        SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
                             state.leftHandedMode.toggle(); state.persistPrefs()
                         }
                     }
@@ -278,26 +278,42 @@ struct OudPortalView: View {
                             .padding(.horizontal, 18)
                     }
 
-                    // Quiet Centered Legend Strip (1:1 Web opacity 0.72)
-                    HStack(spacing: 14) {
-                        legendBadge(shape: .octagon, color: p.luthier.rootGem, label: "Tônica", palette: p)
-                        legendBadge(shape: .circle, color: p.luthier.ghammazGem, label: "Dominante (5ª)", palette: p)
-                        legendBadge(shape: .star, color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", palette: p)
-                        legendBadge(shape: .ring, color: p.luthier.sadaf, label: "Escala", palette: p)
-                        if state.showIntiqalOverlay && entity.mode == .maqam {
-                            legendBadge(shape: .circle, color: p.statusOk, label: "Nota Pivô", palette: p)
-                            legendBadge(shape: .ring, color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", palette: p)
+                    // Quiet Centered Legend Strip (or Free-Mode Hint)
+                    if entity.mode == .free {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 10))
+                                .foregroundStyle(p.brass)
+                            Text("Modo Livre · Toque livremente ou selecione uma escala no menu superior")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(p.muted)
                         }
-                        if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                            legendBadge(shape: .diamond, color: p.accentBlue, label: "Acorde", palette: p)
+                        .opacity(0.82)
+                        .padding(.horizontal, 18)
+                    } else {
+                        let cb = state.colorblindMode.isEnabled
+                        HStack(spacing: 14) {
+                            SayrLegendBadge(color: p.luthier.rootGem, label: "Tônica", glyph: .root, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.ghammazGem, label: "Dominante (5ª)", glyph: .ghammaz, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", glyph: .micro, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.sadaf, label: "Escala", glyph: .standard, colorblindActive: cb, palette: p)
+                            if state.showIntiqalOverlay && entity.mode == .maqam {
+                                SayrLegendBadge(color: p.statusOk, label: "Nota Pivô", glyph: .standard, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", glyph: .modulation, colorblindActive: cb, palette: p)
+                            }
+                            if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
+                                SayrLegendBadge(color: p.accentBlue, label: "Acorde", glyph: .root, colorblindActive: cb, palette: p)
+                            }
                         }
+                        .opacity(0.78)
+                        .padding(.horizontal, 18)
                     }
-                    .opacity(0.76)
-                    .padding(.horizontal, 18)
 
                     // Floating Bottom Deck: Expanded Editorial Sheet OR Interactive Collapsed Pill
                     if state.workbenchOpen {
-                        workbenchResizeHandle(palette: p)
+                        SayrWorkbenchResizeHandle(palette: p) { delta in
+                            state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
+                        }
                         StudioWorkbenchView(state: state, instrumentKind: .oud)
                             .padding(.horizontal, 16)
                             .padding(.bottom, 16)
@@ -977,16 +993,38 @@ struct OudPortalView: View {
 
     private func drawVirtualDoubleCourses(ctx: inout GraphicsContext, now: TimeInterval, tuning: InstrumentTuning, luth: LuthierColors, palette p: SayrPalette) {
         let courses = tuning.openQuarterTones.count
+        let endHH = vHalfHeightAt(x: vNeckEndX)
+
+        // Integrated sculptural bridge/anchor rail at neck termination (strings terminate cleanly here)
+        let bridgeRect = CGRect(x: vNeckEndX - 3.5, y: vCenterY - endHH + 3, width: 7.0, height: endHH * 2 - 6)
+        ctx.fill(
+            Path(roundedRect: bridgeRect, cornerRadius: 3.0),
+            with: .linearGradient(
+                Gradient(colors: [luth.ebonyDark.opacity(0.92), luth.ebonyLight.opacity(0.85), p.brass.opacity(0.42)]),
+                startPoint: CGPoint(x: bridgeRect.minX, y: bridgeRect.midY),
+                endPoint: CGPoint(x: bridgeRect.maxX, y: bridgeRect.midY)
+            )
+        )
+        ctx.stroke(Path(roundedRect: bridgeRect, cornerRadius: 3.0), with: .color(p.brass.opacity(0.45)), lineWidth: 0.8)
+
+        var peakVibEnergy: Double = 0.0
         for c in 0..<courses {
             let isBass = c >= courses - 2
             let baseColor = isBass ? luth.bassString : luth.trebleString
             let thickness: CGFloat = isBass ? 2.1 : 1.45
             let pairGap: CGFloat = isBass ? 3.8 : 2.8
             let vib = state.oudVibrations.first { $0.stringIndex == c && (now - $0.startedAt) < 2.5 }
+            if let v = vib {
+                let decay = max(0.0, 1.0 - (now - v.startedAt) / 1.4) * v.amplitude
+                peakVibEnergy = max(peakVibEnergy, decay)
+            }
 
             for sub in [-0.5, 0.5] as [CGFloat] {
                 let yNut = vStringY(courseIdx: c, totalCourses: courses, atX: vNutX) + sub * pairGap
                 let yEnd = vStringY(courseIdx: c, totalCourses: courses, atX: vNeckEndX) + sub * pairGap
+
+                // Clean saddle anchor pin on the integrated bridge rail
+                ctx.fill(Path(ellipseIn: CGRect(x: vNeckEndX - 1.4, y: yEnd - 1.4, width: 2.8, height: 2.8)), with: .color(p.brass.opacity(0.78)))
 
                 if let v = vib {
                     let dt = now - v.startedAt
@@ -1001,7 +1039,7 @@ struct OudPortalView: View {
                         yStart: yStart,
                         xEnd: vNeckEndX,
                         yEnd: yEnd,
-                        xAnchor: vRosetteX,
+                        xAnchor: vNeckEndX,
                         thickness: thickness,
                         isBass: isBass,
                         baseColor: baseColor,
@@ -1033,6 +1071,22 @@ struct OudPortalView: View {
                     ctx.stroke(specPath, with: .color(Color.white.opacity(isBass ? 0.42 : 0.56)), lineWidth: max(0.5, thickness * 0.30))
                 }
             }
+        }
+
+        // Acoustic resonance transfer: concentric ripple on rosette without strings crossing the abstract body
+        if peakVibEnergy > 0.04 {
+            let r1 = vFocalR * (0.95 + CGFloat(1.0 - peakVibEnergy) * 0.72)
+            let r2 = vFocalR * (1.18 + CGFloat(1.0 - peakVibEnergy) * 1.05)
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: vRosetteX - r1, y: vCenterY - r1, width: r1 * 2, height: r1 * 2)),
+                with: .color(p.brass.opacity(peakVibEnergy * 0.42)),
+                lineWidth: 1.4
+            )
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: vRosetteX - r2, y: vCenterY - r2, width: r2 * 2, height: r2 * 2)),
+                with: .color(p.micro.opacity(peakVibEnergy * 0.24)),
+                lineWidth: 0.9
+            )
         }
     }
 
@@ -1114,7 +1168,22 @@ struct OudPortalView: View {
                     with: .radialGradient(Gradient(colors: [Color.black.opacity(0.46), Color.clear]), center: CGPoint(x: center.x + 1.4, y: center.y + 2.8), startRadius: sR * 0.25, endRadius: sR)
                 )
 
-                if isRoot {
+                let cbActive = state.colorblindMode.isEnabled
+                if cbActive {
+                    let baseR: CGFloat = isRoot ? 15.2 : (isMicro ? 15.6 : (isGhammaz ? 14.2 : 12.2))
+                    let cbPath = SayrFretboardCanvasHelpers.degreeMarkerPath(
+                        center: center,
+                        radius: baseR,
+                        isRoot: isRoot,
+                        isGhammaz: isGhammaz,
+                        isMicro: isMicro,
+                        colorblindActive: true
+                    )
+                    let fillA = isRoot ? luth.rootGem : (isMicro ? luth.microGem : (isGhammaz ? luth.ghammazGem : luth.ebonyLight.opacity(0.94)))
+                    let fillB = isRoot ? luth.rootGemDark : (isMicro ? luth.microGemDark : (isGhammaz ? luth.ghammazGemDark : luth.ebonyDark.opacity(0.96)))
+                    ctx.fill(cbPath, with: .radialGradient(Gradient(colors: [fillA, fillB]), center: CGPoint(x: center.x - baseR * 0.25, y: center.y - baseR * 0.25), startRadius: 1.2, endRadius: baseR * 1.25))
+                    ctx.stroke(cbPath, with: .color(isRoot || isGhammaz ? luth.rosetteRing : luth.sadaf.opacity(0.95)), lineWidth: 2.0)
+                } else if isRoot {
                     let r: CGFloat = 15.2
                     ctx.fill(octagonPath(center: center, radius: r + 2.4), with: .color(luth.ebonyDark))
                     let gem = octagonPath(center: center, radius: r)

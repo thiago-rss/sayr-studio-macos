@@ -239,13 +239,13 @@ struct FretLabPortalView: View {
 
                     // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar + 12..24 Fret Span Selector)
                     HStack(spacing: 6) {
-                        stageToolbarPill("Pauta", icon: "music.quarternote.3", active: state.showStaffAboveNeck, palette: p) {
+                        SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                         }
-                        stageToolbarPill("Canhoto", icon: "arrow.left.and.right", active: state.leftHandedMode, palette: p) {
+                        SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
                             state.leftHandedMode.toggle(); state.persistPrefs()
                         }
-                        stageToolbarPill("Pedagogia", icon: "square.grid.3x3.topright.filled", active: state.fretPedagogyPanelOpen, palette: p) {
+                        SayrStageToolbarPill(title: "Pedagogia", icon: "square.grid.3x3.topright.filled", isActive: state.fretPedagogyPanelOpen, palette: p, arch: arch) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
                         }
                         Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 15)
@@ -296,43 +296,41 @@ struct FretLabPortalView: View {
                             .padding(.horizontal, 18)
                     }
 
-                    // Quiet Centered Legend Strip
-                    HStack(spacing: 14) {
-                        HStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 2).fill(p.luthier.rootGem).frame(width: 8.5, height: 8.5).rotationEffect(.degrees(22.5))
-                            Text("Tônica").font(.system(size: 10)).foregroundStyle(p.muted)
+                    // Quiet Centered Legend Strip (or Free-Mode Hint)
+                    if entity.mode == .free {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 10))
+                                .foregroundStyle(p.brass)
+                            Text("Modo Livre · Toque livremente ou selecione uma escala no menu superior")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(p.muted)
                         }
-                        HStack(spacing: 4) {
-                            Circle().fill(p.luthier.ghammazGem).frame(width: 8.5, height: 8.5)
-                            Text("Dominante (5ª)").font(.system(size: 10)).foregroundStyle(p.muted)
-                        }
-                        HStack(spacing: 4) {
-                            Image(systemName: "star.fill").font(.system(size: 8.5)).foregroundStyle(p.luthier.microGem)
-                            Text("Bend -50¢").font(.system(size: 10)).foregroundStyle(p.muted)
-                        }
-                        if state.showIntiqalOverlay && entity.mode == .maqam {
-                            HStack(spacing: 4) {
-                                Circle().fill(p.statusOk).frame(width: 8, height: 8)
-                                Text("Nota Pivô").font(.system(size: 10)).foregroundStyle(p.muted)
+                        .opacity(0.82)
+                        .padding(.horizontal, 18)
+                    } else {
+                        let cb = state.colorblindMode.isEnabled
+                        HStack(spacing: 14) {
+                            SayrLegendBadge(color: p.luthier.rootGem, label: "Tônica", glyph: .root, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.ghammazGem, label: "Dominante (5ª)", glyph: .ghammaz, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.microGem, label: "Bend -50¢", glyph: .micro, colorblindActive: cb, palette: p)
+                            if state.showIntiqalOverlay && entity.mode == .maqam {
+                                SayrLegendBadge(color: p.statusOk, label: "Nota Pivô", glyph: .standard, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", glyph: .modulation, colorblindActive: cb, palette: p)
                             }
-                            HStack(spacing: 4) {
-                                Circle().stroke(p.accentBlue, lineWidth: 1.5).frame(width: 8, height: 8)
-                                Text("Destino (\(state.intiqalTargetMaqam.name))").font(.system(size: 10)).foregroundStyle(p.muted)
-                            }
-                        }
-                        if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                            HStack(spacing: 4) {
-                                Rectangle().stroke(p.accentBlue, lineWidth: 1.6).frame(width: 8, height: 8).rotationEffect(.degrees(45))
-                                Text("Acorde Ativo").font(.system(size: 10)).foregroundStyle(p.muted)
+                            if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
+                                SayrLegendBadge(color: p.accentBlue, label: "Acorde Ativo", glyph: .root, colorblindActive: cb, palette: p)
                             }
                         }
+                        .opacity(0.78)
+                        .padding(.horizontal, 18)
                     }
-                    .opacity(0.76)
-                    .padding(.horizontal, 18)
 
                     // Floating Bottom Deck: Expanded Editorial Sheet OR Interactive Collapsed Pill
                     if state.workbenchOpen {
-                        workbenchResizeHandle(palette: p)
+                        SayrWorkbenchResizeHandle(palette: p) { delta in
+                            state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
+                        }
                         StudioWorkbenchView(state: state, instrumentKind: .fretlab)
                             .padding(.horizontal, 16)
                             .padding(.bottom, 16)
@@ -408,7 +406,7 @@ struct FretLabPortalView: View {
     }
 
     private func vFretCenterX(_ fret: Int) -> CGFloat {
-        if fret <= 0 { return vNutX - 10 }
+        if fret <= 0 { return vNutX - 18 }
         return (vFretX(fret - 1) + vFretX(fret)) * 0.5
     }
 
@@ -959,98 +957,93 @@ struct FretLabPortalView: View {
             palette: p
         )
 
-        // Constellation iridescent dream-pearl fretboard inlays (double octave constellations at 12 & 24)
+        // Plane 3: Subtle, flat low-contrast fretboard inlays (never compete with active note markers)
         let inlayFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter { $0 <= fretCount }
-        func drawPearlDot(at pt: CGPoint, radius r: CGFloat) {
-            let haloR = r * 2.1
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)),
-                with: .radialGradient(Gradient(colors: [luth.sadaf.opacity(0.24 + pulseEnergy * 0.16), Color.clear]), center: pt, startRadius: r * 0.3, endRadius: haloR)
-            )
+        let numberedFrets = [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter { $0 <= fretCount }
+        func drawQuietInlayDot(at pt: CGPoint, radius r: CGFloat) {
             let rect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
-            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [Color(hex: 0xFFFDF8, alpha: 0.92), luth.sadaf.opacity(0.75), p.accentBlue.opacity(0.38)]), center: CGPoint(x: pt.x - r * 0.25, y: pt.y - r * 0.28), startRadius: 0.4, endRadius: r * 1.18))
-            ctx.stroke(Path(ellipseIn: rect), with: .color(Color.white.opacity(0.35)), lineWidth: 0.65)
+            ctx.fill(Path(ellipseIn: rect), with: .color(luth.sadaf.opacity(0.34)))
+            ctx.stroke(Path(ellipseIn: rect), with: .color(Color.white.opacity(0.14)), lineWidth: 0.5)
         }
         for dotFret in inlayFrets {
             let cx = vFretCenterX(dotFret)
-            let dotScale: CGFloat = dotFret >= 19 ? 0.80 : 1.0
+            let dotScale: CGFloat = dotFret >= 19 ? 0.78 : 1.0
             if dotFret == 12 || dotFret == 24 {
                 let off = vHalfH(atX: cx, stringCount: count) * 0.44
-                let r = 5.4 * dotScale
-                drawPearlDot(at: CGPoint(x: cx, y: vCenterY - off), radius: r)
-                drawPearlDot(at: CGPoint(x: cx, y: vCenterY + off), radius: r)
+                let r = 4.6 * dotScale
+                drawQuietInlayDot(at: CGPoint(x: cx, y: vCenterY - off), radius: r)
+                drawQuietInlayDot(at: CGPoint(x: cx, y: vCenterY + off), radius: r)
             } else {
-                let r = 5.6 * dotScale
-                drawPearlDot(at: CGPoint(x: cx, y: vCenterY), radius: r)
+                let r = 4.8 * dotScale
+                drawQuietInlayDot(at: CGPoint(x: cx, y: vCenterY), radius: r)
             }
         }
 
-        // Sculpted Translucent Pearl-Brass Dream Nut
-        let nutRect = CGRect(x: vNutX - 8, y: vCenterY - nutHH - 2, width: 10, height: nutHH * 2 + 4)
-        ctx.fill(Path(roundedRect: nutRect.insetBy(dx: -3, dy: -2), cornerRadius: 5), with: .color(p.brass.opacity(0.16 + pulseEnergy * 0.14)))
-        ctx.fill(Path(roundedRect: nutRect.offsetBy(dx: 3.0, dy: 1.2), cornerRadius: 3), with: .color(Color.black.opacity(0.42)))
-        ctx.fill(
-            Path(roundedRect: nutRect, cornerRadius: 3),
-            with: .linearGradient(
-                Gradient(colors: [Color(hex: 0xFFFDF8), luth.sadaf, p.brass.opacity(0.86), luth.inlayStripe.opacity(0.75)]),
-                startPoint: CGPoint(x: nutRect.minX, y: nutRect.midY),
-                endPoint: CGPoint(x: nutRect.maxX, y: nutRect.midY)
-            )
-        )
-        ctx.stroke(Path(roundedRect: nutRect, cornerRadius: 3), with: .color(Color.white.opacity(0.45)), lineWidth: 0.8)
-        for i in 0..<count {
-            let sy = vStringY(index: i, total: count, atX: vNutX)
-            var slot = Path()
-            slot.move(to: CGPoint(x: nutRect.minX + 1.5, y: sy))
-            slot.addLine(to: CGPoint(x: nutRect.maxX - 1.5, y: sy))
-            ctx.stroke(slot, with: .color(Color.black.opacity(0.32)), lineWidth: 1.1)
-        }
-
-        // Floating Luminous-Metallic 3D Fret Wires (12–24 frets with soft shadow, metallic body & starlight crest)
+        // Plane 4: Crisp thin metallic fret wires & clean sculpted nut (zero visual conflict with strings/notes)
         for f in 1...fretCount {
             let fx = vFretX(f)
             let hh = vHalfH(atX: fx, stringCount: count)
-            let wireW: CGFloat = f >= 18 ? 2.0 : 2.6
+            let wireW: CGFloat = f >= 18 ? 1.15 : 1.55
             let isOctaveFret = (f == 12 || f == 24)
 
             var fretShadow = Path()
-            fretShadow.move(to: CGPoint(x: fx + 1.7, y: vCenterY - hh + 2.5))
-            fretShadow.addLine(to: CGPoint(x: fx + 1.7, y: vCenterY + hh - 2.5))
-            ctx.stroke(fretShadow, with: .color(Color.black.opacity(0.48)), lineWidth: wireW + 0.6)
+            fretShadow.move(to: CGPoint(x: fx + 1.0, y: vCenterY - hh + 2.0))
+            fretShadow.addLine(to: CGPoint(x: fx + 1.0, y: vCenterY + hh - 2.0))
+            ctx.stroke(fretShadow, with: .color(Color.black.opacity(0.32)), lineWidth: wireW + 0.4)
 
             var wire = Path()
-            wire.move(to: CGPoint(x: fx, y: vCenterY - hh + 2))
-            wire.addLine(to: CGPoint(x: fx, y: vCenterY + hh - 2))
+            wire.move(to: CGPoint(x: fx, y: vCenterY - hh + 1.5))
+            wire.addLine(to: CGPoint(x: fx, y: vCenterY + hh - 1.5))
             ctx.stroke(
                 wire,
-                with: .color(isOctaveFret ? p.brass.opacity(0.88) : Color(hex: 0xC4D0DC, alpha: 0.90)),
+                with: .color(isOctaveFret ? p.brass.opacity(0.78) : Color(hex: 0xC8D4E0, alpha: 0.68)),
                 lineWidth: wireW
             )
 
             var crest = Path()
-            crest.move(to: CGPoint(x: fx - 0.55, y: vCenterY - hh + 2.5))
-            crest.addLine(to: CGPoint(x: fx - 0.55, y: vCenterY + hh - 2.5))
-            ctx.stroke(crest, with: .color(Color(hex: 0xFFFFFF, alpha: isOctaveFret ? 0.90 : 0.80)), lineWidth: 0.9)
+            crest.move(to: CGPoint(x: fx - 0.35, y: vCenterY - hh + 2.0))
+            crest.addLine(to: CGPoint(x: fx - 0.35, y: vCenterY + hh - 2.0))
+            ctx.stroke(crest, with: .color(Color(hex: 0xFFFFFF, alpha: isOctaveFret ? 0.65 : 0.48)), lineWidth: 0.55)
 
-            if inlayFrets.contains(f) {
+            if numberedFrets.contains(f) {
                 drawUnflippedText(
                     ctx: &ctx,
                     text: "\(f)",
-                    font: .system(size: f >= 18 ? 10.5 : 12, weight: .bold, design: .monospaced),
-                    color: isOctaveFret ? p.brass : p.muted,
-                    at: CGPoint(x: vFretCenterX(f), y: vCenterY + hh + 18)
+                    font: .system(size: f >= 18 ? 10.0 : 11.5, weight: isOctaveFret ? .heavy : .semibold, design: .monospaced),
+                    color: isOctaveFret ? p.brass : p.muted.opacity(0.84),
+                    at: CGPoint(x: vFretCenterX(f), y: vCenterY + hh + 17)
                 )
             }
         }
 
-        // Fingering Box Highlight Overlay (CAGED / 3NPS / Berklee)
+        // Clean Sculpted Nut (width 6.5px centered at vNutX, no halo bleed into open-string zone)
+        let nutRect = CGRect(x: vNutX - 3.25, y: vCenterY - nutHH - 1.5, width: 6.5, height: nutHH * 2 + 3)
+        ctx.fill(Path(roundedRect: nutRect.offsetBy(dx: 1.6, dy: 0.8), cornerRadius: 2), with: .color(Color.black.opacity(0.38)))
+        ctx.fill(
+            Path(roundedRect: nutRect, cornerRadius: 2),
+            with: .linearGradient(
+                Gradient(colors: [Color(hex: 0xFFFDF8), luth.sadaf, p.brass.opacity(0.78)]),
+                startPoint: CGPoint(x: nutRect.minX, y: nutRect.midY),
+                endPoint: CGPoint(x: nutRect.maxX, y: nutRect.midY)
+            )
+        )
+        ctx.stroke(Path(roundedRect: nutRect, cornerRadius: 2), with: .color(Color.white.opacity(0.38)), lineWidth: 0.7)
+        for i in 0..<count {
+            let sy = vStringY(index: i, total: count, atX: vNutX)
+            var slot = Path()
+            slot.move(to: CGPoint(x: nutRect.minX + 1.0, y: sy))
+            slot.addLine(to: CGPoint(x: nutRect.maxX - 1.0, y: sy))
+            ctx.stroke(slot, with: .color(Color.black.opacity(0.30)), lineWidth: 0.9)
+        }
+
+        // Plane 5: Fingering Box & Line Overlays cleanly BEHIND strings
         if let box = state.activeFretBox {
             let x0 = vFretX(max(0, box.startFret - 1))
             let x1 = vFretX(min(fretCount, box.endFret))
             let hhTop = max(vHalfH(atX: x0, stringCount: count), vHalfH(atX: x1, stringCount: count))
             let boxRect = CGRect(x: x0, y: vCenterY - hhTop - 4, width: max(18, x1 - x0), height: hhTop * 2 + 8)
-            ctx.fill(Path(roundedRect: boxRect, cornerRadius: 8), with: .color(p.brass.opacity(0.11)))
-            ctx.stroke(Path(roundedRect: boxRect, cornerRadius: 8), with: .color(p.brass.opacity(0.58)), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            ctx.fill(Path(roundedRect: boxRect, cornerRadius: 8), with: .color(p.brass.opacity(0.10)))
+            ctx.stroke(Path(roundedRect: boxRect, cornerRadius: 8), with: .color(p.brass.opacity(0.52)), style: StrokeStyle(lineWidth: 1.3, dash: [6, 4]))
             drawUnflippedText(
                 ctx: &ctx,
                 text: box.shapeName,
@@ -1060,7 +1053,6 @@ struct FretLabPortalView: View {
             )
         }
 
-        // Line Mode Glowing Polyline Overlay (1-String / Diagonal)
         if let line = state.currentFretLinePath, line.nodes.count >= 2 {
             let sorted = line.nodes.sorted { $0.fret < $1.fret }
             var linePath = Path()
@@ -1069,20 +1061,37 @@ struct FretLabPortalView: View {
                 let ly = vStringY(index: n.stringIndex, total: count, atX: max(vNutX, lx))
                 if idx == 0 { linePath.move(to: CGPoint(x: lx, y: ly)) } else { linePath.addLine(to: CGPoint(x: lx, y: ly)) }
             }
-            ctx.stroke(linePath, with: .color(p.micro.opacity(0.35)), style: StrokeStyle(lineWidth: 7.0, lineCap: .round, lineJoin: .round))
-            ctx.stroke(linePath, with: .color(p.micro.opacity(0.92)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            ctx.stroke(linePath, with: .color(p.micro.opacity(0.30)), style: StrokeStyle(lineWidth: 6.0, lineCap: .round, lineJoin: .round))
+            ctx.stroke(linePath, with: .color(p.micro.opacity(0.86)), style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
         }
 
-        // Multi-harmonic dream-matter strings with shifting caustic shadow & attack spark burst
+        // Integrated Bridge / Saddle Bar at vNeckEndX (strings anchor cleanly here, never crossing the abstract body)
+        let bridgeRect = CGRect(x: vNeckEndX - 3.5, y: vCenterY - endHH + 3, width: 7.0, height: endHH * 2 - 6)
+        ctx.fill(
+            Path(roundedRect: bridgeRect, cornerRadius: 3.0),
+            with: .linearGradient(
+                Gradient(colors: [luth.ebonyDark.opacity(0.92), luth.ebonyLight.opacity(0.85), p.brass.opacity(0.45)]),
+                startPoint: CGPoint(x: bridgeRect.minX, y: bridgeRect.midY),
+                endPoint: CGPoint(x: bridgeRect.maxX, y: bridgeRect.midY)
+            )
+        )
+        ctx.stroke(Path(roundedRect: bridgeRect, cornerRadius: 3.0), with: .color(p.brass.opacity(0.45)), lineWidth: 0.8)
+
+        // Plane 6: Multi-harmonic dream-matter strings anchored cleanly at vNeckEndX
+        var peakVibEnergy: Double = 0.0
         for i in 0..<count {
             let isWound = i >= 3
             let baseColor = isWound ? luth.bassString : luth.trebleString
-            let thick: CGFloat = isWound ? min(3.8, 2.0 + CGFloat(i - 3) * 0.42) : (1.2 + CGFloat(i) * 0.24)
+            let thick: CGFloat = isWound ? min(3.4, 1.85 + CGFloat(i - 3) * 0.36) : (1.1 + CGFloat(i) * 0.22)
             let yNut = vStringY(index: i, total: count, atX: vNutX)
             let yEnd = vStringY(index: i, total: count, atX: vNeckEndX)
 
+            // Saddle pin on integrated bridge bar
+            ctx.fill(Path(ellipseIn: CGRect(x: vNeckEndX - 1.5, y: yEnd - 1.5, width: 3.0, height: 3.0)), with: .color(p.brass.opacity(0.80)))
+
             if let vib = state.guitarVibrations.first(where: { $0.stringIndex == i && (now - $0.startedAt) < 2.5 }) {
                 let dt = now - vib.startedAt
+                peakVibEnergy = max(peakVibEnergy, max(0.0, 1.0 - dt / 1.4) * vib.amplitude)
                 let xStart = (vib.isSympathetic || vib.stepIndex == 0) ? vNutX : vFretX(vib.stepIndex)
                 let yStart = vStringY(index: i, total: count, atX: xStart)
                 let visFreq = (vib.isSympathetic ? 20.0 : 28.0) + Double(count - i) * 5.0
@@ -1094,7 +1103,7 @@ struct FretLabPortalView: View {
                     yStart: yStart,
                     xEnd: vNeckEndX,
                     yEnd: yEnd,
-                    xAnchor: vPickupX,
+                    xAnchor: vNeckEndX,
                     thickness: thick,
                     isBass: isWound,
                     baseColor: baseColor,
@@ -1109,22 +1118,38 @@ struct FretLabPortalView: View {
             } else {
                 // Soft caustic shadow on dream-silk fretboard
                 var restShadow = Path()
-                restShadow.move(to: CGPoint(x: vNutX, y: yNut + 2.4))
-                restShadow.addLine(to: CGPoint(x: vNeckEndX, y: yEnd + 2.4))
-                ctx.stroke(restShadow, with: .color(Color.black.opacity(0.38)), lineWidth: thick + 0.5)
+                restShadow.move(to: CGPoint(x: vNutX, y: yNut + 2.0))
+                restShadow.addLine(to: CGPoint(x: vNeckEndX, y: yEnd + 2.0))
+                ctx.stroke(restShadow, with: .color(Color.black.opacity(0.32)), lineWidth: thick + 0.4)
 
                 // Spun-starlight / metallic string body
                 var rest = Path()
                 rest.move(to: CGPoint(x: vNutX, y: yNut))
                 rest.addLine(to: CGPoint(x: vNeckEndX, y: yEnd))
-                ctx.stroke(rest, with: .color(baseColor.opacity(0.94)), lineWidth: thick)
+                ctx.stroke(rest, with: .color(baseColor.opacity(0.92)), lineWidth: thick)
 
                 // Luminous specular filament core
                 var restSpec = Path()
-                restSpec.move(to: CGPoint(x: vNutX, y: yNut - 0.45))
-                restSpec.addLine(to: CGPoint(x: vNeckEndX, y: yEnd - 0.45))
-                ctx.stroke(restSpec, with: .color(Color.white.opacity(isWound ? 0.40 : 0.58)), lineWidth: max(0.5, thick * 0.28))
+                restSpec.move(to: CGPoint(x: vNutX, y: yNut - 0.4))
+                restSpec.addLine(to: CGPoint(x: vNeckEndX, y: yEnd - 0.4))
+                ctx.stroke(restSpec, with: .color(Color.white.opacity(isWound ? 0.36 : 0.52)), lineWidth: max(0.45, thick * 0.26))
             }
+        }
+
+        // Acoustic resonance transfer: concentric ripple on pickup/body focal point without wires crossing body
+        if peakVibEnergy > 0.04 {
+            let r1 = vFocalR * (0.95 + CGFloat(1.0 - peakVibEnergy) * 0.72)
+            let r2 = vFocalR * (1.18 + CGFloat(1.0 - peakVibEnergy) * 1.05)
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: vPickupX - r1, y: vCenterY - r1, width: r1 * 2, height: r1 * 2)),
+                with: .color(p.brass.opacity(peakVibEnergy * 0.42)),
+                lineWidth: 1.4
+            )
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: vPickupX - r2, y: vCenterY - r2, width: r2 * 2, height: r2 * 2)),
+                with: .color(p.micro.opacity(peakVibEnergy * 0.24)),
+                lineWidth: 0.9
+            )
         }
 
         // Larger, Crisp Note Markers
@@ -1255,6 +1280,23 @@ struct FretLabPortalView: View {
             Path(ellipseIn: CGRect(x: center.x - sR + 1.3, y: center.y - sR + 2.6, width: sR * 2, height: sR * 2)),
             with: .radialGradient(Gradient(colors: [Color.black.opacity(0.46), Color.clear]), center: CGPoint(x: center.x + 1.3, y: center.y + 2.6), startRadius: sR * 0.25, endRadius: sR)
         )
+
+        if state.colorblindMode.isEnabled {
+            let r: CGFloat = (isRoot ? 14.2 : (isBend ? 14.8 : (isGhammaz ? 13.5 : 11.4))) * scale
+            let cbPath = SayrFretboardCanvasHelpers.degreeMarkerPath(
+                center: center,
+                radius: r,
+                isRoot: isRoot,
+                isGhammaz: isGhammaz,
+                isMicro: isBend,
+                colorblindActive: true
+            )
+            let fillA = isRoot ? luth.rootGem : (isBend ? luth.microGem : (isGhammaz ? luth.ghammazGem : luth.ebonyLight.opacity(0.94)))
+            let fillB = isRoot ? luth.rootGemDark : (isBend ? luth.microGemDark : (isGhammaz ? luth.ghammazGemDark : luth.ebonyDark.opacity(0.96)))
+            ctx.fill(cbPath, with: .radialGradient(Gradient(colors: [fillA, fillB]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25), startRadius: 1.0, endRadius: r * 1.25))
+            ctx.stroke(cbPath, with: .color(isRoot || isGhammaz ? luth.rosetteRing : luth.sadaf.opacity(0.95)), lineWidth: 1.9 * scale)
+            return
+        }
 
         if isRoot {
             let r: CGFloat = 14.2 * scale

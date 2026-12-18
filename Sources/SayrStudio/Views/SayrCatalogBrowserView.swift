@@ -33,6 +33,7 @@ struct SayrEntityCatalogBrowser: View {
 
     private func countForMode(_ mode: EntityMode) -> Int {
         switch mode {
+        case .free: return 0
         case .maqam: return state.allMaqamat.count
         case .jins: return MicrotonalTheory.ajnasList.count
         case .scale: return MicrotonalTheory.scalesCatalog.count
@@ -58,14 +59,16 @@ struct SayrEntityCatalogBrowser: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(mode.label)
+                            Text(mode.shortLabel)
                                 .font(.system(size: 11, weight: active ? .semibold : .medium))
-                            Text("\(countForMode(mode))")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Capsule().fill(active ? p.accentBlue.opacity(0.24) : p.ink.opacity(0.08)))
-                                .foregroundStyle(active ? p.accentBlue : p.muted)
+                            if mode != .free {
+                                Text("\(countForMode(mode))")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(active ? p.accentBlue.opacity(0.24) : p.ink.opacity(0.08)))
+                                    .foregroundStyle(active ? p.accentBlue : p.muted)
+                            }
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -245,6 +248,44 @@ struct SayrEntityCatalogBrowser: View {
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     switch state.entityMode {
+                    case .free:
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(p.brass)
+                                Text("Modo Livre — Braço & Teclado Sem Guias de Escala")
+                                    .font(.system(size: 13.5, weight: .semibold, design: arch.headingDesign))
+                                    .foregroundStyle(p.ink)
+                            }
+                            Text("Nenhuma escala, maqam ou acorde está sobreposto ao instrumento. Toque livremente ou selecione uma categoria acima para projetar guias 24-TET.")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(p.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 8) {
+                                ForEach([EntityMode.maqam, .scale, .chord, .jins, .cadence], id: \.self) { quickMode in
+                                    Button {
+                                        withAnimation(.easeOut(duration: 0.14)) {
+                                            state.entityMode = quickMode
+                                            state.persistPrefs()
+                                        }
+                                    } label: {
+                                        Text("Explorar \(quickMode.shortLabel)")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(Capsule().fill(p.brass.opacity(0.16)))
+                                            .overlay(Capsule().stroke(p.brass.opacity(0.45), lineWidth: 0.8))
+                                            .foregroundStyle(p.brass)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .sayrElevatedGlassCard(palette: p, arch: arch, accent: p.brass, isHighlighted: false)
+
                     case .maqam:
                         let items = state.allMaqamat.filter { m in
                             let isMicro = m.steps24.contains { $0 % 2 != 0 }
@@ -575,6 +616,7 @@ struct SayrEntityCatalogBrowser: View {
 
     private func allGroupKeysForCurrentMode() -> Set<String> {
         switch state.entityMode {
+        case .free: return []
         case .maqam: return Set(groupedMaqamat(state.allMaqamat).map(\.key))
         case .jins: return ["jins_micro", "jins_12"]
         case .scale: return ["scale_12", "scale_micro"]
@@ -1271,6 +1313,7 @@ struct FullEntityCatalogSheet: View {
                     let active = state.entityMode == mode
                     let cnt: Int = {
                         switch mode {
+                        case .free: return 0
                         case .maqam: return state.allMaqamat.count
                         case .jins: return MicrotonalTheory.ajnasList.count
                         case .scale: return MicrotonalTheory.scalesCatalog.count
@@ -1304,6 +1347,12 @@ struct FullEntityCatalogSheet: View {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 16) {
                     switch state.entityMode {
+                    case .free:
+                        Text("Modo Livre ativo: nenhuma escala está sendo projetada sobre o instrumento. Escolha Maqam, Escalas, Acordes, Ajnas ou Cadências acima para navegar pelo catálogo completo.")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(p.muted)
+                            .padding(.vertical, 24)
+
                     case .maqam:
                         ForEach(maqamGroups, id: \.title) { grp in
                             sectionHeader(grp.title, palette: p)

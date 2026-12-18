@@ -609,7 +609,20 @@ expect(SayrManualCatalog.sections.count >= 6 && SayrManualCatalog.lookupTerm("Gh
 let pdfData = SayrWorkbookExporter.renderWorkbookPDF(maqam: rast, rootQ: 0, iqa: MicrotonalTheory.iqaPatterns[0], bpm: 96, tuning: stdGuitar, temperament: .cairo, tensionReport: tensionRep, repertoire: ExtendedRepertoireCatalog.allEntries, lang: .ptBR)
 expect(pdfData != nil && pdfData!.count > 1000 && String(data: pdfData!.prefix(4), encoding: .ascii) == "%PDF", "SayrWorkbookExporter must render valid PDF")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, 6-Pillar Pro Engines, and all 7 Web Parity Pillars (FretLab Pedagogy, Stage/Vamp/Setlist, Poly-CQT + TakeLab, OSC/BLE-MIDI, 5-Lang/RTL, Classroom/Vault/URL/Workbook PDF, 27 Repertoire) verified.")
+// 14. 7-Point Pre-Roadmap Patch: Free Startup Mode & Global Colorblind Palettes
+expect(EntityMode.allCases.contains(.free) && EntityMode.free.shortLabel == "Livre", "EntityMode.free missing or mislabeled")
+expect(SayrColorblindMode.allCases.count == 5, "Expected 5 global colorblind modes (off + 4 profiles)")
+let basePal = SayrPalette.find("damascus_oud")
+for cbMode in SayrColorblindMode.allCases {
+    let remapped = basePal.applyingColorblind(cbMode)
+    if cbMode == .off {
+        expect(remapped == basePal, "Colorblind .off must preserve base palette")
+    } else {
+        expect(remapped != basePal, "Colorblind \(cbMode.rawValue) must remap semantic colors")
+    }
+}
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, and Pre-Roadmap Patch (Free Mode + Colorblind Palettes) verified.")
 EOF
 
 swiftc -O \

@@ -1,0 +1,459 @@
+import SwiftUI
+
+// MARK: - Reusable Component Kit & Hierarchical Primitives (Sayr Studio)
+
+/// Collapsible hierarchical section for the scrollable Studio sidebar.
+public struct SayrSidebarSection<Content: View>: View {
+    public let title: String
+    public let expanded: Bool
+    public let isCollapsedRail: Bool
+    public let palette: SayrPalette
+    public let onToggle: () -> Void
+    @ViewBuilder public let content: () -> Content
+
+    public init(
+        title: String,
+        expanded: Bool,
+        isCollapsedRail: Bool,
+        palette: SayrPalette,
+        onToggle: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.expanded = expanded
+        self.isCollapsedRail = isCollapsedRail
+        self.palette = palette
+        self.onToggle = onToggle
+        self.content = content
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if !isCollapsedRail {
+                Button(action: onToggle) {
+                    HStack(spacing: 6) {
+                        Text(title.uppercased())
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.3)
+                            .foregroundStyle(palette.muted.opacity(0.82))
+                        Spacer(minLength: 4)
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(palette.muted.opacity(0.65))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Rectangle()
+                    .fill(palette.line)
+                    .frame(height: 0.7)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+            }
+
+            if expanded || isCollapsedRail {
+                VStack(spacing: 3) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+/// Uniform sidebar navigation row with optional status dot, numeral badge, and active accent indicator.
+public struct SayrSidebarNavRow: View {
+    public let icon: String
+    public let title: String
+    public let badge: String?
+    public let isActive: Bool
+    public let accent: Color
+    public let isExpandedRail: Bool
+    public let palette: SayrPalette
+    public let arch: SayrArchitecture
+    public let action: () -> Void
+
+    public init(
+        icon: String,
+        title: String,
+        badge: String? = nil,
+        isActive: Bool = false,
+        accent: Color,
+        isExpandedRail: Bool,
+        palette: SayrPalette,
+        arch: SayrArchitecture,
+        action: @escaping () -> Void
+    ) {
+        self.icon = icon
+        self.title = title
+        self.badge = badge
+        self.isActive = isActive
+        self.accent = accent
+        self.isExpandedRail = isExpandedRail
+        self.palette = palette
+        self.arch = arch
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
+                    .foregroundStyle(isActive ? accent : palette.muted)
+                    .frame(width: 20, alignment: .center)
+
+                if isExpandedRail {
+                    Text(title)
+                        .font(.system(size: 12, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(isActive ? palette.ink : palette.ink.opacity(0.84))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let badge, !badge.isEmpty {
+                        Text(badge)
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(isActive ? accent : palette.muted)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule()
+                                    .fill(isActive ? accent.opacity(0.16) : palette.control.opacity(0.7))
+                            )
+                    }
+                }
+            }
+            .padding(.horizontal, isExpandedRail ? 10 : 6)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: isExpandedRail ? .leading : .center)
+            .background(
+                RoundedRectangle(cornerRadius: min(10, arch.cardRadius), style: .continuous)
+                    .fill(isActive ? accent.opacity(0.14) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: min(10, arch.cardRadius), style: .continuous)
+                    .stroke(isActive ? accent.opacity(0.42) : Color.clear, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+    }
+}
+
+/// Unified toolbar toggle/action pill for Oud, FretLab, MicroLab and stage controls.
+public struct SayrStageToolbarPill: View {
+    public let title: String
+    public let icon: String?
+    public let isActive: Bool
+    public let accent: Color
+    public let palette: SayrPalette
+    public let arch: SayrArchitecture
+    public let action: () -> Void
+
+    public init(
+        title: String,
+        icon: String? = nil,
+        isActive: Bool,
+        accent: Color? = nil,
+        palette: SayrPalette,
+        arch: SayrArchitecture,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.icon = icon
+        self.isActive = isActive
+        self.accent = accent ?? palette.brass
+        self.palette = palette
+        self.arch = arch
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isActive ? accent : palette.muted)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4.5)
+            .background(
+                RoundedRectangle(cornerRadius: arch.controlRadius, style: .continuous)
+                    .fill(isActive ? accent.opacity(0.16) : palette.control.opacity(0.85))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: arch.controlRadius, style: .continuous)
+                    .stroke(isActive ? accent.opacity(0.55) : palette.line, lineWidth: 0.9)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Shared bottom workbench vertical drag-resize handle.
+public struct SayrWorkbenchResizeHandle: View {
+    public let palette: SayrPalette
+    public let onDragDelta: (CGFloat) -> Void
+
+    public init(palette: SayrPalette, onDragDelta: @escaping (CGFloat) -> Void) {
+        self.palette = palette
+        self.onDragDelta = onDragDelta
+    }
+
+    public var body: some View {
+        ZStack {
+            Rectangle().fill(Color.clear).frame(height: 10)
+            Capsule()
+                .fill(palette.lineStrong)
+                .frame(width: 44, height: 3)
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { val in
+                    onDragDelta(val.translation.height)
+                }
+        )
+        .onHover { hovering in
+            if hovering {
+                NSCursor.resizeUpDown.push()
+            } else {
+                NSCursor.pop()
+            }
+        }
+    }
+}
+
+/// Shared floating hover note telemetry tooltip for fretboard & oud neck.
+public struct SayrHoverNoteTooltip: View {
+    public let text: String
+    public let palette: SayrPalette
+    public let arch: SayrArchitecture
+
+    public init(text: String, palette: SayrPalette, arch: SayrArchitecture) {
+        self.text = text
+        self.palette = palette
+        self.arch = arch
+    }
+
+    public var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(palette.brass)
+                .frame(width: 6, height: 6)
+            Text(text)
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: arch.badgeRadius, style: .continuous)
+                .fill(palette.elevated.opacity(0.95))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: arch.badgeRadius, style: .continuous)
+                .stroke(palette.brass.opacity(0.55), lineWidth: 1)
+        )
+        .shadow(color: palette.stageShadow.opacity(0.45), radius: 6, y: 2)
+    }
+}
+
+/// Secondary geometric role glyph so Colorblind mode never relies on hue alone.
+public enum SayrDegreeGlyphKind {
+    case root      // Diamond
+    case ghammaz   // Rounded square
+    case micro     // Triangle
+    case standard  // Circle
+    case modulation // Ring
+}
+
+public struct SayrLegendBadge: View {
+    public let color: Color
+    public let label: String
+    public let glyph: SayrDegreeGlyphKind
+    public let colorblindActive: Bool
+    public let palette: SayrPalette
+
+    public init(
+        color: Color,
+        label: String,
+        glyph: SayrDegreeGlyphKind = .standard,
+        colorblindActive: Bool = false,
+        palette: SayrPalette
+    ) {
+        self.color = color
+        self.label = label
+        self.glyph = glyph
+        self.colorblindActive = colorblindActive
+        self.palette = palette
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            glyphMark
+                .frame(width: 8, height: 8)
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(palette.muted)
+        }
+    }
+
+    @ViewBuilder
+    private var glyphMark: some View {
+        if colorblindActive {
+            switch glyph {
+            case .root:
+                Rectangle().fill(color).rotationEffect(.degrees(45)).scaleEffect(0.8)
+            case .ghammaz:
+                RoundedRectangle(cornerRadius: 1.5).fill(color)
+            case .micro:
+                Path { p in
+                    p.move(to: CGPoint(x: 4, y: 0.5))
+                    p.addLine(to: CGPoint(x: 7.5, y: 7.5))
+                    p.addLine(to: CGPoint(x: 0.5, y: 7.5))
+                    p.closeSubpath()
+                }.fill(color)
+            case .modulation:
+                Circle().stroke(color, lineWidth: 1.8)
+            case .standard:
+                Circle().fill(color)
+            }
+        } else {
+            if glyph == .modulation {
+                Circle().stroke(color, lineWidth: 1.8)
+            } else {
+                Circle().fill(color)
+            }
+        }
+    }
+}
+
+/// Shared interactive cadence step progression bar.
+public struct SayrCadenceStepBar: View {
+    public let cadence: CadenceDefinition
+    public let activeStepIndex: Int
+    public let palette: SayrPalette
+    public let arch: SayrArchitecture
+    public let onSelectStep: (Int) -> Void
+    public let onPlayCadence: () -> Void
+
+    public init(
+        cadence: CadenceDefinition,
+        activeStepIndex: Int,
+        palette: SayrPalette,
+        arch: SayrArchitecture,
+        onSelectStep: @escaping (Int) -> Void,
+        onPlayCadence: @escaping () -> Void
+    ) {
+        self.cadence = cadence
+        self.activeStepIndex = activeStepIndex
+        self.palette = palette
+        self.arch = arch
+        self.onSelectStep = onSelectStep
+        self.onPlayCadence = onPlayCadence
+    }
+
+    public var body: some View {
+        HStack(spacing: 6) {
+            Text("Cadência:")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(palette.muted)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(Array(cadence.steps.enumerated()), id: \.offset) { idx, st in
+                        let isCur = idx == activeStepIndex
+                        Button {
+                            onSelectStep(idx)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(st.roman)
+                                    .font(.system(size: 10.5, weight: .bold, design: .serif))
+                                Text("· \(st.role)")
+                                    .font(.system(size: 9.5))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(isCur ? palette.ground : palette.ink)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: arch.controlRadius, style: .continuous)
+                                    .fill(isCur ? palette.brass : palette.control)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Button(action: onPlayCadence) {
+                Label("Tocar", systemImage: "play.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.brass)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(palette.brass.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: arch.cardRadius, style: .continuous)
+                .fill(palette.panel.opacity(0.86))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: arch.cardRadius, style: .continuous)
+                .stroke(palette.line, lineWidth: 1)
+        )
+    }
+}
+
+/// Shared Canvas helper for colorblind-aware fretboard & neck markers (secondary shape reinforcement).
+public enum SayrFretboardCanvasHelpers {
+    public static func degreeMarkerPath(
+        center: CGPoint,
+        radius: CGFloat,
+        isRoot: Bool,
+        isGhammaz: Bool,
+        isMicro: Bool,
+        colorblindActive: Bool
+    ) -> Path {
+        guard colorblindActive else {
+            return Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        }
+        if isRoot {
+            // Diamond for Root (Tônica)
+            let r = radius * 1.16
+            var p = Path()
+            p.move(to: CGPoint(x: center.x, y: center.y - r))
+            p.addLine(to: CGPoint(x: center.x + r, y: center.y))
+            p.addLine(to: CGPoint(x: center.x, y: center.y + r))
+            p.addLine(to: CGPoint(x: center.x - r, y: center.y))
+            p.closeSubpath()
+            return p
+        } else if isGhammaz {
+            // Rounded square for Ghammaz / Dominant
+            let r = radius * 0.96
+            return Path(roundedRect: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), cornerRadius: r * 0.35)
+        } else if isMicro {
+            // Upward triangle for Microtonal quarter-tone
+            let r = radius * 1.18
+            var p = Path()
+            p.move(to: CGPoint(x: center.x, y: center.y - r))
+            p.addLine(to: CGPoint(x: center.x + r * 0.95, y: center.y + r * 0.78))
+            p.addLine(to: CGPoint(x: center.x - r * 0.95, y: center.y + r * 0.78))
+            p.closeSubpath()
+            return p
+        }
+        return Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+}

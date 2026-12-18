@@ -21,6 +21,7 @@ public enum NeckLabelMode: String, CaseIterable, Identifiable, Codable {
 }
 
 public enum EntityMode: String, CaseIterable, Identifiable, Codable {
+    case free
     case maqam
     case jins
     case scale
@@ -31,6 +32,7 @@ public enum EntityMode: String, CaseIterable, Identifiable, Codable {
 
     public var label: String {
         switch self {
+        case .free: return "Livre (Sem Escala)"
         case .maqam: return "Maqamat"
         case .jins: return "Blocos (Ajnas)"
         case .scale: return "Escalas & Modos"
@@ -41,6 +43,7 @@ public enum EntityMode: String, CaseIterable, Identifiable, Codable {
 
     public var shortLabel: String {
         switch self {
+        case .free: return "Livre"
         case .maqam: return "Maqam"
         case .jins: return "Bloco"
         case .scale: return "Escala"
