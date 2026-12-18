@@ -664,6 +664,9 @@ struct MelographPortalView: View {
                 if let orn = ornamentLabel {
                     hudMetricPill(kicker: "ORNAMENTO", value: orn, color: p.brass, palette: p)
                 }
+                if !state.activeLiveJinsLabel.isEmpty {
+                    hudMetricPill(kicker: "JINS ATIVO", value: state.activeLiveJinsLabel, color: p.micro, palette: p)
+                }
             }
         }
         .padding(.horizontal, 18)
@@ -1745,6 +1748,31 @@ struct MelographPortalView: View {
                     }
 
                     Spacer()
+                }
+
+                HStack(spacing: 10) {
+                    SayrPopoverField("Perfil Acústico (YIN + HPF)", palette: p) {
+                        HStack(spacing: 4) {
+                            ForEach(MicAcousticProfile.allCases) { prof in
+                                SayrPopoverChip(prof.shortLabel, isActive: state.micPreprocess.profile == prof, palette: p, accent: p.micro) {
+                                    state.applyMicAcousticProfile(prof)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    Button {
+                        state.calibrateRoomNoiseFloor()
+                    } label: {
+                        Label(state.isCalibratingRoom ? "Calibrando..." : "Calibrar Sala", systemImage: "waveform.badge.magnifyingglass")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.accentBlue)
+                    .controlSize(.small)
+                    .disabled(state.isCalibratingRoom)
+                    .accessibilityLabel("Calibrar piso de ruído ambiente da sala")
                 }
 
                 HStack(spacing: 14) {

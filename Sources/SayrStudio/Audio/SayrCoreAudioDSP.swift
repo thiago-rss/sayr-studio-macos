@@ -152,25 +152,107 @@ public enum MicInputChannelMode: String, CaseIterable, Identifiable, Codable, Se
     }
 }
 
+public enum MicAcousticProfile: String, CaseIterable, Identifiable, Codable, Sendable {
+    case oud
+    case voice
+    case guitar
+    case bowedWind
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .oud: return "Oud Acústico"
+        case .voice: return "Voz / Canto"
+        case .guitar: return "Violão / Guitarra"
+        case .bowedWind: return "Arco / Ney"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .oud: return "Oud"
+        case .voice: return "Voz"
+        case .guitar: return "Guitarra"
+        case .bowedWind: return "Arco/Ney"
+        }
+    }
+
+    public var recommendedHpfHz: Double {
+        switch self {
+        case .oud: return 75.0
+        case .voice: return 95.0
+        case .guitar: return 70.0
+        case .bowedWind: return 110.0
+        }
+    }
+
+    public var recommendedGateDb: Double {
+        switch self {
+        case .oud: return -48.0
+        case .voice: return -44.0
+        case .guitar: return -50.0
+        case .bowedWind: return -46.0
+        }
+    }
+
+    public var yinRmsThreshold: Float {
+        switch self {
+        case .oud: return 0.011
+        case .voice: return 0.015
+        case .guitar: return 0.010
+        case .bowedWind: return 0.012
+        }
+    }
+
+    public var yinCmndfThreshold: Float {
+        switch self {
+        case .oud: return 0.14
+        case .voice: return 0.16
+        case .guitar: return 0.13
+        case .bowedWind: return 0.15
+        }
+    }
+}
+
 public struct MicInputPreprocessConfig: Equatable, Sendable {
+    public var profile: MicAcousticProfile = .oud
     public var hpfEnabled: Bool = true
     public var hpfCutoffHz: Double = 75.0
     public var noiseGateEnabled: Bool = true
     public var noiseGateThresholdDb: Double = -48.0
     public var channelMode: MicInputChannelMode = .monoCh1
+    public var yinRmsThreshold: Float = 0.011
+    public var yinCmndfThreshold: Float = 0.14
 
     public init(
+        profile: MicAcousticProfile = .oud,
         hpfEnabled: Bool = true,
         hpfCutoffHz: Double = 75.0,
         noiseGateEnabled: Bool = true,
         noiseGateThresholdDb: Double = -48.0,
-        channelMode: MicInputChannelMode = .monoCh1
+        channelMode: MicInputChannelMode = .monoCh1,
+        yinRmsThreshold: Float = 0.011,
+        yinCmndfThreshold: Float = 0.14
     ) {
+        self.profile = profile
         self.hpfEnabled = hpfEnabled
         self.hpfCutoffHz = hpfCutoffHz
         self.noiseGateEnabled = noiseGateEnabled
         self.noiseGateThresholdDb = noiseGateThresholdDb
         self.channelMode = channelMode
+        self.yinRmsThreshold = yinRmsThreshold
+        self.yinCmndfThreshold = yinCmndfThreshold
+    }
+
+    public mutating func applyProfile(_ newProfile: MicAcousticProfile) {
+        self.profile = newProfile
+        self.hpfEnabled = true
+        self.hpfCutoffHz = newProfile.recommendedHpfHz
+        self.noiseGateEnabled = true
+        self.noiseGateThresholdDb = newProfile.recommendedGateDb
+        self.yinRmsThreshold = newProfile.yinRmsThreshold
+        self.yinCmndfThreshold = newProfile.yinCmndfThreshold
     }
 }
 

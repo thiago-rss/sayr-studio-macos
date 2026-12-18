@@ -798,7 +798,7 @@ struct IqaPortalView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("SOTAQUE REGIONAL (HUMANIZAÇÃO)")
+                    Text("SOTAQUE REGIONAL")
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(p.muted)
                     Picker("Sotaque", selection: $state.iqaRegionalFeel) {
@@ -809,6 +809,20 @@ struct IqaPortalView: View {
                     .labelsHidden()
                     .pickerStyle(.menu)
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("HUMANIZAÇÃO ORGÂNICA (\(Int(state.rhythmHumanize * 100))%)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(p.muted)
+                    Slider(value: $state.rhythmHumanize, in: 0...1.0, step: 0.05)
+                        .tint(p.brass)
+                        .frame(width: 130)
+                        .onChange(of: state.rhythmHumanize) { _, _ in state.syncAcousticModel() }
+                }
+                Toggle("Auto-Fill (4 ciclos)", isOn: $state.iqaAutoFill)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(p.ink)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("FORMA ESCULTÓRICA DA RODA (16)")
                         .font(.system(size: 9.5, weight: .bold))
@@ -935,6 +949,8 @@ struct IqaPortalView: View {
         case 2:
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Modo Ornamentado (Muzakhraf)", isOn: Binding(get: { state.iqaOrnamented }, set: { _ in state.toggleIqaOrnamented() }))
+                    .toggleStyle(.switch).controlSize(.small)
+                Toggle("Auto-Fill Orgânico (a cada 4 ciclos)", isOn: $state.iqaAutoFill)
                     .toggleStyle(.switch).controlSize(.small)
                 SayrPopoverField("Polirritmia (Anel 2)", palette: p) {
                     Picker("Poli", selection: $state.iqaPolyrhythmLayer) {

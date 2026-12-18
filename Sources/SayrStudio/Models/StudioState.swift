@@ -495,6 +495,9 @@ public final class StudioState: ObservableObject {
     @Published public var micInputPeak: Float = 0.0
     @Published public var micInputRms: Float = 0.0
     @Published public var micInputClipped: Bool = false
+    @Published public var isCalibratingRoom: Bool = false
+    @Published public var activeLiveJinsLabel: String = ""
+    @Published public var activeLiveJinsSteps: Set<Int> = []
     @Published public var melographShowSpectrogram: Bool = true
     @Published public var melographSpectrumHistory: [[Float]] = []
     @Published public var iqaBpmRampEnabled: Bool = false
@@ -502,6 +505,7 @@ public final class StudioState: ObservableObject {
     @Published public var iqaBpmRampEveryCycles: Int = 2
     @Published public var iqaBpmRampTarget: Int = 140
     @Published public var iqaBpmRampCycleCounter: Int = 0
+    @Published public var iqaCycleCounter: Int = 0
     @Published public var practiceSpeedFactor: Double = 1.0
     @Published public var lastCloudSyncStatus: String = ""
 
@@ -752,15 +756,17 @@ public final class StudioState: ObservableObject {
                 return event
             }
 
-            // Scale degrees A S D F G H J K L
-            let scaleKeys: [Character] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
-            if let degIdx = scaleKeys.firstIndex(of: ch) {
+            // Scale degrees (2 Octaves): A-L (base) and Q-O (+1 octave)
+            let lowerKeys: [Character] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
+            let upperKeys: [Character] = ["q", "w", "e", "r", "t", "y", "u", "i", "o"]
+            if let degIdx = lowerKeys.firstIndex(of: ch) ?? upperKeys.firstIndex(of: ch) {
+                let isUpperRow = upperKeys.contains(ch)
                 let steps = self.activeEntity.steps24
                 guard !steps.isEmpty else { return event }
-                let octaveOffset = (degIdx / steps.count) * 24
+                let octaveOffset = ((degIdx / steps.count) + (isUpperRow ? 1 : 0)) * 24
                 let stepQ = steps[degIdx % steps.count]
                 let absQ = 120 + self.rootQ + (self.qwertyOctaveShift * 24) + octaveOffset + stepQ
-                self.playNote(quarterTone: absQ, velocity: 0.86)
+                self.playNote(quarterTone: absQ, velocity: isUpperRow ? 0.82 : 0.88)
                 self.activeStaffPitchQ = absQ
                 let pc = ((absQ % 24) + 24) % 24
                 self.oudLastPluckedPitchClassQ = pc
@@ -2531,6 +2537,8 @@ public final class StudioState: ObservableObject {
         guard !samples.isEmpty else {
             degreeIntonationStats = []
             melographOverallStability = 100
+            activeLiveJinsLabel = ""
+            activeLiveJinsSteps = []
             return
         }
         let allowed = Set(activeEntity.steps24)
@@ -2559,6 +2567,35 @@ public final class StudioState: ObservableObject {
         } else {
             let sum = stats.reduce(0) { $0 + $1.accuracyPercent }
             melographOverallStability = sum / stats.count
+        }
+
+        // Live Jins / Sayr region detection on recent 16 samples
+        let recent = Array(samples.suffix(16))
+        if recent.count >= 4 {
+            let relSet = Set(recent.map { ((Int(round($0.quarterTone)) - rootQ) % 24 + 24) % 24 })
+            let ghammaz = activeEntity.ghammazQ
+            let lowerHits = recent.filter { (((Int(round($0.quarterTone)) - rootQ) % 24 + 24) % 24) <= ghammaz }.count
+            let isUpperRegister = Double(lowerHits) / Double(recent.count) < 0.42
+            let offsetBase = isUpperRegister ? ghammaz : 0
+            var bestJins: JinsDefinition? = nil
+            var bestScore = 0.0
+            for j in MicrotonalTheory.ajnasList {
+                let jSteps = Set(j.intervalsQ.map { ((($0 + offsetBase) % 24) + 24) % 24 })
+                let hits = relSet.intersection(jSteps).count
+                let score = Double(hits) / Double(max(1, jSteps.count))
+                if score > bestScore && hits >= 2 {
+                    bestScore = score
+                    bestJins = j
+                }
+            }
+            if let bj = bestJins, bestScore >= 0.45 {
+                let regTag = isUpperRegister ? "Superior" : "Base"
+                activeLiveJinsLabel = "\(bj.name) · \(regTag)"
+                activeLiveJinsSteps = Set(bj.intervalsQ.map { ((($0 + offsetBase) % 24) + 24) % 24 })
+            } else {
+                activeLiveJinsLabel = isUpperRegister ? "Registro Superior (Ghammaz)" : "Jins Base (Qarar)"
+                activeLiveJinsSteps = []
+            }
         }
     }
 
@@ -2644,6 +2681,36 @@ public final class StudioState: ObservableObject {
         audio.updateMicPreprocess(micPreprocess)
     }
 
+    public func applyMicAcousticProfile(_ profile: MicAcousticProfile) {
+        micPreprocess.applyProfile(profile)
+        syncMicPreprocess()
+        whisper("Perfil de microfone: \(profile.label) (HPF \(Int(profile.recommendedHpfHz))Hz · Gate \(Int(profile.recommendedGateDb))dB)")
+    }
+
+    public func calibrateRoomNoiseFloor() {
+        guard !isCalibratingRoom else { return }
+        if !micListening {
+            toggleMic()
+        }
+        isCalibratingRoom = true
+        whisper("Calibrando ruído da sala (1,2s em silêncio)...")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var peakRms: Float = 0.0001
+            for _ in 0..<12 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                peakRms = max(peakRms, self.micInputRms)
+            }
+            let floorDb = 20.0 * log10(Double(max(1e-5, peakRms)))
+            let targetGate = max(-62.0, min(-24.0, round(floorDb + 7.5)))
+            self.micPreprocess.noiseGateEnabled = true
+            self.micPreprocess.noiseGateThresholdDb = targetGate
+            self.syncMicPreprocess()
+            self.isCalibratingRoom = false
+            self.whisper(String(format: "Sala calibrada: piso %.0f dB → Gate em %.0f dB", floorDb, targetGate))
+        }
+    }
+
     // MARK: - Recording & WAV Export
 
     public func toggleRecording() {
@@ -2700,6 +2767,7 @@ public final class StudioState: ObservableObject {
         stopTransport()
         transportRunning = true
         currentIqaStep = 0
+        iqaCycleCounter = 0
         iqaChainSlotIndex = 0
         iqaChainRepeatCounter = 0
         iqaBpmRampCycleCounter = 0
@@ -2741,6 +2809,9 @@ public final class StudioState: ObservableObject {
                 }
                 let beatsCount = max(1, self.activeIqaBeats.count)
                 let nextStep = (self.currentIqaStep + 1) % beatsCount
+                if nextStep == 0 {
+                    self.iqaCycleCounter += 1
+                }
                 if nextStep == 0 && self.iqaBpmRampEnabled && self.bpm < self.iqaBpmRampTarget {
                     self.iqaBpmRampCycleCounter += 1
                     if self.iqaBpmRampCycleCounter >= max(1, self.iqaBpmRampEveryCycles) {
@@ -2809,15 +2880,18 @@ public final class StudioState: ObservableObject {
         guard !activeIqaBeats.isEmpty else { return }
         let idx = currentIqaStep % activeIqaBeats.count
         let seqMode = max(iqaSequencerMode, iqaSequencerAB ? 1 : 0)
-        let isFillStep = iqaAutoFill && (seqMode > 0 || iqaChainEnabled) && activeIqaBeats.count >= 4 && idx >= activeIqaBeats.count - 2
+        let isFourthCycle = (iqaCycleCounter % 4 == 3)
+        let isFillStep = iqaAutoFill && activeIqaBeats.count >= 4 && idx >= activeIqaBeats.count - 2 && ((seqMode > 0 || iqaChainEnabled) || isFourthCycle)
         let kind: IqaBeatKind = isFillStep ? (idx == activeIqaBeats.count - 2 ? .tak : .ka) : activeIqaBeats[idx]
         let stepDur = 60.0 / Double(max(40, bpm)) * 0.5
         let swingDelaySec = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (stepDur * iqaSwingAmount) : 0.0
         let feelFrac = iqaRegionalFeel.timingOffsetFraction(step: idx, totalSteps: activeIqaBeats.count)
         let feelDelaySec = max(0.0, feelFrac * stepDur)
         let microSec = (idx < iqaStepMicroMs.count ? max(0.0, iqaStepMicroMs[idx] / 1000.0) : 0.0)
-        let totalDelaySec = swingDelaySec + feelDelaySec + microSec
-        let velMult = iqaRegionalFeel.velocityMultiplier(step: idx, kind: kind)
+        let humanizeJitterSec = (idx > 0 && rhythmHumanize > 0.02) ? Double.random(in: 0.0...(rhythmHumanize * 0.014)) : 0.0
+        let totalDelaySec = swingDelaySec + feelDelaySec + microSec + humanizeJitterSec
+        let humanizeVelDelta = (idx > 0 && rhythmHumanize > 0.02) ? Double.random(in: (-rhythmHumanize * 0.12)...(rhythmHumanize * 0.08)) : 0.0
+        let velMult = max(0.55, min(1.12, iqaRegionalFeel.velocityMultiplier(step: idx, kind: kind) + humanizeVelDelta))
         let ornament = iqaSubdivisionOrnament
         let fireBlock = {
             if kind != .rest {

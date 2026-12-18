@@ -765,7 +765,13 @@ public final class SayrAudioEngine {
             if !cfg.noiseGateEnabled || rmsDb >= cfg.noiseGateThresholdDb {
                 let a4 = getA4Hz()
                 if let rawSample = windowCopy.withUnsafeBufferPointer({ ptr in
-                    Self.detectYinPitch(samples: ptr, sampleRate: analysisSR, a4Hz: a4)
+                    Self.detectYinPitch(
+                        samples: ptr,
+                        sampleRate: analysisSR,
+                        a4Hz: a4,
+                        rmsThreshold: cfg.yinRmsThreshold,
+                        cmndfThreshold: cfg.yinCmndfThreshold
+                    )
                 }) {
                     // 3-frame temporal median filter on quarterTone to suppress octave glitches on risha/pick attacks
                     let smoothedQ: Double = self.micRingLock.withLock { st in

@@ -391,7 +391,17 @@ expect(clampedHigh.confidence == 1.0 && clampedLow.confidence == 0.0, "PitchSamp
 let confSample = runYin(benchSine, sampleRate: 48000.0, a4Hz: 440.0)
 expect(confSample != nil && confSample!.confidence > 0.85, "Clean sine YIN confidence must exceed 0.85")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 26 Chords, 32 Iqa'at, 40 Tunings), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine/Confidence), BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing verified.")
+// 11. MicAcousticProfile presets & MicInputPreprocessConfig bounds
+var micCfg = MicInputPreprocessConfig()
+for prof in MicAcousticProfile.allCases {
+    micCfg.applyProfile(prof)
+    expect(micCfg.profile == prof, "Profile assignment mismatch")
+    expect(micCfg.hpfCutoffHz >= 60.0 && micCfg.hpfCutoffHz <= 120.0, "HPF cutoff out of safe range for \(prof.rawValue)")
+    expect(micCfg.noiseGateThresholdDb <= -30.0 && micCfg.noiseGateThresholdDb >= -60.0, "Noise gate out of range for \(prof.rawValue)")
+    expect(micCfg.yinRmsThreshold > 0.005 && micCfg.yinCmndfThreshold > 0.08 && micCfg.yinCmndfThreshold < 0.25, "YIN thresholds out of range for \(prof.rawValue)")
+}
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 26 Chords, 32 Iqa'at, 40 Tunings), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine/Confidence), MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing verified.")
 EOF
 
 swiftc -O \
