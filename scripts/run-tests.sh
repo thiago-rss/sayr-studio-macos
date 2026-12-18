@@ -501,6 +501,14 @@ expect(arranger.sections.count >= 3, "IqaSectionArranger default performance mus
 expect(arranger.section(forGlobalCycle: 0) != nil, "IqaSectionArranger cycle lookup failed")
 let smfBytes = IqaMidiExporter.exportStandardMidiFile(name: "Maqsum", beats: MicrotonalTheory.iqaPatterns[0].beats, bpm: 100, swingAmount: 0.15, cycles: 2, includeRiqq: true)
 expect(smfBytes.count > 24 && smfBytes[0] == 0x4D && smfBytes[1] == 0x54 && smfBytes[2] == 0x68 && smfBytes[3] == 0x64, "SMF MIDI header MThd missing")
+let arrangerSmf = IqaMidiExporter.exportArrangerStandardMidiFile(arranger: arranger, catalog: MicrotonalTheory.iqaPatterns, baseBpm: 96, swingAmount: 0.12, includeRiqq: true)
+expect(arrangerSmf.count > smfBytes.count && arrangerSmf[0] == 0x4D && arrangerSmf[1] == 0x54 && arrangerSmf[2] == 0x68 && arrangerSmf[3] == 0x64, "Arranger SMF MIDI export invalid")
+
+// Cultural Swing Presets check
+expect(IqaCulturalSwingPreset.straight.timingOffsetFraction(step: 1, totalSteps: 8) == 0.0, "Straight swing must be 0")
+expect(IqaCulturalSwingPreset.baladiEgypt.timingOffsetFraction(step: 1, totalSteps: 8) > 0.0, "Baladi swing offset must be > 0")
+expect(IqaCulturalSwingPreset.aksakTurkey.timingOffsetFraction(step: 7, totalSteps: 9) > 0.0, "Aksak Turkish 9/8 offset must be > 0")
+expect(IqaCulturalSwingPreset.khalijiGulf.timingOffsetFraction(step: 1, totalSteps: 4) > 0.0, "Khaliji Gulf offset must be > 0")
 
 let liveDet = RealtimeMaqamDetector(school: .cairo)
 for q in [0, 4, 7, 10, 14, 18, 21, 24] {
@@ -516,10 +524,18 @@ var earEngine = MicrotonalEarTrainerEngine()
 let earQ = earEngine.nextQuestion(category: .maqam, rootQ: 0, seed: 42)
 expect(earQ.options.count >= 3 && earQ.correctIndex >= 0 && earQ.correctIndex < earQ.options.count, "MicrotonalEarTrainerEngine generated invalid question")
 
-let proj = SayrProjectDocument(title: "Teste .sayrproj", maqamId: "rast", rootQuarterTone: 0, a4Hz: 440.0, temperament: TemperamentProfile.cairo.rawValue, timbre: "Oud", customEDO: 24, iqaId: "maqsum", bpm: 104, swingAmount: 0.15, fxRack: SayrFXRackSettings(), atmosphere: SoundBodyAtmosphere.obsidianGold.rawValue, arranger: arranger)
+let sampleLooper = [LooperTrack(id: 0, name: "Oud 1", roleBadge: "Solo", timbreId: "oud", pan: 0.0)]
+let proj = SayrProjectDocument(title: "Teste .sayrproj v2", maqamId: "rast", rootQuarterTone: 0, a4Hz: 440.0, temperament: TemperamentProfile.cairo.rawValue, timbre: "Oud", customEDO: 19, iqaId: "maqsum", bpm: 104, swingAmount: 0.15, fxRack: SayrFXRackSettings(), atmosphere: SoundBodyAtmosphere.obsidianGold.rawValue, arranger: arranger, customCentsTable: [200.0, 350.0, 500.0, 700.0, 900.0, 1050.0, 1200.0], qwertyProfileRaw: "p1Z", customQwertyBindings: ["z": "0", "x": "2"], culturalSwingRaw: IqaCulturalSwingPreset.baladiEgypt.rawValue, looperTracks: sampleLooper)
 let encodedProj = try! SayrProjectCodec.encode(proj)
 let decodedProj = try! SayrProjectCodec.decode(encodedProj)
-expect(decodedProj.title == proj.title && decodedProj.maqamId == "rast" && decodedProj.bpm == 104, "SayrProjectCodec round-trip failed")
+expect(decodedProj.schemaVersion == "sayrproj/2.0" && decodedProj.title == proj.title && decodedProj.customEDO == 19 && decodedProj.customCentsTable.count == 7 && decodedProj.qwertyProfileRaw == "p1Z" && decodedProj.customQwertyBindings["z"] == "0" && decodedProj.culturalSwingRaw == IqaCulturalSwingPreset.baladiEgypt.rawValue && decodedProj.looperTracks.count == 1, "SayrProjectCodec v2.0 round-trip failed")
+
+// Backward compatibility with sayrproj/1.0 JSON (missing v2 fields)
+let legacyV1Json = """
+{"schemaVersion":"sayrproj/1.0","title":"Legacy v1","savedAt":0,"maqamId":"bayati","rootQuarterTone":4,"a4Hz":440.0,"temperament":"Cairo","timbre":"Oud","customEDO":24,"iqaId":"maqsum","bpm":98,"swingAmount":0.1,"fxRack":{"delayMix":0,"delayTimeMs":320,"delayFeedback":0.35,"chorusMix":0,"saturationDrive":0,"shimmerMix":0},"atmosphere":"Obsidiana & Ouro","arranger":{"sections":[],"isEnabled":false}}
+""".data(using: .utf8)!
+let decodedV1 = try! SayrProjectCodec.decode(legacyV1Json)
+expect(decodedV1.maqamId == "bayati" && decodedV1.customCentsTable.isEmpty && decodedV1.looperTracks.isEmpty, "SayrProjectCodec v1.0 backward compatibility failed")
 
 print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 18 Scales, 27 Chords, 14 Temperaments, 22 Timbres, 32 Iqa'at, 40 Tunings, MicroLabWebDatabase 10/15/16/39), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing, and 6-Pillar Pro Engines verified.")
 EOF

@@ -652,6 +652,9 @@ public final class StudioState: ObservableObject {
     @Published public var showHarmonicNodesOverlay: Bool = false
     @Published public var iqaArranger: IqaSectionArranger = IqaSectionArranger()
     @Published public var iqaArrangerEnabled: Bool = false
+    @Published public var iqaCulturalSwing: IqaCulturalSwingPreset = .straight
+    @Published public var activeArrangerSectionIndex: Int = 0
+    private var activeArrangerBpmOffset: Int = 0
     @Published public var regionalIntonationSchool: RegionalIntonationSchool = .cairo
     @Published public var realtimeMaqamMatches: [MaqamMatchCandidate] = []
     @Published public var proEarTrainer: MicrotonalEarTrainerEngine = MicrotonalEarTrainerEngine()
@@ -2937,6 +2940,8 @@ public final class StudioState: ObservableObject {
         transportRunning = true
         currentIqaStep = 0
         iqaCycleCounter = 0
+        activeArrangerSectionIndex = 0
+        activeArrangerBpmOffset = iqaArrangerEnabled ? (iqaArranger.sections.first?.bpmOffset ?? 0) : 0
         iqaChainSlotIndex = 0
         iqaChainRepeatCounter = 0
         iqaBpmRampCycleCounter = 0
@@ -2964,7 +2969,8 @@ public final class StudioState: ObservableObject {
     }
 
     private func scheduleTransportTimer() {
-        let interval = max(0.08, 60.0 / Double(max(40, min(220, bpm))) / 2.0)
+        let effectiveBpm = max(40, min(220, bpm + (iqaArrangerEnabled ? activeArrangerBpmOffset : 0)))
+        let interval = max(0.08, 60.0 / Double(effectiveBpm) / 2.0)
         transportTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.transportRunning else { return }
@@ -2990,7 +2996,17 @@ public final class StudioState: ObservableObject {
                         self.whisper("Auto-BPM: \(self.bpm) BPM")
                     }
                 }
-                if nextStep == 0 && self.iqaChainEnabled && !self.iqaChainSlots.isEmpty {
+                if nextStep == 0 && self.iqaArrangerEnabled,
+                   let hit = self.iqaArranger.section(forGlobalCycle: self.iqaCycleCounter) {
+                    self.activeArrangerSectionIndex = hit.sectionIndex
+                    if let pat = MicrotonalTheory.iqaPatterns.first(where: { $0.id == hit.section.iqaId }) {
+                        self.activeIqaBeats = self.iqaOrnamented ? self.ornamentedBeats(from: pat.beats) : pat.beats
+                    }
+                    if self.activeArrangerBpmOffset != hit.section.bpmOffset {
+                        self.activeArrangerBpmOffset = hit.section.bpmOffset
+                        self.rescheduleTransportIfRunning()
+                    }
+                } else if nextStep == 0 && self.iqaChainEnabled && !self.iqaChainSlots.isEmpty {
                     let curSlot = self.iqaChainSlots[self.iqaChainSlotIndex % self.iqaChainSlots.count]
                     self.iqaChainRepeatCounter += 1
                     if self.iqaChainRepeatCounter >= curSlot.repeats {
@@ -3060,7 +3076,8 @@ public final class StudioState: ObservableObject {
         let feelDelaySec = max(0.0, feelFrac * stepDur)
         let microSec = (idx < iqaStepMicroMs.count ? max(0.0, iqaStepMicroMs[idx] / 1000.0) : 0.0)
         let humanizeJitterSec = (idx > 0 && rhythmHumanize > 0.02) ? Double.random(in: 0.0...(rhythmHumanize * 0.014)) : 0.0
-        let totalDelaySec = swingDelaySec + feelDelaySec + microSec + humanizeJitterSec
+        let culturalSwingSec = max(0.0, iqaCulturalSwing.timingOffsetFraction(step: idx, totalSteps: activeIqaBeats.count) * stepDur)
+        let totalDelaySec = swingDelaySec + feelDelaySec + culturalSwingSec + microSec + humanizeJitterSec
         let humanizeVelDelta = (idx > 0 && rhythmHumanize > 0.02) ? Double.random(in: (-rhythmHumanize * 0.12)...(rhythmHumanize * 0.08)) : 0.0
         let velMult = max(0.55, min(1.12, iqaRegionalFeel.velocityMultiplier(step: idx, kind: kind) + humanizeVelDelta))
         let ornament = iqaSubdivisionOrnament
@@ -3478,8 +3495,28 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    public func exportArrangerIqaMidiPanel() {
+        let data = IqaMidiExporter.exportArrangerStandardMidiFile(
+            arranger: iqaArranger,
+            catalog: MicrotonalTheory.iqaPatterns,
+            baseBpm: bpm,
+            swingAmount: iqaSwingAmount,
+            includeRiqq: iqaPolyrhythmLayer > 0
+        )
+        let panel = NSSavePanel()
+        panel.title = "Exportar Arranjo Multi-Seção Iqa' (.mid)"
+        panel.nameFieldStringValue = "sayr-arranjo-\(iqaId)-\(bpm)bpm.mid"
+        panel.allowedContentTypes = [.midi]
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Arranjo SMF (.mid) salvo: \(url.lastPathComponent)")
+        }
+    }
+
     public func exportSayrProjectPanel() {
+        let stringBindings = Dictionary(uniqueKeysWithValues: microLabCustomQwertyBindings.map { (String($0.key), $0.value) })
         let doc = SayrProjectDocument(
+            schemaVersion: "sayrproj/2.0",
             title: "Sayr \(currentMaqam.name) · \(currentRoot.label)",
             maqamId: maqamId,
             rootQuarterTone: rootQ,
@@ -3493,48 +3530,66 @@ public final class StudioState: ObservableObject {
             fxRack: fxRack,
             atmosphere: soundBodyAtmosphere.rawValue,
             scalaSclContent: useCustomCentsMode ? ScalaCodec.exportCustomCentsToScl(name: "Sayr \(customEdoDivisions)-EDO", cents: customCentsTable) : nil,
-            arranger: iqaArranger
+            arranger: iqaArranger,
+            customCentsTable: customCentsTable,
+            qwertyProfileRaw: microLabQwertyProfile.rawValue,
+            customQwertyBindings: stringBindings,
+            culturalSwingRaw: iqaCulturalSwing.rawValue,
+            looperTracks: looper.tracks
         )
         guard let data = try? SayrProjectCodec.encode(doc) else {
-            whisper("Falha ao codificar projeto .sayrproj")
+            whisper("Falha ao serializar projeto .sayrproj")
             return
         }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "sayr-\(maqamId)-\(bpm)bpm.sayrproj"
-        panel.canCreateDirectories = true
+        panel.title = "Salvar Projeto Unificado (.sayrproj v2.0)"
+        panel.nameFieldStringValue = "sayr-\(maqamId)-\(iqaId).sayrproj"
         if panel.runModal() == .OK, let url = panel.url {
             try? data.write(to: url, options: .atomic)
-            whisper("Projeto .sayrproj salvo: \(url.lastPathComponent)")
+            whisper("Projeto .sayrproj v2.0 salvo: \(url.lastPathComponent)")
         }
     }
 
     public func importSayrProjectPanel() {
         let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
         panel.title = "Abrir Projeto Unificado (.sayrproj)"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url,
-           let data = StudioState.readBoundedData(from: url, maxBytes: 4 * 1024 * 1024),
+           let data = try? Data(contentsOf: url),
            let doc = try? SayrProjectCodec.decode(data) {
-            if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.maqamId }) { maqamId = doc.maqamId }
-            rootQ = max(0, min(22, doc.rootQuarterTone))
-            a4Hz = max(415, min(446, doc.a4Hz))
+            maqamId = doc.maqamId
+            rootQ = doc.rootQuarterTone
+            a4Hz = doc.a4Hz
             if let t = TemperamentProfile(rawValue: doc.temperament) { temperament = t }
-            if let tb = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tb }
-            customEdoDivisions = max(12, min(72, doc.customEDO))
-            if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == doc.iqaId }) { selectIqa(doc.iqaId) }
-            bpm = max(40, min(220, doc.bpm))
-            iqaSwingAmount = max(0.0, min(0.35, doc.swingAmount))
+            if let tm = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tm }
+            customEdoDivisions = doc.customEDO
+            if !doc.customCentsTable.isEmpty {
+                customCentsTable = doc.customCentsTable
+                useCustomCentsMode = true
+            }
+            iqaId = doc.iqaId
+            bpm = doc.bpm
+            iqaSwingAmount = doc.swingAmount
             fxRack = doc.fxRack
             if let atm = SoundBodyAtmosphere(rawValue: doc.atmosphere) { soundBodyAtmosphere = atm }
-            iqaArranger = doc.arranger
-            if let scl = doc.scalaSclContent, !scl.isEmpty {
-                applyImportedScala(raw: scl, filename: doc.title)
+            if let sw = IqaCulturalSwingPreset(rawValue: doc.culturalSwingRaw) { iqaCulturalSwing = sw }
+            if let qp = MicroLabQwertyProfile(rawValue: doc.qwertyProfileRaw) { microLabQwertyProfile = qp }
+            if !doc.customQwertyBindings.isEmpty {
+                var parsed: [Int: String] = [:]
+                for (k, v) in doc.customQwertyBindings {
+                    if let ik = Int(k) { parsed[ik] = v }
+                }
+                microLabCustomQwertyBindings = parsed
             }
+            if !doc.looperTracks.isEmpty {
+                looper.tracks = doc.looperTracks
+            }
+            iqaArranger = doc.arranger
             syncAcousticModel()
             syncFXRack()
             syncDrone()
-            rescheduleTransportIfRunning()
             whisper("Projeto .sayrproj carregado: \(doc.title)")
         }
     }

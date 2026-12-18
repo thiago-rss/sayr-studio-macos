@@ -310,16 +310,32 @@ public struct SayrIqaProExtensionsPanel: View {
         let p = state.palette
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("PERCUSSÃO ESTENDIDA · ARRANJADOR · SMF")
+                Text("PERCUSSÃO ESTENDIDA · ARRANJADOR · SWING · SMF")
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.0)
                     .foregroundStyle(p.brass)
                 Spacer()
+                Toggle("Arranjador Ao Vivo", isOn: $state.iqaArrangerEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(p.ink)
                 Button {
                     state.exportIqaSmfMidiPanel()
                 } label: {
-                    Label("Exportar .mid (SMF)", systemImage: "arrow.down.doc")
-                        .font(.system(size: 10, weight: .bold))
+                    Label("Ciclo (.mid)", systemImage: "arrow.down.doc")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(p.ink)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    state.exportArrangerIqaMidiPanel()
+                } label: {
+                    Label("Exportar Arranjo (.mid)", systemImage: "music.note.list")
+                        .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(p.ground)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
@@ -341,20 +357,52 @@ public struct SayrIqaProExtensionsPanel: View {
             }
 
             HStack(spacing: 6) {
+                Text("Swing Cultural:")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(p.muted)
+                ForEach(IqaCulturalSwingPreset.allCases) { preset in
+                    let active = state.iqaCulturalSwing == preset
+                    Button {
+                        state.iqaCulturalSwing = preset
+                        state.whisper("Swing Cultural: \(preset.rawValue)")
+                    } label: {
+                        Text(preset.shortLabel)
+                            .font(.system(size: 9.5, weight: active ? .bold : .medium))
+                            .foregroundStyle(active ? p.ground : p.ink)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.micro : p.elevated))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+
+            HStack(spacing: 6) {
                 Text("Seções (\(state.iqaArranger.totalCycles) ciclos):")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(p.muted)
-                ForEach(state.iqaArranger.sections) { sec in
+                ForEach(Array(state.iqaArranger.sections.enumerated()), id: \.element.id) { idx, sec in
+                    let isLive = state.transportRunning && state.iqaArrangerEnabled && state.activeArrangerSectionIndex == idx
                     Button {
+                        state.activeArrangerSectionIndex = idx
                         state.selectIqa(sec.iqaId)
-                        state.whisper("Arranjador → \(sec.label) (\(sec.iqaId.capitalized) ×\(sec.repeats))")
+                        state.whisper("Arranjador → \(sec.label) (\(sec.iqaId.capitalized) ×\(sec.repeats), \(sec.bpmOffset >= 0 ? "+" : "")\(sec.bpmOffset) BPM)")
                     } label: {
-                        Text("\(sec.label) ×\(sec.repeats)")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(p.ink)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated))
+                        HStack(spacing: 4) {
+                            Text("\(sec.label) ×\(sec.repeats)")
+                            if sec.bpmOffset != 0 {
+                                Text("\(sec.bpmOffset > 0 ? "+" : "")\(sec.bpmOffset)")
+                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                    .opacity(0.82)
+                            }
+                        }
+                        .font(.system(size: 9.5, weight: isLive ? .bold : .semibold))
+                        .foregroundStyle(isLive ? p.ground : p.ink)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(isLive ? p.brass : p.elevated))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isLive ? p.brass : p.line.opacity(0.35), lineWidth: isLive ? 1.2 : 0.7))
                     }
                     .buttonStyle(.plain)
                 }

@@ -89,7 +89,18 @@ struct FretLabPortalView: View {
                         )
                         let stageEnergy = min(1.0, max(Double(state.dspRmsLevel) * 2.2, state.droneEnabled ? 0.30 : 0.0))
                         ZStack(alignment: .topLeading) {
-                            if SayrMetalRuntime.shared.isDreamMatterAvailable {
+                            if SayrMetalRuntime.shared.isHarmonicFieldAvailable {
+                                SayrDreamFieldMetalView(
+                                    atmosphere: state.soundBodyAtmosphere,
+                                    nodalOverlay: state.showHarmonicNodesOverlay,
+                                    normalizedFocus: normFocus,
+                                    energy: stageEnergy,
+                                    palette: p
+                                )
+                                .frame(width: geo.size.width * 0.98, height: geo.size.height * 0.96)
+                                .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                                .allowsHitTesting(false)
+                            } else if SayrMetalRuntime.shared.isDreamMatterAvailable {
                                 SayrDreamMatterMetalView(
                                     normalizedFocus: normFocus,
                                     energy: stageEnergy,
@@ -184,6 +195,10 @@ struct FretLabPortalView: View {
                                         }
                                 )
                             }
+
+                            // Pillar 3: Pedagogical Stage Overlays (Sayr Flow, Ajnas & Harmonic Nodes)
+                            SayrPedagogicalStageOverlayView(state: state, palette: p)
+                                .frame(width: geo.size.width, height: geo.size.height)
 
                             if let info = ui.hoverInfo {
                                 HStack(spacing: 8) {

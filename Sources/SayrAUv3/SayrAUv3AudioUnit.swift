@@ -68,7 +68,59 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private var cachedTemperamentId: Int = 0
     private var cachedDroneEnabled: Bool = false
     private var cachedDroneVolume: Double = 0.28
+    private var customScalaCents: [Double] = []
+    public private(set) var activeScalaName: String? = nil
     private var _currentPreset: AUAudioUnitPreset?
+
+    /// Parses a Scala (.scl) tuning file string and installs its cents table into the AUv3 pitch mapper.
+    @discardableResult
+    public func loadScalaScl(_ content: String, name: String? = nil) -> Bool {
+        guard content.utf8.count <= 512_000 else { return false }
+        let lines = content.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("!") }
+        guard lines.count >= 2 else { return false }
+        let desc = lines[0]
+        guard let count = Int(lines[1]), count >= 1, count <= 128 else { return false }
+        var cents: [Double] = []
+        cents.reserveCapacity(count)
+        for raw in lines.dropFirst(2).prefix(count) {
+            let token = raw.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+            if token.contains("/") {
+                let parts = token.split(separator: "/")
+                guard parts.count == 2,
+                      let num = Double(parts[0]), let den = Double(parts[1]),
+                      num > 0, den > 0 else { return false }
+                let c = 1200.0 * log2(num / den)
+                guard c.isFinite else { return false }
+                cents.append(c)
+            } else if let c = Double(token), c.isFinite {
+                cents.append(c)
+            } else {
+                return false
+            }
+        }
+        guard !cents.isEmpty else { return false }
+        customScalaCents = cents
+        activeScalaName = name ?? (desc.isEmpty ? "Scala (\(cents.count) graus)" : desc)
+        return true
+    }
+
+    public func clearScalaTuning() {
+        customScalaCents = []
+        activeScalaName = nil
+    }
+
+    public func currentMomentaryLufs() -> Float {
+        guard let k = kernel else { return -60.0 }
+        return sayr_dsp_get_telemetry(k).lufsMomentary
+    }
+
+    public func triggerPreviewNote(midiNote: UInt8 = 60, velocity: Float = 0.85) {
+        guard let k = kernel else { return }
+        let hz = frequencyForMidiNote(midiNote)
+        sayr_dsp_enqueue_pluck(k, hz, Double(velocity))
+    }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = {
         let specs: [(Int, String)] = [
@@ -262,9 +314,22 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         sayr_dsp_set_drone(k, cachedDroneEnabled ? 1 : 0, rootHz, cachedDroneVolume)
     }
 
-    /// Maps an incoming MIDI note number to a microtonal frequency honoring the active Maqam, Root, Temperament & A4.
+    /// Maps an incoming MIDI note number to a microtonal frequency honoring custom Scala (.scl) tuning or active Maqam, Root, Temperament & A4.
     public func frequencyForMidiNote(_ midiNote: UInt8) -> Double {
         let noteDouble = Double(midiNote)
+        // Custom Scala (.scl) table takes precedence when loaded
+        if !customScalaCents.isEmpty {
+            let n = customScalaCents.count
+            let periodCents = customScalaCents.last ?? 1200.0
+            let refMidi = 60 + cachedRootPitchClass
+            let delta = Int(midiNote) - refMidi
+            let octaves = Int(floor(Double(delta) / Double(n)))
+            let deg = ((delta % n) + n) % n
+            let degreeCents = deg == 0 ? 0.0 : customScalaCents[deg - 1]
+            let totalCents = Double(octaves) * periodCents + degreeCents
+            let refHz = cachedA4Hz * pow(2.0, (Double(refMidi) - 69.0) / 12.0)
+            return refHz * pow(2.0, totalCents / 1200.0)
+        }
         guard cachedMaqamIndex > 0, cachedMaqamIndex < Self.maqamIntervals24.count else {
             return cachedA4Hz * pow(2.0, (noteDouble - 69.0) / 12.0)
         }

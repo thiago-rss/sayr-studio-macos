@@ -196,6 +196,46 @@ public enum JustIntonationLattice {
 
 // MARK: - Pillar 4: Iqa' Section Arranger & Standard MIDI File (.mid) Exporter
 
+public enum IqaCulturalSwingPreset: String, CaseIterable, Identifiable, Codable, Sendable {
+    case straight = "Reto (Clássico)"
+    case baladiEgypt = "Baladi Egípcio"
+    case aksakTurkey = "Aksak Turco"
+    case khalijiGulf = "Khaliji (Golfo)"
+
+    public var id: String { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .straight: return "Reto"
+        case .baladiEgypt: return "Baladi"
+        case .aksakTurkey: return "Aksak"
+        case .khalijiGulf: return "Khaliji"
+        }
+    }
+
+    public func timingOffsetFraction(step: Int, totalSteps: Int) -> Double {
+        guard totalSteps > 1 else { return 0.0 }
+        let idx = ((step % totalSteps) + totalSteps) % totalSteps
+        switch self {
+        case .straight:
+            return 0.0
+        case .baladiEgypt:
+            if idx == 1 { return 0.075 }
+            if idx == 3 { return 0.055 }
+            if idx == totalSteps - 1 { return 0.040 }
+            return 0.0
+        case .aksakTurkey:
+            if idx % 3 == 2 { return 0.085 }
+            if idx == totalSteps - 2 { return 0.060 }
+            return 0.0
+        case .khalijiGulf:
+            if idx % 2 == 1 { return 0.095 }
+            if idx == 2 { return 0.035 }
+            return 0.0
+        }
+    }
+}
+
 public struct IqaSectionItem: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public var label: String
@@ -350,6 +390,94 @@ public enum IqaMidiExporter {
         appendBE32(UInt32(track.count), to: &smf)
         smf.append(track)
         return smf
+    }
+
+    /// Exports the full multi-section IqaSectionArranger (Intro -> A -> Virada -> B) into a single SMF Format 0 MIDI file with per-section tempo changes.
+    public static func exportArrangerStandardMidiFile(
+        arranger: IqaSectionArranger,
+        catalog: [IqaPattern],
+        baseBpm: Int,
+        swingAmount: Double = 0.0,
+        includeRiqq: Bool = true
+    ) -> Data {
+        let ppqn: UInt16 = 480
+        let stepTicks = UInt32(ppqn / 2)
+        let clampedSwing = max(0.0, min(0.35, swingAmount))
+        let fallbackBeats: [IqaBeatKind] = catalog.first?.beats ?? [.dum, .tak, .rest, .tak, .dum, .rest, .tak, .rest]
+
+        struct ArrEvent {
+            let tick: UInt32
+            let bytes: [UInt8]
+        }
+
+        var events: [ArrEvent] = []
+        let titleBytes = Array("Sayr Arranger".utf8)
+        events.append(ArrEvent(tick: 0, bytes: [0xFF, 0x03, UInt8(min(127, titleBytes.count))] + titleBytes.prefix(127)))
+
+        var currentTick: UInt32 = 0
+        for sec in arranger.sections {
+            let secBpm = max(40, min(240, baseBpm + sec.bpmOffset))
+            let usPerQuarter = UInt32(60_000_000 / secBpm)
+            events.append(ArrEvent(tick: currentTick, bytes: [
+                0xFF, 0x51, 0x03,
+                UInt8((usPerQuarter >> 16) & 0xFF),
+                UInt8((usPerQuarter >> 8) & 0xFF),
+                UInt8(usPerQuarter & 0xFF)
+            ]))
+            let marker = Array(sec.label.utf8)
+            events.append(ArrEvent(tick: currentTick, bytes: [0xFF, 0x06, UInt8(min(127, marker.count))] + marker.prefix(127)))
+
+            let beats = catalog.first(where: { $0.id == sec.iqaId })?.beats ?? fallbackBeats
+            let stepCount = max(1, beats.count)
+            for _ in 0..<max(1, sec.repeats) {
+                for s in 0..<stepCount {
+                    let swingOffset: UInt32 = (s % 2 == 1) ? UInt32(Double(stepTicks) * clampedSwing) : 0
+                    let onTick = currentTick + swingOffset
+                    let offTick = onTick + max(40, stepTicks / 2)
+                    let kind = beats[s]
+                    if kind != .rest {
+                        let note: UInt8
+                        let vel: UInt8
+                        switch kind {
+                        case .dum: note = 36; vel = 112
+                        case .tak: note = 38; vel = 96
+                        case .ka: note = 42; vel = 82
+                        case .rest: note = 0; vel = 0
+                        }
+                        events.append(ArrEvent(tick: onTick, bytes: [0x99, note, vel]))
+                        events.append(ArrEvent(tick: offTick, bytes: [0x89, note, 0]))
+                    }
+                    if includeRiqq && s % 2 == 0 {
+                        events.append(ArrEvent(tick: onTick, bytes: [0x99, 54, 64]))
+                        events.append(ArrEvent(tick: offTick, bytes: [0x89, 54, 0]))
+                    }
+                    currentTick += stepTicks
+                }
+            }
+        }
+
+        events.sort { $0.tick < $1.tick }
+        var track = Data()
+        var lastTick: UInt32 = 0
+        for ev in events {
+            let delta = ev.tick >= lastTick ? (ev.tick - lastTick) : 0
+            lastTick = ev.tick
+            appendVLQ(delta, to: &track)
+            track.append(contentsOf: ev.bytes)
+        }
+        appendVLQ(0, to: &track)
+        track.append(contentsOf: [0xFF, 0x2F, 0x00])
+
+        var data = Data()
+        data.append(contentsOf: [0x4D, 0x54, 0x68, 0x64])
+        appendBE32(6, to: &data)
+        appendBE16(0, to: &data)
+        appendBE16(1, to: &data)
+        appendBE16(ppqn, to: &data)
+        data.append(contentsOf: [0x4D, 0x54, 0x72, 0x6B])
+        appendBE32(UInt32(track.count), to: &data)
+        data.append(track)
+        return data
     }
 }
 
@@ -695,9 +823,15 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
     public var atmosphere: String
     public var scalaSclContent: String?
     public var arranger: IqaSectionArranger
+    // v2.0 additions (backward-compatible with sayrproj/1.0)
+    public var customCentsTable: [Double]
+    public var qwertyProfileRaw: String
+    public var customQwertyBindings: [String: String]
+    public var culturalSwingRaw: String
+    public var looperTracks: [LooperTrack]
 
     public init(
-        schemaVersion: String = "sayrproj/1.0",
+        schemaVersion: String = "sayrproj/2.0",
         title: String = "Sessão Sayr Studio",
         createdAtISO: String = ISO8601DateFormatter().string(from: Date()),
         maqamId: String = "rast",
@@ -712,7 +846,12 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         fxRack: SayrFXRackSettings = SayrFXRackSettings(),
         atmosphere: String = "Obsidiana & Ouro",
         scalaSclContent: String? = nil,
-        arranger: IqaSectionArranger = IqaSectionArranger()
+        arranger: IqaSectionArranger = IqaSectionArranger(),
+        customCentsTable: [Double] = [],
+        qwertyProfileRaw: String = "auto",
+        customQwertyBindings: [String: String] = [:],
+        culturalSwingRaw: String = IqaCulturalSwingPreset.straight.rawValue,
+        looperTracks: [LooperTrack] = []
     ) {
         self.schemaVersion = schemaVersion
         self.title = title
@@ -730,6 +869,36 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         self.atmosphere = atmosphere
         self.scalaSclContent = scalaSclContent
         self.arranger = arranger
+        self.customCentsTable = customCentsTable
+        self.qwertyProfileRaw = qwertyProfileRaw
+        self.customQwertyBindings = customQwertyBindings
+        self.culturalSwingRaw = culturalSwingRaw
+        self.looperTracks = looperTracks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decodeIfPresent(String.self, forKey: .schemaVersion) ?? "sayrproj/1.0"
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Sessão Sayr Studio"
+        createdAtISO = try c.decodeIfPresent(String.self, forKey: .createdAtISO) ?? ISO8601DateFormatter().string(from: Date())
+        maqamId = try c.decodeIfPresent(String.self, forKey: .maqamId) ?? "rast"
+        rootQuarterTone = try c.decodeIfPresent(Int.self, forKey: .rootQuarterTone) ?? 0
+        a4Hz = try c.decodeIfPresent(Double.self, forKey: .a4Hz) ?? 440.0
+        temperament = try c.decodeIfPresent(String.self, forKey: .temperament) ?? "24-TET"
+        timbre = try c.decodeIfPresent(String.self, forKey: .timbre) ?? "Oud"
+        customEDO = try c.decodeIfPresent(Int.self, forKey: .customEDO) ?? 24
+        iqaId = try c.decodeIfPresent(String.self, forKey: .iqaId) ?? "maqsum"
+        bpm = try c.decodeIfPresent(Int.self, forKey: .bpm) ?? 108
+        swingAmount = try c.decodeIfPresent(Double.self, forKey: .swingAmount) ?? 0.0
+        fxRack = try c.decodeIfPresent(SayrFXRackSettings.self, forKey: .fxRack) ?? SayrFXRackSettings()
+        atmosphere = try c.decodeIfPresent(String.self, forKey: .atmosphere) ?? "Obsidiana & Ouro"
+        scalaSclContent = try c.decodeIfPresent(String.self, forKey: .scalaSclContent)
+        arranger = try c.decodeIfPresent(IqaSectionArranger.self, forKey: .arranger) ?? IqaSectionArranger()
+        customCentsTable = try c.decodeIfPresent([Double].self, forKey: .customCentsTable) ?? []
+        qwertyProfileRaw = try c.decodeIfPresent(String.self, forKey: .qwertyProfileRaw) ?? "auto"
+        customQwertyBindings = try c.decodeIfPresent([String: String].self, forKey: .customQwertyBindings) ?? [:]
+        culturalSwingRaw = try c.decodeIfPresent(String.self, forKey: .culturalSwingRaw) ?? IqaCulturalSwingPreset.straight.rawValue
+        looperTracks = try c.decodeIfPresent([LooperTrack].self, forKey: .looperTracks) ?? []
     }
 }
 

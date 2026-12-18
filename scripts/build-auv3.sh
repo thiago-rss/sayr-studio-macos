@@ -18,7 +18,7 @@ clang++ -O3 -std=c++20 -c \
   "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
   -o "$BUILD_DIR/SayrDSPKernel.o"
 
-echo "==> [AUv3] Compilando módulo Swift SayrAUv3AudioUnit..."
+echo "==> [AUv3] Compilando módulo Swift SayrAUv3AudioUnit + SayrAUv3ViewController..."
 swiftc -O -emit-library \
   -module-name SayrAUv3 \
   -target "${ARCH}-apple-macosx14.0" \
@@ -27,9 +27,13 @@ swiftc -O -emit-library \
   -framework AudioToolbox \
   -framework AVFoundation \
   -framework Accelerate \
+  -framework CoreAudioKit \
+  -framework SwiftUI \
+  -framework AppKit \
   -lc++ \
   "$BUILD_DIR/SayrDSPKernel.o" \
   "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift" \
+  "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3ViewController.swift" \
   -o "$APPEX_DIR/Contents/MacOS/SayrAUv3"
 
 cp "$MACOS_DIR/Sources/SayrAUv3/Info.plist" "$APPEX_DIR/Contents/Info.plist"

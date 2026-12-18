@@ -615,8 +615,8 @@ struct IqaPortalView: View {
         ]
 
         return VStack(spacing: 14) {
-            // 4 Pads Eletrônicos Táteis (Teclas 1–4)
-            HStack(spacing: 12) {
+            // 4 Pads Principais (Teclas 1–4) + 3 Pads Estendidos (5: Bendir, 6: Slap, 7: Daf)
+            HStack(spacing: 10) {
                 drumPadCard(key: "1", title: "DUM", sub: "Grave · Centro", color: p.luthier.rootGem, palette: p) {
                     state.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                     state.lastDrumHitKind = .dum
@@ -635,6 +635,18 @@ struct IqaPortalView: View {
                 drumPadCard(key: "4", title: "RIQQ", sub: "Platinelas", color: p.accentBlue, palette: p) {
                     state.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                     state.audio.triggerRiqq(velocity: 0.85)
+                }
+            }
+
+            HStack(spacing: 10) {
+                drumPadCard(key: "5", title: "BENDIR", sub: "Snare Frame", color: p.brass, palette: p) {
+                    state.triggerBendir()
+                }
+                drumPadCard(key: "6", title: "SLAP", sub: "Darbuka Seco", color: p.micro, palette: p) {
+                    state.triggerDarbukaSlap()
+                }
+                drumPadCard(key: "7", title: "DAF", sub: "Anéis Metálicos", color: p.statusOk, palette: p) {
+                    state.triggerDaf()
                 }
             }
 

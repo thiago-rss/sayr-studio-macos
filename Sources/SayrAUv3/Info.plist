@@ -52,6 +52,8 @@
     </dict>
     <key>NSExtensionPointIdentifier</key>
     <string>com.apple.AudioUnit-UI</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>SayrAUv3.SayrAUv3ViewController</string>
   </dict>
 </dict>
 </plist>

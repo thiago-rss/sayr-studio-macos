@@ -82,6 +82,7 @@ final class SayrMetalRuntime {
     let iqaMembranePipeline: MTLRenderPipelineState?
     let spectrogramPipeline: MTLRenderPipelineState?
     let dreamMatterPipeline: MTLRenderPipelineState?
+    let dreamHarmonicFieldPipeline: MTLRenderPipelineState?
 
     var isAvailable: Bool {
         device != nil && commandQueue != nil && iqaMembranePipeline != nil && spectrogramPipeline != nil
@@ -89,6 +90,10 @@ final class SayrMetalRuntime {
 
     var isDreamMatterAvailable: Bool {
         device != nil && commandQueue != nil && dreamMatterPipeline != nil
+    }
+
+    var isHarmonicFieldAvailable: Bool {
+        device != nil && commandQueue != nil && dreamHarmonicFieldPipeline != nil
     }
 
     private init() {
@@ -99,6 +104,7 @@ final class SayrMetalRuntime {
             self.iqaMembranePipeline = nil
             self.spectrogramPipeline = nil
             self.dreamMatterPipeline = nil
+            self.dreamHarmonicFieldPipeline = nil
             return
         }
 
@@ -122,6 +128,7 @@ final class SayrMetalRuntime {
             self.iqaMembranePipeline = nil
             self.spectrogramPipeline = nil
             self.dreamMatterPipeline = nil
+            self.dreamHarmonicFieldPipeline = nil
             return
         }
 
@@ -139,6 +146,11 @@ final class SayrMetalRuntime {
             device: dev,
             vertex: vert,
             fragment: lib.makeFunction(name: "dreamMatterFragment")
+        )
+        self.dreamHarmonicFieldPipeline = SayrMetalRuntime.makeAlphaPipeline(
+            device: dev,
+            vertex: vert,
+            fragment: lib.makeFunction(name: "dreamHarmonicFieldFragment")
         )
     }
 
@@ -225,6 +237,27 @@ final class SayrMetalRuntime {
         float wave = sin(uv.x * 8.0 + u.time * 0.45) * cos(uv.y * 6.0 - u.time * 0.32) * 0.5 + 0.5;
         float3 col = mix(u.deepColor.rgb, u.accentColor.rgb, wave * 0.55) + u.pearlColor.rgb * spot * 0.32;
         return float4(col, mask * clamp((u.isLight > 0.5 ? 0.20 : 0.30) + spot * 0.16 + u.energy * 0.12, 0.0, 0.50));
+    }
+    struct HarmonicFieldUniforms {
+        float time; float energy; float atmosphereId; float nodalOverlay;
+        float2 lightPos; float2 pad0;
+        float4 primaryColor; float4 secondaryColor; float4 highlightColor; float4 nodalColor;
+    };
+    fragment float4 dreamHarmonicFieldFragment(SayrVertexOut in [[stage_in]], constant HarmonicFieldUniforms &u [[buffer(0)]]) {
+        float2 uv = in.uv;
+        float d = length((uv - 0.5) * float2(1.85, 2.0));
+        if (d > 1.08) return float4(0.0);
+        float mask = smoothstep(1.04, 0.22, d);
+        float2 lp = float2(u.lightPos.x, 1.0 - u.lightPos.y);
+        float spot = exp(-dot(uv - lp, uv - lp) * 5.5);
+        float w = sin(uv.x * (7.0 + u.atmosphereId * 1.5) + u.time * 0.48) * cos(uv.y * 5.5 - u.time * 0.35) * 0.5 + 0.5;
+        float3 col = mix(u.primaryColor.rgb, u.secondaryColor.rgb, w * 0.55) + u.highlightColor.rgb * spot * (0.28 + u.energy * 0.24);
+        if (u.nodalOverlay > 0.05) {
+            float n1 = exp(-pow((uv.x - 0.50) * 34.0, 2.0));
+            float n2 = exp(-pow((uv.x - 0.333) * 40.0, 2.0)) + exp(-pow((uv.x - 0.667) * 40.0, 2.0));
+            col += u.nodalColor.rgb * (n1 * 0.5 + n2 * 0.35) * u.nodalOverlay;
+        }
+        return float4(col, mask * clamp(0.24 + spot * 0.18 + u.energy * 0.18, 0.0, 0.56));
     }
     """
 }
@@ -583,6 +616,210 @@ struct SayrDreamMatterMetalView: NSViewRepresentable {
             enc.endEncoding()
             cmd.present(drawable)
             cmd.commit()
+        }
+    }
+}
+
+// MARK: - Fase 4B: Dream Harmonic Field Metal View (SoundBodyAtmosphere + Nodal Interference)
+
+private struct HarmonicFieldUniformsSwift {
+    var time: Float
+    var energy: Float
+    var atmosphereId: Float
+    var nodalOverlay: Float
+    var lightPos: SIMD2<Float>
+    var pad0: SIMD2<Float> = SIMD2<Float>(0, 0)
+    var primaryColor: SIMD4<Float>
+    var secondaryColor: SIMD4<Float>
+    var highlightColor: SIMD4<Float>
+    var nodalColor: SIMD4<Float>
+}
+
+struct SayrDreamFieldMetalView: NSViewRepresentable {
+    var atmosphere: SoundBodyAtmosphere
+    var nodalOverlay: Bool
+    var normalizedFocus: CGPoint
+    var energy: Double
+    var palette: SayrPalette
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: SayrMetalRuntime.shared.device)
+        view.colorPixelFormat = .bgra8Unorm
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        view.layer?.isOpaque = false
+        view.preferredFramesPerSecond = 60
+        view.enableSetNeedsDisplay = false
+        view.isPaused = false
+        view.delegate = context.coordinator
+        context.coordinator.update(atmosphere: atmosphere, nodalOverlay: nodalOverlay, focus: normalizedFocus, energy: energy, palette: palette)
+        return view
+    }
+
+    func updateNSView(_ nsView: MTKView, context: Context) {
+        context.coordinator.update(atmosphere: atmosphere, nodalOverlay: nodalOverlay, focus: normalizedFocus, energy: energy, palette: palette)
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate {
+        private var targetFocus = SIMD2<Float>(0.52, 0.50)
+        private var currentFocus = SIMD2<Float>(0.52, 0.50)
+        private var targetEnergy: Float = 0.0
+        private var currentEnergy: Float = 0.0
+        private var atmosphereId: Float = 0.0
+        private var nodalTarget: Float = 0.0
+        private var nodalCurrent: Float = 0.0
+        private var primaryCol = SIMD4<Float>(0.09, 0.08, 0.12, 1)
+        private var secondaryCol = SIMD4<Float>(0.76, 0.60, 0.34, 1)
+        private var highlightCol = SIMD4<Float>(0.96, 0.94, 0.88, 1)
+        private var nodalCol = SIMD4<Float>(0.42, 0.64, 0.88, 1)
+
+        func update(atmosphere: SoundBodyAtmosphere, nodalOverlay: Bool, focus: CGPoint, energy: Double, palette: SayrPalette) {
+            let fx = Float(max(0.05, min(0.95, focus.x)))
+            let fy = Float(max(0.08, min(0.92, focus.y)))
+            self.targetFocus = SIMD2<Float>(fx, fy)
+            self.targetEnergy = Float(max(0.0, min(1.0, energy)))
+            let idx = SoundBodyAtmosphere.allCases.firstIndex(of: atmosphere) ?? 0
+            self.atmosphereId = Float(idx)
+            self.nodalTarget = nodalOverlay ? 1.0 : 0.0
+            switch idx {
+            case 1: // Vidro Soprado
+                self.primaryCol = SayrVisualPhysics.rgba(palette.accentBlue.opacity(0.85))
+                self.secondaryCol = SayrVisualPhysics.rgba(palette.luthier.sadaf)
+                self.highlightCol = SIMD4<Float>(0.92, 0.98, 1.0, 1.0)
+                self.nodalCol = SayrVisualPhysics.rgba(palette.brass)
+            case 2: // Cedro Etéreo
+                self.primaryCol = SayrVisualPhysics.rgba(palette.luthier.rootGemDark)
+                self.secondaryCol = SayrVisualPhysics.rgba(palette.brass)
+                self.highlightCol = SIMD4<Float>(1.0, 0.92, 0.76, 1.0)
+                self.nodalCol = SayrVisualPhysics.rgba(palette.luthier.sadaf)
+            case 3: // Névoa de Seda
+                self.primaryCol = SayrVisualPhysics.rgba(palette.luthier.ebonyLight)
+                self.secondaryCol = SayrVisualPhysics.rgba(palette.luthier.sadaf)
+                self.highlightCol = SIMD4<Float>(0.99, 0.96, 0.92, 1.0)
+                self.nodalCol = SayrVisualPhysics.rgba(palette.micro)
+            default: // Obsidiana & Ouro
+                self.primaryCol = SayrVisualPhysics.rgba(palette.luthier.ebony)
+                self.secondaryCol = SayrVisualPhysics.rgba(palette.brass)
+                self.highlightCol = SayrVisualPhysics.rgba(palette.luthier.sadaf)
+                self.nodalCol = SayrVisualPhysics.rgba(palette.accentBlue)
+            }
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+        func draw(in view: MTKView) {
+            guard let queue = SayrMetalRuntime.shared.commandQueue,
+                  let pipeline = SayrMetalRuntime.shared.dreamHarmonicFieldPipeline,
+                  let rpd = view.currentRenderPassDescriptor,
+                  let drawable = view.currentDrawable,
+                  let cmd = queue.makeCommandBuffer(),
+                  let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else {
+                return
+            }
+
+            currentFocus += (targetFocus - currentFocus) * 0.10
+            currentEnergy += (targetEnergy - currentEnergy) * 0.14
+            nodalCurrent += (nodalTarget - nodalCurrent) * 0.14
+
+            let now = Date().timeIntervalSinceReferenceDate
+            var uniforms = HarmonicFieldUniformsSwift(
+                time: Float(now.truncatingRemainder(dividingBy: 3600.0)),
+                energy: currentEnergy,
+                atmosphereId: atmosphereId,
+                nodalOverlay: nodalCurrent,
+                lightPos: currentFocus,
+                primaryColor: primaryCol,
+                secondaryColor: secondaryCol,
+                highlightColor: highlightCol,
+                nodalColor: nodalCol
+            )
+
+            enc.setRenderPipelineState(pipeline)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<HarmonicFieldUniformsSwift>.stride, index: 0)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            enc.endEncoding()
+            cmd.present(drawable)
+            cmd.commit()
+        }
+    }
+}
+
+// MARK: - Pedagogical Stage Overlay (Fluxo Sayr, Ajnas & Nós Harmônicos)
+
+struct SayrPedagogicalStageOverlayView: View {
+    @ObservedObject var state: StudioState
+    var palette: SayrPalette
+
+    var body: some View {
+        let showAny = state.showSayrFlowOverlay || state.showAjnasHighlightOverlay || state.showHarmonicNodesOverlay
+        if showAny {
+            let entity = state.activeEntity
+            let steps = entity.steps24
+            let sayrPath = steps.prefix(8).map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " → ")
+            let lowerJins = steps.prefix(4).map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · ")
+            let upperJins = steps.dropFirst(3).prefix(4).map { MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + $0) }.joined(separator: " · ")
+
+            VStack(alignment: .leading, spacing: 4) {
+                if state.showSayrFlowOverlay {
+                    HStack(spacing: 6) {
+                        Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(palette.brass)
+                        Text("FLUXO SAYR:")
+                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(palette.brass)
+                        Text(sayrPath)
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                    }
+                }
+                if state.showAjnasHighlightOverlay {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up.fill")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(palette.micro)
+                        Text("AJNAS:")
+                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(palette.micro)
+                        Text("Inferior [\(lowerJins)]  ·  Superior [\(upperJins)]")
+                            .font(.system(size: 9.2, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                    }
+                }
+                if state.showHarmonicNodesOverlay {
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(palette.accentBlue)
+                        Text("NÓS HARMÔNICOS:")
+                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(palette.accentBlue)
+                        Text("1/2 (8ª · 1200¢) · 1/3 (12ª · 702¢) · 1/4 (15ª) · 1/5 (3ª Pura 386¢)")
+                            .font(.system(size: 9.0, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.ink.opacity(0.92))
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.panel.opacity(palette.isLight ? 0.84 : 0.72))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(palette.brass.opacity(0.36), lineWidth: 0.9)
+            )
+            .padding(.top, 10)
+            .padding(.leading, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
         }
     }
 }

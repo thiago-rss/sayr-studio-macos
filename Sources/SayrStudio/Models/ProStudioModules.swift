@@ -29,7 +29,7 @@ public struct PitchSample: Identifiable, Sendable {
 
 // MARK: - v30.0 Multitrack Looper Engine (4 Tracks Synced to Iqa' Clock)
 
-public struct LooperNoteEvent: Identifiable, Codable, Hashable {
+public struct LooperNoteEvent: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public var stepIndex: Int
     public var quarterTone: Int
@@ -45,7 +45,7 @@ public struct LooperNoteEvent: Identifiable, Codable, Hashable {
     }
 }
 
-public struct LooperTrack: Identifiable, Codable, Hashable {
+public struct LooperTrack: Identifiable, Codable, Hashable, Sendable {
     public let id: Int
     public var name: String
     public var roleBadge: String

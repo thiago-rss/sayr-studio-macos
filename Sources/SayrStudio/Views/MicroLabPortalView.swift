@@ -7,6 +7,7 @@ private enum MicroKeyboardLayout: String, CaseIterable, Identifiable {
     case keyboard32 = "32-TET"
     case keyboard53 = "53-TET"
     case isomorphic = "Isomórfico"
+    case dynamicEDO = "N-EDO"
 
     var id: String { rawValue }
     var icon: String {
@@ -16,12 +17,13 @@ private enum MicroKeyboardLayout: String, CaseIterable, Identifiable {
         case .keyboard32: return "square.grid.3x2.fill"
         case .keyboard53: return "square.grid.4x3.fill"
         case .isomorphic: return "hexagon.fill"
+        case .dynamicEDO: return "dial.medium.fill"
         }
     }
     var edoDivisions: Int {
         switch self {
         case .piano12: return 12
-        case .piano24, .isomorphic: return 24
+        case .piano24, .isomorphic, .dynamicEDO: return 24
         case .keyboard32: return 32
         case .keyboard53: return 53
         }
@@ -40,6 +42,7 @@ private final class MicroLabPortalUI: ObservableObject {
     @Published var koma53Bank: Int = 0 // 0 = 0K-17K, 1 = 18K-35K, 2 = 36K-53K
     @Published var showQwertyEditor: Bool = false
     @Published var theorySubTab: Int = 0 // 0 = Ouvir & Ver, 1 = Currículo, 2 = Glossário, 3 = Bibliografia
+    var activeQwertyHzByKey: [String: Double] = [:]
 
     func pulseKeyPress(_ id: String) {
         withAnimation(.spring(response: 0.14, dampingFraction: 0.62)) {
@@ -209,7 +212,7 @@ struct MicroLabPortalView: View {
 
                         legendDot("Tônica", color: p.luthier.rootGem, palette: p)
                         legendDot("Escala", color: p.accentBlue, palette: p)
-                        legendDot(ui.keyboardLayout == .piano12 ? "Semitom" : (ui.keyboardLayout == .keyboard53 ? "Koma" : (ui.keyboardLayout == .keyboard32 ? "37.5¢" : "¼ Tom")), color: p.luthier.microGem, palette: p)
+                        legendDot(ui.keyboardLayout == .piano12 ? "Semitom" : (ui.keyboardLayout == .keyboard53 ? "Koma" : (ui.keyboardLayout == .keyboard32 ? "37.5¢" : (ui.keyboardLayout == .dynamicEDO ? (state.useCustomCentsMode && !state.customCentsTable.isEmpty ? "Scala" : "\(state.customEdoDivisions)-EDO") : "¼ Tom"))), color: p.luthier.microGem, palette: p)
 
                         HStack(spacing: 5) {
                             Text(state.lastPlayedLabel)
@@ -232,7 +235,7 @@ struct MicroLabPortalView: View {
                         shadowRadius: 10
                     )
 
-                    // Borderless Sculptural Keyboards: 12-TET, 24-TET, 32-TET, 53-TET Holdrian & Isomorphic Wicki-Hayden
+                    // Borderless Sculptural Keyboards: 12-TET, 24-TET, 32-TET, 53-TET Holdrian, Isomorphic & Dynamic N-EDO/Scala
                     Group {
                         switch ui.keyboardLayout {
                         case .piano12:
@@ -245,6 +248,8 @@ struct MicroLabPortalView: View {
                             sculptural53TETKeyboard(palette: p, entity: entity)
                         case .isomorphic:
                             isomorphicWickiHaydenKeyboard(palette: p, entity: entity)
+                        case .dynamicEDO:
+                            sculpturalDynamicEDOKeyboard(palette: p, entity: entity)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -860,8 +865,12 @@ struct MicroLabPortalView: View {
                                 ui.keyboardLayout = .keyboard32
                             } else if newEdo == 53 {
                                 ui.keyboardLayout = .keyboard53
-                            } else if newEdo == 24 && (ui.keyboardLayout == .piano12 || ui.keyboardLayout == .keyboard32 || ui.keyboardLayout == .keyboard53) {
-                                ui.keyboardLayout = .piano24
+                            } else if newEdo == 24 {
+                                if ui.keyboardLayout == .piano12 || ui.keyboardLayout == .keyboard32 || ui.keyboardLayout == .keyboard53 || ui.keyboardLayout == .dynamicEDO {
+                                    ui.keyboardLayout = .piano24
+                                }
+                            } else {
+                                ui.keyboardLayout = .dynamicEDO
                             }
                         }
                     )) {
@@ -926,6 +935,8 @@ struct MicroLabPortalView: View {
                                             state.customEdoDivisions = 32
                                         } else if mode == .keyboard53 {
                                             state.customEdoDivisions = 53
+                                        } else if mode == .dynamicEDO {
+                                            if state.customEdoDivisions < 5 { state.customEdoDivisions = 19 }
                                         } else if state.customEdoDivisions == 12 || state.customEdoDivisions == 32 || state.customEdoDivisions == 53 {
                                             state.customEdoDivisions = 24
                                         }
@@ -1224,6 +1235,22 @@ struct MicroLabPortalView: View {
         }
     }
 
+    private func activeDynamicEntries() -> [(step: Int, cents: Double, label: String)] {
+        if state.useCustomCentsMode && !state.customCentsTable.isEmpty {
+            var entries: [(Int, Double, String)] = state.customCentsTable.enumerated().map { idx, c in
+                (idx, c, "G\(idx + 1)")
+            }
+            if let last = state.customCentsTable.last, last < 1199.0 {
+                entries.append((entries.count, 1200.0, "2:1"))
+            }
+            return entries
+        }
+        let n = max(5, min(72, state.customEdoDivisions))
+        return (0...n).map { step in
+            (step, (Double(step) / Double(n)) * 1200.0, step == 0 ? "1:1" : (step == n ? "2:1" : "\(step)/\(n)"))
+        }
+    }
+
     private func presetQwertyMap(for profile: MicroLabQwertyProfile, layout: MicroKeyboardLayout) -> [Int: String] {
         let effective: MicroLabQwertyProfile
         if profile == .auto {
@@ -1233,6 +1260,7 @@ struct MicroLabPortalView: View {
             case .keyboard32: effective = .linear4Row
             case .keyboard53: effective = .linear4Row
             case .isomorphic: effective = .isomorphic4Row
+            case .dynamicEDO: effective = .linear4Row
             }
         } else {
             effective = profile
@@ -1240,7 +1268,7 @@ struct MicroLabPortalView: View {
 
         var map: [Int: String] = [:]
 
-        // Quick row-anchor presets (P1 = Z, P1 = A, P1 = Q, P1 = 1) work across all 5 keyboard models
+        // Quick row-anchor presets (P1 = Z, P1 = A, P1 = Q, P1 = 1) work across all 6 keyboard models
         if let seq = rowAnchoredSequence(for: effective) {
             let maxCount: Int
             switch layout {
@@ -1249,6 +1277,7 @@ struct MicroLabPortalView: View {
             case .keyboard32: maxCount = 33
             case .keyboard53: maxCount = 18
             case .isomorphic: maxCount = 30
+            case .dynamicEDO: maxCount = min(40, activeDynamicEntries().count)
             }
             for (i, k) in seq.prefix(maxCount).enumerated() { map[i] = k }
             return map
@@ -1334,6 +1363,10 @@ struct MicroLabPortalView: View {
             for (c, k) in row0.enumerated() { map[c] = k }
             for (c, k) in row1.enumerated() { map[10 + c] = k }
             for (c, k) in row2.enumerated() { map[20 + c] = k }
+
+        case .dynamicEDO:
+            let count = min(40, activeDynamicEntries().count)
+            for (i, k) in linear4RowSequence.prefix(count).enumerated() { map[i] = k }
         }
         return map
     }
@@ -1393,6 +1426,7 @@ struct MicroLabPortalView: View {
         case .keyboard32: stepCount = 33
         case .keyboard53: stepCount = 18
         case .isomorphic: stepCount = 20
+        case .dynamicEDO: stepCount = min(36, max(12, activeDynamicEntries().count))
         }
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -1487,20 +1521,26 @@ struct MicroLabPortalView: View {
                 case .piano12:
                     let q = state.microOctaveBaseQ + matchedStep * 2
                     ui.pulseKeyPress("12-\(q)")
+                    let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+                    ui.activeQwertyHzByKey[keyStr] = hz
                     state.playNote(quarterTone: q)
                     return true
                 case .piano24:
                     let q = state.microOctaveBaseQ + matchedStep
                     ui.pulseKeyPress("24-\(q)")
+                    let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+                    ui.activeQwertyHzByKey[keyStr] = hz
                     state.playNote(quarterTone: q)
                     return true
                 case .keyboard32:
                     let step = min(32, max(0, matchedStep))
-                    playEdoStep(step, divisions: 32, keyId: "32-\(step)", milestone: milestone32Label(for: step))
+                    let hz = playEdoStep(step, divisions: 32, keyId: "32-\(step)", milestone: milestone32Label(for: step))
+                    ui.activeQwertyHzByKey[keyStr] = hz
                     return true
                 case .keyboard53:
                     let koma = min(53, ui.koma53Bank * 18 + matchedStep)
-                    playEdoStep(koma, divisions: 53, keyId: "53-\(koma)", milestone: milestone53Label(for: koma))
+                    let hz = playEdoStep(koma, divisions: 53, keyId: "53-\(koma)", milestone: milestone53Label(for: koma))
+                    ui.activeQwertyHzByKey[keyStr] = hz
                     return true
                 case .isomorphic:
                     let row = matchedStep / 10
@@ -1508,7 +1548,16 @@ struct MicroLabPortalView: View {
                     let stepOffset = (row * 10) + (col * 2) + (row % 2 == 1 ? 1 : 0)
                     let q = state.microOctaveBaseQ + stepOffset
                     ui.pulseKeyPress("iso-\(row)-\(col)")
+                    let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+                    ui.activeQwertyHzByKey[keyStr] = hz
                     state.playNote(quarterTone: q)
+                    return true
+                case .dynamicEDO:
+                    let entries = activeDynamicEntries()
+                    guard matchedStep >= 0 && matchedStep < entries.count else { return false }
+                    let entry = entries[matchedStep]
+                    let hz = playDynamicEntry(entry)
+                    ui.activeQwertyHzByKey[keyStr] = hz
                     return true
                 }
             }
@@ -1556,6 +1605,7 @@ struct MicroLabPortalView: View {
                 let q = state.microOctaveBaseQ + matchedStep * 2
                 ui.pulseKeyPress("12-\(q)")
                 let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz) * bendFactor
+                ui.activeQwertyHzByKey[keyStr] = hz
                 state.audio.playPluck(frequencyHz: hz, velocity: vel)
                 state.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q) + (extraCents > 0 ? " (+¼t)" : "")
                 state.lastPlayedHz = hz
@@ -1564,6 +1614,7 @@ struct MicroLabPortalView: View {
                 let q = state.microOctaveBaseQ + matchedStep
                 ui.pulseKeyPress("24-\(q)")
                 let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz) * bendFactor
+                ui.activeQwertyHzByKey[keyStr] = hz
                 state.audio.playPluck(frequencyHz: hz, velocity: vel)
                 state.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q) + (extraCents > 0 ? " (+¼t)" : "")
                 state.lastPlayedHz = hz
@@ -1573,6 +1624,7 @@ struct MicroLabPortalView: View {
                 ui.pulseKeyPress("32-\(step)")
                 let cents = (Double(step) / 32.0) * 1200.0 + extraCents
                 let hz = rootHz * pow(2.0, cents / 1200.0)
+                ui.activeQwertyHzByKey[keyStr] = hz
                 state.audio.playPluck(frequencyHz: hz, velocity: vel)
                 state.lastPlayedLabel = String(format: "%d/32 (%.0f¢)", step, cents)
                 state.lastPlayedHz = hz
@@ -1582,6 +1634,7 @@ struct MicroLabPortalView: View {
                 ui.pulseKeyPress("53-\(koma)")
                 let cents = (Double(koma) / 53.0) * 1200.0 + extraCents
                 let hz = rootHz * pow(2.0, cents / 1200.0)
+                ui.activeQwertyHzByKey[keyStr] = hz
                 state.audio.playPluck(frequencyHz: hz, velocity: vel)
                 state.lastPlayedLabel = String(format: "%dK (%.0f¢)", koma, cents)
                 state.lastPlayedHz = hz
@@ -1593,8 +1646,21 @@ struct MicroLabPortalView: View {
                 let q = state.microOctaveBaseQ + stepOffset
                 ui.pulseKeyPress("iso-\(row)-\(col)")
                 let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz) * bendFactor
+                ui.activeQwertyHzByKey[keyStr] = hz
                 state.audio.playPluck(frequencyHz: hz, velocity: vel)
                 state.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q) + (extraCents > 0 ? " (+¼t)" : "")
+                state.lastPlayedHz = hz
+                return true
+            case .dynamicEDO:
+                let entries = activeDynamicEntries()
+                guard matchedStep >= 0 && matchedStep < entries.count else { return false }
+                let entry = entries[matchedStep]
+                let cents = entry.cents + extraCents
+                let hz = rootHz * pow(2.0, cents / 1200.0)
+                ui.pulseKeyPress("dyn-\(entry.step)")
+                ui.activeQwertyHzByKey[keyStr] = hz
+                state.audio.playPluck(frequencyHz: hz, velocity: vel)
+                state.lastPlayedLabel = String(format: "%@ (%.0f¢)", entry.label, cents)
                 state.lastPlayedHz = hz
                 return true
             }
@@ -1602,6 +1668,10 @@ struct MicroLabPortalView: View {
 
         state.microLabKeyUpHandler = { ch in
             let keyStr = String(ch)
+            if let exactHz = ui.activeQwertyHzByKey.removeValue(forKey: keyStr) {
+                state.noteOff(frequencyHz: exactHz)
+                return
+            }
             let altStr: String = (ch == "ç") ? ";" : keyStr
             let activeMap = activeQwertyStepMap()
             guard let matchedStep = activeMap.first(where: { $0.value == keyStr || ($0.value == altStr && state.microLabQwertyProfile != .abnt2 && state.microLabQwertyProfile != .custom) })?.key else {
@@ -1629,6 +1699,10 @@ struct MicroLabPortalView: View {
                 let stepOffset = (row * 10) + (col * 2) + (row % 2 == 1 ? 1 : 0)
                 let q = state.microOctaveBaseQ + stepOffset
                 hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+            case .dynamicEDO:
+                let entries = activeDynamicEntries()
+                guard matchedStep >= 0 && matchedStep < entries.count else { return }
+                hz = rootHz * pow(2.0, entries[matchedStep].cents / 1200.0)
             }
             state.noteOff(frequencyHz: hz)
         }
@@ -2248,20 +2322,34 @@ struct MicroLabPortalView: View {
         return out
     }
 
-    private func playEdoStep(_ step: Int, divisions: Int, keyId: String, milestone: String? = nil) {
+    @discardableResult
+    private func playEdoStep(_ step: Int, divisions: Int, keyId: String, milestone: String? = nil) -> Double {
         ui.pulseKeyPress(keyId)
         let baseQ = state.microOctaveBaseQ + state.rootQ
         let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), a4Hz: state.a4Hz)
         let cents = (Double(step) / Double(divisions)) * 1200.0
         let freq = rootHz * pow(2.0, cents / 1200.0)
         state.audio.playPluck(frequencyHz: freq, velocity: 0.88)
-        let suffix = divisions == 53 ? "\(step)K" : "\(step)/32"
+        let suffix = divisions == 53 ? "\(step)K" : "\(step)/\(divisions)"
         if let milestone, !milestone.isEmpty {
             state.lastPlayedLabel = "\(milestone) · \(suffix)"
         } else {
             state.lastPlayedLabel = String(format: "%@ (%.0f¢)", suffix, cents)
         }
         state.lastPlayedHz = freq
+        return freq
+    }
+
+    @discardableResult
+    private func playDynamicEntry(_ entry: (step: Int, cents: Double, label: String)) -> Double {
+        ui.pulseKeyPress("dyn-\(entry.step)")
+        let baseQ = state.microOctaveBaseQ + state.rootQ
+        let rootHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(baseQ), a4Hz: state.a4Hz)
+        let freq = rootHz * pow(2.0, entry.cents / 1200.0)
+        state.audio.playPluck(frequencyHz: freq, velocity: 0.88)
+        state.lastPlayedLabel = String(format: "%@ (%.0f¢)", entry.label, entry.cents)
+        state.lastPlayedHz = freq
+        return freq
     }
 
     private func milestone32Label(for step: Int) -> String? {
@@ -2608,8 +2696,113 @@ struct MicroLabPortalView: View {
         }
     }
 
+    /// Teclado Dinâmico N-EDO / Scala (.scl) em Matéria dos Sonhos (qualquer divisão 5–72 EDO ou tabela de cents importada)
+    private func sculpturalDynamicEDOKeyboard(palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
+        let rmsEnergy = min(1.0, Double(state.dspRmsLevel) * 2.2)
+        let entries = activeDynamicEntries()
+        let isCustomScala = state.useCustomCentsMode && !state.customCentsTable.isEmpty
+        let divisions = max(5, min(72, isCustomScala ? state.customCentsTable.count : state.customEdoDivisions))
+        let activeSteps = projectedEdoSteps(for: entity, divisions: divisions)
+        let rowCount = entries.count <= 14 ? 1 : (entries.count <= 28 ? 2 : 3)
+        let perRow = Int(ceil(Double(entries.count) / Double(rowCount)))
+        let rows: [[(step: Int, cents: Double, label: String)]] = (0..<rowCount).map { r in
+            let start = r * perRow
+            let end = min(entries.count, start + perRow)
+            return start < end ? Array(entries[start..<end]) : []
+        }.filter { !$0.isEmpty }
+
+        return VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 10)
+                    .fill(LinearGradient(colors: [p.luthier.ebonyLight, p.luthier.ebony, p.luthier.ebonyDark], startPoint: .top, endPoint: .bottom))
+                Rectangle()
+                    .fill(LinearGradient(colors: [p.accentBlue, p.brass, p.micro, p.accentBlue], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 2.8)
+                    .shadow(color: p.brass.opacity(0.38 + rmsEnergy * 0.45), radius: 5, y: 1)
+            }
+            .frame(height: 11)
+
+            VStack(spacing: 5) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { rowIdx, rowEntries in
+                    HStack(spacing: 3.5) {
+                        ForEach(rowEntries, id: \.step) { entry in
+                            let isRoot = (entry.step == 0 || entry.cents >= 1199.0)
+                            let inScale = isRoot || isCustomScala || activeSteps.contains(entry.step % divisions)
+                            let keyId = "dyn-\(entry.step)"
+                            let isPressed = ui.pressedKeyId == keyId
+                            let keycap = qwertyBadgeLabel(forStep: entry.step)
+
+                            Button {
+                                playDynamicEntry(entry)
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Spacer(minLength: 0)
+                                    if let keycap {
+                                        qwertyKeyBadge(keycap, darkSurface: isRoot || inScale || !p.isLight, palette: p)
+                                    }
+                                    Text(entry.label)
+                                        .font(.system(size: entries.count > 36 ? 8.8 : 10.2, weight: isRoot || inScale ? .heavy : .semibold, design: .monospaced))
+                                        .foregroundStyle(isRoot || inScale ? Color(hex: 0xFFFDF8) : p.ink)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                    Text(String(format: "%.0f¢", entry.cents))
+                                        .font(.system(size: 7.4, design: .monospaced))
+                                        .foregroundStyle(isRoot || inScale ? Color(hex: 0xFFFDF8).opacity(0.84) : p.muted)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 2)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(
+                                                isPressed
+                                                    ? p.brass
+                                                    : (isRoot
+                                                        ? p.luthier.rootGem
+                                                        : (inScale
+                                                            ? p.luthier.microGem
+                                                            : p.panel.opacity(p.isLight ? 0.62 : 0.34)))
+                                            )
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(LinearGradient(colors: [Color.white.opacity(isRoot || inScale ? 0.22 : 0.08), Color.clear], startPoint: .top, endPoint: .center))
+                                    }
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .stroke(isPressed ? Color(hex: 0xFFFDF8) : (isRoot ? p.brass : (inScale ? p.luthier.sadaf : p.line.opacity(0.32))), lineWidth: isPressed || isRoot ? 1.8 : (inScale ? 1.2 : 0.7))
+                                )
+                                .shadow(color: isPressed ? p.brass.opacity(0.55) : (inScale ? p.luthier.microGem.opacity(0.28) : Color.clear), radius: isPressed ? 4 : 3)
+                                .scaleEffect(y: isPressed ? 0.96 : 1.0, anchor: .top)
+                                .offset(y: isPressed ? 1.8 : 0)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, CGFloat(rowIdx) * 3)
+                    .frame(maxHeight: .infinity)
+                }
+
+                HStack(spacing: 10) {
+                    Text(isCustomScala ? "TECLADO DINÂMICO SCALA / CENTS (\(state.customCentsTable.count) GRAUS)" : "TECLADO DINÂMICO \(divisions)-EDO (\(String(format: "%.2f", 1200.0 / Double(divisions)))¢ / PASSO)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundStyle(p.brass.opacity(0.88))
+                    Text(state.qwertyPlayEnabled ? "QWERTY: 4 fileiras lineares · Shift = Forte · Option = +50¢ · Espaço = Sustain" : "Ative QWERTY ou ajuste o EDO / importe um arquivo .scl")
+                        .font(.system(size: 8.3, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+                .padding(.top, 1)
+            }
+            .padding(.top, 5)
+        }
+    }
+
     private func polarDiagramView(size: CGFloat, palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
-        let divisions = ui.keyboardLayout.edoDivisions
+        let divisions = (ui.keyboardLayout == .dynamicEDO)
+            ? max(5, min(72, state.useCustomCentsMode && !state.customCentsTable.isEmpty ? state.customCentsTable.count : state.customEdoDivisions))
+            : ui.keyboardLayout.edoDivisions
         let projectedSet = projectedEdoSteps(for: entity, divisions: divisions)
         let sortedProjected = projectedSet.sorted()
 
