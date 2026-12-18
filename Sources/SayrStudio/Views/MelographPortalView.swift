@@ -180,6 +180,53 @@ struct MelographPortalView: View {
                         }
                         .buttonStyle(.plain)
                     }
+
+                    // Listen & See Comparative Mode + Pitch Contour CSV/SVG Exporter
+                    Button {
+                        ui.dockMode = (ui.dockMode == 1) ? 0 : 1
+                        if ui.dockMode == 1 {
+                            let steps = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10] : Array(entity.orderedIntervalsQ.prefix(4))
+                            for (i, q) in steps.enumerated() {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.28) {
+                                    state.playNote(quarterTone: 48 + state.rootQ + q, velocity: 0.78, recordToMotif: false)
+                                }
+                            }
+                            state.whisper("Listen & See ativo · repita a frase de \(entity.shortName) (precisão: \(accuracyPct)%)")
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            SayrIcon(.earTrainer, size: 13, palette: p, active: ui.dockMode == 1)
+                            Text(ui.dockMode == 1 ? "Listen & See · \(accuracyPct)%" : "Listen & See")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .sayrSmokeGlass(
+                            palette: p,
+                            cornerRadius: 999,
+                            material: .hudWindow,
+                            tintOpacity: ui.dockMode == 1 ? 0.36 : (p.isLight ? 0.60 : 0.48),
+                            borderAccent: ui.dockMode == 1 ? p.statusOk.opacity(0.8) : p.brass.opacity(0.4),
+                            shadowRadius: 10
+                        )
+                        .foregroundStyle(ui.dockMode == 1 ? p.statusOk : p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        exportMelographContour(samples: activeSamples, title: entity.shortName)
+                    } label: {
+                        HStack(spacing: 4) {
+                            SayrIcon(.melograph, size: 13, palette: p, active: false)
+                            Text("CSV/SVG")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.60 : 0.48, borderAccent: p.line, shadowRadius: 10)
+                        .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
@@ -2014,4 +2061,35 @@ struct MelographPortalView: View {
             state.audio.playPluck(frequencyHz: sample.frequencyHz, velocity: 0.80)
         }
     }
+    private func exportMelographContour(samples: [PitchSample], title: String) {
+        let safe = title.replacingOccurrences(of: " ", with: "_")
+        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+        var csv = "timestamp_sec,hz,quarter_tone,cents_deviation\n"
+        for smp in samples {
+            csv += String(format: "%.4f,%.2f,%.3f,%.2f\n", smp.timestamp, smp.frequencyHz, smp.quarterTone, smp.centsDeviation)
+        }
+        var polyPts: [String] = []
+        let n = max(1, samples.count - 1)
+        for (idx, smp) in samples.enumerated() {
+            let x = Double(idx) / Double(n) * 760.0 + 20.0
+            let normY = max(0.0, min(1.0, (smp.quarterTone - 48.0) / 48.0))
+            let y = 260.0 - normY * 220.0
+            polyPts.append(String(format: "%.1f,%.1f", x, y))
+        }
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300">
+          <rect width="800" height="300" fill="#141210"/>
+          <text x="20" y="26" fill="#d8b46c" font-family="monospace" font-size="13">Sayr Melograph · \(title) (\(samples.count) amostras)</text>
+          <polyline fill="none" stroke="#e4c27a" stroke-width="2" points="\(polyPts.joined(separator: " "))"/>
+        </svg>
+        """
+        do {
+            try csv.write(to: desktop.appendingPathComponent("Sayr_Melograph_\(safe).csv"), atomically: true, encoding: .utf8)
+            try svg.write(to: desktop.appendingPathComponent("Sayr_Melograph_\(safe).svg"), atomically: true, encoding: .utf8)
+            state.whisper("Contorno Melograph (CSV + SVG) exportado para a Mesa")
+        } catch {
+            state.whisper("Erro ao exportar contorno Melograph")
+        }
+    }
+
 }

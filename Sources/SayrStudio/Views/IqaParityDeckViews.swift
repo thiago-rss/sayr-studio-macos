@@ -86,6 +86,8 @@ private final class IqaPracticeUIState: ObservableObject {
     @Published var inPocketHits: Int = 0
     @Published var srsMastery: [String: Int] = [:] // lessonId -> 0...3
     @Published var selectedLessonId: String = iqaLessonCatalog[0].id
+    @Published var micOnsetEnabled: Bool = false
+    var lastMicOnsetAt: TimeInterval = 0
 
     private let srsKey = "labs.sayraudio.studio.iqa.srs.v1"
 
@@ -260,6 +262,55 @@ struct IqaPracticeAndLessonsDeckView: View {
                             .overlay(RoundedRectangle(cornerRadius: 9).stroke(p.line, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                }
+
+                // Mic Onset Bridge + 2nd Ring Polyrhythm Layer
+                HStack(spacing: 8) {
+                    Button {
+                        ui.micOnsetEnabled.toggle()
+                        if ui.micOnsetEnabled && !state.micListening {
+                            state.toggleMic()
+                        }
+                        state.whisper(ui.micOnsetEnabled ? "Onset via Microfone ativado" : "Onset via Microfone pausado")
+                    } label: {
+                        HStack(spacing: 5) {
+                            SayrIcon(.onsetPulse, size: 12, palette: p, active: ui.micOnsetEnabled)
+                            Text(ui.micOnsetEnabled ? "Mic Onset: ATIVO" : "Onset via Microfone")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(ui.micOnsetEnabled ? p.statusOk : p.ink)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(ui.micOnsetEnabled ? p.statusOk.opacity(0.16) : p.control))
+                        .overlay(Capsule().stroke(ui.micOnsetEnabled ? p.statusOk.opacity(0.6) : p.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Text("2º Anel:")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Picker("Polirritmia", selection: Binding(
+                        get: { state.iqaPolyrhythmLayer },
+                        set: { state.iqaPolyrhythmLayer = $0; state.persistPrefs() }
+                    )) {
+                        Text("Desligado").tag(0)
+                        Text("Riqq Contínuo (1:1)").tag(1)
+                        Text("Contratempo (2:1)").tag(2)
+                        Text("Hemiola (3:2)").tag(3)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 128)
+                }
+                .onChange(of: state.pitchHistory.count) { _ in
+                    guard ui.micOnsetEnabled, state.micListening, let latest = state.pitchHistory.last else { return }
+                    let now = Date().timeIntervalSinceReferenceDate
+                    if now - ui.lastMicOnsetAt >= 0.16 && latest.frequencyHz > 55.0 {
+                        ui.lastMicOnsetAt = now
+                        ui.recordTap(bpm: state.bpm, lastStepAt: state.lastIqaStepAt)
+                    }
                 }
             }
             .padding(12)

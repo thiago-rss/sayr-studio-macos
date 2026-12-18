@@ -134,6 +134,10 @@ struct StudioWorkbenchView: View {
                     studyGuidePanel(palette: p, arch: arch)
                 case .chords:
                     chordsPanel(palette: p, arch: arch)
+                case .tensionDiff:
+                    SayrModalDiffAndTensionView(state: state)
+                case .taqsimPedal:
+                    SayrTaqsimAndPedalView(state: state)
                 case .earTrainer:
                     earTrainerPanel(palette: p, arch: arch)
                 case .tuner:

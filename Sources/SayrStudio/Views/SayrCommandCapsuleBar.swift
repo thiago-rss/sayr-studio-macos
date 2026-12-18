@@ -77,14 +77,26 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                     controller.toggle(seg.id)
                 } label: {
                     HStack(spacing: 9) {
-                        Image(systemName: seg.icon)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(isOpen ? p.brass : p.brass.opacity(0.76))
-                            .frame(width: 24, height: 24)
-                            .background(
-                                Circle()
-                                    .fill(isOpen ? p.brass.opacity(p.isLight ? 0.18 : 0.22) : p.ink.opacity(p.isLight ? 0.04 : 0.06))
-                            )
+                        Group {
+                            if let custom = SayrIconKind.fromLegacySymbol(seg.icon) {
+                                SayrIcon(
+                                    custom,
+                                    size: 14.5,
+                                    primary: isOpen ? p.brass : p.ink.opacity(0.84),
+                                    accent: isOpen ? p.luthier.sadaf : p.brass.opacity(0.84),
+                                    active: isOpen
+                                )
+                            } else {
+                                Image(systemName: seg.icon)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(isOpen ? p.brass : p.brass.opacity(0.76))
+                            }
+                        }
+                        .frame(width: 24, height: 24)
+                        .background(
+                            Circle()
+                                .fill(isOpen ? p.brass.opacity(p.isLight ? 0.18 : 0.22) : p.ink.opacity(p.isLight ? 0.04 : 0.06))
+                        )
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(seg.kicker.uppercased())

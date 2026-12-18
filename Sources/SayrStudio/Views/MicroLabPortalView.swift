@@ -119,6 +119,7 @@ struct MicroLabPortalView: View {
                                     labTabPill("Tonnetz 2D", icon: "triangle", active: ui.visualLabTab == 6, palette: p) { ui.visualLabTab = 6 }
                                     labTabPill("Rugosidade", icon: "waveform.path.ecg", active: ui.visualLabTab == 7, palette: p) { ui.visualLabTab = 7 }
                                     labTabPill("Acordes 24-TET", icon: "pianokeys", active: ui.visualLabTab == 8, palette: p) { ui.visualLabTab = 8 }
+                                    labTabPill("Batimentos & .scl", icon: "tuningfork", active: ui.visualLabTab == 9, palette: p) { ui.visualLabTab = 9 }
                                     labTabPill("Lições & Teoria", icon: "books.vertical", active: ui.visualLabTab == 4, palette: p) { ui.visualLabTab = 4 }
                                     labTabPill("Pro Lab & FX", icon: "slider.horizontal.3", active: ui.visualLabTab == 5, palette: p) { ui.visualLabTab = 5 }
                                 }
@@ -157,6 +158,8 @@ struct MicroLabPortalView: View {
                                     MicroLabRoughnessCurveView(state: state)
                                 case 8:
                                     MicroLabChordBuilderView(state: state)
+                                case 9:
+                                    MicroLabBeatsAndScalaExportView(state: state)
                                 default:
                                     polarStructureLabView(height: labH - 36, palette: p, entity: entity)
                                 }
@@ -1151,12 +1154,26 @@ struct MicroLabPortalView: View {
 
     private func labTabPill(_ title: String, icon: String, active: Bool, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4.5)
-                .background(Capsule().fill(active ? p.brass : Color.clear))
-                .foregroundStyle(active ? p.ground : p.ink)
+            HStack(spacing: 5) {
+                if let custom = SayrIconKind.fromLegacySymbol(icon) {
+                    SayrIcon(
+                        custom,
+                        size: 12,
+                        primary: active ? p.ground : p.ink.opacity(0.84),
+                        accent: active ? p.ground.opacity(0.85) : p.brass,
+                        active: active
+                    )
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                }
+                Text(title)
+                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4.5)
+            .background(Capsule().fill(active ? p.brass : Color.clear))
+            .foregroundStyle(active ? p.ground : p.ink)
         }
         .buttonStyle(.plain)
     }

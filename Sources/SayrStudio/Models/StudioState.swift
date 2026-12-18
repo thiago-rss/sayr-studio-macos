@@ -69,6 +69,8 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
     case neighbors
     case guide
     case chords
+    case tensionDiff
+    case taqsimPedal
     case earTrainer
     case tuner
     case repertoire
@@ -89,6 +91,8 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
         case .neighbors: return "Escalas Vizinhas"
         case .guide: return "Guia de Estudos"
         case .chords: return "Acordes"
+        case .tensionDiff: return "Tensão & Diff"
+        case .taqsimPedal: return "Taqsim & Pedal"
         case .earTrainer: return "Ouvido 24-TET"
         case .tuner: return "Afinador & DSP"
         case .repertoire: return "Repertório"
@@ -102,9 +106,11 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
         case .neighbors: return "arrow.triangle.branch"
         case .guide: return "text.book.closed"
         case .chords: return "square.grid.3x3.fill"
+        case .tensionDiff: return "waveform.path.ecg"
+        case .taqsimPedal: return "music.note.list"
         case .earTrainer: return "ear"
         case .tuner: return "tuningfork"
-        case .repertoire: return "music.note.list"
+        case .repertoire: return "books.vertical"
         case .motif: return "square.and.arrow.up"
         }
     }

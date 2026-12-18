@@ -303,6 +303,7 @@ struct SanctuaryShellView: View {
                             let active = !state.inSanctuary && state.activePortal == portal
                             SayrSidebarNavRow(
                                 icon: portal.sfSymbol,
+                                sayrIcon: SayrIconKind.forPortal(portal),
                                 title: "\(portal.numeral) · \(portal.shortTitle)",
                                 isActive: active,
                                 accent: p.brass,
@@ -604,10 +605,14 @@ struct SanctuaryShellView: View {
         } label: {
             HStack(spacing: 9) {
                 ZStack(alignment: .topTrailing) {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(hasAccessibilityActive ? p.brass : p.ink)
-                        .frame(width: 24, height: 24)
+                    SayrIcon(
+                        .settingsGear,
+                        size: 16,
+                        primary: hasAccessibilityActive ? p.brass : p.ink,
+                        accent: p.brass,
+                        active: hasAccessibilityActive
+                    )
+                    .frame(width: 24, height: 24)
                     if hasAccessibilityActive {
                         Circle()
                             .fill(p.statusOk)

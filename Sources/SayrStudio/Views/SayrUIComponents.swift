@@ -67,6 +67,7 @@ public struct SayrSidebarSection<Content: View>: View {
 /// Uniform sidebar navigation row with optional status dot, numeral badge, and active accent indicator.
 public struct SayrSidebarNavRow: View {
     public let icon: String
+    public let sayrIcon: SayrIconKind?
     public let title: String
     public let badge: String?
     public let isActive: Bool
@@ -78,6 +79,7 @@ public struct SayrSidebarNavRow: View {
 
     public init(
         icon: String,
+        sayrIcon: SayrIconKind? = nil,
         title: String,
         badge: String? = nil,
         isActive: Bool = false,
@@ -88,6 +90,7 @@ public struct SayrSidebarNavRow: View {
         action: @escaping () -> Void
     ) {
         self.icon = icon
+        self.sayrIcon = sayrIcon
         self.title = title
         self.badge = badge
         self.isActive = isActive
@@ -101,10 +104,21 @@ public struct SayrSidebarNavRow: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
-                    .foregroundStyle(isActive ? accent : palette.muted)
+                if let custom = sayrIcon ?? SayrIconKind.fromLegacySymbol(icon) {
+                    SayrIcon(
+                        custom,
+                        size: 15,
+                        primary: isActive ? accent : palette.ink.opacity(0.76),
+                        accent: isActive ? palette.luthier.sadaf : accent.opacity(0.78),
+                        active: isActive
+                    )
                     .frame(width: 20, alignment: .center)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
+                        .foregroundStyle(isActive ? accent : palette.muted)
+                        .frame(width: 20, alignment: .center)
+                }
 
                 if isExpandedRail {
                     Text(title)
@@ -173,10 +187,20 @@ public struct SayrStageToolbarPill: View {
 
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 if let icon {
-                    Image(systemName: icon)
-                        .font(.system(size: 10, weight: .semibold))
+                    if let custom = SayrIconKind.fromLegacySymbol(icon) {
+                        SayrIcon(
+                            custom,
+                            size: 12.5,
+                            primary: isActive ? accent : palette.muted,
+                            accent: isActive ? palette.luthier.sadaf : accent.opacity(0.72),
+                            active: isActive
+                        )
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 10, weight: .semibold))
+                    }
                 }
                 Text(title)
                     .font(.system(size: 10.5, weight: .semibold))
