@@ -7,6 +7,16 @@ private final class EntityBrowserUI: ObservableObject {
     @Published var searchText: String = ""
     @Published var subFilter: Int = 0 // 0 = Todos, 1 = Microtonal (¼), 2 = 12-TET
     @Published var showAllSheet: Bool = false
+    @Published var collapsedGroups: Set<String> = []
+    @Published var expandedHeight: Bool = false
+
+    func toggleGroup(_ key: String) {
+        if collapsedGroups.contains(key) {
+            collapsedGroups.remove(key)
+        } else {
+            collapsedGroups.insert(key)
+        }
+    }
 }
 
 struct SayrEntityCatalogBrowser: View {
@@ -144,6 +154,40 @@ struct SayrEntityCatalogBrowser: View {
                 }
 
                 Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        ui.expandedHeight.toggle()
+                    }
+                } label: {
+                    Image(systemName: ui.expandedHeight ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 26, height: 24)
+                        .background(Capsule().fill(ui.expandedHeight ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(ui.expandedHeight ? p.brass.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(ui.expandedHeight ? p.brass : p.muted)
+                }
+                .buttonStyle(.plain)
+                .help(ui.expandedHeight ? "Reduzir altura da lista" : "Expandir altura da lista")
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        if ui.collapsedGroups.isEmpty {
+                            ui.collapsedGroups = allGroupKeysForCurrentMode()
+                        } else {
+                            ui.collapsedGroups.removeAll()
+                        }
+                    }
+                } label: {
+                    Image(systemName: ui.collapsedGroups.isEmpty ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 26, height: 24)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(p.muted)
+                }
+                .buttonStyle(.plain)
+                .help(ui.collapsedGroups.isEmpty ? "Recolher grupos" : "Expandir todos os grupos")
+
+                Button {
                     ui.showAllSheet = true
                 } label: {
                     HStack(spacing: 4) {
@@ -184,9 +228,10 @@ struct SayrEntityCatalogBrowser: View {
                 }
             }
 
-            // 3. Structured 2-Column Database Grid
+            // 3. Context-Grouped Expandable Scrollable Catalog
+            let gridCols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
             ScrollView(.vertical, showsIndicators: true) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 7) {
+                LazyVStack(alignment: .leading, spacing: 10) {
                     switch state.entityMode {
                     case .maqam:
                         let items = state.allMaqamat.filter { m in
@@ -198,69 +243,95 @@ struct SayrEntityCatalogBrowser: View {
                                 || m.ajnas.lowercased().contains(q)
                                 || m.character.lowercased().contains(q)
                         }
-                        ForEach(items) { m in
-                            let isSelected = state.maqamId == m.id
-                            let isMicro = m.steps24.contains { $0 % 2 != 0 }
-                            let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: m.traditionalRootQ)
-                            let degPreview = m.degreesAsc.isEmpty
-                                ? m.steps24.map { MicrotonalTheory.intervalShortLabel(forRelativeQ: $0) }.joined(separator: " ")
-                                : m.degreesAsc.prefix(7).joined(separator: " ")
-                            catalogRowCard(
-                                title: m.name,
-                                subtitle: m.character,
-                                formula: degPreview,
-                                badge: isMicro ? "¼ TOM" : "12-TET",
-                                badgeColor: isMicro ? p.micro : p.accentBlue,
-                                rootTag: rootLbl,
-                                isSelected: isSelected,
-                                palette: p,
-                                arch: arch,
-                                onTap: {
-                                    state.maqamId = m.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                    onSelect?()
-                                },
-                                onAudition: {
-                                    state.maqamId = m.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                    state.playSayrPreview()
+                        ForEach(groupedMaqamat(items), id: \.key) { grp in
+                            let isExpanded = !q.isEmpty || !ui.collapsedGroups.contains(grp.key)
+                            contextGroupHeader(title: grp.title, count: grp.items.count, expanded: isExpanded, accent: p.brass, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) { ui.toggleGroup(grp.key) }
+                            }
+                            if isExpanded {
+                                LazyVGrid(columns: gridCols, spacing: 7) {
+                                    ForEach(grp.items) { m in
+                                        let isSelected = state.maqamId == m.id
+                                        let isMicro = m.steps24.contains { $0 % 2 != 0 }
+                                        let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: m.traditionalRootQ)
+                                        let degPreview = m.degreesAsc.isEmpty
+                                            ? m.steps24.map { MicrotonalTheory.intervalShortLabel(forRelativeQ: $0) }.joined(separator: " ")
+                                            : m.degreesAsc.prefix(7).joined(separator: " ")
+                                        catalogRowCard(
+                                            title: m.name,
+                                            subtitle: m.character,
+                                            formula: degPreview,
+                                            badge: isMicro ? "¼ TOM" : "12-TET",
+                                            badgeColor: isMicro ? p.micro : p.accentBlue,
+                                            rootTag: rootLbl,
+                                            isSelected: isSelected,
+                                            palette: p,
+                                            arch: arch,
+                                            onTap: {
+                                                state.maqamId = m.id
+                                                state.clearChordHighlight()
+                                                state.persistPrefs()
+                                                onSelect?()
+                                            },
+                                            onAudition: {
+                                                state.maqamId = m.id
+                                                state.clearChordHighlight()
+                                                state.persistPrefs()
+                                                state.playSayrPreview()
+                                            }
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
 
                     case .jins:
                         let items = MicrotonalTheory.ajnasList.filter { j in
                             q.isEmpty || j.name.lowercased().contains(q) || j.description.lowercased().contains(q)
                         }
-                        ForEach(items) { j in
-                            let isSelected = state.selectedJinsId == j.id
-                            let isMicro = j.intervalsQ.contains { $0 % 2 != 0 }
-                            let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: j.traditionalRootQ)
-                            catalogRowCard(
-                                title: j.name,
-                                subtitle: j.description,
-                                formula: j.degrees.joined(separator: " – "),
-                                badge: isMicro ? "¼ TOM" : "12-TET",
-                                badgeColor: isMicro ? p.micro : p.accentBlue,
-                                rootTag: rootLbl,
-                                isSelected: isSelected,
-                                palette: p,
-                                arch: arch,
-                                onTap: {
-                                    state.selectedJinsId = j.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                    onSelect?()
-                                },
-                                onAudition: {
-                                    state.selectedJinsId = j.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                    state.playSayrPreview()
+                        let microJ = items.filter { $0.intervalsQ.contains { $0 % 2 != 0 } }
+                        let twelveJ = items.filter { !$0.intervalsQ.contains { $0 % 2 != 0 } }
+                        let jGroups: [(key: String, title: String, items: [JinsDefinition])] = [
+                            ("jins_micro", "Ajnas Microtonais (¼ Tom)", microJ),
+                            ("jins_12", "Ajnas 12-TET", twelveJ)
+                        ].filter { !$0.items.isEmpty }
+                        ForEach(jGroups, id: \.key) { grp in
+                            let isExpanded = !q.isEmpty || !ui.collapsedGroups.contains(grp.key)
+                            contextGroupHeader(title: grp.title, count: grp.items.count, expanded: isExpanded, accent: p.micro, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) { ui.toggleGroup(grp.key) }
+                            }
+                            if isExpanded {
+                                LazyVGrid(columns: gridCols, spacing: 7) {
+                                    ForEach(grp.items) { j in
+                                        let isSelected = state.selectedJinsId == j.id
+                                        let isMicro = j.intervalsQ.contains { $0 % 2 != 0 }
+                                        let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: j.traditionalRootQ)
+                                        catalogRowCard(
+                                            title: j.name,
+                                            subtitle: j.description,
+                                            formula: j.degrees.joined(separator: " – "),
+                                            badge: isMicro ? "¼ TOM" : "12-TET",
+                                            badgeColor: isMicro ? p.micro : p.accentBlue,
+                                            rootTag: rootLbl,
+                                            isSelected: isSelected,
+                                            palette: p,
+                                            arch: arch,
+                                            onTap: {
+                                                state.selectedJinsId = j.id
+                                                state.clearChordHighlight()
+                                                state.persistPrefs()
+                                                onSelect?()
+                                            },
+                                            onAudition: {
+                                                state.selectedJinsId = j.id
+                                                state.clearChordHighlight()
+                                                state.persistPrefs()
+                                                state.playSayrPreview()
+                                            }
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
 
                     case .scale:
@@ -273,116 +344,161 @@ struct SayrEntityCatalogBrowser: View {
                                 || sc.description.lowercased().contains(q)
                                 || sc.bridgeText.lowercased().contains(q)
                         }
-                        ForEach(items) { sc in
-                            let isSelected = state.selectedScaleId == sc.id
-                            let isMicro = sc.intervalsQ.contains { $0 % 2 != 0 }
-                            let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: sc.traditionalRootQ)
-                            catalogRowCard(
-                                title: sc.name,
-                                subtitle: "Ponte: \(sc.bridgeText) · \(sc.description)",
-                                formula: sc.degrees.prefix(7).joined(separator: " "),
-                                badge: isMicro ? "¼ TOM" : "12-TET",
-                                badgeColor: isMicro ? p.micro : p.accentBlue,
-                                rootTag: rootLbl,
-                                isSelected: isSelected,
-                                palette: p,
-                                arch: arch,
-                                onTap: {
-                                    state.selectedScaleId = sc.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                    onSelect?()
-                                },
-                                onAudition: {
-                                    state.selectedScaleId = sc.id
-                                    state.clearChordHighlight()
-                                    state.persistPrefs()
-                                    state.playSayrPreview()
+                        let microS = items.filter { $0.intervalsQ.contains { $0 % 2 != 0 } }
+                        let twelveS = items.filter { !$0.intervalsQ.contains { $0 % 2 != 0 } }
+                        let sGroups: [(key: String, title: String, items: [ScaleModeDefinition])] = [
+                            ("scale_12", "Escalas Modais & Globais (12-TET)", twelveS),
+                            ("scale_micro", "Escalas Microtonais (¼ Tom)", microS)
+                        ].filter { !$0.items.isEmpty }
+                        ForEach(sGroups, id: \.key) { grp in
+                            let isExpanded = !q.isEmpty || !ui.collapsedGroups.contains(grp.key)
+                            contextGroupHeader(title: grp.title, count: grp.items.count, expanded: isExpanded, accent: p.accentBlue, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) { ui.toggleGroup(grp.key) }
+                            }
+                            if isExpanded {
+                                LazyVGrid(columns: gridCols, spacing: 7) {
+                                    ForEach(grp.items) { sc in
+                                        let isSelected = state.selectedScaleId == sc.id
+                                        let isMicro = sc.intervalsQ.contains { $0 % 2 != 0 }
+                                        let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: sc.traditionalRootQ)
+                                        catalogRowCard(
+                                            title: sc.name,
+                                            subtitle: "Ponte: \(sc.bridgeText) · \(sc.description)",
+                                            formula: sc.degrees.prefix(7).joined(separator: " "),
+                                            badge: isMicro ? "¼ TOM" : "12-TET",
+                                            badgeColor: isMicro ? p.micro : p.accentBlue,
+                                            rootTag: rootLbl,
+                                            isSelected: isSelected,
+                                            palette: p,
+                                            arch: arch,
+                                            onTap: {
+                                                state.selectedScaleId = sc.id
+                                                state.clearChordHighlight()
+                                                state.persistPrefs()
+                                                onSelect?()
+                                            },
+                                            onAudition: {
+                                                state.selectedScaleId = sc.id
+                                                state.clearChordHighlight()
+                                                state.persistPrefs()
+                                                state.playSayrPreview()
+                                            }
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
 
                     case .chord:
-                        let items = MicrotonalTheory.chordsCatalog.filter { ch in
-                            let isMicro = ch.intervalsQ.contains { $0 % 2 != 0 }
-                            if ui.subFilter == 1 && !isMicro { return false }
-                            if ui.subFilter == 2 && isMicro { return false }
-                            if q.isEmpty { return true }
-                            return ch.name.lowercased().contains(q)
-                                || ch.shortSymbol.lowercased().contains(q)
-                                || ch.description.lowercased().contains(q)
+                        let groups = ChordDictionaryEngine.categorizedCatalog().compactMap { grp -> (key: String, title: String, items: [ChordDefinition])? in
+                            let filtered = grp.items.filter { ch in
+                                let isMicro = ch.intervalsQ.contains { $0 % 2 != 0 }
+                                if ui.subFilter == 1 && !isMicro { return false }
+                                if ui.subFilter == 2 && isMicro { return false }
+                                if q.isEmpty { return true }
+                                return ch.name.lowercased().contains(q)
+                                    || ch.shortSymbol.lowercased().contains(q)
+                                    || ch.description.lowercased().contains(q)
+                            }
+                            return filtered.isEmpty ? nil : ("chord_\(grp.category.rawValue)", grp.category.rawValue, filtered)
                         }
-                        ForEach(items) { ch in
-                            let isSelected = state.selectedChordId == ch.id
-                            let isMicro = ch.intervalsQ.contains { $0 % 2 != 0 }
-                            let sym = ch.shortSymbol.isEmpty ? "Maj" : ch.shortSymbol
-                            catalogRowCard(
-                                title: ch.name,
-                                subtitle: ch.description,
-                                formula: ch.degrees.joined(separator: " – "),
-                                badge: isMicro ? "¼ TOM" : sym,
-                                badgeColor: isMicro ? p.micro : p.brass,
-                                rootTag: sym,
-                                isSelected: isSelected,
-                                palette: p,
-                                arch: arch,
-                                onTap: {
-                                    state.selectedChordId = ch.id
-                                    state.highlightedChordId = ch.id
-                                    state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
-                                    state.persistPrefs()
-                                    let voicing = ModalChord(id: ch.id, degreeRoman: ch.shortSymbol, name: ch.name, quality: ch.name, relSteps24: ch.intervalsQ, voicingOffsets: ch.intervalsQ)
-                                    state.playChordArpeggio(voicing)
-                                    onSelect?()
-                                },
-                                onAudition: {
-                                    state.selectedChordId = ch.id
-                                    state.highlightedChordId = ch.id
-                                    state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
-                                    state.persistPrefs()
-                                    let voicing = ModalChord(id: ch.id, degreeRoman: ch.shortSymbol, name: ch.name, quality: ch.name, relSteps24: ch.intervalsQ, voicingOffsets: ch.intervalsQ)
-                                    state.playChordArpeggio(voicing)
+                        ForEach(groups, id: \.key) { grp in
+                            let isExpanded = !q.isEmpty || !ui.collapsedGroups.contains(grp.key)
+                            contextGroupHeader(title: grp.title, count: grp.items.count, expanded: isExpanded, accent: p.brass, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) { ui.toggleGroup(grp.key) }
+                            }
+                            if isExpanded {
+                                LazyVGrid(columns: gridCols, spacing: 7) {
+                                    ForEach(grp.items) { ch in
+                                        let isSelected = state.selectedChordId == ch.id
+                                        let isMicro = ch.intervalsQ.contains { $0 % 2 != 0 }
+                                        let sym = ch.shortSymbol.isEmpty ? "Maj" : ch.shortSymbol
+                                        catalogRowCard(
+                                            title: ch.name,
+                                            subtitle: ch.description,
+                                            formula: ch.degrees.joined(separator: " – "),
+                                            badge: isMicro ? "¼ TOM" : sym,
+                                            badgeColor: isMicro ? p.micro : p.brass,
+                                            rootTag: sym,
+                                            isSelected: isSelected,
+                                            palette: p,
+                                            arch: arch,
+                                            onTap: {
+                                                state.selectedChordId = ch.id
+                                                state.highlightedChordId = ch.id
+                                                state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
+                                                state.persistPrefs()
+                                                let voicing = ModalChord(id: ch.id, degreeRoman: ch.shortSymbol, name: ch.name, quality: ch.name, relSteps24: ch.intervalsQ, voicingOffsets: ch.intervalsQ)
+                                                state.playChordArpeggio(voicing)
+                                                onSelect?()
+                                            },
+                                            onAudition: {
+                                                state.selectedChordId = ch.id
+                                                state.highlightedChordId = ch.id
+                                                state.highlightedChordSteps = Set(ch.intervalsQ.map { $0 % 24 })
+                                                state.persistPrefs()
+                                                let voicing = ModalChord(id: ch.id, degreeRoman: ch.shortSymbol, name: ch.name, quality: ch.name, relSteps24: ch.intervalsQ, voicingOffsets: ch.intervalsQ)
+                                                state.playChordArpeggio(voicing)
+                                            }
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
 
                     case .cadence:
                         let items = MicrotonalTheory.cadencesCatalog.filter { cad in
                             q.isEmpty || cad.name.lowercased().contains(q) || cad.description.lowercased().contains(q)
                         }
-                        ForEach(items) { cad in
-                            let isSelected = state.selectedCadenceId == cad.id
-                            let prog = cad.steps.map(\.roman).joined(separator: " → ")
-                            let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: cad.traditionalRootQ)
-                            catalogRowCard(
-                                title: cad.name,
-                                subtitle: cad.description,
-                                formula: prog,
-                                badge: "\(cad.steps.count) PASSOS",
-                                badgeColor: p.brass,
-                                rootTag: rootLbl,
-                                isSelected: isSelected,
-                                palette: p,
-                                arch: arch,
-                                onTap: {
-                                    state.selectedCadenceId = cad.id
-                                    state.selectCadenceStep(0, play: false)
-                                    state.persistPrefs()
-                                    onSelect?()
-                                },
-                                onAudition: {
-                                    state.selectedCadenceId = cad.id
-                                    state.selectCadenceStep(0, play: false)
-                                    state.persistPrefs()
-                                    state.playActiveCadence()
+                        let maqamCads = items.filter { !$0.bridgeMaqamId.isEmpty }
+                        let modalCads = items.filter { $0.bridgeMaqamId.isEmpty }
+                        let cGroups: [(key: String, title: String, items: [CadenceDefinition])] = [
+                            ("cad_maqam", "Cadências de Maqam", maqamCads),
+                            ("cad_modal", "Cadências Harmônicas & Modais", modalCads)
+                        ].filter { !$0.items.isEmpty }
+                        ForEach(cGroups, id: \.key) { grp in
+                            let isExpanded = !q.isEmpty || !ui.collapsedGroups.contains(grp.key)
+                            contextGroupHeader(title: grp.title, count: grp.items.count, expanded: isExpanded, accent: p.brass, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) { ui.toggleGroup(grp.key) }
+                            }
+                            if isExpanded {
+                                LazyVGrid(columns: gridCols, spacing: 7) {
+                                    ForEach(grp.items) { cad in
+                                        let isSelected = state.selectedCadenceId == cad.id
+                                        let prog = cad.steps.map(\.roman).joined(separator: " → ")
+                                        let rootLbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: cad.traditionalRootQ)
+                                        catalogRowCard(
+                                            title: cad.name,
+                                            subtitle: cad.description,
+                                            formula: prog,
+                                            badge: "\(cad.steps.count) PASSOS",
+                                            badgeColor: p.brass,
+                                            rootTag: rootLbl,
+                                            isSelected: isSelected,
+                                            palette: p,
+                                            arch: arch,
+                                            onTap: {
+                                                state.selectedCadenceId = cad.id
+                                                state.selectCadenceStep(0, play: false)
+                                                state.persistPrefs()
+                                                onSelect?()
+                                            },
+                                            onAudition: {
+                                                state.selectedCadenceId = cad.id
+                                                state.selectCadenceStep(0, play: false)
+                                                state.persistPrefs()
+                                                state.playActiveCadence()
+                                            }
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
                     }
                 }
                 .padding(.trailing, 4)
             }
-            .frame(maxHeight: 228)
+            .frame(maxHeight: ui.expandedHeight ? 420 : 256)
 
             // 4. Optional Contextual Footer (Modulation Overlay or Root Selector)
             if showModulation && state.entityMode == .maqam {
@@ -415,6 +531,74 @@ struct SayrEntityCatalogBrowser: View {
         .sheet(isPresented: $ui.showAllSheet) {
             FullEntityCatalogSheet(state: state, onSelect: onSelect)
         }
+    }
+
+    private func maqamFamily(for m: MaqamDefinition) -> (key: String, title: String) {
+        let lower = (m.ajnas + " " + m.name).lowercased()
+        if lower.contains("rast") || lower.contains("suznak") || lower.contains("nairuz") || lower.contains("mahur") { return ("fam_rast", "Família Rast") }
+        if lower.contains("bayati") || lower.contains("husayni") || lower.contains("ushaq") || lower.contains("shuri") { return ("fam_bayati", "Família Bayati") }
+        if lower.contains("hijaz") || lower.contains("zanjaran") || lower.contains("shadd") { return ("fam_hijaz", "Família Hijaz") }
+        if lower.contains("saba") { return ("fam_saba", "Família Saba") }
+        if lower.contains("nahawand") || lower.contains("farahfaza") || lower.contains("nikriz") || lower.contains("nawa athar") { return ("fam_nahawand", "Família Nahawand") }
+        if lower.contains("kurd") || lower.contains("lami") { return ("fam_kurd", "Família Kurd") }
+        if lower.contains("sikah") || lower.contains("huzam") || lower.contains("iraq") || lower.contains("bastanikar") || lower.contains("mustaar") { return ("fam_sikah", "Família Sikah") }
+        if lower.contains("ajam") || lower.contains("jaharkah") || lower.contains("shawq") { return ("fam_ajam", "Família Ajam") }
+        return ("fam_other", "Outros Maqamat & Escalas")
+    }
+
+    private func groupedMaqamat(_ items: [MaqamDefinition]) -> [(key: String, title: String, items: [MaqamDefinition])] {
+        let order = ["fam_rast", "fam_bayati", "fam_hijaz", "fam_saba", "fam_nahawand", "fam_kurd", "fam_sikah", "fam_ajam", "fam_other"]
+        var buckets: [String: (title: String, items: [MaqamDefinition])] = [:]
+        for m in items {
+            let fam = maqamFamily(for: m)
+            var cur = buckets[fam.key] ?? (fam.title, [])
+            cur.items.append(m)
+            buckets[fam.key] = cur
+        }
+        return order.compactMap { k in
+            guard let b = buckets[k], !b.items.isEmpty else { return nil }
+            return (k, b.title, b.items)
+        }
+    }
+
+    private func allGroupKeysForCurrentMode() -> Set<String> {
+        switch state.entityMode {
+        case .maqam: return Set(groupedMaqamat(state.allMaqamat).map(\.key))
+        case .jins: return ["jins_micro", "jins_12"]
+        case .scale: return ["scale_12", "scale_micro"]
+        case .chord: return Set(ChordDictionaryEngine.categorizedCatalog().map { "chord_\($0.category.rawValue)" })
+        case .cadence: return ["cad_maqam", "cad_modal"]
+        }
+    }
+
+    private func contextGroupHeader(title: String, count: Int, expanded: Bool, accent: Color, palette p: SayrPalette, arch: SayrArchitecture, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(accent.opacity(0.85))
+                    .frame(width: arch.accentBarWidth, height: 12)
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(accent)
+                    .frame(width: 10)
+                Text(title.uppercased())
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.15)
+                    .foregroundStyle(p.ink.opacity(0.86))
+                Text("\(count)")
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 5.5)
+                    .padding(.vertical, 1.5)
+                    .background(RoundedRectangle(cornerRadius: arch.badgeRadius, style: .continuous).fill(accent.opacity(0.16)))
+                    .foregroundStyle(accent)
+                Spacer()
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: max(6, arch.badgeRadius), style: .continuous).fill(p.ink.opacity(p.isLight ? 0.035 : 0.05)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func filterChip(_ title: String, active: Bool, tint: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
@@ -455,7 +639,7 @@ struct SayrEntityCatalogBrowser: View {
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(Capsule().fill(badgeColor.opacity(0.16)))
+                        .background(RoundedRectangle(cornerRadius: arch.badgeRadius, style: .continuous).fill(badgeColor.opacity(0.16)))
                         .foregroundStyle(badgeColor)
 
                     Spacer(minLength: 2)
@@ -490,14 +674,7 @@ struct SayrEntityCatalogBrowser: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isSelected ? p.brass.opacity(p.isLight ? 0.14 : 0.17) : p.ink.opacity(p.isLight ? 0.035 : 0.055))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(isSelected ? p.brass.opacity(0.68) : p.ink.opacity(0.10), lineWidth: isSelected ? 1.15 : 0.8)
-        )
+        .sayrElevatedGlassCard(palette: p, arch: arch, accent: isSelected ? p.brass : nil, isHighlighted: isSelected)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }
@@ -508,6 +685,16 @@ struct SayrEntityCatalogBrowser: View {
 private final class RhythmBrowserUI: ObservableObject {
     @Published var searchText: String = ""
     @Published var showAllSheet: Bool = false
+    @Published var collapsedRegions: Set<String> = []
+    @Published var expandedHeight: Bool = false
+
+    func toggleRegion(_ key: String) {
+        if collapsedRegions.contains(key) {
+            collapsedRegions.remove(key)
+        } else {
+            collapsedRegions.insert(key)
+        }
+    }
 }
 
 struct SayrRhythmCatalogBrowser: View {
@@ -584,6 +771,40 @@ struct SayrRhythmCatalogBrowser: View {
                 .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.85))
 
                 Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        ui.expandedHeight.toggle()
+                    }
+                } label: {
+                    Image(systemName: ui.expandedHeight ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 26, height: 24)
+                        .background(Capsule().fill(ui.expandedHeight ? p.brass.opacity(0.22) : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(ui.expandedHeight ? p.brass.opacity(0.55) : p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(ui.expandedHeight ? p.brass : p.muted)
+                }
+                .buttonStyle(.plain)
+                .help(ui.expandedHeight ? "Reduzir altura" : "Expandir altura")
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        if ui.collapsedRegions.isEmpty {
+                            ui.collapsedRegions = Set(MicrotonalTheory.culturalRegions.map(\.id))
+                        } else {
+                            ui.collapsedRegions.removeAll()
+                        }
+                    }
+                } label: {
+                    Image(systemName: ui.collapsedRegions.isEmpty ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 26, height: 24)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(p.muted)
+                }
+                .buttonStyle(.plain)
+                .help(ui.collapsedRegions.isEmpty ? "Recolher regiões" : "Expandir todas as regiões")
+
+                Button {
                     ui.showAllSheet = true
                 } label: {
                     HStack(spacing: 4) {
@@ -603,86 +824,125 @@ struct SayrRhythmCatalogBrowser: View {
                 .help("Exibir todos os \(MicrotonalTheory.iqaPatterns.count) ritmos agrupados por região e estilo")
             }
 
-            // 3. Visual Rhythm Cards with Color-Coded Beat-Dot Strips
+            // 3. Context-Grouped Expandable Visual Rhythm Cards
+            let grouped: [(id: String, label: String, items: [IqaPattern])] = {
+                let regions = MicrotonalTheory.culturalRegions.filter { $0.id != "all" }
+                return regions.compactMap { reg in
+                    let matched = filteredPatterns.filter { $0.region == reg.id }
+                    return matched.isEmpty ? nil : (reg.id, reg.label, matched)
+                }
+            }()
+            let qActive = !ui.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+
             ScrollView(.vertical, showsIndicators: true) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 7) {
-                    ForEach(filteredPatterns) { pat in
-                        let isSelected = state.iqaId == pat.id
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 5) {
-                                    Text(pat.name)
-                                        .font(.system(size: 12.5, weight: .semibold, design: arch.headingDesign))
-                                        .foregroundStyle(isSelected ? p.brass : p.ink)
-                                        .lineLimit(1)
-                                    Text(pat.meterLabel)
-                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1.5)
-                                        .background(Capsule().fill(p.brass.opacity(0.16)))
-                                        .foregroundStyle(p.brass)
-                                    Spacer(minLength: 2)
-                                    Text("\(pat.defaultBpm) BPM")
-                                        .font(.system(size: 8.5, design: .monospaced))
-                                        .foregroundStyle(p.muted)
-                                }
-
-                                // Visual Beat-Dots Strip (Dum / Tak / Ka / Rest)
-                                HStack(spacing: 3) {
-                                    ForEach(Array(pat.beats.enumerated()), id: \.offset) { _, kind in
-                                        beatDot(kind, palette: p)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-
-                                Text(pat.notePt)
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(p.muted)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button {
-                                state.selectIqa(pat.id)
-                                state.bpm = pat.defaultBpm
-                                if !state.transportRunning {
-                                    state.startTransport()
-                                } else {
-                                    state.rescheduleTransportIfRunning()
-                                }
-                            } label: {
-                                Image(systemName: (isSelected && state.transportRunning) ? "waveform" : "play.fill")
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(grouped, id: \.id) { grp in
+                        let isExpanded = qActive || state.rhythmRegionFilter != "all" || !ui.collapsedRegions.contains(grp.id)
+                        Button {
+                            withAnimation(.easeOut(duration: 0.16)) { ui.toggleRegion(grp.id) }
+                        } label: {
+                            HStack(spacing: 7) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(p.brass.opacity(0.85))
+                                    .frame(width: arch.accentBarWidth, height: 12)
+                                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(p.brass)
+                                    .frame(width: 10)
+                                Text(grp.label.uppercased())
                                     .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(isSelected ? p.ground : p.brass)
-                                    .frame(width: 24, height: 24)
-                                    .background(Circle().fill(isSelected ? p.brass : p.brass.opacity(0.15)))
-                                    .overlay(Circle().stroke(p.brass.opacity(0.45), lineWidth: 0.8))
+                                    .tracking(1.15)
+                                    .foregroundStyle(p.ink.opacity(0.86))
+                                Text("\(grp.items.count)")
+                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 5.5)
+                                    .padding(.vertical, 1.5)
+                                    .background(RoundedRectangle(cornerRadius: arch.badgeRadius, style: .continuous).fill(p.brass.opacity(0.16)))
+                                    .foregroundStyle(p.brass)
+                                Spacer()
                             }
-                            .buttonStyle(.plain)
-                            .help("Selecionar e tocar ciclo")
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: max(6, arch.badgeRadius), style: .continuous).fill(p.ink.opacity(p.isLight ? 0.035 : 0.05)))
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(isSelected ? p.brass.opacity(p.isLight ? 0.14 : 0.17) : p.ink.opacity(p.isLight ? 0.035 : 0.055))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(isSelected ? p.brass.opacity(0.68) : p.ink.opacity(0.10), lineWidth: isSelected ? 1.15 : 0.8)
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            state.selectIqa(pat.id)
-                            state.bpm = pat.defaultBpm
-                            state.rescheduleTransportIfRunning()
-                            onSelect?()
+                        .buttonStyle(.plain)
+
+                        if isExpanded {
+                            LazyVGrid(columns: cols, spacing: 7) {
+                                ForEach(grp.items) { pat in
+                                    let isSelected = state.iqaId == pat.id
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack(spacing: 5) {
+                                                Text(pat.name)
+                                                    .font(.system(size: 12.5, weight: .semibold, design: arch.headingDesign))
+                                                    .foregroundStyle(isSelected ? p.brass : p.ink)
+                                                    .lineLimit(1)
+                                                Text(pat.meterLabel)
+                                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                                    .padding(.horizontal, 5)
+                                                    .padding(.vertical, 1.5)
+                                                    .background(RoundedRectangle(cornerRadius: arch.badgeRadius, style: .continuous).fill(p.brass.opacity(0.16)))
+                                                    .foregroundStyle(p.brass)
+                                                Spacer(minLength: 2)
+                                                Text("\(pat.defaultBpm) BPM")
+                                                    .font(.system(size: 8.5, design: .monospaced))
+                                                    .foregroundStyle(p.muted)
+                                            }
+
+                                            HStack(spacing: 3) {
+                                                ForEach(Array(pat.beats.enumerated()), id: \.offset) { _, kind in
+                                                    beatDot(kind, palette: p)
+                                                }
+                                                Spacer(minLength: 0)
+                                            }
+
+                                            Text(pat.notePt)
+                                                .font(.system(size: 9.5))
+                                                .foregroundStyle(p.muted)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        Button {
+                                            state.selectIqa(pat.id)
+                                            state.bpm = pat.defaultBpm
+                                            if !state.transportRunning {
+                                                state.startTransport()
+                                            } else {
+                                                state.rescheduleTransportIfRunning()
+                                            }
+                                        } label: {
+                                            Image(systemName: (isSelected && state.transportRunning) ? "waveform" : "play.fill")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(isSelected ? p.ground : p.brass)
+                                                .frame(width: 24, height: 24)
+                                                .background(Circle().fill(isSelected ? p.brass : p.brass.opacity(0.15)))
+                                                .overlay(Circle().stroke(p.brass.opacity(0.45), lineWidth: 0.8))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Selecionar e tocar ciclo")
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .sayrElevatedGlassCard(palette: p, arch: arch, accent: isSelected ? p.brass : nil, isHighlighted: isSelected)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        state.selectIqa(pat.id)
+                                        state.bpm = pat.defaultBpm
+                                        state.rescheduleTransportIfRunning()
+                                        onSelect?()
+                                    }
+                                }
+                            }
                         }
                     }
                 }
                 .padding(.trailing, 4)
             }
-            .frame(maxHeight: maxListHeight)
+            .frame(maxHeight: ui.expandedHeight ? max(380, maxListHeight + 180) : maxListHeight)
 
             // 4. Optional A->B Sequencer Row (Iqa' Studio)
             if showABControls {

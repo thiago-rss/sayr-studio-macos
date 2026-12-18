@@ -8,6 +8,23 @@ public struct PitchSample: Identifiable, Sendable {
     public let quarterTone: Double
     public let centsDeviation: Double
     public let noteLabel: String
+    public let confidence: Double
+
+    public init(
+        timestamp: TimeInterval,
+        frequencyHz: Double,
+        quarterTone: Double,
+        centsDeviation: Double,
+        noteLabel: String,
+        confidence: Double = 1.0
+    ) {
+        self.timestamp = timestamp
+        self.frequencyHz = frequencyHz
+        self.quarterTone = quarterTone
+        self.centsDeviation = centsDeviation
+        self.noteLabel = noteLabel
+        self.confidence = max(0.0, min(1.0, confidence))
+    }
 }
 
 // MARK: - v30.0 Multitrack Looper Engine (4 Tracks Synced to Iqa' Clock)

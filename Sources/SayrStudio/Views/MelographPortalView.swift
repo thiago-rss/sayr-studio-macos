@@ -1,4 +1,5 @@
 import Combine
+import CoreAudio
 import SwiftUI
 
 private final class MelographPortalUI: ObservableObject {
@@ -1014,6 +1015,7 @@ struct MelographPortalView: View {
                     lensPill("Lupa", icon: "magnifyingglass.circle", active: ui.showLoupe, palette: p) { ui.showLoupe.toggle() }
                     lensPill("Ghost Sayr", icon: "sparkles", active: ui.showGhostSayr, palette: p) { ui.showGhostSayr.toggle() }
                     lensPill("Hist.", icon: "chart.bar.xaxis", active: ui.showHistogram, palette: p) { ui.showHistogram.toggle() }
+                    lensPill("Espec.", icon: "waveform.path.ecg.rectangle", active: state.melographShowSpectrogram, palette: p) { state.melographShowSpectrogram.toggle() }
                 }
             }
 
@@ -1170,6 +1172,24 @@ struct MelographPortalView: View {
                 }
                 let maxHistCount = max(1, degreeCounts.values.max() ?? 1)
 
+                // v36 Optional 32-band Harmonic Spectrogram backdrop behind scale corridors
+                if state.melographShowSpectrogram && !state.melographSpectrumHistory.isEmpty {
+                    let slices = state.melographSpectrumHistory
+                    let colW = plotW / CGFloat(max(1, slices.count))
+                    for (sIdx, bands) in slices.enumerated() {
+                        let bandCount = max(1, bands.count)
+                        let cellH = plotH / CGFloat(bandCount)
+                        let x = padL + CGFloat(sIdx) * colW
+                        for (bIdx, mag) in bands.enumerated() where mag > 0.03 {
+                            let norm = Double(min(1.0, mag))
+                            let y = padTop + plotH - CGFloat(bIdx + 1) * cellH
+                            let cellColor = norm > 0.55 ? p.brass : (norm > 0.25 ? p.micro : p.accentBlue)
+                            let alpha = norm * (p.isLight ? 0.24 : 0.30)
+                            ctx.fill(Path(CGRect(x: x, y: y, width: colW + 0.6, height: cellH + 0.5)), with: .color(cellColor.opacity(alpha)))
+                        }
+                    }
+                }
+
                 // Subtle archival vertical time-grid hairlines
                 for col in 1...5 {
                     let gx = padL + plotW * CGFloat(col) / 6.0
@@ -1324,12 +1344,13 @@ struct MelographPortalView: View {
                             seg.addLine(to: p1)
                         }
                         let centsDev = pts[i].centsDeviation
+                        let confAlpha = max(0.35, min(1.0, pts[i].confidence))
                         let segColor = intonationColor(forCents: centsDev, palette: p)
-                        ctx.stroke(seg, with: .color(segColor.opacity(0.14)), style: StrokeStyle(lineWidth: 11.5, lineCap: .round, lineJoin: .round))
-                        ctx.stroke(seg, with: .color(segColor.opacity(0.32)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
-                        ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(seg, with: .color(segColor.opacity(0.14 * confAlpha)), style: StrokeStyle(lineWidth: 11.5, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(seg, with: .color(segColor.opacity(0.32 * confAlpha)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
+                        ctx.stroke(seg, with: .color(segColor.opacity(confAlpha)), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
                         if abs(centsDev) <= 12.0 {
-                            ctx.stroke(seg, with: .color(Color(hex: 0xFFFDF8).opacity(0.55)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
+                            ctx.stroke(seg, with: .color(Color(hex: 0xFFFDF8).opacity(0.55 * confAlpha)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
                         }
                     }
                 }
@@ -1684,82 +1705,192 @@ struct MelographPortalView: View {
                 }
             }
         case 2:
-            HStack(spacing: 12) {
-                Button {
-                    capsule.close()
-                    state.importAudioForMelographPanel()
-                } label: {
-                    Label("Importar Áudio...", systemImage: "waveform.badge.plus")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(p.brass)
-                .controlSize(.small)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    SayrPopoverField("Dispositivo CoreAudio", palette: p) {
+                        HStack(spacing: 6) {
+                            Picker("Entrada", selection: Binding(
+                                get: { state.selectedInputDeviceID },
+                                set: { state.selectInputDevice($0) }
+                            )) {
+                                Text("Padrão do Sistema").tag(AudioDeviceID(0))
+                                ForEach(state.availableInputDevices) { dev in
+                                    Text("\(dev.name) (\(dev.channelCount)ch)").tag(dev.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: 230)
 
-                if state.lastTake != nil {
-                    Button("Analisar Último Take") {
-                        capsule.close()
-                        state.analyzeLatestTakeInMelograph()
+                            Button {
+                                state.refreshInputDevices()
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .help("Atualizar lista de interfaces de áudio")
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+
+                    SayrPopoverField("Canal de Entrada", palette: p) {
+                        HStack(spacing: 4) {
+                            ForEach(MicInputChannelMode.allCases) { mode in
+                                SayrPopoverChip(mode.label, isActive: state.micPreprocess.channelMode == mode, palette: p) {
+                                    state.micPreprocess.channelMode = mode
+                                    state.syncMicPreprocess()
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer()
                 }
 
-                if isOffline {
-                    Button("Auto-Calibrar A4") {
-                        capsule.close()
-                        state.autoCalibrateA4FromOffline()
+                HStack(spacing: 14) {
+                    Toggle("HPF \(Int(state.micPreprocess.hpfCutoffHz))Hz", isOn: Binding(
+                        get: { state.micPreprocess.hpfEnabled },
+                        set: { state.micPreprocess.hpfEnabled = $0; state.syncMicPreprocess() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 10.5, weight: .semibold))
+
+                    Slider(value: Binding(
+                        get: { state.micPreprocess.hpfCutoffHz },
+                        set: { state.micPreprocess.hpfCutoffHz = $0; state.syncMicPreprocess() }
+                    ), in: 60...120, step: 5)
+                    .frame(width: 90)
+                    .tint(p.brass)
+                    .disabled(!state.micPreprocess.hpfEnabled)
+
+                    Toggle("Gate \(Int(state.micPreprocess.noiseGateThresholdDb))dB", isOn: Binding(
+                        get: { state.micPreprocess.noiseGateEnabled },
+                        set: { state.micPreprocess.noiseGateEnabled = $0; state.syncMicPreprocess() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 10.5, weight: .semibold))
+
+                    Slider(value: Binding(
+                        get: { state.micPreprocess.noiseGateThresholdDb },
+                        set: { state.micPreprocess.noiseGateThresholdDb = $0; state.syncMicPreprocess() }
+                    ), in: -65...(-20), step: 1)
+                    .frame(width: 90)
+                    .tint(p.micro)
+                    .disabled(!state.micPreprocess.noiseGateEnabled)
+
+                    // Live Pre-YIN Peak / RMS / Clip Meter
+                    HStack(spacing: 5) {
+                        GeometryReader { mGeo in
+                            let rmsFrac = CGFloat(min(1.0, max(0.0, state.micInputRms * 3.2)))
+                            let peakFrac = CGFloat(min(1.0, max(0.0, state.micInputPeak)))
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(p.ink.opacity(0.12))
+                                Capsule().fill(p.statusOk.opacity(0.85)).frame(width: mGeo.size.width * rmsFrac)
+                                Rectangle().fill(state.micInputClipped ? p.statusDanger : p.brass).frame(width: 2.5).offset(x: max(0, mGeo.size.width * peakFrac - 2))
+                            }
+                        }
+                        .frame(width: 78, height: 7)
+                        Text(state.micInputClipped ? "CLIP" : String(format: "%.0f%%", min(100, state.micInputPeak * 100)))
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(state.micInputClipped ? p.statusDanger : p.muted)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    Button("Voltar ao Vivo") {
-                        capsule.close()
-                        state.clearOfflineMelograph()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
 
-                Spacer()
+                HStack(spacing: 10) {
+                    Button {
+                        capsule.close()
+                        state.importAudioForMelographPanel()
+                    } label: {
+                        Label("Importar Áudio...", systemImage: "waveform.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.brass)
+                    .controlSize(.small)
 
-                Text("Microfone, Congelar e Limpar ficam na barra inferior")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(p.muted)
+                    if state.lastTake != nil {
+                        Button("Analisar Último Take") {
+                            capsule.close()
+                            state.analyzeLatestTakeInMelograph()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    if isOffline {
+                        Button("Auto-Calibrar A4") {
+                            capsule.close()
+                            state.autoCalibrateA4FromOffline()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button("Voltar ao Vivo") {
+                            capsule.close()
+                            state.clearOfflineMelograph()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    Spacer()
+                }
             }
         default:
-            HStack(spacing: 12) {
-                Toggle("Drone 3:2", isOn: Binding(
-                    get: { state.droneEnabled },
-                    set: { _ in state.toggleDrone() }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 10) {
+                    Toggle("Drone 3:2", isOn: Binding(
+                        get: { state.droneEnabled },
+                        set: { _ in state.toggleDrone() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
 
-                Spacer()
+                    Spacer()
 
-                Button("CSV Curva") { capsule.close(); state.exportMelographCSVPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("JSON Curva") { capsule.close(); state.exportMelographJSONPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("MusicXML") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(p.accentBlue)
-                    .controlSize(.small)
-                Button("WAV 24-bit") { capsule.close(); state.exportActiveSequenceWav24Panel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("PDF") { capsule.close(); state.exportVectorPDFPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("PNG") { capsule.close(); state.exportSnapshotPNGPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                if state.lastTake != nil {
-                    Button("Take WAV") { capsule.close(); state.exportWavPanel() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(p.brass)
+                    Button("CSV Curva") { capsule.close(); state.exportMelographCSVPanel() }
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
+                    Button("JSON Curva") { capsule.close(); state.exportMelographJSONPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("MusicXML") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.accentBlue)
+                        .controlSize(.small)
+                    Button("WAV 24-bit") { capsule.close(); state.exportActiveSequenceWav24Panel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("PDF") { capsule.close(); state.exportVectorPDFPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("PNG") { capsule.close(); state.exportSnapshotPNGPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    if state.lastTake != nil {
+                        Button("Take WAV") { capsule.close(); state.exportWavPanel() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(p.brass)
+                            .controlSize(.small)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Label("Ponte .sayrpack/v3", systemImage: "icloud.and.arrow.up")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(p.brass)
+                    Button("Sync iCloud ↑") { state.syncSayrPackToSharedFolder() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    Button("Puxar iCloud ↓") { state.pullSayrPackFromSharedFolder() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    if !state.lastCloudSyncStatus.isEmpty {
+                        Text(state.lastCloudSyncStatus)
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(p.statusOk)
+                    }
+                    Spacer()
                 }
             }
         }

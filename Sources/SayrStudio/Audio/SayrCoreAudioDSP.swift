@@ -121,6 +121,109 @@ public enum DroneTimbre: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+public struct CoreAudioInputDevice: Identifiable, Hashable, Sendable {
+    public let id: AudioDeviceID
+    public let name: String
+    public let channelCount: Int
+    public let sampleRate: Double
+}
+
+public enum MicInputChannelMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case monoCh1 = "ch1"
+    case monoCh2 = "ch2"
+    case stereoSum = "stereo_sum"
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .monoCh1: return "Mono Ch 1"
+        case .monoCh2: return "Mono Ch 2"
+        case .stereoSum: return "Soma Estéreo (L+R)"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .monoCh1: return "Ch 1"
+        case .monoCh2: return "Ch 2"
+        case .stereoSum: return "L+R"
+        }
+    }
+}
+
+public struct MicInputPreprocessConfig: Equatable, Sendable {
+    public var hpfEnabled: Bool = true
+    public var hpfCutoffHz: Double = 75.0
+    public var noiseGateEnabled: Bool = true
+    public var noiseGateThresholdDb: Double = -48.0
+    public var channelMode: MicInputChannelMode = .monoCh1
+
+    public init(
+        hpfEnabled: Bool = true,
+        hpfCutoffHz: Double = 75.0,
+        noiseGateEnabled: Bool = true,
+        noiseGateThresholdDb: Double = -48.0,
+        channelMode: MicInputChannelMode = .monoCh1
+    ) {
+        self.hpfEnabled = hpfEnabled
+        self.hpfCutoffHz = hpfCutoffHz
+        self.noiseGateEnabled = noiseGateEnabled
+        self.noiseGateThresholdDb = noiseGateThresholdDb
+        self.channelMode = channelMode
+    }
+}
+
+/// 2nd-Order Butterworth High-Pass Filter (allocation-free real-time mic rumble/AC hum rejection 60–120 Hz)
+public struct BiquadHighpass: Sendable {
+    private var b0: Double = 1.0
+    private var b1: Double = 0.0
+    private var b2: Double = 0.0
+    private var a1: Double = 0.0
+    private var a2: Double = 0.0
+    private var z1: Double = 0.0
+    private var z2: Double = 0.0
+    private var configuredCutoff: Double = 0.0
+    private var configuredSR: Double = 0.0
+
+    public init(cutoffHz: Double = 75.0, sampleRate: Double = 48000.0) {
+        configure(cutoffHz: cutoffHz, sampleRate: sampleRate)
+    }
+
+    public mutating func configure(cutoffHz: Double, sampleRate: Double) {
+        let clampedCut = max(20.0, min(400.0, cutoffHz))
+        let clampedSR = max(8000.0, sampleRate)
+        if abs(clampedCut - configuredCutoff) < 0.25 && abs(clampedSR - configuredSR) < 1.0 {
+            return
+        }
+        configuredCutoff = clampedCut
+        configuredSR = clampedSR
+        let w0 = 2.0 * Double.pi * clampedCut / clampedSR
+        let cosW0 = cos(w0)
+        let sinW0 = sin(w0)
+        let q = 0.7071067811865476 // Butterworth Q = 1/sqrt(2)
+        let alpha = sinW0 / (2.0 * q)
+        let a0 = 1.0 + alpha
+        b0 = ((1.0 + cosW0) * 0.5) / a0
+        b1 = -(1.0 + cosW0) / a0
+        b2 = ((1.0 + cosW0) * 0.5) / a0
+        a1 = (-2.0 * cosW0) / a0
+        a2 = (1.0 - alpha) / a0
+    }
+
+    public mutating func reset() {
+        z1 = 0.0
+        z2 = 0.0
+    }
+
+    public mutating func process(_ x: Double) -> Double {
+        let y = b0 * x + z1
+        z1 = b1 * x - a1 * y + z2
+        z2 = b2 * x - a2 * y
+        return y
+    }
+}
+
 public struct CoreAudioHardwareStatus: Equatable {
     public var deviceName: String = "CoreAudio Padrão"
     public var sampleRate: Double = 48000.0
@@ -156,10 +259,88 @@ public enum CoreAudioHAL {
         return status == noErr ? deviceID : AudioDeviceID(kAudioObjectUnknown)
     }
 
-    /// Requests a low-latency I/O buffer size on the default CoreAudio input device (clamped to hardware range).
+    /// Enumerates all CoreAudio devices that expose at least 1 input channel (interfaces USB/Thunderbolt, microfones internos, agregados).
+    public static func listInputDevices() -> [CoreAudioInputDevice] {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else {
+            return []
+        }
+        let count = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
+        var deviceIDs = [AudioDeviceID](repeating: AudioDeviceID(kAudioObjectUnknown), count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &dataSize, &deviceIDs) == noErr else {
+            return []
+        }
+
+        var result: [CoreAudioInputDevice] = []
+        for devID in deviceIDs where devID != AudioDeviceID(kAudioObjectUnknown) {
+            let channels = inputChannelCount(for: devID)
+            guard channels > 0 else { continue }
+            let name = deviceName(for: devID)
+            var sr: Double = 48000.0
+            var srSize = UInt32(MemoryLayout<Double>.size)
+            var srAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyNominalSampleRate,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectGetPropertyData(devID, &srAddr, 0, nil, &srSize, &sr)
+            if !sr.isFinite || sr < 8000.0 { sr = 48000.0 }
+            result.append(CoreAudioInputDevice(id: devID, name: name, channelCount: channels, sampleRate: sr))
+        }
+        return result
+    }
+
+    public static func inputChannelCount(for devID: AudioDeviceID) -> Int {
+        var streamAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var propSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(devID, &streamAddr, 0, nil, &propSize) == noErr,
+              propSize >= UInt32(MemoryLayout<AudioBufferList>.size) else {
+            return 0
+        }
+        let rawBuf = UnsafeMutableRawPointer.allocate(byteCount: Int(propSize), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { rawBuf.deallocate() }
+        guard AudioObjectGetPropertyData(devID, &streamAddr, 0, nil, &propSize, rawBuf) == noErr else {
+            return 0
+        }
+        let abl = UnsafeMutableAudioBufferListPointer(rawBuf.assumingMemoryBound(to: AudioBufferList.self))
+        var total = 0
+        for buf in abl {
+            total += Int(buf.mNumberChannels)
+        }
+        return total
+    }
+
+    public static func deviceName(for devID: AudioDeviceID) -> String {
+        var unmanagedName: Unmanaged<CFString>? = nil
+        var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        var nameAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceNameCFString,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = withUnsafeMutablePointer(to: &unmanagedName) { ptr in
+            AudioObjectGetPropertyData(devID, &nameAddr, 0, nil, &nameSize, ptr)
+        }
+        if status == noErr, let cf = unmanagedName?.takeRetainedValue() {
+            return cf as String
+        }
+        return "Dispositivo #\(devID)"
+    }
+
+    /// Requests a low-latency I/O buffer size on the specified (or default) CoreAudio input device (clamped to hardware range).
     @discardableResult
-    public static func setInputBufferFrames(_ targetFrames: UInt32) -> (frames: UInt32, sampleRate: Double, latencyMs: Double) {
-        let devID = defaultInputDeviceID()
+    public static func setInputBufferFrames(_ targetFrames: UInt32, deviceID: AudioDeviceID? = nil) -> (frames: UInt32, sampleRate: Double, latencyMs: Double) {
+        let devID = (deviceID != nil && deviceID != AudioDeviceID(kAudioObjectUnknown)) ? deviceID! : defaultInputDeviceID()
         guard devID != AudioDeviceID(kAudioObjectUnknown) else {
             return (targetFrames, 48000.0, (Double(targetFrames) / 48000.0) * 1000.0)
         }

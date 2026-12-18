@@ -16,7 +16,7 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .catalog: return "Catálogo (19)"
+        case .catalog: return "Catálogo (\(MicrotonalTheory.iqaPatterns.count))"
         case .arranger: return "Arranjador A→B→C"
         case .mixer: return "Mixer & Sotaque"
         case .looper: return "Looper 4x"
@@ -735,6 +735,61 @@ struct IqaPortalView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(isAct ? p.brass : p.line.opacity(0.45), lineWidth: 1))
                 }
             }
+
+            // v37 Loop de Prática Inteligente: Auto-Aceleração Progressiva de BPM + Velocidade de Estudo
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Toggle("Auto-Aceleração de BPM", isOn: $state.iqaBpmRampEnabled)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(p.ink)
+
+                    if state.iqaBpmRampEnabled {
+                        HStack(spacing: 4) {
+                            Text("+BPM").font(.system(size: 9.5, weight: .bold)).foregroundStyle(p.muted)
+                            ForEach([2, 4, 6, 8], id: \.self) { st in
+                                SayrPopoverChip("+\(st)", isActive: state.iqaBpmRampStep == st, palette: p) {
+                                    state.iqaBpmRampStep = st
+                                }
+                            }
+                        }
+                        HStack(spacing: 4) {
+                            Text("a cada").font(.system(size: 9.5, weight: .bold)).foregroundStyle(p.muted)
+                            ForEach([1, 2, 4], id: \.self) { cyc in
+                                SayrPopoverChip("\(cyc)c", isActive: state.iqaBpmRampEveryCycles == cyc, palette: p, accent: p.accentBlue) {
+                                    state.iqaBpmRampEveryCycles = cyc
+                                }
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Text("Alvo \(state.iqaBpmRampTarget)")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                            Slider(value: Binding(get: { Double(state.iqaBpmRampTarget) }, set: { state.iqaBpmRampTarget = Int($0) }), in: 60...220, step: 2)
+                                .frame(width: 90)
+                                .tint(p.brass)
+                        }
+                    }
+                    Spacer()
+                }
+
+                HStack(spacing: 8) {
+                    Text("VELOCIDADE DE ESTUDO (100% AFINAÇÃO)")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundStyle(p.muted)
+                    ForEach([0.50, 0.65, 0.75, 0.85, 1.00], id: \.self) { spd in
+                        SayrPopoverChip("\(Int(round(spd * 100)))%", isActive: abs(state.practiceSpeedFactor - spd) < 0.02, palette: p, accent: p.micro) {
+                            state.practiceSpeedFactor = spd
+                            state.whisper("Velocidade de Estudo: \(Int(round(spd * 100)))% (afinação preservada)")
+                        }
+                    }
+                    Spacer()
+                }
+            }
+            .padding(10)
+            .sayrElevatedGlassCard(palette: p, arch: state.architecture, accent: state.iqaBpmRampEnabled ? p.brass : nil, isHighlighted: state.iqaBpmRampEnabled)
         }
         .padding(14)
     }
@@ -862,6 +917,18 @@ struct IqaPortalView: View {
                         Picker("Sotaque", selection: $state.iqaRegionalFeel) {
                             ForEach(IqaRegionalFeel.allCases) { f in Text(f.label).tag(f) }
                         }.labelsHidden().pickerStyle(.menu)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Toggle("Auto-BPM (alvo \(state.iqaBpmRampTarget))", isOn: $state.iqaBpmRampEnabled)
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Spacer()
+                    ForEach([0.50, 0.75, 1.00], id: \.self) { spd in
+                        SayrPopoverChip("\(Int(round(spd * 100)))%", isActive: abs(state.practiceSpeedFactor - spd) < 0.02, palette: p, accent: p.micro) {
+                            state.practiceSpeedFactor = spd
+                        }
                     }
                 }
             }

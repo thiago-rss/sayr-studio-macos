@@ -175,15 +175,27 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 15)
-                .frame(maxWidth: 780)
+                .frame(maxWidth: 860)
                 .sayrSmokeGlass(
                     palette: p,
-                    cornerRadius: 24,
+                    cornerRadius: architecture.popoverRadius,
                     material: .popover,
-                    tintOpacity: p.isLight ? 0.78 : 0.72,
-                    borderAccent: p.brass.opacity(0.36),
-                    shadowRadius: 30
+                    tintOpacity: p.isLight ? 0.80 : 0.74,
+                    borderAccent: p.brass.opacity(0.42),
+                    shadowRadius: 34
                 )
+                .overlay(alignment: .top) {
+                    RoundedRectangle(cornerRadius: architecture.popoverRadius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(p.isLight ? 0.65 : 0.22), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: max(0.9, architecture.borderWidth)
+                        )
+                        .allowsHitTesting(false)
+                }
                 .offset(y: 56)
                 .zIndex(200)
                 .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))

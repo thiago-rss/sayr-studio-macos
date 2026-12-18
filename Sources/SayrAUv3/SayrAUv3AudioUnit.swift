@@ -19,7 +19,37 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         case compRatio = 9
         case hybridPickAttack = 10
         case hybridBodyResonance = 11
+        // v38.0: Microtonal Maqam Engine & Drone Parameters
+        case maqamIndex = 12
+        case rootPitchClass = 13
+        case temperamentId = 14
+        case a4Hz = 15
+        case droneEnabled = 16
+        case droneVolume = 17
     }
+
+    private static let maqamLabels = [
+        "Livre (12-TET)", "Rast", "Bayati", "Hijaz", "Saba",
+        "Nahawand", "Kurd", "Sikah", "Ajam", "Huzam", "Nikriz"
+    ]
+
+    /// 24-TET quarter-tone intervals (relative to root) for each AUv3 maqam preset
+    private static let maqamIntervals24: [[Double]] = [
+        [],                                        // 0: Livre (12-TET chrom)
+        [0, 4, 7, 10, 14, 18, 21, 24],             // 1: Rast
+        [0, 3, 6, 10, 14, 16, 20, 24],             // 2: Bayati
+        [0, 2, 8, 10, 14, 16, 20, 24],             // 3: Hijaz
+        [0, 3, 6, 8, 12, 16, 18, 24],              // 4: Saba
+        [0, 4, 6, 10, 14, 16, 22, 24],             // 5: Nahawand
+        [0, 2, 6, 10, 14, 16, 20, 24],             // 6: Kurd
+        [0, 3, 7, 11, 14, 17, 21, 24],             // 7: Sikah
+        [0, 4, 8, 10, 14, 18, 22, 24],             // 8: Ajam
+        [0, 3, 7, 9, 15, 17, 21, 24],              // 9: Huzam
+        [0, 4, 6, 12, 14, 18, 20, 24]              // 10: Nikriz
+    ]
+
+    private static let rootLabels = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    private static let temperamentLabels = ["24-TET Árabe", "53-TET Turco", "Justo 3/4", "12-TET"]
 
     private var kernel: OpaquePointer?
     private var outputBus: AUAudioUnitBus!
@@ -27,6 +57,74 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private var _parameterTree: AUParameterTree!
     private var cachedA4Hz: Double = 440.0
     private var cachedMpeRangeSemitones: Double = 48.0
+    private var cachedMaqamIndex: Int = 0
+    private var cachedRootPitchClass: Int = 0
+    private var cachedTemperamentId: Int = 0
+    private var cachedDroneEnabled: Bool = false
+    private var cachedDroneVolume: Double = 0.28
+    private var _currentPreset: AUAudioUnitPreset?
+
+    private static let _factoryPresets: [AUAudioUnitPreset] = {
+        let specs: [(Int, String)] = [
+            (0, "Oud Damasco · Maqam Rast"),
+            (1, "Oud Cairo · Maqam Bayati"),
+            (2, "Qanun Istambul · Maqam Hijaz"),
+            (3, "Ney Persa · Maqam Saba"),
+            (4, "Bağlama Anatólio · 53-TET"),
+            (5, "Estúdio Livre · 12-TET")
+        ]
+        return specs.map { num, title in
+            let p = AUAudioUnitPreset()
+            p.number = num
+            p.name = title
+            return p
+        }
+    }()
+
+    public override var factoryPresets: [AUAudioUnitPreset]? {
+        Self._factoryPresets
+    }
+
+    public override var currentPreset: AUAudioUnitPreset? {
+        get { _currentPreset }
+        set {
+            _currentPreset = newValue
+            guard let num = newValue?.number else { return }
+            applyFactoryPreset(number: num)
+        }
+    }
+
+    private func applyFactoryPreset(number: Int) {
+        func set(_ addr: ParameterAddress, _ val: AUValue) {
+            _parameterTree.parameter(withAddress: addr.rawValue)?.value = val
+        }
+        switch number {
+        case 0: // Oud Damasco · Rast
+            set(.timbreId, 0); set(.rishaPosition, 0.42); set(.roomAmbience, 0.26); set(.irMix, 0.62)
+            set(.sympathetic, 0.34); set(.maqamIndex, 1); set(.rootPitchClass, 0); set(.temperamentId, 0)
+            set(.a4Hz, 440); set(.droneEnabled, 1); set(.droneVolume, 0.26)
+        case 1: // Oud Cairo · Bayati
+            set(.timbreId, 0); set(.rishaPosition, 0.36); set(.roomAmbience, 0.30); set(.irMix, 0.65)
+            set(.sympathetic, 0.38); set(.maqamIndex, 2); set(.rootPitchClass, 2); set(.temperamentId, 0)
+            set(.a4Hz, 440); set(.droneEnabled, 1); set(.droneVolume, 0.28)
+        case 2: // Qanun Istambul · Hijaz
+            set(.timbreId, 2); set(.rishaPosition, 0.68); set(.roomAmbience, 0.34); set(.irMix, 0.56)
+            set(.sympathetic, 0.44); set(.maqamIndex, 3); set(.rootPitchClass, 2); set(.temperamentId, 1)
+            set(.a4Hz, 440); set(.droneEnabled, 1); set(.droneVolume, 0.22)
+        case 3: // Ney Persa · Saba
+            set(.timbreId, 13); set(.rishaPosition, 0.25); set(.roomAmbience, 0.45); set(.irMix, 0.50)
+            set(.vibratoRateHz, 5.4); set(.vibratoDepthCents, 18); set(.maqamIndex, 4); set(.rootPitchClass, 2)
+            set(.temperamentId, 2); set(.a4Hz, 432); set(.droneEnabled, 1); set(.droneVolume, 0.30)
+        case 4: // Bağlama Anatólio · 53-TET
+            set(.timbreId, 5); set(.rishaPosition, 0.58); set(.roomAmbience, 0.24); set(.irMix, 0.54)
+            set(.sympathetic, 0.40); set(.maqamIndex, 6); set(.rootPitchClass, 9); set(.temperamentId, 1)
+            set(.a4Hz, 440); set(.droneEnabled, 1); set(.droneVolume, 0.24)
+        default: // Estúdio Livre · 12-TET
+            set(.timbreId, 0); set(.rishaPosition, 0.45); set(.roomAmbience, 0.20); set(.irMix, 0.55)
+            set(.maqamIndex, 0); set(.rootPitchClass, 0); set(.temperamentId, 3)
+            set(.a4Hz, 440); set(.droneEnabled, 0); set(.droneVolume, 0.0)
+        }
+    }
 
     public override init(
         componentDescription: AudioComponentDescription,
@@ -51,6 +149,13 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let pPick = AUParameterTree.createParameter(withIdentifier: "hybridPick", name: "Hybrid Pick Attack", address: ParameterAddress.hybridPickAttack.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pPlate = AUParameterTree.createParameter(withIdentifier: "hybridBody", name: "Soundboard Modal Resonance", address: ParameterAddress.hybridBodyResonance.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
 
+        let pMaqam = AUParameterTree.createParameter(withIdentifier: "maqam", name: "Maqam Quantization", address: ParameterAddress.maqamIndex.rawValue, min: 0, max: Float(Self.maqamLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.maqamLabels, dependentParameters: nil)
+        let pRoot = AUParameterTree.createParameter(withIdentifier: "root", name: "Tonic Root", address: ParameterAddress.rootPitchClass.rawValue, min: 0, max: 11, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.rootLabels, dependentParameters: nil)
+        let pTemp = AUParameterTree.createParameter(withIdentifier: "temperament", name: "Microtonal Temperament", address: ParameterAddress.temperamentId.rawValue, min: 0, max: Float(Self.temperamentLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.temperamentLabels, dependentParameters: nil)
+        let pA4 = AUParameterTree.createParameter(withIdentifier: "a4Hz", name: "Reference A4", address: ParameterAddress.a4Hz.rawValue, min: 415, max: 466, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pDroneOn = AUParameterTree.createParameter(withIdentifier: "droneEnabled", name: "Drone Enabled", address: ParameterAddress.droneEnabled.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pDroneVol = AUParameterTree.createParameter(withIdentifier: "droneVolume", name: "Drone Volume", address: ParameterAddress.droneVolume.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+
         pRisha.value = 0.42
         pRoom.value = 0.24
         pIR.value = 0.58
@@ -62,36 +167,101 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         pCompRat.value = 2.4
         pPick.value = 0.32
         pPlate.value = 0.38
+        pMaqam.value = 0
+        pRoot.value = 0
+        pTemp.value = 0
+        pA4.value = 440.0
+        pDroneOn.value = 0
+        pDroneVol.value = 0.28
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
-            pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate
+            pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate,
+            pMaqam, pRoot, pTemp, pA4, pDroneOn, pDroneVol
         ])
 
         _parameterTree.implementorValueObserver = { [weak self] param, value in
-            guard let self, let k = self.kernel else { return }
+            guard let self else { return }
             switch ParameterAddress(rawValue: param.address) {
             case .timbreId, .rishaPosition, .roomAmbience, .irMix:
-                sayr_dsp_set_acoustic_model(
-                    k,
-                    Int32(pTimbre.value),
-                    Double(pRisha.value),
-                    Double(pRoom.value),
-                    Double(pIR.value)
-                )
+                if let k = self.kernel {
+                    sayr_dsp_set_acoustic_model(
+                        k,
+                        Int32(pTimbre.value),
+                        Double(pRisha.value),
+                        Double(pRoom.value),
+                        Double(pIR.value)
+                    )
+                }
             case .sympathetic:
-                sayr_dsp_set_sympathetic(k, Double(value))
+                if let k = self.kernel { sayr_dsp_set_sympathetic(k, Double(value)) }
             case .vibratoRateHz, .vibratoDepthCents:
-                sayr_dsp_set_vibrato(k, Double(pVibRate.value), Double(pVibDepth.value))
+                if let k = self.kernel { sayr_dsp_set_vibrato(k, Double(pVibRate.value), Double(pVibDepth.value)) }
             case .portamentoMs:
-                sayr_dsp_set_portamento(k, Double(value))
+                if let k = self.kernel { sayr_dsp_set_portamento(k, Double(value)) }
             case .compThresholdDb, .compRatio:
-                sayr_dsp_set_compressor(k, Double(pCompThr.value), Double(pCompRat.value), 0.0)
+                if let k = self.kernel { sayr_dsp_set_compressor(k, Double(pCompThr.value), Double(pCompRat.value), 0.0) }
             case .hybridPickAttack, .hybridBodyResonance:
-                sayr_dsp_set_hybrid_body(k, Double(pPick.value), Double(pPlate.value))
+                if let k = self.kernel { sayr_dsp_set_hybrid_body(k, Double(pPick.value), Double(pPlate.value)) }
+            case .maqamIndex:
+                self.cachedMaqamIndex = max(0, min(Self.maqamIntervals24.count - 1, Int(round(value))))
+            case .rootPitchClass:
+                self.cachedRootPitchClass = max(0, min(11, Int(round(value))))
+                self.syncDroneToKernel()
+            case .temperamentId:
+                self.cachedTemperamentId = max(0, min(3, Int(round(value))))
+            case .a4Hz:
+                self.cachedA4Hz = max(415.0, min(466.0, Double(value)))
+                self.syncDroneToKernel()
+            case .droneEnabled:
+                self.cachedDroneEnabled = value >= 0.5
+                self.syncDroneToKernel()
+            case .droneVolume:
+                self.cachedDroneVolume = max(0.0, min(1.0, Double(value)))
+                self.syncDroneToKernel()
             case .none:
                 break
             }
         }
+    }
+
+    private func syncDroneToKernel() {
+        guard let k = kernel else { return }
+        let rootMidi = 48 + cachedRootPitchClass // C3..B3
+        let rootHz = cachedA4Hz * pow(2.0, (Double(rootMidi) - 69.0) / 12.0)
+        sayr_dsp_set_drone(k, cachedDroneEnabled ? 1 : 0, rootHz, cachedDroneVolume)
+    }
+
+    /// Maps an incoming MIDI note number to a microtonal frequency honoring the active Maqam, Root, Temperament & A4.
+    public func frequencyForMidiNote(_ midiNote: UInt8) -> Double {
+        let noteDouble = Double(midiNote)
+        guard cachedMaqamIndex > 0, cachedMaqamIndex < Self.maqamIntervals24.count else {
+            return cachedA4Hz * pow(2.0, (noteDouble - 69.0) / 12.0)
+        }
+        let scaleQ = Self.maqamIntervals24[cachedMaqamIndex]
+        let relSemi = ((Int(midiNote) - cachedRootPitchClass) % 12 + 12) % 12
+        let octaveBaseMidi = Int(midiNote) - relSemi
+        let targetQ = Double(relSemi) * 2.0
+        var nearestQ = targetQ
+        var minDist = 999.0
+        for q in scaleQ {
+            let d = abs(q - targetQ)
+            if d < minDist {
+                minDist = d
+                nearestQ = q
+            }
+        }
+        // Apply temperament micro-offset on neutral degrees (odd quarter-tones)
+        var centsOffset = 0.0
+        if Int(round(nearestQ)) % 2 != 0 {
+            switch cachedTemperamentId {
+            case 1: centsOffset = 14.0  // 53-TET Turkish Rast/Uşşak slight elevation (+14c)
+            case 2: centsOffset = -12.0 // Just 3/4-tone slightly lower (-12c)
+            case 3: centsOffset = 50.0  // 12-TET snaps to semitone
+            default: centsOffset = 0.0  // Pure 24-TET Arabic
+            }
+        }
+        let effectiveMidi = Double(octaveBaseMidi) + (nearestQ * 0.5) + (centsOffset / 100.0)
+        return cachedA4Hz * pow(2.0, (effectiveMidi - 69.0) / 12.0)
     }
 
     public override var outputBusses: AUAudioUnitBusArray { outputBusArray }
@@ -107,6 +277,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
             sayr_dsp_destroy(existing)
         }
         kernel = sayr_dsp_create(sr > 8000 ? sr : 48000.0)
+        syncDroneToKernel()
     }
 
     public override func deallocateRenderResources() {
@@ -121,7 +292,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         return { [weak self] _, _, frameCount, _, outputData, realtimeEventListHead, _ in
             guard let self, let k = self.kernel else { return noErr }
 
-            // Handle incoming MIDI / MPE events from DAW host
+            // Handle incoming MIDI / MPE events from DAW host with v38 microtonal Maqam quantization
             var eventPtr = realtimeEventListHead
             while let ev = eventPtr {
                 if ev.pointee.head.eventType == .MIDI {
@@ -130,7 +301,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                     let d1 = midi.data.1
                     let d2 = midi.data.2
                     if status == 0x90 && d2 > 0 {
-                        let hz = self.cachedA4Hz * pow(2.0, (Double(d1) - 69.0) / 12.0)
+                        let hz = self.frequencyForMidiNote(d1)
                         sayr_dsp_enqueue_pluck(k, hz, Double(d2) / 127.0)
                     } else if status == 0xE0 {
                         let val14 = (Int(d2) << 7) | Int(d1)

@@ -363,7 +363,35 @@ if let xxeParsed = MusicXMLImporter.parse(xmlString: xxeXml, fallbackTitle: "Saf
 let hugeXml = String(repeating: " ", count: 10_500_000)
 expect(MusicXMLImporter.parse(xmlString: hugeXml, fallbackTitle: "TooBig", rootQ: 0, maqamId: "rast", iqaId: "maqsum", bpm: 96) == nil, "Oversize MusicXML (>10MB) must be rejected")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 26 Chords, 32 Iqa'at, 40 Tunings), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine), Scala & MusicXML XXE/DoS fuzzing verified.")
+// 10. v35-v38 Pro Input (BiquadHighpass, CoreAudioHAL, Confidence)
+var hpf = BiquadHighpass()
+hpf.configure(cutoffHz: 100.0, sampleRate: 48000.0)
+var lowEnergy: Double = 0
+var highEnergy: Double = 0
+for i in 0..<4096 {
+    let s50 = sin(2.0 * Double.pi * 50.0 * Double(i) / 48000.0)
+    let y50 = hpf.process(s50)
+    if i >= 1024 { lowEnergy += y50 * y50 }
+}
+hpf.reset()
+for i in 0..<4096 {
+    let s440 = sin(2.0 * Double.pi * 440.0 * Double(i) / 48000.0)
+    let y440 = hpf.process(s440)
+    if i >= 1024 { highEnergy += y440 * y440 }
+}
+expect(highEnergy > lowEnergy * 4.0, "BiquadHighpass 100Hz must strongly attenuate 50Hz vs 440Hz")
+
+let inputDevs = CoreAudioHAL.listInputDevices()
+expect(inputDevs.allSatisfy { $0.channelCount > 0 && !$0.name.isEmpty }, "CoreAudioHAL.listInputDevices returned invalid device entry")
+
+let clampedHigh = PitchSample(timestamp: 0, frequencyHz: 440, quarterTone: 138, centsDeviation: 0, noteLabel: "A4", confidence: 1.8)
+let clampedLow = PitchSample(timestamp: 0, frequencyHz: 440, quarterTone: 138, centsDeviation: 0, noteLabel: "A4", confidence: -0.4)
+expect(clampedHigh.confidence == 1.0 && clampedLow.confidence == 0.0, "PitchSample.confidence must clamp to [0, 1]")
+
+let confSample = runYin(benchSine, sampleRate: 48000.0, a4Hz: 440.0)
+expect(confSample != nil && confSample!.confidence > 0.85, "Clean sine YIN confidence must exceed 0.85")
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs (43 Maqamat, 26 Chords, 32 Iqa'at, 40 Tunings), ChordDictionaryEngine + Equivalents, SayrAudioEngine.detectYinPitch (NaN/Inf/Silence/Sine/Confidence), BiquadHighpass, CoreAudioHAL, Scala & MusicXML XXE/DoS fuzzing verified.")
 EOF
 
 swiftc -O \

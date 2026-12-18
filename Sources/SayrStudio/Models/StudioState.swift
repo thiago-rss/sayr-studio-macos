@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreAudio
 import Foundation
 import SwiftUI
 
@@ -487,6 +488,22 @@ public final class StudioState: ObservableObject {
     @Published public var currentIqaStep: Int = 0
     @Published public var micListening: Bool = false
     @Published public var micCaptureLatencyMs: Double = 0.0
+    // v35–v38 Pro Input, Spectrogram, Smart Practice & Cloud Sync
+    @Published public var availableInputDevices: [CoreAudioInputDevice] = []
+    @Published public var selectedInputDeviceID: AudioDeviceID = 0
+    @Published public var micPreprocess: MicInputPreprocessConfig = MicInputPreprocessConfig()
+    @Published public var micInputPeak: Float = 0.0
+    @Published public var micInputRms: Float = 0.0
+    @Published public var micInputClipped: Bool = false
+    @Published public var melographShowSpectrogram: Bool = true
+    @Published public var melographSpectrumHistory: [[Float]] = []
+    @Published public var iqaBpmRampEnabled: Bool = false
+    @Published public var iqaBpmRampStep: Int = 4
+    @Published public var iqaBpmRampEveryCycles: Int = 2
+    @Published public var iqaBpmRampTarget: Int = 140
+    @Published public var iqaBpmRampCycleCounter: Int = 0
+    @Published public var practiceSpeedFactor: Double = 1.0
+    @Published public var lastCloudSyncStatus: String = ""
 
     // Real-time WAV Recording State
     @Published public var isRecording: Bool = false
@@ -567,6 +584,9 @@ public final class StudioState: ObservableObject {
         installQwertyKeyboardMonitor()
         startTelemetryMeterTimer()
 
+        refreshInputDevices()
+        audio.updateMicPreprocess(micPreprocess)
+
         audio.onMicPitch = { [weak self] sample in
             MainActor.assumeIsolated {
                 self?.appendPitchSample(sample)
@@ -577,11 +597,31 @@ public final class StudioState: ObservableObject {
                 self?.micCaptureLatencyMs = latencyMs
             }
         }
+        audio.onMicLevelUpdated = { [weak self] peak, rms, clipped in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.micInputPeak = peak
+                self.micInputRms = rms
+                self.micInputClipped = clipped
+            }
+        }
+        audio.onMicSpectrumUpdated = { [weak self] bands in
+            MainActor.assumeIsolated {
+                guard let self, !self.melographFrozen else { return }
+                self.melographSpectrumHistory.append(bands)
+                if self.melographSpectrumHistory.count > 120 {
+                    self.melographSpectrumHistory.removeFirst(self.melographSpectrumHistory.count - 120)
+                }
+            }
+        }
         audio.onMicError = { [weak self] message in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.micListening = false
                 self.micCaptureLatencyMs = 0.0
+                self.micInputPeak = 0.0
+                self.micInputRms = 0.0
+                self.micInputClipped = false
                 self.whisper(message)
             }
         }
@@ -589,7 +629,12 @@ public final class StudioState: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.micListening = active
-                if !active { self.micCaptureLatencyMs = 0.0 }
+                if !active {
+                    self.micCaptureLatencyMs = 0.0
+                    self.micInputPeak = 0.0
+                    self.micInputRms = 0.0
+                    self.micInputClipped = false
+                }
                 self.whisper(active ? "Microfone YIN de baixa latência ativo" : "Microfone pausado")
             }
         }
@@ -1282,7 +1327,8 @@ public final class StudioState: ObservableObject {
                     self.oudLastPluckedPitchClassQ = pc
                     self.fretLastPluckedPitchClass = (pc / 2) % 12
                 }
-                let ns = UInt64(max(120, step.durMs)) * 1_000_000
+                let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
+                let ns = UInt64((Double(max(120, step.durMs)) / spd) * 1_000_000)
                 try? await Task.sleep(nanoseconds: ns)
             }
             await MainActor.run {
@@ -1375,7 +1421,8 @@ public final class StudioState: ObservableObject {
         whisper("Tocando: \(phrase.title)")
 
         let baseQ = 108 + phrase.rootQ
-        let beatSec = 60.0 / Double(max(40, phrase.bpm))
+        let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
+        let beatSec = (60.0 / Double(max(40, phrase.bpm))) / spd
         previewTask = Task {
             for (idx, item) in phrase.notes.enumerated() {
                 if Task.isCancelled { return }
@@ -2075,7 +2122,8 @@ public final class StudioState: ObservableObject {
     public func playEtude(_ etude: StudyEtude) {
         previewTask?.cancel()
         activeEtude = etude
-        let beatSec = 60.0 / Double(max(48, etude.bpm))
+        let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
+        let beatSec = (60.0 / Double(max(48, etude.bpm))) / spd
         let baseQ = 120 + etude.rootQ
         whisper("Tocando Étude: \(etude.title)")
         previewTask = Task { @MainActor [weak self] in
@@ -2398,7 +2446,8 @@ public final class StudioState: ObservableObject {
         previewTask?.cancel()
         let stepsSnapshot = motifSteps
         let baseQ = 120 + rootQ
-        let beatSec = 60.0 / Double(max(40, bpm))
+        let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
+        let beatSec = (60.0 / Double(max(40, bpm))) / spd
         previewTask = Task {
             for step in stepsSnapshot {
                 if Task.isCancelled { return }
@@ -2572,6 +2621,29 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    public func refreshInputDevices() {
+        availableInputDevices = CoreAudioHAL.listInputDevices()
+        if selectedInputDeviceID != 0 && !availableInputDevices.contains(where: { $0.id == selectedInputDeviceID }) {
+            selectedInputDeviceID = 0
+            audio.setSelectedInputDevice(0)
+        }
+    }
+
+    public func selectInputDevice(_ id: AudioDeviceID) {
+        selectedInputDeviceID = id
+        audio.setSelectedInputDevice(id)
+        let devName = availableInputDevices.first(where: { $0.id == id })?.name ?? "Padrão do Sistema"
+        if micListening {
+            audio.setMicrophoneListening(false) { [weak self] in self?.a4Hz ?? 440.0 }
+            audio.setMicrophoneListening(true) { [weak self] in self?.a4Hz ?? 440.0 }
+        }
+        whisper("Entrada CoreAudio: \(devName)")
+    }
+
+    public func syncMicPreprocess() {
+        audio.updateMicPreprocess(micPreprocess)
+    }
+
     // MARK: - Recording & WAV Export
 
     public func toggleRecording() {
@@ -2630,6 +2702,7 @@ public final class StudioState: ObservableObject {
         currentIqaStep = 0
         iqaChainSlotIndex = 0
         iqaChainRepeatCounter = 0
+        iqaBpmRampCycleCounter = 0
         iqaCountInRemaining = iqaCountInBars * 4
         midi.midiClockOutEnabled = midiClockOutEnabled
         if midiClockOutEnabled { midi.startMidiClock(bpm: bpm) }
@@ -2668,6 +2741,15 @@ public final class StudioState: ObservableObject {
                 }
                 let beatsCount = max(1, self.activeIqaBeats.count)
                 let nextStep = (self.currentIqaStep + 1) % beatsCount
+                if nextStep == 0 && self.iqaBpmRampEnabled && self.bpm < self.iqaBpmRampTarget {
+                    self.iqaBpmRampCycleCounter += 1
+                    if self.iqaBpmRampCycleCounter >= max(1, self.iqaBpmRampEveryCycles) {
+                        self.iqaBpmRampCycleCounter = 0
+                        self.bpm = min(self.iqaBpmRampTarget, self.bpm + max(1, self.iqaBpmRampStep))
+                        self.rescheduleTransportIfRunning()
+                        self.whisper("Auto-BPM: \(self.bpm) BPM")
+                    }
+                }
                 if nextStep == 0 && self.iqaChainEnabled && !self.iqaChainSlots.isEmpty {
                     let curSlot = self.iqaChainSlots[self.iqaChainSlotIndex % self.iqaChainSlots.count]
                     self.iqaChainRepeatCounter += 1
@@ -2896,7 +2978,8 @@ public final class StudioState: ObservableObject {
         guard !measures.isEmpty else { return }
         repertoirePlaying = true
         let baseQ = 120 + piece.rootQ
-        let beatSec = 60.0 / Double(max(44, bpm))
+        let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
+        let beatSec = (60.0 / Double(max(44, bpm))) / spd
         previewTask = Task { @MainActor [weak self] in
             guard let self else { return }
             while !Task.isCancelled && self.repertoirePlaying {
@@ -3050,42 +3133,152 @@ public final class StudioState: ObservableObject {
 
     // MARK: - Native macOS .sayrpack & Scala .scl Open / Save
 
+    public func buildSayrPackDocument() -> SayrPackDocument {
+        SayrPackDocument(
+            schema: "sayrpack/v3",
+            entityId: maqamId,
+            rootQ: rootQ,
+            bpm: bpm,
+            a4Hz: a4Hz,
+            iqaId: iqaId,
+            themeId: paletteId,
+            architectureId: architecture.rawValue,
+            temperamentId: temperament.rawValue,
+            customCentsTable: useCustomCentsMode ? customCentsTable : nil,
+            useCustomCentsMode: useCustomCentsMode,
+            iqaSecondaryId: iqaSecondaryId,
+            iqaSequencerMode: iqaSequencerMode,
+            selectedIRPresetId: selectedIRPresetId,
+            selectedDossierId: selectedDossierId,
+            markdownNote: studyPackNote.isEmpty ? nil : studyPackNote,
+            vibratoRateHz: vibratoRateHz,
+            vibratoDepthCents: vibratoDepthCents,
+            portamentoGlideMs: portamentoGlideMs,
+            compThresholdDb: compThresholdDb,
+            compRatio: compRatio,
+            compMakeupDb: compMakeupDb,
+            iqaRegionalFeelId: iqaRegionalFeel.rawValue,
+            iqaCountInBars: iqaCountInBars,
+            midiMpeRangeSemitones: midiMpeRangeSemitones,
+            fretCount: fretCount,
+            hybridPickAttack: hybridPickAttack,
+            hybridBodyResonance: hybridBodyResonance,
+            scenes: scenes
+        )
+    }
+
+    public func applySayrPackDocument(_ doc: SayrPackDocument, label: String) {
+        if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.entityId }) {
+            maqamId = doc.entityId
+        }
+        rootQ = max(0, min(22, doc.rootQ))
+        bpm = max(40, min(220, doc.bpm))
+        a4Hz = max(415, min(446, doc.a4Hz))
+        if let iqa = doc.iqaId, MicrotonalTheory.iqaPatterns.contains(where: { $0.id == iqa }) {
+            selectIqa(iqa)
+        }
+        if let th = doc.themeId {
+            paletteId = SayrPalette.find(th).id
+        }
+        if let archId = doc.architectureId, let arch = SayrArchitecture(rawValue: archId) {
+            architecture = arch
+        }
+        if let tempId = doc.temperamentId, let t = TemperamentProfile(rawValue: tempId) {
+            temperament = t
+        }
+        if let table = doc.customCentsTable, !table.isEmpty {
+            customCentsTable = table
+        }
+        if let customMode = doc.useCustomCentsMode {
+            useCustomCentsMode = customMode
+        }
+        if let secIqa = doc.iqaSecondaryId {
+            iqaSecondaryId = secIqa
+        }
+        if let seqMode = doc.iqaSequencerMode {
+            iqaSequencerMode = seqMode
+        }
+        if let irId = doc.selectedIRPresetId {
+            let names = ["Estúdio Seco", "Oud Sírio", "Oud Turco", "Sala de Câmara", "Pátio de Pedra"]
+            let irName = (irId >= 0 && irId < names.count) ? names[irId] : "IR #\(irId)"
+            selectIRPreset(irId, name: irName)
+        }
+        if let lesId = doc.selectedDossierId, StudyDossierLibrary.all.contains(where: { $0.id == lesId }) {
+            selectedDossierId = lesId
+        }
+        if let md = doc.markdownNote {
+            studyPackNote = md
+        }
+        if let v = doc.vibratoRateHz { vibratoRateHz = v }
+        if let v = doc.vibratoDepthCents { vibratoDepthCents = v }
+        if let v = doc.portamentoGlideMs { portamentoGlideMs = v }
+        if let v = doc.compThresholdDb { compThresholdDb = v }
+        if let v = doc.compRatio { compRatio = v }
+        if let v = doc.compMakeupDb { compMakeupDb = v }
+        if let feelId = doc.iqaRegionalFeelId, let feel = IqaRegionalFeel(rawValue: feelId) { iqaRegionalFeel = feel }
+        if let ci = doc.iqaCountInBars { iqaCountInBars = max(0, min(2, ci)) }
+        if let mpe = doc.midiMpeRangeSemitones { setMidiMpeRange(mpe) }
+        if let fc = doc.fretCount { fretCount = max(12, min(24, fc)) }
+        if let hpa = doc.hybridPickAttack { hybridPickAttack = max(0, min(1, hpa)) }
+        if let hbr = doc.hybridBodyResonance { hybridBodyResonance = max(0, min(1, hbr)) }
+        if let sc = doc.scenes, !sc.isEmpty { scenes = sc }
+        syncDrone()
+        syncAcousticModel()
+        rescheduleTransportIfRunning()
+        whisper("Pacote \(doc.schema) carregado: \(label)")
+    }
+
+    public func resolveSharedSyncURL() -> URL {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let icloudRoot = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+        let dir: URL
+        if fm.fileExists(atPath: icloudRoot.path) {
+            dir = icloudRoot.appendingPathComponent("Sayr Studio", isDirectory: true)
+        } else {
+            dir = home.appendingPathComponent("Documents/Sayr Studio Sync", isDirectory: true)
+        }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("sayr-studio-sync.sayrpack")
+    }
+
+    public func syncSayrPackToSharedFolder() {
+        let url = resolveSharedSyncURL()
+        let doc = buildSayrPackDocument()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(doc) else {
+            whisper("Falha ao codificar .sayrpack/v3 para sincronização")
+            return
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            let folderTag = url.path.contains("CloudDocs") ? "iCloud Drive" : "Pasta Local"
+            lastCloudSyncStatus = "Sincronizado (\(folderTag))"
+            whisper("Sessão .sayrpack/v3 enviada para \(folderTag)/Sayr Studio")
+        } catch {
+            whisper("Erro ao gravar sincronização: \(error.localizedDescription)")
+        }
+    }
+
+    public func pullSayrPackFromSharedFolder() {
+        let url = resolveSharedSyncURL()
+        guard let data = StudioState.readBoundedData(from: url, maxBytes: 4 * 1024 * 1024),
+              let doc = try? JSONDecoder().decode(SayrPackDocument.self, from: data) else {
+            whisper("Nenhum pacote .sayrpack/v3 encontrado na pasta sincronizada")
+            return
+        }
+        let folderTag = url.path.contains("CloudDocs") ? "iCloud Drive" : "Pasta Local"
+        applySayrPackDocument(doc, label: folderTag)
+        lastCloudSyncStatus = "Restaurado (\(folderTag))"
+    }
+
     public func saveSayrPackPanel() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "sayr-macos-\(maqamId)-\(bpm)bpm.sayrpack"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            let doc = SayrPackDocument(
-                schema: "sayrpack/v3",
-                entityId: maqamId,
-                rootQ: rootQ,
-                bpm: bpm,
-                a4Hz: a4Hz,
-                iqaId: iqaId,
-                themeId: paletteId,
-                architectureId: architecture.rawValue,
-                temperamentId: temperament.rawValue,
-                customCentsTable: useCustomCentsMode ? customCentsTable : nil,
-                useCustomCentsMode: useCustomCentsMode,
-                iqaSecondaryId: iqaSecondaryId,
-                iqaSequencerMode: iqaSequencerMode,
-                selectedIRPresetId: selectedIRPresetId,
-                selectedDossierId: selectedDossierId,
-                markdownNote: studyPackNote.isEmpty ? nil : studyPackNote,
-                vibratoRateHz: vibratoRateHz,
-                vibratoDepthCents: vibratoDepthCents,
-                portamentoGlideMs: portamentoGlideMs,
-                compThresholdDb: compThresholdDb,
-                compRatio: compRatio,
-                compMakeupDb: compMakeupDb,
-                iqaRegionalFeelId: iqaRegionalFeel.rawValue,
-                iqaCountInBars: iqaCountInBars,
-                midiMpeRangeSemitones: midiMpeRangeSemitones,
-                fretCount: fretCount,
-                hybridPickAttack: hybridPickAttack,
-                hybridBodyResonance: hybridBodyResonance,
-                scenes: scenes
-            )
+            let doc = buildSayrPackDocument()
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             if let data = try? encoder.encode(doc) {
@@ -3116,64 +3309,7 @@ public final class StudioState: ObservableObject {
             }
             if let data = StudioState.readBoundedData(from: url, maxBytes: 4 * 1024 * 1024),
                let doc = try? JSONDecoder().decode(SayrPackDocument.self, from: data) {
-                if MicrotonalTheory.maqamat.contains(where: { $0.id == doc.entityId }) {
-                    maqamId = doc.entityId
-                }
-                rootQ = max(0, min(22, doc.rootQ))
-                bpm = max(40, min(220, doc.bpm))
-                a4Hz = max(415, min(446, doc.a4Hz))
-                if let iqa = doc.iqaId, MicrotonalTheory.iqaPatterns.contains(where: { $0.id == iqa }) {
-                    selectIqa(iqa)
-                }
-                if let th = doc.themeId {
-                    paletteId = SayrPalette.find(th).id
-                }
-                if let archId = doc.architectureId, let arch = SayrArchitecture(rawValue: archId) {
-                    architecture = arch
-                }
-                if let tempId = doc.temperamentId, let t = TemperamentProfile(rawValue: tempId) {
-                    temperament = t
-                }
-                if let table = doc.customCentsTable, !table.isEmpty {
-                    customCentsTable = table
-                }
-                if let customMode = doc.useCustomCentsMode {
-                    useCustomCentsMode = customMode
-                }
-                if let secIqa = doc.iqaSecondaryId {
-                    iqaSecondaryId = secIqa
-                }
-                if let seqMode = doc.iqaSequencerMode {
-                    iqaSequencerMode = seqMode
-                }
-                if let irId = doc.selectedIRPresetId {
-                    let names = ["Estúdio Seco", "Oud Sírio", "Oud Turco", "Sala de Câmara", "Pátio de Pedra"]
-                    let irName = (irId >= 0 && irId < names.count) ? names[irId] : "IR #\(irId)"
-                    selectIRPreset(irId, name: irName)
-                }
-                if let lesId = doc.selectedDossierId, StudyDossierLibrary.all.contains(where: { $0.id == lesId }) {
-                    selectedDossierId = lesId
-                }
-                if let md = doc.markdownNote {
-                    studyPackNote = md
-                }
-                if let v = doc.vibratoRateHz { vibratoRateHz = v }
-                if let v = doc.vibratoDepthCents { vibratoDepthCents = v }
-                if let v = doc.portamentoGlideMs { portamentoGlideMs = v }
-                if let v = doc.compThresholdDb { compThresholdDb = v }
-                if let v = doc.compRatio { compRatio = v }
-                if let v = doc.compMakeupDb { compMakeupDb = v }
-                if let feelId = doc.iqaRegionalFeelId, let feel = IqaRegionalFeel(rawValue: feelId) { iqaRegionalFeel = feel }
-                if let ci = doc.iqaCountInBars { iqaCountInBars = max(0, min(2, ci)) }
-                if let mpe = doc.midiMpeRangeSemitones { setMidiMpeRange(mpe) }
-                if let fc = doc.fretCount { fretCount = max(12, min(24, fc)) }
-                if let hpa = doc.hybridPickAttack { hybridPickAttack = max(0, min(1, hpa)) }
-                if let hbr = doc.hybridBodyResonance { hybridBodyResonance = max(0, min(1, hbr)) }
-                if let sc = doc.scenes, !sc.isEmpty { scenes = sc }
-                syncDrone()
-                syncAcousticModel()
-                rescheduleTransportIfRunning()
-                whisper("Pacote \(doc.schema) carregado: \(url.lastPathComponent)")
+                applySayrPackDocument(doc, label: url.lastPathComponent)
             }
         }
     }

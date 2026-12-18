@@ -38,6 +38,11 @@ private struct MicCaptureRingState {
     var analysisInFlight: Bool = false
     var sampleRate: Double = 48000.0
     var hwInputLatencyMs: Double = 5.3
+    // v35–v36: Pre-processing (HPF + Noise Gate + Channel Mode) & 3-frame median filter
+    var preprocess: MicInputPreprocessConfig = MicInputPreprocessConfig()
+    var hpf: BiquadHighpass = BiquadHighpass()
+    var medianWindow: [Double] = []
+    var selectedInputDeviceID: AudioDeviceID? = nil
 
     mutating func reset(sampleRate sr: Double, hwLatencyMs: Double) {
         for i in 0..<ring.count { ring[i] = 0.0 }
@@ -47,6 +52,9 @@ private struct MicCaptureRingState {
         analysisInFlight = false
         sampleRate = sr
         hwInputLatencyMs = hwLatencyMs
+        hpf.configure(cutoffHz: preprocess.hpfCutoffHz, sampleRate: sr)
+        hpf.reset()
+        medianWindow.removeAll(keepingCapacity: true)
     }
 }
 
@@ -70,6 +78,24 @@ public final class SayrAudioEngine {
     public var onMicError: ((String) -> Void)?
     public var onMicStateChanged: ((Bool) -> Void)?
     public var onMicLatencyUpdated: ((Double) -> Void)?
+    public var onMicLevelUpdated: ((Float, Float, Bool) -> Void)?
+    public var onMicSpectrumUpdated: (([Float]) -> Void)?
+
+    public func updateMicPreprocess(_ config: MicInputPreprocessConfig) {
+        micRingLock.withLock { st in
+            let cutoffChanged = abs(st.preprocess.hpfCutoffHz - config.hpfCutoffHz) > 0.5
+            st.preprocess = config
+            if cutoffChanged {
+                st.hpf.configure(cutoffHz: config.hpfCutoffHz, sampleRate: st.sampleRate)
+            }
+        }
+    }
+
+    public func setSelectedInputDevice(_ deviceID: AudioDeviceID?) {
+        micRingLock.withLock { st in
+            st.selectedInputDeviceID = deviceID
+        }
+    }
 
     public init() {
         setupAudioGraph()
@@ -578,13 +604,49 @@ public final class SayrAudioEngine {
         guard qCont.isFinite else { return nil }
         let qNearest = round(qCont)
         let centsDev = (qCont - qNearest) * 50.0
+        let conf = max(0.0, min(1.0, 1.0 - Double(cmndf[bestTau]) / Double(max(0.01, cmndfThreshold))))
         return PitchSample(
             timestamp: Date().timeIntervalSince1970,
             frequencyHz: freq,
             quarterTone: qCont,
             centsDeviation: centsDev,
-            noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(qNearest))
+            noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(qNearest)),
+            confidence: conf
         )
+    }
+
+    /// Lightweight 32-band harmonic magnitude estimator (80 Hz .. 2800 Hz log-spaced) for Melograph Pro spectrogram.
+    private static func computeHarmonicBands(_ samples: [Float], sampleRate sr: Double, bands: Int = 32) -> [Float] {
+        let n = min(samples.count, 512)
+        guard n >= 128, sr >= 8000.0 else { return [Float](repeating: 0.0, count: bands) }
+        let offset = samples.count - n
+        var out = [Float](repeating: 0.0, count: bands)
+        let fMin = 80.0
+        let fMax = min(2800.0, sr * 0.42)
+        let ratio = pow(fMax / fMin, 1.0 / Double(max(1, bands - 1)))
+        let twoPi = 2.0 * Double.pi
+        var maxVal: Float = 1e-5
+        for b in 0..<bands {
+            let freq = fMin * pow(ratio, Double(b))
+            let omega = twoPi * freq / sr
+            let coeff = Float(2.0 * cos(omega))
+            var s1: Float = 0.0
+            var s2: Float = 0.0
+            for i in 0..<n {
+                let s0 = samples[offset + i] + coeff * s1 - s2
+                s2 = s1
+                s1 = s0
+            }
+            let power = max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)
+            let mag = sqrt(power) / Float(n)
+            out[b] = mag
+            if mag > maxVal { maxVal = mag }
+        }
+        let norm = max(0.02, maxVal)
+        for b in 0..<bands {
+            out[b] = min(1.0, out[b] / norm)
+        }
+        return out
     }
 
     public func setMicrophoneListening(_ enabled: Bool, getA4Hz: @escaping () -> Double) {
@@ -627,14 +689,26 @@ public final class SayrAudioEngine {
         }
     }
 
-    /// Pushes real-time hardware samples into the pre-allocated ring buffer and triggers vDSP YIN every 512-frame hop (~10.6 ms).
-    private func ingestRealTimeMicSamples(_ src: UnsafePointer<Float>, frameCount: Int, getA4Hz: @escaping () -> Double) {
+    /// Pushes real-time hardware samples into the pre-allocated ring buffer (with channel routing + HPF) and triggers vDSP YIN every 512-frame hop.
+    private func ingestRealTimeMicSamples(_ ch0: UnsafePointer<Float>, ch1: UnsafePointer<Float>?, frameCount: Int, getA4Hz: @escaping () -> Double) {
         guard frameCount > 0 else { return }
-        let trigger: (shouldAnalyze: Bool, sr: Double, hwLatMs: Double) = micRingLock.withLockUnchecked { st in
+        let trigger: (shouldAnalyze: Bool, sr: Double, hwLatMs: Double, cfg: MicInputPreprocessConfig) = micRingLock.withLockUnchecked { st in
             let ringLen = st.ring.count
             var wp = st.writePos
+            let mode = st.preprocess.channelMode
+            let useHpf = st.preprocess.hpfEnabled
             for i in 0..<frameCount {
-                st.ring[wp] = src[i]
+                let raw: Float
+                switch mode {
+                case .monoCh1:
+                    raw = ch0[i]
+                case .monoCh2:
+                    raw = ch1 != nil ? ch1![i] : ch0[i]
+                case .stereoSum:
+                    raw = ch1 != nil ? 0.5 * (ch0[i] + ch1![i]) : ch0[i]
+                }
+                let filtered: Float = useHpf ? Float(st.hpf.process(Double(raw))) : raw
+                st.ring[wp] = filtered
                 wp += 1
                 if wp >= ringLen { wp = 0 }
             }
@@ -661,31 +735,78 @@ public final class SayrAudioEngine {
                         st.scratch[firstPart + i] = st.ring[i]
                     }
                 }
-                return (true, st.sampleRate, st.hwInputLatencyMs)
+                return (true, st.sampleRate, st.hwInputLatencyMs, st.preprocess)
             }
-            return (false, st.sampleRate, st.hwInputLatencyMs)
+            return (false, st.sampleRate, st.hwInputLatencyMs, st.preprocess)
         }
 
         guard trigger.shouldAnalyze else { return }
         let analysisSR = trigger.sr
         let hwLatMs = trigger.hwLatMs
+        let cfg = trigger.cfg
         micAnalysisQueue.async { [weak self] in
             guard let self else { return }
             let t0 = CFAbsoluteTimeGetCurrent()
             let windowCopy = self.micRingLock.withLock { $0.scratch }
-            let a4 = getA4Hz()
-            let sample = windowCopy.withUnsafeBufferPointer { ptr in
-                Self.detectYinPitch(samples: ptr, sampleRate: analysisSR, a4Hz: a4)
+            var peak: Float = 0.0
+            var sumSq: Float = 0.0
+            windowCopy.withUnsafeBufferPointer { ptr in
+                guard let base = ptr.baseAddress else { return }
+                vDSP_maxmgv(base, 1, &peak, vDSP_Length(ptr.count))
+                vDSP_svesq(base, 1, &sumSq, vDSP_Length(ptr.count))
             }
+            let rms = sqrt(max(0.0, sumSq) / Float(max(1, windowCopy.count)))
+            let clipped = peak >= 0.98
+            let rmsDb = 20.0 * log10(Double(max(1e-6, rms)))
+
+            let spectrumBands = Self.computeHarmonicBands(windowCopy, sampleRate: analysisSR, bands: 32)
+
+            var finalSample: PitchSample? = nil
+            if !cfg.noiseGateEnabled || rmsDb >= cfg.noiseGateThresholdDb {
+                let a4 = getA4Hz()
+                if let rawSample = windowCopy.withUnsafeBufferPointer({ ptr in
+                    Self.detectYinPitch(samples: ptr, sampleRate: analysisSR, a4Hz: a4)
+                }) {
+                    // 3-frame temporal median filter on quarterTone to suppress octave glitches on risha/pick attacks
+                    let smoothedQ: Double = self.micRingLock.withLock { st in
+                        st.medianWindow.append(rawSample.quarterTone)
+                        if st.medianWindow.count > 3 { st.medianWindow.removeFirst() }
+                        if st.medianWindow.count == 3 {
+                            let sorted = st.medianWindow.sorted()
+                            return sorted[1]
+                        }
+                        return rawSample.quarterTone
+                    }
+                    if abs(smoothedQ - rawSample.quarterTone) > 6.0 {
+                        let qNearest = round(smoothedQ)
+                        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: smoothedQ, a4Hz: a4)
+                        finalSample = PitchSample(
+                            timestamp: rawSample.timestamp,
+                            frequencyHz: hz,
+                            quarterTone: smoothedQ,
+                            centsDeviation: (smoothedQ - qNearest) * 50.0,
+                            noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(qNearest)),
+                            confidence: rawSample.confidence * 0.85
+                        )
+                    } else {
+                        finalSample = rawSample
+                    }
+                }
+            } else {
+                self.micRingLock.withLock { $0.medianWindow.removeAll(keepingCapacity: true) }
+            }
+
             let computeMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
             let hopMs = (Double(MicCaptureRingState.hopSize) / max(8000.0, analysisSR)) * 1000.0
             let totalEstMs = hwLatMs + hopMs + computeMs
             self.micRingLock.withLock { $0.analysisInFlight = false }
 
-            if let sample {
-                DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                self?.onMicLevelUpdated?(peak, rms, clipped)
+                self?.onMicSpectrumUpdated?(spectrumBands)
+                if let finalSample {
                     self?.onMicLatencyUpdated?(totalEstMs)
-                    self?.onMicPitch?(sample)
+                    self?.onMicPitch?(finalSample)
                 }
             }
         }
@@ -698,13 +819,28 @@ public final class SayrAudioEngine {
             return
         }
 
-        // Request low-latency 256-frame hardware I/O buffer (~5.3 ms @ 48 kHz) on default CoreAudio input device.
-        let hwInput = CoreAudioHAL.setInputBufferFrames(256)
+        let chosenDevID = micRingLock.withLock { $0.selectedInputDeviceID }
+
+        // Request low-latency 256-frame hardware I/O buffer (~5.3 ms @ 48 kHz) on selected CoreAudio input device.
+        let hwInput = CoreAudioHAL.setInputBufferFrames(256, deviceID: chosenDevID)
 
         // Dedicated AVAudioEngine for microphone input prevents mutating the running playback graph
         // and eliminates AVFAudio sample-rate/channel mismatch NSExceptions on Bluetooth/DAC devices.
         let captureEngine = AVAudioEngine()
         let inputNode = captureEngine.inputNode
+
+        // v35: Bind explicit CoreAudio Input Device when selected by user
+        if var devID = chosenDevID, devID != kAudioObjectUnknown, let au = inputNode.audioUnit {
+            _ = AudioUnitSetProperty(
+                au,
+                kAudioOutputUnitProperty_CurrentDevice,
+                kAudioUnitScope_Global,
+                0,
+                &devID,
+                UInt32(MemoryLayout<AudioDeviceID>.size)
+            )
+        }
+
         let hwFormat = inputNode.inputFormat(forBus: 0)
         guard hwFormat.sampleRate >= 8000.0, hwFormat.sampleRate <= 384000.0, hwFormat.channelCount > 0 else {
             micLock.unlock()
@@ -726,8 +862,9 @@ public final class SayrAudioEngine {
             guard let self, frameCount > 0 else { return noErr }
             let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: audioBufferList))
             guard let firstBuf = abl.first, let rawData = firstBuf.mData else { return noErr }
-            let floatPtr = rawData.assumingMemoryBound(to: Float.self)
-            self.ingestRealTimeMicSamples(floatPtr, frameCount: Int(frameCount), getA4Hz: getA4Hz)
+            let ch0 = UnsafePointer(rawData.assumingMemoryBound(to: Float.self))
+            let ch1: UnsafePointer<Float>? = abl.count > 1 ? abl[1].mData.map { UnsafePointer($0.assumingMemoryBound(to: Float.self)) } : nil
+            self.ingestRealTimeMicSamples(ch0, ch1: ch1, frameCount: Int(frameCount), getA4Hz: getA4Hz)
             return noErr
         }
 
@@ -753,9 +890,11 @@ public final class SayrAudioEngine {
         // Safe fallback if a virtual/aggregate input device rejects direct AVAudioSinkNode graph start
         if !started {
             inputNode.installTap(onBus: 0, bufferSize: 512, format: nil) { [weak self] buffer, _ in
-                guard let self, let ch = buffer.floatChannelData?[0] else { return }
+                guard let self, let channelData = buffer.floatChannelData else { return }
+                let ch0 = UnsafePointer(channelData[0])
+                let ch1: UnsafePointer<Float>? = buffer.format.channelCount > 1 ? UnsafePointer(channelData[1]) : nil
                 let count = Int(buffer.frameLength)
-                self.ingestRealTimeMicSamples(ch, frameCount: count, getA4Hz: getA4Hz)
+                self.ingestRealTimeMicSamples(ch0, ch1: ch1, frameCount: count, getA4Hz: getA4Hz)
             }
             captureEngine.prepare()
             do {

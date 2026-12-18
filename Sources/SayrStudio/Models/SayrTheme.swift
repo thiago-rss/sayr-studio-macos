@@ -85,6 +85,120 @@ public enum SayrArchitecture: String, CaseIterable, Identifiable, Codable {
         case .fluid: return .serif
         }
     }
+
+    public var popoverRadius: CGFloat {
+        switch self {
+        case .fluid: return 24
+        case .faceted: return 8
+        case .editorial: return 14
+        case .monolith: return 5
+        }
+    }
+
+    public var badgeRadius: CGFloat {
+        switch self {
+        case .fluid: return 999
+        case .faceted: return 4
+        case .editorial: return 8
+        case .monolith: return 3
+        }
+    }
+
+    public var borderWidth: CGFloat {
+        switch self {
+        case .monolith: return 1.25
+        case .faceted: return 1.15
+        case .editorial: return 1.0
+        case .fluid: return 0.9
+        }
+    }
+
+    public var accentBarWidth: CGFloat {
+        switch self {
+        case .monolith: return 3.0
+        case .editorial: return 2.0
+        case .faceted: return 2.0
+        case .fluid: return 0.0
+        }
+    }
+}
+
+// MARK: - Celestial Smoke & Mirrors Elevated Glass Card Modifier (Frente 2)
+
+public struct SayrElevatedGlassCardModifier: ViewModifier {
+    let palette: SayrPalette
+    let arch: SayrArchitecture
+    let accent: Color
+    let isHighlighted: Bool
+    let cornerOverride: CGFloat?
+
+    public func body(content: Content) -> some View {
+        let radius = cornerOverride ?? arch.cardRadius
+        let baseShape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(
+                ZStack {
+                    baseShape
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    isHighlighted ? accent.opacity(palette.isLight ? 0.14 : 0.19) : palette.elevated.opacity(palette.isLight ? 0.92 : 0.78),
+                                    isHighlighted ? accent.opacity(palette.isLight ? 0.06 : 0.09) : palette.panel.opacity(palette.isLight ? 0.88 : 0.66)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    baseShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    isHighlighted ? accent.opacity(0.72) : palette.specularStrong.opacity(palette.isLight ? 0.75 : 0.42),
+                                    isHighlighted ? accent.opacity(0.28) : palette.line
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: isHighlighted ? max(1.2, arch.borderWidth) : arch.borderWidth
+                        )
+                    if arch.accentBarWidth > 0 && isHighlighted {
+                        HStack(spacing: 0) {
+                            Rectangle()
+                                .fill(accent)
+                                .frame(width: arch.accentBarWidth)
+                            Spacer(minLength: 0)
+                        }
+                        .clipShape(baseShape)
+                    }
+                }
+            )
+            .clipShape(baseShape)
+            .shadow(
+                color: isHighlighted ? accent.opacity(palette.isLight ? 0.16 : 0.22) : palette.stageShadow.opacity(palette.isLight ? 0.22 : 0.35),
+                radius: isHighlighted ? 10 : 5,
+                y: isHighlighted ? 4 : 2
+            )
+    }
+}
+
+public extension View {
+    func sayrElevatedGlassCard(
+        palette: SayrPalette,
+        arch: SayrArchitecture,
+        accent: Color? = nil,
+        isHighlighted: Bool = false,
+        cornerOverride: CGFloat? = nil
+    ) -> some View {
+        modifier(
+            SayrElevatedGlassCardModifier(
+                palette: palette,
+                arch: arch,
+                accent: accent ?? palette.brass,
+                isHighlighted: isHighlighted,
+                cornerOverride: cornerOverride
+            )
+        )
+    }
 }
 
 // MARK: - 16 Cultural Geometric Motifs (4 Canonical Families from sayrInstrumentarium.css)
