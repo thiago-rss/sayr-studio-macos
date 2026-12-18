@@ -1557,8 +1557,8 @@ struct FretLabPortalView: View {
         }
     }
 
-    /// Real-guitar inspired fretboard inlays, scaled proportionally to real fret width and neck height,
-    /// with mother-of-pearl / abalone iridescent gradients and dark beveled socket borders.
+    /// Original luthier-inspired fretboard inlays aligned with Sayr Studio's aesthetic (zero third-party trademarks),
+    /// scaled proportionally to real fret width and neck height with mother-of-pearl / brass gradients and dark sockets.
     private func drawFretInlays(
         ctx: inout GraphicsContext,
         style: FretInlayStyle,
@@ -1570,9 +1570,8 @@ struct FretLabPortalView: View {
     ) {
         guard style != .none else { return }
 
-        // Continuous Vine / Tree of Life (Ibanez JEM) spans the entire fingerboard
-        if style == .treeOfLife {
-            drawTreeOfLifeInlay(ctx: &ctx, fretCount: fretCount, inlayFrets: inlayFrets, stringCount: stringCount, luth: luth, palette: p)
+        if style == .continuousFiligree {
+            drawContinuousFiligreeInlay(ctx: &ctx, fretCount: fretCount, inlayFrets: inlayFrets, stringCount: stringCount, luth: luth, palette: p)
             return
         }
 
@@ -1586,85 +1585,80 @@ struct FretLabPortalView: View {
 
             let pearlGrad = GraphicsContext.Shading.linearGradient(
                 Gradient(colors: [
-                    Color.white.opacity(0.62),
-                    luth.sadaf.opacity(0.54),
-                    p.brass.opacity(isOctave ? 0.44 : 0.28),
-                    luth.sadaf.opacity(0.58)
+                    Color.white.opacity(0.64),
+                    luth.sadaf.opacity(0.56),
+                    p.brass.opacity(isOctave ? 0.46 : 0.30),
+                    luth.sadaf.opacity(0.60)
                 ]),
                 startPoint: CGPoint(x: cx - fretW * 0.35, y: vCenterY - hh * 0.65),
                 endPoint: CGPoint(x: cx + fretW * 0.35, y: vCenterY + hh * 0.65)
             )
-            let socketStroke = Color.black.opacity(0.52)
-            let rimHighlight = Color.white.opacity(0.32)
+            let socketStroke = Color.black.opacity(0.54)
+            let rimHighlight = Color.white.opacity(0.34)
 
             switch style {
-            case .trapezoids:
-                // Classic Gibson Les Paul Standard crown/trapezoid inlay
-                let halfW = min(fretW * 0.28, 16.0)
-                let topHalfH = hh * (isOctave ? 0.72 : 0.66)
-                let botHalfH = hh * (isOctave ? 0.60 : 0.54)
-                var trap = Path()
-                trap.move(to: CGPoint(x: cx - halfW, y: vCenterY - topHalfH))
-                trap.addLine(to: CGPoint(x: cx + halfW, y: vCenterY - botHalfH))
-                trap.addLine(to: CGPoint(x: cx + halfW, y: vCenterY + botHalfH))
-                trap.addLine(to: CGPoint(x: cx - halfW, y: vCenterY + topHalfH))
-                trap.closeSubpath()
-                ctx.fill(trap, with: pearlGrad)
-                ctx.stroke(trap, with: .color(socketStroke), lineWidth: 1.1)
-                ctx.stroke(trap, with: .color(rimHighlight), lineWidth: 0.5)
+            case .crownTrapezoids:
+                // Coroa Trapezoidal autoral com concavidade sutil nas extremidades e filete interno
+                let halfW = min(fretW * 0.30, 16.5)
+                let leftH = hh * (isOctave ? 0.74 : 0.66)
+                let rightH = hh * (isOctave ? 0.58 : 0.52)
+                var crown = Path()
+                crown.move(to: CGPoint(x: cx - halfW, y: vCenterY - leftH))
+                crown.addQuadCurve(to: CGPoint(x: cx + halfW, y: vCenterY - rightH), control: CGPoint(x: cx, y: vCenterY - (leftH + rightH) * 0.46))
+                crown.addLine(to: CGPoint(x: cx + halfW, y: vCenterY + rightH))
+                crown.addQuadCurve(to: CGPoint(x: cx - halfW, y: vCenterY + leftH), control: CGPoint(x: cx, y: vCenterY + (leftH + rightH) * 0.46))
+                crown.closeSubpath()
+                ctx.fill(crown, with: pearlGrad)
+                ctx.stroke(crown, with: .color(socketStroke), lineWidth: 1.15)
+                ctx.stroke(crown, with: .color(rimHighlight), lineWidth: 0.55)
+                if isOctave {
+                    let gem = Path(ellipseIn: CGRect(x: cx - 3.2, y: vCenterY - 3.2, width: 6.4, height: 6.4))
+                    ctx.fill(gem, with: .color(p.brass.opacity(0.75)))
+                }
 
-            case .blocks:
-                // Classic Gibson Les Paul Custom / Archtop Jazz full rectangular pearloid blocks
-                let w = min(fretW * 0.58, 30.0)
-                let h = hh * (isOctave ? 1.52 : 1.44)
+            case .marquetryBlocks:
+                // Blocos de Marchetaria com moldura dupla e filete interno em latão
+                let w = min(fretW * 0.56, 29.0)
+                let h = hh * (isOctave ? 1.50 : 1.40)
                 let rect = CGRect(x: cx - w * 0.5, y: vCenterY - h * 0.5, width: w, height: h)
-                let path = Path(roundedRect: rect, cornerRadius: 1.8)
-                ctx.fill(path, with: pearlGrad)
-                ctx.stroke(path, with: .color(socketStroke), lineWidth: 1.2)
-                ctx.stroke(Path(roundedRect: rect.insetBy(dx: 1.2, dy: 1.2), cornerRadius: 1.2), with: .color(rimHighlight), lineWidth: 0.55)
+                let outer = Path(roundedRect: rect, cornerRadius: 2.0)
+                ctx.fill(outer, with: pearlGrad)
+                ctx.stroke(outer, with: .color(socketStroke), lineWidth: 1.2)
+                let inner = rect.insetBy(dx: min(3.2, w * 0.16), dy: 3.6)
+                if inner.width > 3 && inner.height > 6 {
+                    ctx.stroke(Path(roundedRect: inner, cornerRadius: 1.0), with: .color(p.brass.opacity(0.65)), lineWidth: 0.85)
+                }
 
-            case .sharkfins:
-                // Iconic Jackson / Ibanez diagonal sharkfin wedge
-                let xLeft = cx - fretW * 0.34
-                let xRight = cx + fretW * 0.34
-                let yTop = vCenterY - hh * 0.74
-                let yBot = vCenterY + hh * 0.74
-                var fin = Path()
-                fin.move(to: CGPoint(x: xLeft, y: yBot))
-                fin.addLine(to: CGPoint(x: xRight, y: yBot))
-                fin.addLine(to: CGPoint(x: xRight, y: yTop))
-                fin.addQuadCurve(to: CGPoint(x: xLeft, y: yBot), control: CGPoint(x: cx + fretW * 0.04, y: vCenterY - hh * 0.05))
-                fin.closeSubpath()
-                ctx.fill(fin, with: pearlGrad)
-                ctx.stroke(fin, with: .color(socketStroke), lineWidth: 1.1)
-                ctx.stroke(fin, with: .color(rimHighlight), lineWidth: 0.5)
+            case .obliqueArrows:
+                // Flechas Oblíquas autorais (corte diagonal com bisel geométrico direcional)
+                let xL = cx - fretW * 0.34
+                let xR = cx + fretW * 0.34
+                let yT = vCenterY - hh * 0.72
+                let yB = vCenterY + hh * 0.72
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: xL, y: yB))
+                arrow.addLine(to: CGPoint(x: cx + fretW * 0.12, y: yB))
+                arrow.addLine(to: CGPoint(x: xR, y: vCenterY - hh * 0.10))
+                arrow.addLine(to: CGPoint(x: xR, y: yT))
+                arrow.addLine(to: CGPoint(x: cx - fretW * 0.04, y: vCenterY - hh * 0.12))
+                arrow.closeSubpath()
+                ctx.fill(arrow, with: pearlGrad)
+                ctx.stroke(arrow, with: .color(socketStroke), lineWidth: 1.1)
+                ctx.stroke(arrow, with: .color(rimHighlight), lineWidth: 0.5)
 
-            case .birds:
-                // PRS Birds in Flight — distinct aerodynamic bird silhouette per fret
-                let birdPath = prsBirdSilhouette(fret: dotFret, cx: cx, cy: vCenterY, spanW: min(fretW * 0.72, 34.0), spanH: hh * 1.18)
-                let abaloneGrad = GraphicsContext.Shading.linearGradient(
-                    Gradient(colors: [
-                        Color(hex: 0xC8F4EC).opacity(0.62),
-                        luth.sadaf.opacity(0.62),
-                        p.micro.opacity(0.46),
-                        p.brass.opacity(0.45)
-                    ]),
-                    startPoint: CGPoint(x: cx - fretW * 0.35, y: vCenterY - hh * 0.6),
-                    endPoint: CGPoint(x: cx + fretW * 0.35, y: vCenterY + hh * 0.6)
-                )
-                ctx.fill(birdPath, with: abaloneGrad)
-                ctx.stroke(birdPath, with: .color(socketStroke), lineWidth: 1.0)
-                ctx.stroke(birdPath, with: .color(rimHighlight), lineWidth: 0.45)
+            case .constellation:
+                // Constelação Sayr — astrolábio de 4/8 pontas e anéis orbitais por casa
+                drawConstellationInlay(ctx: &ctx, fret: dotFret, cx: cx, cy: vCenterY, fretW: fretW, hh: hh, isOctave: isOctave, luth: luth, palette: p)
 
-            case .splitBlocks:
-                // Gibson / ESP Split Flag / Split Parallelogram blocks
+            case .splitFlags:
+                // Bandeiras Bipartidas espelhadas com filete central luminoso
                 let w = min(fretW * 0.48, 24.0)
-                let blockH = hh * 0.58
-                let gap = hh * 0.14
+                let blockH = hh * 0.56
+                let gap = hh * 0.16
                 for sign in [-1.0, 1.0] as [CGFloat] {
                     let yStart = vCenterY + sign * gap
                     let yEnd = vCenterY + sign * (gap + blockH)
-                    let skew: CGFloat = sign * min(fretW * 0.10, 4.0)
+                    let skew: CGFloat = sign * min(fretW * 0.11, 4.2)
                     var flag = Path()
                     flag.move(to: CGPoint(x: cx - w * 0.5 + skew, y: yStart))
                     flag.addLine(to: CGPoint(x: cx + w * 0.5 + skew, y: yStart))
@@ -1674,9 +1668,13 @@ struct FretLabPortalView: View {
                     ctx.fill(flag, with: pearlGrad)
                     ctx.stroke(flag, with: .color(socketStroke), lineWidth: 1.0)
                 }
+                var centerLine = Path()
+                centerLine.move(to: CGPoint(x: cx - w * 0.36, y: vCenterY))
+                centerLine.addLine(to: CGPoint(x: cx + w * 0.36, y: vCenterY))
+                ctx.stroke(centerLine, with: .color(p.brass.opacity(0.60)), lineWidth: 1.0)
 
-            case .offsetDots:
-                // Modern Bass-Side Offset Dots
+            case .bassOffsetDots:
+                // Pontos Marginais deslocados rente à borda dos bordões com anel fino de latão
                 let r: CGFloat = dotFret >= 19 ? 4.4 : (dotFret >= 15 ? 5.0 : 5.8)
                 if isOctave {
                     let pts = [
@@ -1686,38 +1684,89 @@ struct FretLabPortalView: View {
                     for pt in pts {
                         let c = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
                         ctx.fill(c, with: pearlGrad)
-                        ctx.stroke(c, with: .color(socketStroke), lineWidth: 0.9)
+                        ctx.stroke(c, with: .color(p.brass.opacity(0.55)), lineWidth: 0.95)
                     }
                 } else {
                     let pt = CGPoint(x: cx, y: vCenterY - hh * 0.58)
                     let c = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2))
                     ctx.fill(c, with: pearlGrad)
-                    ctx.stroke(c, with: .color(socketStroke), lineWidth: 0.9)
+                    ctx.stroke(c, with: .color(p.brass.opacity(0.45)), lineWidth: 0.9)
                 }
 
-            case .classicDots:
-                // Vintage Strat / Tele centered pearloid dots
+            case .motherOfPearlDots:
+                // Pontos Clássicos centrais em madrepérola com encaixe chanfrado
                 let r: CGFloat = dotFret >= 19 ? 4.6 : (dotFret >= 15 ? 5.4 : 6.2)
                 if isOctave {
                     let off = hh * 0.44
                     for dy in [-off, off] {
                         let c = Path(ellipseIn: CGRect(x: cx - r, y: vCenterY + dy - r, width: r * 2, height: r * 2))
                         ctx.fill(c, with: pearlGrad)
-                        ctx.stroke(c, with: .color(socketStroke), lineWidth: 0.9)
+                        ctx.stroke(c, with: .color(socketStroke), lineWidth: 0.95)
                     }
                 } else {
                     let c = Path(ellipseIn: CGRect(x: cx - r, y: vCenterY - r, width: r * 2, height: r * 2))
                     ctx.fill(c, with: pearlGrad)
-                    ctx.stroke(c, with: .color(socketStroke), lineWidth: 0.9)
+                    ctx.stroke(c, with: .color(socketStroke), lineWidth: 0.95)
                 }
 
-            case .treeOfLife, .none:
+            case .continuousFiligree, .none:
                 break
             }
         }
     }
 
-    private func drawTreeOfLifeInlay(
+    private func drawConstellationInlay(
+        ctx: inout GraphicsContext,
+        fret: Int,
+        cx: CGFloat,
+        cy: CGFloat,
+        fretW: CGFloat,
+        hh: CGFloat,
+        isOctave: Bool,
+        luth: LuthierColors,
+        palette p: SayrPalette
+    ) {
+        let baseR = min(fretW * 0.34, hh * 0.56, 17.0)
+        if isOctave {
+            // Oitava (12/24): Anel orbital duplo + estrela de 8 pontas em madrepérola e latão
+            let orbitR = min(fretW * 0.38, hh * 0.62, 19.0)
+            let orbit = Path(ellipseIn: CGRect(x: cx - orbitR, y: cy - orbitR, width: orbitR * 2, height: orbitR * 2))
+            ctx.stroke(orbit, with: .color(p.brass.opacity(0.68)), lineWidth: 1.2)
+            let star = starPath(center: CGPoint(x: cx, y: cy), points: 8, outerR: orbitR * 0.88, innerR: orbitR * 0.34)
+            ctx.fill(star, with: .color(luth.sadaf.opacity(0.64)))
+            ctx.stroke(star, with: .color(Color.black.opacity(0.48)), lineWidth: 0.9)
+            let core = Path(ellipseIn: CGRect(x: cx - 3.2, y: cy - 3.2, width: 6.4, height: 6.4))
+            ctx.fill(core, with: .color(p.brass.opacity(0.85)))
+        } else {
+            // Casas ímpares: estrela de 4 pontas + satélites orbitais que progridem ao longo do braço
+            let star = starPath(center: CGPoint(x: cx, y: cy), points: 4, outerR: baseR, innerR: baseR * 0.32)
+            ctx.fill(star, with: .color(luth.sadaf.opacity(0.58)))
+            ctx.stroke(star, with: .color(Color.black.opacity(0.45)), lineWidth: 0.9)
+            let arcR = baseR * 0.78
+            let satAngle: Double = (fret % 4 == 1) ? -.pi * 0.25 : .pi * 0.25
+            let sx = cx + CGFloat(cos(satAngle)) * arcR * 1.1
+            let sy = cy + CGFloat(sin(satAngle)) * arcR * 1.1
+            ctx.fill(Path(ellipseIn: CGRect(x: sx - 2.3, y: sy - 2.3, width: 4.6, height: 4.6)), with: .color(p.brass.opacity(0.75)))
+            var arc = Path()
+            arc.addArc(center: CGPoint(x: cx, y: cy), radius: arcR, startAngle: .radians(satAngle - 0.9), endAngle: .radians(satAngle + 0.9), clockwise: false)
+            ctx.stroke(arc, with: .color(p.brass.opacity(0.46)), lineWidth: 0.85)
+        }
+    }
+
+    private func starPath(center: CGPoint, points: Int, outerR: CGFloat, innerR: CGFloat) -> Path {
+        var path = Path()
+        let total = points * 2
+        for k in 0..<total {
+            let ang = Double(k) * .pi / Double(points) - .pi * 0.5
+            let r = (k % 2 == 0) ? outerR : innerR
+            let pt = CGPoint(x: center.x + CGFloat(cos(ang)) * r, y: center.y + CGFloat(sin(ang)) * r)
+            if k == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    private func drawContinuousFiligreeInlay(
         ctx: inout GraphicsContext,
         fretCount: Int,
         inlayFrets: [Int],
@@ -1728,99 +1777,44 @@ struct FretLabPortalView: View {
         let startX = vFretCenterX(1)
         let endX = vFretCenterX(fretCount)
         let steps = max(24, fretCount * 4)
-        var vine = Path()
+        var stem = Path()
         for i in 0...steps {
             let t = CGFloat(i) / CGFloat(steps)
             let x = startX + (endX - startX) * t
             let hh = vHalfH(atX: x, stringCount: stringCount)
-            let y = vCenterY + sin(t * .pi * 5.0) * (hh * 0.34)
-            if i == 0 { vine.move(to: CGPoint(x: x, y: y)) }
-            else { vine.addLine(to: CGPoint(x: x, y: y)) }
+            let y = vCenterY + sin(t * .pi * 4.5) * (hh * 0.30)
+            if i == 0 { stem.move(to: CGPoint(x: x, y: y)) }
+            else { stem.addLine(to: CGPoint(x: x, y: y)) }
         }
-        ctx.stroke(vine, with: .color(Color.black.opacity(0.45)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-        ctx.stroke(vine, with: .color(luth.sadaf.opacity(0.55)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        ctx.stroke(stem, with: .color(Color.black.opacity(0.46)), style: StrokeStyle(lineWidth: 3.0, lineCap: .round))
+        ctx.stroke(stem, with: .color(p.brass.opacity(0.58)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
 
         for f in inlayFrets {
             let cx = vFretCenterX(f)
             let fretW = max(8.0, vFretX(f) - vFretX(f - 1))
             let hh = vHalfH(atX: cx, stringCount: stringCount)
             let t = (cx - startX) / max(1, endX - startX)
-            let vy = vCenterY + sin(t * .pi * 5.0) * (hh * 0.34)
-            let leafL = min(fretW * 0.42, 16.0)
-            let leafW = min(hh * 0.28, 8.5)
+            let vy = vCenterY + sin(t * .pi * 4.5) * (hh * 0.30)
             let isOctave = (f == 12 || f == 24)
+            let r = min(fretW * 0.30, hh * 0.34, isOctave ? 13.0 : 9.5)
 
+            // Losangos de madrepérola simétricos irradiando do fio de latão
             for dir in [-1.0, 1.0] as [CGFloat] {
-                var leaf = Path()
-                leaf.move(to: CGPoint(x: cx, y: vy))
-                leaf.addQuadCurve(
-                    to: CGPoint(x: cx + dir * leafL * 0.8, y: vy - dir * leafW * 1.5),
-                    control: CGPoint(x: cx + dir * leafL * 0.85, y: vy - dir * leafW * 0.25)
-                )
-                leaf.addQuadCurve(
-                    to: CGPoint(x: cx, y: vy),
-                    control: CGPoint(x: cx + dir * leafL * 0.1, y: vy - dir * leafW * 1.2)
-                )
-                ctx.fill(leaf, with: .color(isOctave ? p.brass.opacity(0.52) : Color(hex: 0xA8E8D8).opacity(0.52)))
-                ctx.stroke(leaf, with: .color(Color.black.opacity(0.42)), lineWidth: 0.7)
+                var diamond = Path()
+                diamond.move(to: CGPoint(x: cx, y: vy))
+                diamond.addLine(to: CGPoint(x: cx + dir * r * 0.65, y: vy - dir * r * 0.35))
+                diamond.addLine(to: CGPoint(x: cx + dir * r * 0.95, y: vy - dir * r * 1.15))
+                diamond.addLine(to: CGPoint(x: cx + dir * r * 0.18, y: vy - dir * r * 0.78))
+                diamond.closeSubpath()
+                ctx.fill(diamond, with: .color(isOctave ? p.brass.opacity(0.62) : luth.sadaf.opacity(0.56)))
+                ctx.stroke(diamond, with: .color(Color.black.opacity(0.42)), lineWidth: 0.75)
             }
             if isOctave {
-                let blossom = Path(ellipseIn: CGRect(x: cx - 4.2, y: vy - 4.2, width: 8.4, height: 8.4))
-                ctx.fill(blossom, with: .color(luth.sadaf.opacity(0.74)))
-                ctx.stroke(blossom, with: .color(p.brass.opacity(0.75)), lineWidth: 0.9)
+                let rosette = starPath(center: CGPoint(x: cx, y: vy), points: 8, outerR: r * 0.95, innerR: r * 0.42)
+                ctx.fill(rosette, with: .color(luth.sadaf.opacity(0.76)))
+                ctx.stroke(rosette, with: .color(p.brass.opacity(0.85)), lineWidth: 0.9)
             }
         }
-    }
-
-    private func prsBirdSilhouette(fret: Int, cx: CGFloat, cy: CGFloat, spanW: CGFloat, spanH: CGFloat) -> Path {
-        let w = spanW * 0.5
-        let h = spanH * 0.48
-        var path = Path()
-        switch fret {
-        case 3, 15:
-            path.move(to: CGPoint(x: cx - w, y: cy - h * 0.15))
-            path.addQuadCurve(to: CGPoint(x: cx + w * 0.15, y: cy - h * 0.92), control: CGPoint(x: cx - w * 0.2, y: cy - h * 0.65))
-            path.addLine(to: CGPoint(x: cx + w * 0.32, y: cy - h * 0.18))
-            path.addLine(to: CGPoint(x: cx + w * 0.95, y: cy))
-            path.addLine(to: CGPoint(x: cx + w * 0.22, y: cy + h * 0.20))
-            path.addLine(to: CGPoint(x: cx + w * 0.08, y: cy + h * 0.92))
-            path.addQuadCurve(to: CGPoint(x: cx - w, y: cy - h * 0.15), control: CGPoint(x: cx - w * 0.35, y: cy + h * 0.55))
-        case 5, 17:
-            path.move(to: CGPoint(x: cx - w * 0.95, y: cy + h * 0.25))
-            path.addQuadCurve(to: CGPoint(x: cx - w * 0.1, y: cy - h * 0.95), control: CGPoint(x: cx - w * 0.65, y: cy - h * 0.55))
-            path.addLine(to: CGPoint(x: cx + w * 0.28, y: cy - h * 0.12))
-            path.addLine(to: CGPoint(x: cx + w, y: cy - h * 0.25))
-            path.addLine(to: CGPoint(x: cx + w * 0.42, y: cy + h * 0.22))
-            path.addLine(to: CGPoint(x: cx - w * 0.05, y: cy + h * 0.88))
-            path.addQuadCurve(to: CGPoint(x: cx - w * 0.95, y: cy + h * 0.25), control: CGPoint(x: cx - w * 0.45, y: cy + h * 0.45))
-        case 7, 19:
-            path.move(to: CGPoint(x: cx - w * 0.85, y: cy))
-            path.addLine(to: CGPoint(x: cx - w * 0.15, y: cy - h * 0.22))
-            path.addLine(to: CGPoint(x: cx + w * 0.12, y: cy - h * 0.95))
-            path.addLine(to: CGPoint(x: cx + w * 0.45, y: cy - h * 0.20))
-            path.addLine(to: CGPoint(x: cx + w * 0.98, y: cy - h * 0.05))
-            path.addLine(to: CGPoint(x: cx + w * 0.35, y: cy + h * 0.26))
-            path.addLine(to: CGPoint(x: cx - w * 0.18, y: cy + h * 0.85))
-            path.addLine(to: CGPoint(x: cx - w * 0.32, y: cy + h * 0.18))
-        case 12, 24:
-            path.move(to: CGPoint(x: cx - w * 0.95, y: cy - h * 0.35))
-            path.addQuadCurve(to: CGPoint(x: cx, y: cy - h), control: CGPoint(x: cx - w * 0.45, y: cy - h * 0.95))
-            path.addQuadCurve(to: CGPoint(x: cx + w * 0.95, y: cy - h * 0.35), control: CGPoint(x: cx + w * 0.45, y: cy - h * 0.95))
-            path.addLine(to: CGPoint(x: cx + w * 0.38, y: cy))
-            path.addLine(to: CGPoint(x: cx + w * 0.82, y: cy + h * 0.55))
-            path.addQuadCurve(to: CGPoint(x: cx, y: cy + h * 0.95), control: CGPoint(x: cx + w * 0.35, y: cy + h * 0.92))
-            path.addQuadCurve(to: CGPoint(x: cx - w * 0.82, y: cy + h * 0.55), control: CGPoint(x: cx - w * 0.35, y: cy + h * 0.92))
-            path.addLine(to: CGPoint(x: cx - w * 0.38, y: cy))
-        default:
-            path.move(to: CGPoint(x: cx - w * 0.92, y: cy + h * 0.1))
-            path.addLine(to: CGPoint(x: cx - w * 0.12, y: cy - h * 0.88))
-            path.addLine(to: CGPoint(x: cx + w * 0.18, y: cy - h * 0.12))
-            path.addLine(to: CGPoint(x: cx + w * 0.95, y: cy + h * 0.12))
-            path.addLine(to: CGPoint(x: cx + w * 0.18, y: cy + h * 0.25))
-            path.addLine(to: CGPoint(x: cx - w * 0.22, y: cy + h * 0.85))
-        }
-        path.closeSubpath()
-        return path
     }
 
     private func polygonPath(center: CGPoint, radius: CGFloat, sides: Int, rotation: Double = 0) -> Path {

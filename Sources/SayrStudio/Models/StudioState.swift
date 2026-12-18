@@ -483,31 +483,46 @@ public enum FretMicroMode: String, CaseIterable, Identifiable, Codable, Sendable
     }
 }
 
-/// Marcações de Casa (Inlays) inspiradas em guitarras reais — desacopladas do tema visual
+/// Marcações de Casa (Inlays) autorais inspiradas na luteria clássica — desacopladas do tema visual
 public enum FretInlayStyle: String, CaseIterable, Identifiable, Codable, Sendable {
-    case trapezoids
-    case blocks
-    case sharkfins
-    case birds
-    case treeOfLife
-    case splitBlocks
-    case offsetDots
-    case classicDots
+    case crownTrapezoids
+    case marquetryBlocks
+    case obliqueArrows
+    case constellation
+    case continuousFiligree
+    case splitFlags
+    case bassOffsetDots
+    case motherOfPearlDots
     case none
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
-        case .trapezoids: return "Trapezóides (Les Paul Standard)"
-        case .blocks: return "Blocos Retangulares (Les Paul Custom / Jazz)"
-        case .sharkfins: return "Barbatanas / Sharkfin (Jackson / Ibanez)"
-        case .birds: return "Pássaros em Voo (PRS Birds)"
-        case .treeOfLife: return "Árvore da Vida / Vinha (Ibanez JEM)"
-        case .splitBlocks: return "Blocos Divididos / Flags (Gibson / ESP)"
-        case .offsetDots: return "Pontos Deslocados (Modern Offset)"
-        case .classicDots: return "Pontos Clássicos (Strat / Tele)"
-        case .none: return "Sem Marcação (Escala Limpa)"
+        case .crownTrapezoids: return "Coroas Trapezoidais · Luteria Clássica"
+        case .marquetryBlocks: return "Blocos de Marchetaria · Moldura Dupla"
+        case .obliqueArrows: return "Flechas Oblíquas · Corte Direcional"
+        case .constellation: return "Constelação · Astrolábio & Órbitas"
+        case .continuousFiligree: return "Filigrana Contínua · Fio de Latão"
+        case .splitFlags: return "Bandeiras Bipartidas · Espelho Duplo"
+        case .bassOffsetDots: return "Pontos Marginais · Linha dos Bordões"
+        case .motherOfPearlDots: return "Pontos Clássicos · Madrepérola"
+        case .none: return "Escala Limpa · Sem Marcação"
+        }
+    }
+
+    public static func fromPersisted(_ raw: String) -> FretInlayStyle {
+        if let exact = FretInlayStyle(rawValue: raw) { return exact }
+        switch raw {
+        case "trapezoids": return .crownTrapezoids
+        case "blocks": return .marquetryBlocks
+        case "sharkfins": return .obliqueArrows
+        case "birds": return .constellation
+        case "treeOfLife": return .continuousFiligree
+        case "splitBlocks": return .splitFlags
+        case "offsetDots": return .bassOffsetDots
+        case "classicDots": return .motherOfPearlDots
+        default: return .crownTrapezoids
         }
     }
 }
@@ -565,7 +580,7 @@ public final class StudioState: ObservableObject {
     @Published public var fretWindowStart: Int = 0
     @Published public var fretWindowSpan: Int = 5
     @Published public var fretMicroMode: FretMicroMode = .frets12
-    @Published public var fretInlayStyle: FretInlayStyle = .trapezoids
+    @Published public var fretInlayStyle: FretInlayStyle = .crownTrapezoids
     @Published public var workbenchOpen: Bool = false
     @Published public var workbenchHeight: CGFloat = 248
     @Published public var activeWorkbenchTab: WorkbenchTab = .about
@@ -1583,7 +1598,7 @@ public final class StudioState: ObservableObject {
         if let v = prefs.showOudToneGuides { showOudToneGuides = v }
         if let v = prefs.showOudSemitoneGuides { showOudSemitoneGuides = v }
         if let v = prefs.showOudQuarterToneGuides { showOudQuarterToneGuides = v }
-        if let id = prefs.fretInlayStyleId, let style = FretInlayStyle(rawValue: id) { fretInlayStyle = style }
+        if let id = prefs.fretInlayStyleId { fretInlayStyle = FretInlayStyle.fromPersisted(id) }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
