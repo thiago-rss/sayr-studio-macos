@@ -1212,15 +1212,16 @@ struct SanctuaryShellView: View {
                         .frame(maxWidth: .infinity)
                     }
 
-                    // Physical Model (8 Timbres in 4x2 Grid) + Drone Texture (3 Textures)
+                    // Physical Model (Filtered by Active Studio) + Drone Texture (3 Textures)
+                    let availableTimbres = state.allowedTimbresForCurrentPortal
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("MODELAGEM FÍSICA (\(AcousticTimbre.allCases.count) INSTRUMENTOS)")
+                            Text("MODELAGEM FÍSICA (\(availableTimbres.count) \(availableTimbres.count == 1 ? "TIMBRE CARACTERÍSTICO" : "INSTRUMENTOS"))")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .tracking(1.2)
                                 .foregroundStyle(p.brass)
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 5), spacing: 5) {
-                                ForEach(AcousticTimbre.allCases) { timbre in
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: min(5, max(1, availableTimbres.count))), spacing: 5) {
+                                ForEach(availableTimbres) { timbre in
                                     let active = state.acousticTimbre == timbre
                                     Button {
                                         state.acousticTimbre = timbre
@@ -1796,7 +1797,7 @@ struct SanctuaryShellView: View {
                                 state.whisper("Maqam \(m.name)")
                             }
                         }
-                        ForEach(AcousticTimbre.allCases.filter { !q.isEmpty && $0.name.lowercased().contains(q) }) { timbre in
+                        ForEach(state.allowedTimbresForCurrentPortal.filter { !q.isEmpty && $0.name.lowercased().contains(q) }) { timbre in
                             cmdRow(title: "Timbre: \(timbre.name)", tag: "TIMBRE", palette: p) {
                                 state.acousticTimbre = timbre
                                 state.syncAcousticModel()

@@ -109,6 +109,12 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .modalVoice: return "waveform.and.mic"
         }
     }
+
+    /// Timbres característicos restritos ao Oud Visualizer
+    public static let oudTimbres: [AcousticTimbre] = [.oud]
+
+    /// Timbres característicos restritos ao Sayr FretLab (instrumentos trastejados)
+    public static let fretLabTimbres: [AcousticTimbre] = [.guitar, .acousticBass, .baglama]
 }
 
 public enum ExciterProfile: Int, CaseIterable, Identifiable, Codable {

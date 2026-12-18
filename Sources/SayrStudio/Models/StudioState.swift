@@ -363,6 +363,122 @@ public struct DetectedMaqamMatch: Identifiable, Hashable {
     public let matchedDegrees: Int
 }
 
+/// Modos de Posição Pedagógica do Oud (Paridade 1:1 Web App-Oud-Visualizer)
+public enum OudPositionMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case firstPos
+    case secondPos
+    case thirdPos
+    case movableBox
+    case fullNeck
+
+    public var id: String { rawValue }
+
+    public var shortTitle: String {
+        switch self {
+        case .firstPos: return "I · 1ª Pos (Pestana)"
+        case .secondPos: return "II · 2ª Pos (Média)"
+        case .thirdPos: return "III · 3ª Pos (Tampo)"
+        case .movableBox: return "Shape Móvel"
+        case .fullNeck: return "Espelho Todo"
+        }
+    }
+
+    public var compactLabel: String {
+        switch self {
+        case .firstPos: return "1ª Pos"
+        case .secondPos: return "2ª Pos"
+        case .thirdPos: return "3ª Pos"
+        case .movableBox: return "Shape Móvel"
+        case .fullNeck: return "Espelho Todo"
+        }
+    }
+
+    public func rangeQ(boxAnchorQ: Int) -> ClosedRange<Int> {
+        switch self {
+        case .firstPos: return 0...8
+        case .secondPos: return 4...10
+        case .thirdPos: return 8...16
+        case .movableBox:
+            let lo = max(1, min(10, boxAnchorQ))
+            return lo...min(16, lo + 6)
+        case .fullNeck: return 0...16
+        }
+    }
+
+    public func thumbAnchorQ(boxAnchorQ: Int) -> Int {
+        switch self {
+        case .firstPos: return 3
+        case .secondPos: return 5
+        case .thirdPos: return 10
+        case .movableBox: return min(16, max(2, boxAnchorQ + 1))
+        case .fullNeck: return 3
+        }
+    }
+
+    public func finger1AnchorQ(boxAnchorQ: Int) -> Int {
+        switch self {
+        case .firstPos: return 2
+        case .secondPos: return 4
+        case .thirdPos: return 9
+        case .movableBox: return max(1, min(10, boxAnchorQ))
+        case .fullNeck: return 2
+        }
+    }
+}
+
+/// Modos da Barra de Clareza do Oud (Paridade Web: Livre | Posição | 1ª Oitava | Espelho Todo)
+public enum OudClarityMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case free
+    case position
+    case firstOctave
+    case fullNeck
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .free: return "Livre"
+        case .position: return "Posição"
+        case .firstOctave: return "1ª Oitava"
+        case .fullNeck: return "Espelho Todo"
+        }
+    }
+}
+
+/// Modos da Barra de Clareza do FretLab (Paridade Web: Livre | Posição | 1ª Oitava | Braço Todo)
+public enum FretDisplayClarityMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case free
+    case position
+    case firstOctave
+    case fullNeck
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .free: return "Livre"
+        case .position: return "Posição"
+        case .firstOctave: return "1ª Oitava"
+        case .fullNeck: return "Braço Todo"
+        }
+    }
+}
+
+/// Modo de Trastes do FretLab (12-TET padrão vs 24-TET com guias microtonais)
+public enum FretMicroMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case frets12
+    case frets24
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .frets12: return "12-TET"
+        case .frets24: return "24-TET"
+        }
+    }
+}
+
 @MainActor
 public final class StudioState: ObservableObject {
     @Published public var inSanctuary: Bool = true
@@ -404,7 +520,14 @@ public final class StudioState: ObservableObject {
     @Published public var showIntiqalOverlay: Bool = false
     @Published public var intiqalTargetMaqamId: String = "hijaz"
     @Published public var showOudFingering: Bool = false
+    @Published public var oudClarityMode: OudClarityMode = .position
+    @Published public var oudPositionMode: OudPositionMode = .firstPos
+    @Published public var oudBoxAnchorQ: Int = 4
     @Published public var fretPositionFilter: Int = 0
+    @Published public var fretDisplayClarityMode: FretDisplayClarityMode = .position
+    @Published public var fretWindowStart: Int = 0
+    @Published public var fretWindowSpan: Int = 5
+    @Published public var fretMicroMode: FretMicroMode = .frets12
     @Published public var workbenchOpen: Bool = false
     @Published public var workbenchHeight: CGFloat = 248
     @Published public var activeWorkbenchTab: WorkbenchTab = .about
@@ -718,6 +841,7 @@ public final class StudioState: ObservableObject {
         loadPersistedPrefs()
         loadParitySuitePrefs()
         loadMicroLabQwertyCustomBindings()
+        coerceTimbreForActivePortal(silent: true)
         syncAcousticModel()
         syncMixerAndEQ()
         syncDrumMix()
@@ -1486,6 +1610,7 @@ public final class StudioState: ObservableObject {
         selectIqa(dossier.iqaId)
         activePortal = PortalKind(rawValue: dossier.portal) ?? .oud
         inSanctuary = false
+        coerceTimbreForActivePortal(silent: true)
         activeLessonValidationId = dossier.id
         lessonValidatedDegrees.removeAll()
         if !keepDrawerOpen {
@@ -1985,12 +2110,138 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    /// Lista os timbres permitidos conforme o estúdio (Oud = apenas Oud; FretLab = cordas trastejadas; demais = catálogo completo).
+    public func allowedTimbres(for portal: PortalKind) -> [AcousticTimbre] {
+        switch portal {
+        case .oud: return AcousticTimbre.oudTimbres
+        case .fretlab: return AcousticTimbre.fretLabTimbres
+        case .microlab, .melograph, .iqa: return AcousticTimbre.allCases
+        }
+    }
+
+    public var allowedTimbresForCurrentPortal: [AcousticTimbre] {
+        guard !inSanctuary else { return AcousticTimbre.allCases }
+        return allowedTimbres(for: activePortal)
+    }
+
+    public func coerceTimbreForActivePortal(silent: Bool = false) {
+        let allowed = allowedTimbresForCurrentPortal
+        if !allowed.contains(acousticTimbre), let fallback = allowed.first {
+            acousticTimbre = fallback
+            syncAcousticModel()
+            if !silent {
+                whisper("Timbre ajustado para \(fallback.shortName)")
+            }
+        }
+    }
+
+    public func setOudClarityMode(_ mode: OudClarityMode) {
+        oudClarityMode = mode
+        switch mode {
+        case .free:
+            entityMode = .free
+        case .position:
+            if entityMode == .free { entityMode = .maqam }
+            if oudPositionMode == .fullNeck { oudPositionMode = .firstPos }
+        case .firstOctave:
+            if entityMode == .free { entityMode = .maqam }
+        case .fullNeck:
+            if entityMode == .free { entityMode = .maqam }
+            oudPositionMode = .fullNeck
+        }
+        persistPrefs()
+    }
+
+    public func setOudPositionMode(_ pos: OudPositionMode) {
+        oudPositionMode = pos
+        if entityMode == .free { entityMode = .maqam }
+        oudClarityMode = (pos == .fullNeck) ? .fullNeck : .position
+        persistPrefs()
+        whisper("Oud · \(pos.shortTitle)")
+    }
+
+    public func playOudPositionSequence(_ pos: OudPositionMode) {
+        let entity = activeEntity
+        guard entity.mode != .free, !entity.steps24.isEmpty else {
+            whisper("Selecione um Maqam ou Escala para tocar a posição")
+            return
+        }
+        let range = pos.rangeQ(boxAnchorQ: oudBoxAnchorQ)
+        let tuning = currentOudTuning
+        let scaleSet = Set(entity.steps24)
+        var found: [(course: Int, stepQ: Int, absQ: Int)] = []
+        for c in (0..<tuning.openQuarterTones.count).reversed() {
+            let openQ = tuning.openQuarterTones[c]
+            for q in range {
+                let absQ = openQ + q
+                let relQ = ((absQ - rootQ) % 24 + 24) % 24
+                if scaleSet.contains(relQ) {
+                    found.append((c, q, absQ))
+                }
+            }
+        }
+        var seenPitch = Set<Int>()
+        let ordered = found.sorted { $0.absQ == $1.absQ ? $0.stepQ < $1.stepQ : $0.absQ < $1.absQ }.filter { item in
+            if seenPitch.contains(item.absQ) { return false }
+            seenPitch.insert(item.absQ)
+            return true
+        }
+        guard !ordered.isEmpty else { return }
+        previewTask?.cancel()
+        whisper("Tocando \(pos.shortTitle) (\(ordered.count) notas)")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for item in ordered {
+                if Task.isCancelled { return }
+                self.triggerOudPluck(courseIndex: item.course, stepQ: item.stepQ, quarterTone: item.absQ, velocity: 0.84)
+                try? await Task.sleep(nanoseconds: 210_000_000)
+            }
+        }
+    }
+
+    public func setFretDisplayClarityMode(_ mode: FretDisplayClarityMode) {
+        fretDisplayClarityMode = mode
+        switch mode {
+        case .free:
+            entityMode = .free
+        case .position, .firstOctave, .fullNeck:
+            if entityMode == .free { entityMode = .maqam }
+        }
+        persistPrefs()
+    }
+
+    public func shiftFretWindow(delta: Int) {
+        let maxStart = max(0, fretCount - fretWindowSpan)
+        fretWindowStart = max(0, min(maxStart, fretWindowStart + delta))
+        if fretDisplayClarityMode != .position {
+            fretDisplayClarityMode = .position
+        }
+        if entityMode == .free { entityMode = .maqam }
+        persistPrefs()
+    }
+
+    public func applyFretPositionFilter(_ filter: Int) {
+        fretPositionFilter = filter
+        switch filter {
+        case 1: fretWindowStart = 0; fretWindowSpan = 4; fretDisplayClarityMode = .position
+        case 2: fretWindowStart = 4; fretWindowSpan = 4; fretDisplayClarityMode = .position
+        case 3: fretWindowStart = 7; fretWindowSpan = 4; fretDisplayClarityMode = .position
+        case 4: fretWindowStart = 10; fretWindowSpan = 5; fretDisplayClarityMode = .position
+        case 5: fretWindowStart = 14; fretWindowSpan = 5; fretDisplayClarityMode = .position
+        case 6: fretWindowStart = 19; fretWindowSpan = 5; fretDisplayClarityMode = .position
+        default: fretDisplayClarityMode = .fullNeck
+        }
+        if entityMode == .free && filter != 0 { entityMode = .maqam }
+        persistPrefs()
+    }
+
     public func enterPortal(_ portal: PortalKind) {
         activePortal = portal
         inSanctuary = false
         if mirrorOpen && mirrorPortal == portal {
             mirrorPortal = portal == .melograph ? .iqa : .melograph
         }
+        coerceTimbreForActivePortal(silent: true)
         persistPrefs()
     }
 
@@ -2003,6 +2254,7 @@ public final class StudioState: ObservableObject {
         mirrorPortal = ritual.mirror
         mirrorOpen = true
         inSanctuary = false
+        coerceTimbreForActivePortal(silent: true)
         whisper("Tela dividida ativa: \(ritual.title)")
     }
 
@@ -3849,6 +4101,7 @@ public final class StudioState: ObservableObject {
             mirrorOpen = false
         }
         inSanctuary = false
+        coerceTimbreForActivePortal(silent: true)
         syncDrone()
         rescheduleTransportIfRunning()
         whisper("Cena carregada: \(scene.name)")

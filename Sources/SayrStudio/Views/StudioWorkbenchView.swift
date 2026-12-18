@@ -925,7 +925,7 @@ struct StudioWorkbenchView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 5) {
-                        ForEach(AcousticTimbre.allCases) { timbre in
+                        ForEach(state.allowedTimbres(for: instrumentKind)) { timbre in
                             let active = state.acousticTimbre == timbre
                             Button {
                                 state.acousticTimbre = timbre

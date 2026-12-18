@@ -237,53 +237,163 @@ struct FretLabPortalView: View {
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
 
-                    // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar + 12..24 Fret Span Selector)
-                    HStack(spacing: 6) {
-                        SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
-                        }
-                        SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
-                            state.leftHandedMode.toggle(); state.persistPrefs()
-                        }
-                        SayrStageToolbarPill(title: "Pedagogia", icon: "square.grid.3x3.topright.filled", isActive: state.fretPedagogyPanelOpen, palette: p, arch: arch) {
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
-                        }
-                        Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 15)
-                        HStack(spacing: 3) {
-                            Text("CASAS")
+                    // Floating Stage Clarity & Position Toolbar Pill (1:1 Web CLAREZA + Movable Window + 24-TET Guides + CAGED/3NPS)
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("CLAREZA")
                                 .font(.system(size: 8.5, weight: .bold))
-                                .tracking(0.8)
+                                .tracking(1.1)
                                 .foregroundStyle(p.muted)
-                                .padding(.trailing, 2)
-                            ForEach([12, 15, 18, 22, 24], id: \.self) { countOpt in
-                                let isSel = state.fretCount == countOpt
+                                .padding(.leading, 4)
+
+                            ForEach(FretDisplayClarityMode.allCases) { cm in
+                                let active = (cm == .free && entity.mode == .free) || (entity.mode != .free && state.fretDisplayClarityMode == cm)
                                 Button {
-                                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
-                                        state.fretCount = countOpt
-                                        state.persistPrefs()
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        state.setFretDisplayClarityMode(cm)
                                     }
                                 } label: {
-                                    Text("\(countOpt)")
-                                        .font(.system(size: 10, weight: isSel ? .bold : .medium, design: .monospaced))
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3.5)
-                                        .background(Capsule().fill(isSel ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : Color.clear))
-                                        .overlay(Capsule().stroke(isSel ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.8))
-                                        .foregroundStyle(isSel ? p.brass : p.muted)
+                                    Text(cm.label)
+                                        .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : Color.clear))
+                                        .overlay(Capsule().stroke(active ? p.brass.opacity(0.58) : Color.clear, lineWidth: 0.85))
+                                        .foregroundStyle(active ? p.brass : p.muted)
                                 }
                                 .buttonStyle(.plain)
                             }
+
+                            Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 15)
+
+                            SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
+                            }
+                            SayrStageToolbarPill(title: "24-TET", icon: "ruler", isActive: state.fretMicroMode == .frets24, accent: p.micro, palette: p, arch: arch) {
+                                state.fretMicroMode = (state.fretMicroMode == .frets24) ? .frets12 : .frets24
+                            }
+                            SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
+                                state.leftHandedMode.toggle(); state.persistPrefs()
+                            }
+                            SayrStageToolbarPill(title: "Pedagogia", icon: "square.grid.3x3.topright.filled", isActive: state.fretPedagogyPanelOpen, palette: p, arch: arch) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
+                            }
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .sayrSmokeGlass(
+                            palette: p,
+                            cornerRadius: 999,
+                            material: .hudWindow,
+                            tintOpacity: p.isLight ? 0.54 : 0.42,
+                            shadowRadius: 10
+                        )
+
+                        // Row 2: Position Stepper (Open / Movable / CAGED / 3NPS) + Fret Count (12–24)
+                        HStack(spacing: 6) {
+                            if entity.mode != .free && state.fretDisplayClarityMode == .position {
+                                Text("POSIÇÃO")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .tracking(0.9)
+                                    .foregroundStyle(p.muted)
+                                    .padding(.leading, 4)
+
+                                Button {
+                                    state.applyFretPositionFilter(1)
+                                } label: {
+                                    Text("Aberta (0–4)")
+                                        .font(.system(size: 10, weight: state.fretWindowStart == 0 ? .bold : .medium))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3.5)
+                                        .background(Capsule().fill(state.fretWindowStart == 0 ? p.micro.opacity(0.20) : Color.clear))
+                                        .overlay(Capsule().stroke(state.fretWindowStart == 0 ? p.micro.opacity(0.55) : p.line.opacity(0.32), lineWidth: 0.8))
+                                        .foregroundStyle(state.fretWindowStart == 0 ? p.micro : p.muted)
+                                }
+                                .buttonStyle(.plain)
+
+                                HStack(spacing: 4) {
+                                    Button { state.shiftFretWindow(delta: -1) } label: {
+                                        Image(systemName: "chevron.left")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                            .foregroundStyle(p.brass)
+                                            .frame(width: 20, height: 20)
+                                            .background(Circle().fill(p.brass.opacity(0.14)))
+                                    }
+                                    .buttonStyle(.plain)
+                                    let winEnd = min(fretCount, state.fretWindowStart + state.fretWindowSpan)
+                                    Text("Casas \(state.fretWindowStart)–\(winEnd)")
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(p.ink)
+                                    Button { state.shiftFretWindow(delta: 1) } label: {
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                            .foregroundStyle(p.brass)
+                                            .frame(width: 20, height: 20)
+                                            .background(Circle().fill(p.brass.opacity(0.14)))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 14)
+                            }
+
+                            // Quick CAGED / 3NPS System Switch
+                            ForEach([FretFingeringSystem.none, .caged, .threeNPS], id: \.self) { sys in
+                                let sel = state.fretFingeringSystem == sys
+                                Button {
+                                    state.fretFingeringSystem = sys
+                                    if sys != .none && entity.mode == .free { state.entityMode = .maqam }
+                                } label: {
+                                    Text(sys == .none ? "Livre" : sys.rawValue)
+                                        .font(.system(size: 10, weight: sel ? .bold : .medium))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3.5)
+                                        .background(Capsule().fill(sel ? p.brass.opacity(0.20) : Color.clear))
+                                        .overlay(Capsule().stroke(sel ? p.brass.opacity(0.55) : p.line.opacity(0.30), lineWidth: 0.8))
+                                        .foregroundStyle(sel ? p.brass : p.muted)
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 14)
+
+                            HStack(spacing: 3) {
+                                Text("CASAS")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .tracking(0.8)
+                                    .foregroundStyle(p.muted)
+                                    .padding(.trailing, 2)
+                                ForEach([12, 15, 18, 22, 24], id: \.self) { countOpt in
+                                    let isSel = state.fretCount == countOpt
+                                    Button {
+                                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                                            state.fretCount = countOpt
+                                            state.fretWindowStart = min(state.fretWindowStart, max(0, countOpt - state.fretWindowSpan))
+                                            state.persistPrefs()
+                                        }
+                                    } label: {
+                                        Text("\(countOpt)")
+                                            .font(.system(size: 10, weight: isSel ? .bold : .medium, design: .monospaced))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3.5)
+                                            .background(Capsule().fill(isSel ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : Color.clear))
+                                            .overlay(Capsule().stroke(isSel ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.8))
+                                            .foregroundStyle(isSel ? p.brass : p.muted)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .sayrSmokeGlass(
+                            palette: p,
+                            cornerRadius: 999,
+                            material: .hudWindow,
+                            tintOpacity: p.isLight ? 0.48 : 0.36,
+                            shadowRadius: 8
+                        )
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .sayrSmokeGlass(
-                        palette: p,
-                        cornerRadius: 999,
-                        material: .hudWindow,
-                        tintOpacity: p.isLight ? 0.54 : 0.42,
-                        shadowRadius: 10
-                    )
 
                     if state.fretPedagogyPanelOpen {
                         FretLabPedagogyPanelView(state: state)
@@ -399,9 +509,14 @@ struct FretLabPortalView: View {
         return CGPoint(x: vx, y: vy)
     }
 
+    /// Exact 1:1 Web FretLab progressive geometric fret spacing (decay 0.968 for ≤12 frets, 0.958 for >12 frets)
     private func vFretX(_ fret: Int) -> CGFloat {
         if fret <= 0 { return vNutX }
-        let ratio = (1.0 - pow(2.0, -Double(fret) / 12.0)) / (1.0 - pow(2.0, -Double(fretCount) / 12.0))
+        let clamped = min(fretCount, max(1, fret))
+        let decay = fretCount <= 12 ? 0.968 : 0.958
+        let sumAll = (1.0 - pow(decay, Double(fretCount))) / (1.0 - decay)
+        let sumPart = (1.0 - pow(decay, Double(clamped))) / (1.0 - decay)
+        let ratio = sumPart / max(0.0001, sumAll)
         return vNutX + CGFloat(ratio) * (vNeckEndX - vNutX)
     }
 
@@ -564,10 +679,13 @@ struct FretLabPortalView: View {
                         .pickerStyle(.menu)
                     }
 
-                    SayrPopoverField("Região CAGED", palette: p) {
-                        Picker("Região", selection: $state.fretPositionFilter) {
+                    SayrPopoverField("Posição / Janela", palette: p) {
+                        Picker("Região", selection: Binding(
+                            get: { state.fretPositionFilter },
+                            set: { state.applyFretPositionFilter($0) }
+                        )) {
                             Text("Braço Todo (0–\(fretCount))").tag(0)
-                            Text("Posição I (0–4)").tag(1)
+                            Text("Posição Aberta (0–4)").tag(1)
                             Text("Posição II (4–8)").tag(2)
                             Text("Posição III (7–11)").tag(3)
                             Text("Posição IV (10–15)").tag(4)
@@ -597,12 +715,12 @@ struct FretLabPortalView: View {
                         .pickerStyle(.menu)
                     }
 
-                    SayrPopoverField("Timbre Acústico (\(AcousticTimbre.allCases.count) Modelos)", palette: p) {
+                    SayrPopoverField("Timbre (Cordas Trastejadas)", palette: p) {
                         Picker("Timbre", selection: Binding(
                             get: { state.acousticTimbre },
                             set: { state.acousticTimbre = $0; state.syncAcousticModel() }
                         )) {
-                            ForEach(AcousticTimbre.allCases) { t in
+                            ForEach(state.allowedTimbres(for: .fretlab)) { t in
                                 Text(t.name).tag(t)
                             }
                         }
@@ -682,15 +800,17 @@ struct FretLabPortalView: View {
         .help("Arraste para redimensionar o bloco teórico")
     }
 
-    private func fretInPositionRange(_ fret: Int) -> Bool {
-        switch state.fretPositionFilter {
-        case 1: return fret <= 4
-        case 2: return fret >= 4 && fret <= 8
-        case 3: return fret >= 7 && fret <= 11
-        case 4: return fret >= 10 && fret <= 15
-        case 5: return fret >= 14 && fret <= 19
-        case 6: return fret >= 19 && fret <= 24
-        default: return true
+    private func fretInFocusRange(_ fret: Int) -> Bool {
+        if let box = state.activeFretBox {
+            return fret >= max(0, box.startFret) && fret <= min(fretCount, box.endFret)
+        }
+        switch state.fretDisplayClarityMode {
+        case .free: return false
+        case .fullNeck: return true
+        case .firstOctave: return fret <= 12
+        case .position:
+            let end = min(fretCount, state.fretWindowStart + state.fretWindowSpan)
+            return fret >= state.fretWindowStart && fret <= end
         }
     }
 
@@ -957,7 +1077,34 @@ struct FretLabPortalView: View {
             palette: p
         )
 
-        // Plane 3: Subtle, flat low-contrast fretboard inlays (never compete with active note markers)
+        // PESTANA label above nut (1:1 Web FretLab guide)
+        drawUnflippedText(
+            ctx: &ctx,
+            text: "PESTANA",
+            font: .system(size: 9.0, weight: .bold, design: .monospaced),
+            color: p.brass.opacity(0.88),
+            at: CGPoint(x: vNutX + 16, y: vCenterY - nutHH - 13)
+        )
+
+        // Active Position Highlight Window (when clarity == .position and no CAGED/3NPS box active)
+        if entity.mode != .free && state.fretDisplayClarityMode == .position && state.activeFretBox == nil {
+            let x0 = state.fretWindowStart == 0 ? (vNutX - 30) : vFretX(state.fretWindowStart - 1)
+            let x1 = vFretX(min(fretCount, state.fretWindowStart + state.fretWindowSpan))
+            let hhTop = max(vHalfH(atX: max(vNutX, x0), stringCount: count), vHalfH(atX: min(vNeckEndX, x1), stringCount: count))
+            let winRect = CGRect(x: x0, y: vCenterY - hhTop - 6, width: max(36, x1 - x0), height: hhTop * 2 + 12)
+            ctx.fill(Path(roundedRect: winRect, cornerRadius: 10), with: .color(p.brass.opacity(0.065)))
+            ctx.stroke(Path(roundedRect: winRect, cornerRadius: 10), with: .color(p.brass.opacity(0.46)), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+            let endF = min(fretCount, state.fretWindowStart + state.fretWindowSpan)
+            drawUnflippedText(
+                ctx: &ctx,
+                text: state.fretWindowStart == 0 ? "Posição Aberta (0–\(endF))" : "Posição (\(state.fretWindowStart)–\(endF))",
+                font: .system(size: 9.5, weight: .bold, design: .monospaced),
+                color: p.brass,
+                at: CGPoint(x: winRect.midX, y: winRect.minY - 12)
+            )
+        }
+
+        // Plane 3: Subtle fretboard pearl inlays + Top 4-point star guides on landmark frets
         let inlayFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter { $0 <= fretCount }
         let numberedFrets = [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter { $0 <= fretCount }
         func drawQuietInlayDot(at pt: CGPoint, radius r: CGFloat) {
@@ -967,9 +1114,10 @@ struct FretLabPortalView: View {
         }
         for dotFret in inlayFrets {
             let cx = vFretCenterX(dotFret)
+            let hh = vHalfH(atX: cx, stringCount: count)
             let dotScale: CGFloat = dotFret >= 19 ? 0.78 : 1.0
             if dotFret == 12 || dotFret == 24 {
-                let off = vHalfH(atX: cx, stringCount: count) * 0.44
+                let off = hh * 0.44
                 let r = 4.6 * dotScale
                 drawQuietInlayDot(at: CGPoint(x: cx, y: vCenterY - off), radius: r)
                 drawQuietInlayDot(at: CGPoint(x: cx, y: vCenterY + off), radius: r)
@@ -977,14 +1125,31 @@ struct FretLabPortalView: View {
                 let r = 4.8 * dotScale
                 drawQuietInlayDot(at: CGPoint(x: cx, y: vCenterY), radius: r)
             }
+            // Top 4-point star guide above fretboard edge (1:1 Web Atelier)
+            SayrFretboardCanvasHelpers.drawFourPointStar(
+                ctx: &ctx,
+                center: CGPoint(x: cx, y: vCenterY - hh - 9),
+                outerR: (dotFret == 12 || dotFret == 24) ? 5.8 : 4.6,
+                innerR: 1.8,
+                color: (dotFret == 12 || dotFret == 24) ? p.brass.opacity(0.94) : luth.sadaf.opacity(0.84)
+            )
         }
 
-        // Plane 4: Crisp thin metallic fret wires & clean sculpted nut (zero visual conflict with strings/notes)
+        // Plane 4: Crisp thin metallic fret wires + optional 24-TET dashed micro-frets
         for f in 1...fretCount {
             let fx = vFretX(f)
             let hh = vHalfH(atX: fx, stringCount: count)
             let wireW: CGFloat = f >= 18 ? 1.15 : 1.55
             let isOctaveFret = (f == 12 || f == 24)
+
+            if state.fretMicroMode == .frets24 {
+                let mx = vFretCenterX(f)
+                let mhh = vHalfH(atX: mx, stringCount: count)
+                var mLine = Path()
+                mLine.move(to: CGPoint(x: mx, y: vCenterY - mhh + 2.0))
+                mLine.addLine(to: CGPoint(x: mx, y: vCenterY + mhh - 2.0))
+                ctx.stroke(mLine, with: .color(p.micro.opacity(0.28)), style: StrokeStyle(lineWidth: 0.9, dash: [3, 4]))
+            }
 
             var fretShadow = Path()
             fretShadow.move(to: CGPoint(x: fx + 1.0, y: vCenterY - hh + 2.0))
@@ -1154,94 +1319,121 @@ struct FretLabPortalView: View {
             )
         }
 
-        // Larger, Crisp Note Markers
-        let steps24 = Set(entity.steps24)
-        let targetSteps24 = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
-        let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
+        // Unified Atelier Note Markers (100% identical to Oud Visualizer) + Ghost Dots for out-of-position notes
+        if entity.mode != .free {
+            let steps24 = Set(entity.steps24)
+            let targetSteps24 = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
+            let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
 
-        for i in 0..<count {
-            let openQ = tuning.openQuarterTones[i]
-            for f in 0...fretCount {
-                guard fretInPositionRange(f) else { continue }
-                let absQ = openQ + f * 2
-                let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
-                let exactInScale = steps24.contains(relQ)
-                let microBendMatch = !exactInScale && steps24.contains((relQ + 1) % 24)
-                let inCurrent = exactInScale || microBendMatch
-                let inTarget = targetSteps24.contains(relQ) || targetSteps24.contains((relQ + 1) % 24)
-                guard inCurrent || inTarget else { continue }
+            for i in 0..<count {
+                let openQ = tuning.openQuarterTones[i]
+                for f in 0...fretCount {
+                    let absQ = openQ + f * 2
+                    let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+                    let exactInScale = steps24.contains(relQ)
+                    let microBendMatch = !exactInScale && steps24.contains((relQ + 1) % 24)
+                    let inCurrent = exactInScale || microBendMatch
+                    let inTarget = targetSteps24.contains(relQ) || targetSteps24.contains((relQ + 1) % 24)
+                    guard inCurrent || inTarget else { continue }
 
-                let pc12 = (((absQ / 2) % 12) + 12) % 12
-                let cx = vFretCenterX(f)
-                let cy = vStringY(index: i, total: count, atX: max(vNutX, cx))
-                let center = CGPoint(x: cx, y: cy)
+                    let pc12 = (((absQ / 2) % 12) + 12) % 12
+                    let cx = vFretCenterX(f)
+                    let cy = vStringY(index: i, total: count, atX: max(vNutX, cx))
+                    let center = CGPoint(x: cx, y: cy)
 
-                if !inCurrent && inTarget {
-                    let r: CGFloat = 10.6
-                    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                    ctx.fill(Path(ellipseIn: rect), with: .color(p.accentBlue.opacity(0.22)))
-                    ctx.stroke(Path(ellipseIn: rect), with: .color(p.accentBlue.opacity(0.92)), style: StrokeStyle(lineWidth: 1.8, dash: [4, 3]))
-                    drawUnflippedText(ctx: &ctx, text: MicrotonalTheory.pitchClassLabel(forQuarterTone: absQ), font: .system(size: 10.0, weight: .bold, design: .monospaced), color: p.accentBlue, at: center)
-                    continue
-                }
+                    let isRoot = (relQ == entity.activeRootOffsetQ)
+                    let isGhammaz = (relQ == ghammazRel && !isRoot)
+                    let fretScale: CGFloat = f >= 20 ? 0.74 : (f >= 16 ? 0.84 : 1.0)
+                    let nodeScale = mScale * fretScale
 
-                let isRoot = (relQ == entity.activeRootOffsetQ)
-                let isGhammaz = (relQ == ghammazRel && !isRoot)
-                let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
-                let isSympathetic = (state.fretLastPluckedPitchClass == pc12)
-                let isChordTone = state.highlightedChordSteps.contains(relQ) || entity.mode == .chord || entity.mode == .cadence
-
-                if let vib = state.guitarVibrations.first(where: { $0.stringIndex == i && $0.stepIndex == f }) {
-                    let dt = now - vib.startedAt
-                    if dt < 0.85 {
-                        let t = CGFloat(dt / 0.85)
-                        let r1 = 14 + t * 32
-                        ctx.stroke(Path(ellipseIn: CGRect(x: center.x - r1, y: center.y - r1, width: r1 * 2, height: r1 * 2)), with: .color((microBendMatch ? p.micro : p.brass).opacity(Double(1.0 - t) * 0.82)), lineWidth: 2.4)
+                    if !fretInFocusRange(f) {
+                        if inCurrent {
+                            SayrFretboardCanvasHelpers.drawGhostDot(
+                                ctx: &ctx,
+                                center: center,
+                                isRoot: isRoot,
+                                isGhammaz: isGhammaz,
+                                isMicro: microBendMatch,
+                                luth: luth,
+                                scale: nodeScale
+                            )
+                        }
+                        continue
                     }
-                }
 
-                if isPivot {
-                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 17.5, y: center.y - 17.5, width: 35, height: 35)), with: .color(p.statusOk.opacity(0.88)), lineWidth: 2.0)
-                }
+                    if !inCurrent && inTarget {
+                        let r: CGFloat = 10.6 * nodeScale
+                        let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+                        ctx.fill(Path(ellipseIn: rect), with: .color(p.accentBlue.opacity(0.22)))
+                        ctx.stroke(Path(ellipseIn: rect), with: .color(p.accentBlue.opacity(0.92)), style: StrokeStyle(lineWidth: 1.8, dash: [4, 3]))
+                        drawUnflippedText(ctx: &ctx, text: MicrotonalTheory.pitchClassLabel(forQuarterTone: absQ), font: .system(size: 10.0 * nodeScale, weight: .bold, design: .monospaced), color: p.accentBlue, at: center)
+                        continue
+                    }
 
-                if isChordTone {
-                    let dr: CGFloat = 18.8
-                    var diamond = Path()
-                    diamond.move(to: CGPoint(x: center.x, y: center.y - dr))
-                    diamond.addLine(to: CGPoint(x: center.x + dr, y: center.y))
-                    diamond.addLine(to: CGPoint(x: center.x, y: center.y + dr))
-                    diamond.addLine(to: CGPoint(x: center.x - dr, y: center.y))
-                    diamond.closeSubpath()
-                    ctx.stroke(diamond, with: .color(p.accentBlue), lineWidth: 2.4)
-                }
+                    let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
+                    let isSympathetic = (state.fretLastPluckedPitchClass == pc12)
+                    let isChordTone = state.highlightedChordSteps.contains(relQ) || entity.mode == .chord || entity.mode == .cadence
 
-                if isSympathetic {
-                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 18.5, y: center.y - 18.5, width: 37, height: 37)), with: .color(p.brass.opacity(0.65)), lineWidth: 2.0)
-                }
+                    if let vib = state.guitarVibrations.first(where: { $0.stringIndex == i && $0.stepIndex == f }) {
+                        let dt = now - vib.startedAt
+                        if dt < 0.85 {
+                            let t = CGFloat(dt / 0.85)
+                            let r1 = 14 + t * 32
+                            ctx.stroke(Path(ellipseIn: CGRect(x: center.x - r1, y: center.y - r1, width: r1 * 2, height: r1 * 2)), with: .color((microBendMatch ? p.micro : p.brass).opacity(Double(1.0 - t) * 0.82)), lineWidth: 2.4)
+                        }
+                    }
 
-                let clarity = FretLabFingeringEngine.clarityOpacity(
-                    mode: state.fretClarityMode,
-                    relativeQ: relQ,
-                    ghammazQ: ghammazRel,
-                    emphasisSteps: state.currentMaqam.emphasisSteps
-                )
-                if let voicing = state.activeGuitarVoicing, i < voicing.fretsByString.count, voicing.fretsByString[i] == f {
-                    ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 19.5, y: center.y - 19.5, width: 39, height: 39)), with: .color(p.statusOk.opacity(0.92)), lineWidth: 2.6)
-                }
+                    if isPivot {
+                        ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 17.5, y: center.y - 17.5, width: 35, height: 35)), with: .color(p.statusOk.opacity(0.88)), lineWidth: 2.0)
+                    }
 
-                let fretScale: CGFloat = f >= 20 ? 0.74 : (f >= 16 ? 0.84 : 1.0)
-                let nodeScale = mScale * fretScale
-                let lbl = formattedLabel(absQ: absQ, relQ: relQ, entity: entity, isBend: microBendMatch)
-                ctx.drawLayer { layer in
-                    layer.opacity = clarity
-                    drawThemedFretNode(ctx: &layer, center: center, isRoot: isRoot, isGhammaz: isGhammaz, isBend: microBendMatch, shape: p.fretNodeShape, luth: luth, scale: nodeScale)
-                    drawUnflippedText(
-                        ctx: &layer,
-                        text: lbl,
-                        font: .system(size: (state.neckLabelMode == .cents ? 8.8 : 11.0) * nodeScale, weight: .bold, design: .monospaced),
-                        color: Color(hex: 0xFFFDF8),
-                        at: center
+                    if isChordTone {
+                        let dr: CGFloat = 18.8
+                        var diamond = Path()
+                        diamond.move(to: CGPoint(x: center.x, y: center.y - dr))
+                        diamond.addLine(to: CGPoint(x: center.x + dr, y: center.y))
+                        diamond.addLine(to: CGPoint(x: center.x, y: center.y + dr))
+                        diamond.addLine(to: CGPoint(x: center.x - dr, y: center.y))
+                        diamond.closeSubpath()
+                        ctx.stroke(diamond, with: .color(p.accentBlue), lineWidth: 2.4)
+                    }
+
+                    if isSympathetic {
+                        ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 18.5, y: center.y - 18.5, width: 37, height: 37)), with: .color(p.brass.opacity(0.65)), lineWidth: 2.0)
+                    }
+
+                    let clarity = FretLabFingeringEngine.clarityOpacity(
+                        mode: state.fretClarityMode,
+                        relativeQ: relQ,
+                        ghammazQ: ghammazRel,
+                        emphasisSteps: state.currentMaqam.emphasisSteps
                     )
+                    if let voicing = state.activeGuitarVoicing, i < voicing.fretsByString.count, voicing.fretsByString[i] == f {
+                        ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 19.5, y: center.y - 19.5, width: 39, height: 39)), with: .color(p.statusOk.opacity(0.92)), lineWidth: 2.6)
+                    }
+
+                    let lbl = formattedLabel(absQ: absQ, relQ: relQ, entity: entity, isBend: microBendMatch)
+                    ctx.drawLayer { layer in
+                        layer.opacity = clarity
+                        SayrFretboardCanvasHelpers.drawAtelierNoteJewel(
+                            ctx: &layer,
+                            center: center,
+                            isRoot: isRoot,
+                            isGhammaz: isGhammaz,
+                            isMicro: microBendMatch,
+                            isOpen: f == 0,
+                            colorblindActive: state.colorblindMode.isEnabled,
+                            luth: luth,
+                            scale: nodeScale
+                        )
+                        drawUnflippedText(
+                            ctx: &layer,
+                            text: lbl,
+                            font: .system(size: (state.neckLabelMode == .cents ? 8.8 : 11.0) * nodeScale, weight: .bold, design: .monospaced),
+                            color: Color(hex: 0xFFFDF8),
+                            at: center
+                        )
+                    }
                 }
             }
         }

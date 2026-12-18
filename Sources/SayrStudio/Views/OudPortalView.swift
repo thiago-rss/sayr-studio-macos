@@ -27,7 +27,7 @@ struct OudPortalView: View {
     @StateObject private var ui = OudPortalUIState()
     @StateObject private var capsule = SayrCapsuleController()
 
-    private let maxQuarterSteps = 12 // 10q–12q exact web Oud fingerboard range
+    private let maxQuarterSteps = 16 // 16q (SOLTA..S8) exact 1:1 web App-Oud-Visualizer fingerboard range
 
     // Exact 1:1 Web SVG Horizontal Coordinate Frame (App-Oud-Visualizer)
     private let vW: CGFloat = 1120.0
@@ -61,7 +61,7 @@ struct OudPortalView: View {
                 segments: [
                     SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Diapasão", value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(formOption.label) · \(state.neckLabelMode.label)"),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Espelho & Posição", value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)"),
                     SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
                 ],
                 controller: capsule
@@ -247,30 +247,118 @@ struct OudPortalView: View {
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
 
-                    // Floating Stage Clarity Toolbar Pill (1:1 Web .sa-stage-toolbar · zero duplicate Teoria button)
-                    HStack(spacing: 6) {
-                        SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
+                    // Floating Stage Clarity & Position Toolbar (1:1 Web .sa-stage-toolbar)
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("CLAREZA")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .tracking(1.2)
+                                .foregroundStyle(p.muted)
+                                .padding(.leading, 4)
+
+                            ForEach(OudClarityMode.allCases) { cm in
+                                let active = (entity.mode == .free && cm == .free) || (entity.mode != .free && state.oudClarityMode == cm)
+                                SayrStageToolbarPill(title: cm.label, isActive: active, palette: p, arch: arch) {
+                                    state.setOudClarityMode(cm)
+                                }
+                            }
+
+                            Divider().frame(height: 16).overlay(p.line)
+
+                            SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
+                            }
+                            SayrStageToolbarPill(title: "Guias 24-TET", icon: "ruler", isActive: state.showNeckGuides, palette: p, arch: arch) {
+                                state.showNeckGuides.toggle()
+                            }
+                            SayrStageToolbarPill(title: "Dedilhado", icon: "hand.point.up.left", isActive: state.showOudFingering, palette: p, arch: arch) {
+                                state.showOudFingering.toggle(); state.persistPrefs()
+                            }
+                            SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
+                                state.leftHandedMode.toggle(); state.persistPrefs()
+                            }
                         }
-                        SayrStageToolbarPill(title: "Guias 24-TET", icon: "ruler", isActive: state.showNeckGuides, palette: p, arch: arch) {
-                            state.showNeckGuides.toggle()
-                        }
-                        SayrStageToolbarPill(title: "Dedilhado", icon: "hand.point.up.left", isActive: state.showOudFingering, palette: p, arch: arch) {
-                            state.showOudFingering.toggle(); state.persistPrefs()
-                        }
-                        SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
-                            state.leftHandedMode.toggle(); state.persistPrefs()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .sayrSmokeGlass(
+                            palette: p,
+                            cornerRadius: 999,
+                            material: .hudWindow,
+                            tintOpacity: p.isLight ? 0.54 : 0.42,
+                            shadowRadius: 10
+                        )
+
+                        // Positional Execution Sub-Bar (1ª Pos | 2ª Pos | 3ª Pos | Shape Móvel + Anchor + Play)
+                        if entity.mode != .free && state.oudClarityMode == .position {
+                            HStack(spacing: 6) {
+                                Text("POSIÇÃO")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(p.muted)
+                                    .padding(.leading, 4)
+
+                                ForEach([OudPositionMode.firstPos, .secondPos, .thirdPos, .movableBox]) { pm in
+                                    SayrStageToolbarPill(title: pm.compactLabel, isActive: state.oudPositionMode == pm, palette: p, arch: arch) {
+                                        state.setOudPositionMode(pm)
+                                    }
+                                }
+
+                                if state.oudPositionMode == .movableBox {
+                                    HStack(spacing: 4) {
+                                        Button {
+                                            state.oudBoxAnchorQ = max(1, state.oudBoxAnchorQ - 1)
+                                        } label: {
+                                            Image(systemName: "chevron.left")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                                .foregroundStyle(p.brass)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 4)
+                                                .background(Capsule().fill(p.control))
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Text("\(state.oudBoxAnchorQ)q–\(min(16, state.oudBoxAnchorQ + 6))q")
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(p.ink)
+
+                                        Button {
+                                            state.oudBoxAnchorQ = min(10, state.oudBoxAnchorQ + 1)
+                                        } label: {
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                                .foregroundStyle(p.brass)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 4)
+                                                .background(Capsule().fill(p.control))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+
+                                Button {
+                                    state.playOudPositionSequence(state.oudPositionMode)
+                                } label: {
+                                    Label("Tocar Posição", systemImage: "play.fill")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4.5)
+                                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                                        .foregroundStyle(p.brass)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .sayrSmokeGlass(
+                                palette: p,
+                                cornerRadius: 999,
+                                material: .hudWindow,
+                                tintOpacity: p.isLight ? 0.48 : 0.36,
+                                shadowRadius: 8
+                            )
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .sayrSmokeGlass(
-                        palette: p,
-                        cornerRadius: 999,
-                        material: .hudWindow,
-                        tintOpacity: p.isLight ? 0.54 : 0.42,
-                        shadowRadius: 10
-                    )
 
                     // Inline Interactive Cadence Step Bar (when entityMode == .cadence)
                     if entity.mode == .cadence, let cad = entity.cadence {
@@ -371,8 +459,9 @@ struct OudPortalView: View {
     }
 
     private func vXForQuarterStep(_ q: Double) -> CGFloat {
-        let clamped = max(0.0, min(Double(maxQuarterSteps), q))
-        // Web Oud uses generous proportional spacing along 790px neck
+        if q <= 0 { return vNutX - 18.0 }
+        let clamped = min(Double(maxQuarterSteps), q)
+        // Exact 1:1 Web App-Oud-Visualizer logarithmic string division along 16 quarter-tones (S1–S8)
         let ratio = (1.0 - pow(2.0, -clamped / 24.0)) / (1.0 - pow(2.0, -Double(maxQuarterSteps) / 24.0))
         return vNutX + CGFloat(ratio) * (vNeckEndX - vNutX)
     }
@@ -443,8 +532,21 @@ struct OudPortalView: View {
                 onSelect: { capsule.close() }
             )
 
-        case 2: // Braço & Forma (sem switches duplicados da barra de palco)
+        case 2: // Espelho, Posição & Forma (sem switches duplicados da barra de palco)
             HStack(spacing: 12) {
+                SayrPopoverField("Posição no Espelho", palette: p) {
+                    Picker("Posição", selection: Binding(
+                        get: { state.oudPositionMode },
+                        set: { state.setOudPositionMode($0) }
+                    )) {
+                        ForEach(OudPositionMode.allCases) { pos in
+                            Text(pos.shortTitle).tag(pos)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+
                 SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
                     Picker("Forma", selection: Binding(
                         get: { state.artisticFormOverride },
@@ -472,12 +574,12 @@ struct OudPortalView: View {
                     .pickerStyle(.menu)
                 }
 
-                SayrPopoverField("Timbre Acústico", palette: p) {
+                SayrPopoverField("Timbre (Oud)", palette: p) {
                     Picker("Timbre", selection: Binding(
                         get: { state.acousticTimbre },
                         set: { state.acousticTimbre = $0; state.syncAcousticModel() }
                     )) {
-                        ForEach(AcousticTimbre.allCases) { t in
+                        ForEach(state.allowedTimbres(for: .oud)) { t in
                             Text(t.name).tag(t)
                         }
                     }
@@ -692,6 +794,27 @@ struct OudPortalView: View {
         let stringNutYs = (0..<courses).map { vStringY(courseIdx: $0, totalCourses: courses, atX: vNutX) }
 
         if !isDrag {
+            // Clickable Position Bracket Headers + inline ▶ Play button
+            if state.showNeckGuides && pt.y <= 72 {
+                for b in oudPositionBracketGeometry() {
+                    let isSelected = (state.oudClarityMode == .position && state.oudPositionMode == b.mode)
+                    let midX = (b.startX + b.endX) * 0.5
+                    let pillW: CGFloat = b.mode == .firstPos ? 136.0 : (b.mode == .secondPos ? 124.0 : 126.0)
+                    let pillRect = CGRect(x: midX - pillW * 0.5, y: b.y - 13.0, width: pillW, height: 26.0)
+                    if isSelected {
+                        let playCenter = CGPoint(x: pillRect.maxX + 13.0, y: b.y)
+                        if hypot(pt.x - playCenter.x, pt.y - playCenter.y) <= 14.0 {
+                            state.playOudPositionSequence(b.mode)
+                            return
+                        }
+                    }
+                    if pillRect.contains(pt) {
+                        state.setOudPositionMode(b.mode)
+                        return
+                    }
+                }
+            }
+
             let nodes = SayrArtisticFormRenderer.computeCourseTuners(
                 formId: formId,
                 head: head,
@@ -722,7 +845,7 @@ struct OudPortalView: View {
         guard bestDist < 42 else { return }
 
         var bestQ = 0
-        var bestXDist = abs(pt.x - (vNutX - 10))
+        var bestXDist = abs(pt.x - vXForQuarterStep(0))
         for q in 0...maxQuarterSteps {
             let qx = vXForQuarterStep(Double(q))
             let d = abs(pt.x - qx)
@@ -752,9 +875,11 @@ struct OudPortalView: View {
 
     private func fingerIndex(forStepQ q: Int) -> Int {
         if q == 0 { return 0 }
-        if q <= 3 { return 1 }
-        if q <= 6 { return 2 }
-        if q <= 8 { return 3 }
+        let anchor = state.oudPositionMode.finger1AnchorQ(boxAnchorQ: state.oudBoxAnchorQ)
+        let delta = q - anchor
+        if delta <= 1 { return 1 }
+        if delta <= 3 { return 2 }
+        if delta <= 5 { return 3 }
         return 4
     }
 
@@ -894,15 +1019,15 @@ struct OudPortalView: View {
             ctx.stroke(groove, with: .color(Color.black.opacity(0.32)), lineWidth: 1.2)
         }
 
-        // 4. Quarter-tone Guides & Position Labels
+        // 4. Quarter-tone Guides, Position Brackets, Top Stars, Bottom Ruler & Thumb Anchor
         if state.showNeckGuides {
-            drawVirtualGuides(ctx: &ctx, luth: luth, palette: p)
+            drawVirtualGuides(ctx: &ctx, entity: entity, luth: luth, palette: p)
         }
 
         // 5. Vibrating Double Courses (60fps physics)
         drawVirtualDoubleCourses(ctx: &ctx, now: now, tuning: tuning, luth: luth, palette: p)
 
-        // 6. Crisp, Large, Highly Readable Marquetry Inlays
+        // 6. Unified Atelier Marquetry Inlays, Ghost Dots, Shift Pivots & Unison Bridges
         drawVirtualInlays(ctx: &ctx, now: now, entity: entity, tuning: tuning, luth: luth, palette: p)
 
         // 7. Expressive Glissando & Vibrato Ribbon Trail during fingerboard drag
@@ -954,7 +1079,7 @@ struct OudPortalView: View {
                 let rel = live.quarterTone - Double(tuning.openQuarterTones[c])
                 if rel >= 0 && rel <= Double(maxQuarterSteps) {
                     let x = vXForQuarterStep(rel)
-                    let y = vStringY(courseIdx: c, totalCourses: courses, atX: x)
+                    let y = vStringY(courseIdx: c, totalCourses: courses, atX: max(vNutX, x))
                     let pt = CGPoint(x: x, y: y)
                     ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 18, y: pt.y - 18, width: 36, height: 36)), with: .color(p.statusOk.opacity(0.32)))
                     ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 8, y: pt.y - 8, width: 16, height: 16)), with: .color(p.statusOk))
@@ -965,29 +1090,164 @@ struct OudPortalView: View {
         }
     }
 
-    private func drawVirtualGuides(ctx: inout GraphicsContext, luth: LuthierColors, palette p: SayrPalette) {
-        let starSteps: Set<Int> = [4, 6, 8, 10, 12]
+    private func oudPositionBracketGeometry() -> [(mode: OudPositionMode, startX: CGFloat, endX: CGFloat, y: CGFloat, accent: Color)] {
+        let p = state.palette
+        return [
+            (.firstPos, vXForQuarterStep(1), vXForQuarterStep(8), 26.0, p.ink),
+            (.secondPos, vXForQuarterStep(4), vXForQuarterStep(10), 50.0, p.brass),
+            (.thirdPos, vXForQuarterStep(9), vXForQuarterStep(16), 26.0, p.micro)
+        ]
+    }
+
+    private func drawVirtualGuides(ctx: inout GraphicsContext, entity: ActiveEntitySnapshot, luth: LuthierColors, palette p: SayrPalette) {
+        let nutHH = vHalfHeightAt(x: vNutX)
+        let isPositionFocused = entity.mode != .free && state.oudClarityMode == .position && state.oudPositionMode != .fullNeck
+
+        // 1. Active Position Dashed Highlight Window on Fingerboard (1:1 Web App-Oud-Visualizer)
+        if isPositionFocused {
+            let range = state.oudPositionMode.rangeQ(boxAnchorQ: state.oudBoxAnchorQ)
+            let boxX0 = (range.lowerBound == 0) ? (vNutX - 34.0) : (vXForQuarterStep(Double(range.lowerBound)) - 22.0)
+            let boxX1 = vXForQuarterStep(Double(range.upperBound)) + 22.0
+            let hhLeft = vHalfHeightAt(x: max(vNutX, boxX0))
+            let hhRight = vHalfHeightAt(x: min(vNeckEndX, boxX1))
+            let maxHH = max(hhLeft, hhRight) + 20.0
+            let boxRect = CGRect(x: boxX0, y: vCenterY - maxHH, width: max(40, boxX1 - boxX0), height: maxHH * 2.0)
+            ctx.fill(Path(roundedRect: boxRect, cornerRadius: 12), with: .color(p.brass.opacity(p.isLight ? 0.08 : 0.11)))
+            ctx.stroke(Path(roundedRect: boxRect, cornerRadius: 12), with: .color(p.brass.opacity(0.42)), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+        }
+
+        // 2. PESTANA (ANF) Label above the Nut
+        drawUnflippedText(
+            ctx: &ctx,
+            text: "PESTANA (ANF)",
+            font: .system(size: 8.5, weight: .bold, design: .monospaced),
+            color: p.brass.opacity(0.88),
+            at: CGPoint(x: vNutX + 2.0, y: vCenterY - nutHH - 13.0)
+        )
+
+        // 3. Interactive Position Bracket Headers (I · 1ª Pos, II · 2ª Pos, III · 3ª Pos) + Inline ▶ Play
+        for b in oudPositionBracketGeometry() {
+            let isSelected = (state.oudClarityMode == .position && state.oudPositionMode == b.mode)
+            let midX = (b.startX + b.endX) * 0.5
+            let pillW: CGFloat = b.mode == .firstPos ? 136.0 : (b.mode == .secondPos ? 124.0 : 126.0)
+            let pillH: CGFloat = 20.0
+            let pillRect = CGRect(x: midX - pillW * 0.5, y: b.y - pillH * 0.5, width: pillW, height: pillH)
+            let lineColor = isSelected ? b.accent.opacity(0.85) : b.accent.opacity(0.42)
+
+            // Left & right bracket arms
+            var leftArm = Path()
+            leftArm.move(to: CGPoint(x: b.startX, y: b.y + 7))
+            leftArm.addLine(to: CGPoint(x: b.startX, y: b.y))
+            leftArm.addLine(to: CGPoint(x: pillRect.minX - 4, y: b.y))
+            ctx.stroke(leftArm, with: .color(lineColor), lineWidth: isSelected ? 1.6 : 1.0)
+
+            let playOffset: CGFloat = isSelected ? 24.0 : 0.0
+            var rightArm = Path()
+            rightArm.move(to: CGPoint(x: pillRect.maxX + playOffset + 4, y: b.y))
+            rightArm.addLine(to: CGPoint(x: b.endX, y: b.y))
+            rightArm.addLine(to: CGPoint(x: b.endX, y: b.y + 7))
+            ctx.stroke(rightArm, with: .color(lineColor), lineWidth: isSelected ? 1.6 : 1.0)
+
+            // Pill badge
+            ctx.fill(
+                Path(roundedRect: pillRect, cornerRadius: 10),
+                with: .color(isSelected ? p.elevated.opacity(0.96) : p.ground.opacity(0.76))
+            )
+            ctx.stroke(
+                Path(roundedRect: pillRect, cornerRadius: 10),
+                with: .color(isSelected ? b.accent.opacity(0.90) : b.accent.opacity(0.45)),
+                lineWidth: isSelected ? 1.4 : 0.9
+            )
+            drawUnflippedText(
+                ctx: &ctx,
+                text: b.mode.shortTitle,
+                font: .system(size: 9.2, weight: isSelected ? .bold : .semibold, design: .serif),
+                color: isSelected ? b.accent : b.accent.opacity(0.82),
+                at: CGPoint(x: pillRect.midX, y: pillRect.midY)
+            )
+
+            // Inline ▶ Play button next to active position pill
+            if isSelected {
+                let playCenter = CGPoint(x: pillRect.maxX + 13.0, y: b.y)
+                let playRect = CGRect(x: playCenter.x - 9.0, y: playCenter.y - 9.0, width: 18.0, height: 18.0)
+                ctx.fill(Path(ellipseIn: playRect), with: .color(p.brass))
+                var tri = Path()
+                tri.move(to: CGPoint(x: playCenter.x - 2.5, y: playCenter.y - 4.0))
+                tri.addLine(to: CGPoint(x: playCenter.x + 4.5, y: playCenter.y))
+                tri.addLine(to: CGPoint(x: playCenter.x - 2.5, y: playCenter.y + 4.0))
+                tri.closeSubpath()
+                ctx.fill(tri, with: .color(p.ground))
+            }
+        }
+
+        // 4. 16q Vertical Guides (Gold Semitones S1..S8, Dashed Lavender Quarter-Tones 1q..15q, 10q Body-Joint)
+        let topStarSteps: Set<Int> = [2, 4, 5, 7, 9, 10, 12, 14]
         for q in 1...maxQuarterSteps {
             let x = vXForQuarterStep(Double(q))
             let hh = vHalfHeightAt(x: x)
             var line = Path()
-            line.move(to: CGPoint(x: x, y: vCenterY - hh + 3))
-            line.addLine(to: CGPoint(x: x, y: vCenterY + hh - 3))
-            if q % 2 == 0 {
-                ctx.stroke(line, with: .color(luth.rosetteRing.opacity(q == 10 || q == 12 ? 0.42 : 0.24)), lineWidth: 1.1)
-                drawUnflippedText(
-                    ctx: &ctx,
-                    text: "\(q / 2) st",
-                    font: .system(size: 10.5, weight: .semibold, design: .monospaced),
-                    color: p.muted.opacity(0.85),
-                    at: CGPoint(x: x, y: vCenterY + hh + 16)
-                )
+            line.move(to: CGPoint(x: x, y: vCenterY - hh + 2))
+            line.addLine(to: CGPoint(x: x, y: vCenterY + hh - 2))
+
+            if q == 10 {
+                // Body-joint structural dashed line at 10q (S5)
+                var joint = Path()
+                joint.move(to: CGPoint(x: x, y: vCenterY - hh - 4))
+                joint.addLine(to: CGPoint(x: x, y: vCenterY + hh + 4))
+                ctx.stroke(joint, with: .color(luth.rosetteRing.opacity(0.55)), style: StrokeStyle(lineWidth: 1.3, dash: [4, 4]))
+            } else if q % 2 == 0 {
+                ctx.stroke(line, with: .color(luth.rosetteRing.opacity(q == 4 || q == 8 || q == 12 ? 0.30 : 0.18)), lineWidth: 1.0)
             } else {
-                ctx.stroke(line, with: .color(p.micro.opacity(0.22)), style: StrokeStyle(lineWidth: 0.9, dash: [4, 5]))
+                ctx.stroke(line, with: .color(p.micro.opacity(0.18)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
             }
-            if starSteps.contains(q) {
-                ctx.fill(octagramPath(center: CGPoint(x: x, y: vCenterY - hh - 10), outerR: 5.0, innerR: 2.2), with: .color(luth.sadaf.opacity(0.88)))
+
+            // Top 4-point star inlays (gold even / lavender odd)
+            if topStarSteps.contains(q) {
+                let starCol = (q % 2 == 0) ? luth.rosetteRing.opacity(0.92) : p.micro.opacity(0.88)
+                SayrFretboardCanvasHelpers.drawFourPointStar(
+                    ctx: &ctx,
+                    center: CGPoint(x: x, y: vCenterY - hh - 13.0),
+                    outerR: 5.5,
+                    innerR: 1.7,
+                    color: starCol
+                )
             }
+
+            // Bottom ruler labels: 1q, S1, 3q, S2 ... 15q, S8
+            let rulerLabel = (q % 2 == 0) ? "S\(q / 2)" : "\(q)q"
+            let rulerColor = (q % 2 == 0) ? p.brass.opacity(0.92) : p.micro.opacity(0.82)
+            drawUnflippedText(
+                ctx: &ctx,
+                text: rulerLabel,
+                font: .system(size: q % 2 == 0 ? 10.0 : 9.2, weight: q % 2 == 0 ? .bold : .semibold, design: .monospaced),
+                color: rulerColor,
+                at: CGPoint(x: x, y: 372.0)
+            )
+        }
+
+        // Open string ruler label SOLTA (0)
+        drawUnflippedText(
+            ctx: &ctx,
+            text: "SOLTA (0)",
+            font: .system(size: 9.5, weight: .bold, design: .monospaced),
+            color: p.ink.opacity(0.85),
+            at: CGPoint(x: vNutX - 18.0, y: 372.0)
+        )
+
+        // 5. ▲ Polegar (Xq) Thumb Anchor Pill
+        if entity.mode != .free {
+            let thumbQ = state.oudPositionMode.thumbAnchorQ(boxAnchorQ: state.oudBoxAnchorQ)
+            let tx = vXForQuarterStep(Double(thumbQ))
+            let thumbRect = CGRect(x: tx - 46.0, y: 387.0, width: 92.0, height: 22.0)
+            ctx.fill(Path(roundedRect: thumbRect, cornerRadius: 11), with: .color(p.elevated.opacity(0.92)))
+            ctx.stroke(Path(roundedRect: thumbRect, cornerRadius: 11), with: .color(p.micro.opacity(0.65)), lineWidth: 1.1)
+            drawUnflippedText(
+                ctx: &ctx,
+                text: "▲ Polegar (\(thumbQ)q)",
+                font: .system(size: 9.5, weight: .bold, design: .monospaced),
+                color: p.ink,
+                at: CGPoint(x: thumbRect.midX, y: thumbRect.midY)
+            )
         }
     }
 
@@ -1028,7 +1288,7 @@ struct OudPortalView: View {
 
                 if let v = vib {
                     let dt = now - v.startedAt
-                    let xStart = v.isSympathetic ? vNutX : vXForQuarterStep(Double(v.stepIndex))
+                    let xStart = (v.isSympathetic || v.stepIndex == 0) ? vNutX : vXForQuarterStep(Double(v.stepIndex))
                     let yStart = vStringY(courseIdx: c, totalCourses: courses, atX: xStart) + sub * pairGap
                     let visualFreq = (v.isSympathetic ? 18.0 : 26.0) + Double(courses - c) * 5.0
                     SayrDreamLuthierPrimitives.drawDreamMultiHarmonicString(
@@ -1100,13 +1360,34 @@ struct OudPortalView: View {
         luth: LuthierColors,
         palette p: SayrPalette
     ) {
+        guard entity.mode != .free, state.oudClarityMode != .free else { return }
         let courses = tuning.openQuarterTones.count
         let scaleSteps = Set(entity.steps24)
         let targetSteps = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
         let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
+        let posRange = state.oudPositionMode.rangeQ(boxAnchorQ: state.oudBoxAnchorQ)
+
+        // For "1ª Oitava" clarity mode: find lowest tonic occurrence in 1ª Posição (0..8q)
+        var firstOctaveBaseQ: Int? = nil
+        if state.oudClarityMode == .firstOctave {
+            for c in (0..<courses).reversed() {
+                let openQ = tuning.openQuarterTones[c]
+                for q in 0...8 {
+                    let absQ = openQ + q
+                    let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+                    if relQ == entity.activeRootOffsetQ {
+                        if firstOctaveBaseQ == nil || absQ < firstOctaveBaseQ! {
+                            firstOctaveBaseQ = absQ
+                        }
+                    }
+                }
+            }
+        }
 
         for c in 0..<courses {
             let openQ = tuning.openQuarterTones[c]
+            let unisonStepQ: Int? = (c > 0) ? (tuning.openQuarterTones[c - 1] - openQ) : nil
+
             for q in 0...maxQuarterSteps {
                 let absQ = openQ + q
                 let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
@@ -1115,9 +1396,45 @@ struct OudPortalView: View {
                 guard inCurrent || inTarget else { continue }
 
                 let pcQ = ((absQ % 24) + 24) % 24
-                let x = q == 0 ? (vNutX - 3.0) : vXForQuarterStep(Double(q))
+                let x = vXForQuarterStep(Double(q))
                 let y = vStringY(courseIdx: c, totalCourses: courses, atX: max(vNutX, x))
                 let center = CGPoint(x: x, y: y)
+
+                let isRoot = (relQ == entity.activeRootOffsetQ)
+                let isGhammaz = (relQ == ghammazRel && !isRoot)
+                let isMicro = (relQ % 2 != 0)
+
+                // Determine whether this note is inside the active pedagogical focus window
+                let inFocus: Bool
+                switch state.oudClarityMode {
+                case .free:
+                    inFocus = false
+                case .position:
+                    inFocus = posRange.contains(q)
+                case .firstOctave:
+                    if let base = firstOctaveBaseQ {
+                        inFocus = (absQ >= base && absQ <= base + 24 && q <= 10)
+                    } else {
+                        inFocus = q <= 8
+                    }
+                case .fullNeck:
+                    inFocus = true
+                }
+
+                if !inFocus {
+                    if inCurrent {
+                        SayrFretboardCanvasHelpers.drawGhostDot(
+                            ctx: &ctx,
+                            center: center,
+                            isRoot: isRoot,
+                            isGhammaz: isGhammaz,
+                            isMicro: isMicro,
+                            luth: luth,
+                            scale: 1.0
+                        )
+                    }
+                    continue
+                }
 
                 if !inCurrent && inTarget {
                     let r: CGFloat = 11.5
@@ -1128,12 +1445,26 @@ struct OudPortalView: View {
                     continue
                 }
 
-                let isRoot = (relQ == entity.activeRootOffsetQ)
-                let isGhammaz = (relQ == ghammazRel && !isRoot)
-                let isMicro = (relQ % 2 != 0)
                 let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
                 let isSympathetic = (state.oudLastPluckedPitchClassQ == pcQ)
                 let isChordTone = state.highlightedChordSteps.contains(relQ) || entity.mode == .chord || entity.mode == .cadence
+                let isUnisonBridge = (unisonStepQ != nil && q == unisonStepQ! && q > 0)
+                let shiftBadge: String? = (q == 4) ? "⇄P2" : (q == 10 ? "⇄P3" : nil)
+
+                // Dotted pedagogical ring for Shift Pivot (gold) or Unison Bridge (lavender)
+                if isUnisonBridge {
+                    ctx.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - 16.5, y: center.y - 16.5, width: 33, height: 33)),
+                        with: .color(p.micro.opacity(0.90)),
+                        style: StrokeStyle(lineWidth: 1.6, dash: [2.5, 2.5])
+                    )
+                } else if shiftBadge != nil {
+                    ctx.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - 16.5, y: center.y - 16.5, width: 33, height: 33)),
+                        with: .color(p.brass.opacity(0.86)),
+                        style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2.5])
+                    )
+                }
 
                 if let vib = state.oudVibrations.first(where: { $0.stringIndex == c && $0.stepIndex == q }) {
                     let dt = now - vib.startedAt
@@ -1163,68 +1494,41 @@ struct OudPortalView: View {
                     ctx.stroke(Path(ellipseIn: CGRect(x: center.x - 19.5, y: center.y - 19.5, width: 39, height: 39)), with: .color(p.brass.opacity(0.68)), lineWidth: 2.0)
                 }
 
-                // Grounded contact shadow under every marquetry cabochon marker
-                let sR: CGFloat = isRoot ? 16.5 : (isMicro ? 16.0 : (isGhammaz ? 15.0 : 13.0))
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: center.x - sR + 1.4, y: center.y - sR + 2.8, width: sR * 2, height: sR * 2)),
-                    with: .radialGradient(Gradient(colors: [Color.black.opacity(0.46), Color.clear]), center: CGPoint(x: center.x + 1.4, y: center.y + 2.8), startRadius: sR * 0.25, endRadius: sR)
+                // Unified Atelier Marquetry Cabochon Jewel (1:1 shared with FretLab)
+                SayrFretboardCanvasHelpers.drawAtelierNoteJewel(
+                    ctx: &ctx,
+                    center: center,
+                    isRoot: isRoot,
+                    isGhammaz: isGhammaz,
+                    isMicro: isMicro,
+                    isOpen: q == 0,
+                    colorblindActive: state.colorblindMode.isEnabled,
+                    luth: luth,
+                    scale: 0.94
                 )
-
-                let cbActive = state.colorblindMode.isEnabled
-                if cbActive {
-                    let baseR: CGFloat = isRoot ? 15.2 : (isMicro ? 15.6 : (isGhammaz ? 14.2 : 12.2))
-                    let cbPath = SayrFretboardCanvasHelpers.degreeMarkerPath(
-                        center: center,
-                        radius: baseR,
-                        isRoot: isRoot,
-                        isGhammaz: isGhammaz,
-                        isMicro: isMicro,
-                        colorblindActive: true
-                    )
-                    let fillA = isRoot ? luth.rootGem : (isMicro ? luth.microGem : (isGhammaz ? luth.ghammazGem : luth.ebonyLight.opacity(0.94)))
-                    let fillB = isRoot ? luth.rootGemDark : (isMicro ? luth.microGemDark : (isGhammaz ? luth.ghammazGemDark : luth.ebonyDark.opacity(0.96)))
-                    ctx.fill(cbPath, with: .radialGradient(Gradient(colors: [fillA, fillB]), center: CGPoint(x: center.x - baseR * 0.25, y: center.y - baseR * 0.25), startRadius: 1.2, endRadius: baseR * 1.25))
-                    ctx.stroke(cbPath, with: .color(isRoot || isGhammaz ? luth.rosetteRing : luth.sadaf.opacity(0.95)), lineWidth: 2.0)
-                } else if isRoot {
-                    let r: CGFloat = 15.2
-                    ctx.fill(octagonPath(center: center, radius: r + 2.4), with: .color(luth.ebonyDark))
-                    let gem = octagonPath(center: center, radius: r)
-                    ctx.fill(gem, with: .radialGradient(Gradient(colors: [luth.rootGem, luth.rootGemDark]), center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30), startRadius: 1.5, endRadius: r * 1.25))
-                    ctx.stroke(gem, with: .color(luth.rosetteRing), lineWidth: 2.0)
-                    var glint = Path()
-                    glint.addArc(center: center, radius: r * 0.68, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
-                    ctx.stroke(glint, with: .color(Color.white.opacity(0.38)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                } else if isMicro {
-                    let r: CGFloat = 15.8
-                    let star = octagramPath(center: center, outerR: r, innerR: r * 0.68)
-                    ctx.fill(star, with: .radialGradient(Gradient(colors: [luth.microGem, luth.microGemDark]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.28), startRadius: 1.5, endRadius: r * 1.20))
-                    ctx.stroke(star, with: .color(luth.sadaf.opacity(0.94)), lineWidth: 1.5)
-                    var glint = Path()
-                    glint.addArc(center: center, radius: r * 0.50, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
-                    ctx.stroke(glint, with: .color(Color.white.opacity(0.36)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-                } else if isGhammaz {
-                    let r: CGFloat = 14.2
-                    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                    ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]), center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30), startRadius: 1.2, endRadius: r * 1.25))
-                    ctx.stroke(Path(ellipseIn: rect), with: .color(luth.rosetteRing), lineWidth: 2.0)
-                    var glint = Path()
-                    glint.addArc(center: center, radius: r * 0.68, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
-                    ctx.stroke(glint, with: .color(Color.white.opacity(0.34)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
-                } else {
-                    let r: CGFloat = 12.2
-                    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                    ctx.fill(Path(ellipseIn: rect), with: .radialGradient(Gradient(colors: [luth.ebonyLight.opacity(0.92), luth.ebonyDark.opacity(0.96)]), center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25), startRadius: 1.0, endRadius: r * 1.2))
-                    ctx.stroke(Path(ellipseIn: rect), with: .color(luth.sadaf.opacity(0.95)), style: q == 0 ? StrokeStyle(lineWidth: 2.0, dash: [4, 3]) : StrokeStyle(lineWidth: 2.0))
-                }
 
                 let lbl = formattedMarkerLabel(absQ: absQ, relQ: relQ, entity: entity)
                 drawUnflippedText(
                     ctx: &ctx,
                     text: lbl,
-                    font: .system(size: state.neckLabelMode == .cents ? 9.5 : 11.8, weight: .bold, design: .monospaced),
+                    font: .system(size: state.neckLabelMode == .cents ? 9.2 : 11.2, weight: .bold, design: .monospaced),
                     color: Color(hex: 0xFFFDF8),
                     at: center
                 )
+
+                // Top-left Pedagogical Badge: =Nª Unison Bridge (lavender) or ⇄P2 / ⇄P3 Shift Pivot (gold)
+                if isUnisonBridge {
+                    let bCenter = CGPoint(x: center.x - 14.0, y: center.y - 16.0)
+                    let bRect = CGRect(x: bCenter.x - 14.0, y: bCenter.y - 7.5, width: 28.0, height: 15.0)
+                    ctx.fill(Path(roundedRect: bRect, cornerRadius: 4.5), with: .color(p.micro.opacity(0.92)))
+                    drawUnflippedText(ctx: &ctx, text: "=\(c)ª", font: .system(size: 8.2, weight: .heavy, design: .monospaced), color: Color(hex: 0xFFFDF8), at: bCenter)
+                } else if let sBadge = shiftBadge, state.showNeckGuides {
+                    let bCenter = CGPoint(x: center.x - 14.0, y: center.y - 16.0)
+                    let bRect = CGRect(x: bCenter.x - 14.0, y: bCenter.y - 7.5, width: 28.0, height: 15.0)
+                    ctx.fill(Path(roundedRect: bRect, cornerRadius: 4.5), with: .color(p.ground.opacity(0.90)))
+                    ctx.stroke(Path(roundedRect: bRect, cornerRadius: 4.5), with: .color(p.brass.opacity(0.85)), lineWidth: 0.9)
+                    drawUnflippedText(ctx: &ctx, text: sBadge, font: .system(size: 8.0, weight: .bold, design: .monospaced), color: p.brass, at: bCenter)
+                }
 
                 if state.showOudFingering {
                     let f = fingerIndex(forStepQ: q)

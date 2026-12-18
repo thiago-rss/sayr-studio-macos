@@ -417,7 +417,7 @@ public struct SayrCadenceStepBar: View {
     }
 }
 
-/// Shared Canvas helper for colorblind-aware fretboard & neck markers (secondary shape reinforcement).
+/// Shared Canvas helper for unified Atelier note jewels, 4-point star inlays, ghost dots & colorblind shapes.
 public enum SayrFretboardCanvasHelpers {
     public static func degreeMarkerPath(
         center: CGPoint,
@@ -431,7 +431,6 @@ public enum SayrFretboardCanvasHelpers {
             return Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
         }
         if isRoot {
-            // Diamond for Root (Tônica)
             let r = radius * 1.16
             var p = Path()
             p.move(to: CGPoint(x: center.x, y: center.y - r))
@@ -441,11 +440,9 @@ public enum SayrFretboardCanvasHelpers {
             p.closeSubpath()
             return p
         } else if isGhammaz {
-            // Rounded square for Ghammaz / Dominant
             let r = radius * 0.96
             return Path(roundedRect: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), cornerRadius: r * 0.35)
         } else if isMicro {
-            // Upward triangle for Microtonal quarter-tone
             let r = radius * 1.18
             var p = Path()
             p.move(to: CGPoint(x: center.x, y: center.y - r))
@@ -455,5 +452,200 @@ public enum SayrFretboardCanvasHelpers {
             return p
         }
         return Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    public static func octagonPath(center: CGPoint, radius: CGFloat) -> Path {
+        var path = Path()
+        for i in 0..<8 {
+            let angle = (Double(i) * .pi / 4.0) + (.pi / 8.0)
+            let pt = CGPoint(x: center.x + CGFloat(cos(angle)) * radius, y: center.y + CGFloat(sin(angle)) * radius)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    public static func octagramPath(center: CGPoint, outerR: CGFloat, innerR: CGFloat) -> Path {
+        var path = Path()
+        for i in 0..<16 {
+            let angle = Double(i) * (.pi / 8.0)
+            let r = (i % 2 == 0) ? outerR : innerR
+            let pt = CGPoint(x: center.x + CGFloat(cos(angle)) * r, y: center.y + CGFloat(sin(angle)) * r)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    /// 4-point diamond star inlay matching the Web Oud Visualizer & FretLab top ruler stars.
+    public static func drawFourPointStar(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        outerR: CGFloat,
+        innerR: CGFloat,
+        color: Color
+    ) {
+        var path = Path()
+        for i in 0..<8 {
+            let angle = Double(i) * (.pi / 4.0) - (.pi / 2.0)
+            let r = (i % 2 == 0) ? outerR : innerR
+            let pt = CGPoint(x: center.x + CGFloat(cos(angle)) * r, y: center.y + CGFloat(sin(angle)) * r)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        ctx.fill(path, with: .color(color))
+    }
+
+    /// Subtle translucent ghost dot for scale notes outside the active hand position / box.
+    public static func drawGhostDot(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        isRoot: Bool,
+        isGhammaz: Bool,
+        isMicro: Bool,
+        luth: LuthierColors,
+        scale: CGFloat = 1.0
+    ) {
+        let r: CGFloat = (isRoot ? 5.0 : (isGhammaz ? 4.2 : 3.6)) * scale
+        let col: Color = isRoot ? luth.rootGem : (isMicro ? luth.microGem : (isGhammaz ? luth.ghammazGem : luth.sadaf))
+        let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+        ctx.fill(Path(ellipseIn: rect), with: .color(col.opacity(isRoot ? 0.56 : 0.36)))
+        ctx.stroke(Path(ellipseIn: rect), with: .color(Color.white.opacity(0.18)), lineWidth: 0.7)
+    }
+
+    /// Unified Atelier marquetry cabochon jewel used identically by both Oud Visualizer and Sayr FretLab.
+    public static func drawAtelierNoteJewel(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        isRoot: Bool,
+        isGhammaz: Bool,
+        isMicro: Bool,
+        isOpen: Bool,
+        colorblindActive: Bool,
+        luth: LuthierColors,
+        scale: CGFloat = 1.0
+    ) {
+        // Grounded contact shadow beneath every cabochon jewel
+        let sR: CGFloat = (isRoot ? 16.5 : (isMicro ? 16.0 : (isGhammaz ? 15.0 : 13.0))) * scale
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: center.x - sR + 1.4, y: center.y - sR + 2.8, width: sR * 2, height: sR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [Color.black.opacity(0.46), Color.clear]),
+                center: CGPoint(x: center.x + 1.4, y: center.y + 2.8),
+                startRadius: sR * 0.25,
+                endRadius: sR
+            )
+        )
+
+        if colorblindActive {
+            let baseR: CGFloat = (isRoot ? 15.0 : (isMicro ? 15.4 : (isGhammaz ? 14.0 : 12.0))) * scale
+            let cbPath = degreeMarkerPath(
+                center: center,
+                radius: baseR,
+                isRoot: isRoot,
+                isGhammaz: isGhammaz,
+                isMicro: isMicro,
+                colorblindActive: true
+            )
+            let fillA = isRoot ? luth.rootGem : (isMicro ? luth.microGem : (isGhammaz ? luth.ghammazGem : luth.ebonyLight.opacity(0.94)))
+            let fillB = isRoot ? luth.rootGemDark : (isMicro ? luth.microGemDark : (isGhammaz ? luth.ghammazGemDark : luth.ebonyDark.opacity(0.96)))
+            ctx.fill(
+                cbPath,
+                with: .radialGradient(
+                    Gradient(colors: [fillA, fillB]),
+                    center: CGPoint(x: center.x - baseR * 0.25, y: center.y - baseR * 0.25),
+                    startRadius: 1.2,
+                    endRadius: baseR * 1.25
+                )
+            )
+            ctx.stroke(cbPath, with: .color(isRoot || isGhammaz ? luth.rosetteRing : luth.sadaf.opacity(0.95)), lineWidth: 2.0 * scale)
+            return
+        }
+
+        if isRoot {
+            // Carved Octagon + 4 Cardinal Pearl Studs + Gold Bezel (1:1 Web Oud Visualizer)
+            let r: CGFloat = 15.0 * scale
+            ctx.fill(octagonPath(center: center, radius: r + 2.4 * scale), with: .color(luth.ebonyDark))
+            let gem = octagonPath(center: center, radius: r)
+            ctx.fill(
+                gem,
+                with: .radialGradient(
+                    Gradient(colors: [luth.rootGem, luth.rootGemDark]),
+                    center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30),
+                    startRadius: 1.5,
+                    endRadius: r * 1.25
+                )
+            )
+            ctx.stroke(gem, with: .color(luth.rosetteRing), lineWidth: 2.0 * scale)
+            // 4 cardinal pearl studs
+            let studOffset = r + 1.1 * scale
+            let studR: CGFloat = 1.8 * scale
+            for (dx, dy) in [(CGFloat(0), -studOffset), (studOffset, CGFloat(0)), (CGFloat(0), studOffset), (-studOffset, CGFloat(0))] {
+                let sRect = CGRect(x: center.x + dx - studR, y: center.y + dy - studR, width: studR * 2, height: studR * 2)
+                ctx.fill(Path(ellipseIn: sRect), with: .color(luth.sadaf.opacity(0.96)))
+            }
+            var glint = Path()
+            glint.addArc(center: center, radius: r * 0.68, startAngle: .degrees(205), endAngle: .degrees(310), clockwise: false)
+            ctx.stroke(glint, with: .color(Color.white.opacity(0.38)), style: StrokeStyle(lineWidth: 1.4 * scale, lineCap: .round))
+        } else if isMicro {
+            // 8-point Rub el Hizb Octagram Star + Inner Octagonal Filigree
+            let r: CGFloat = 15.6 * scale
+            let star = octagramPath(center: center, outerR: r, innerR: r * 0.68)
+            ctx.fill(
+                star,
+                with: .radialGradient(
+                    Gradient(colors: [luth.microGem, luth.microGemDark]),
+                    center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.28),
+                    startRadius: 1.5,
+                    endRadius: r * 1.20
+                )
+            )
+            ctx.stroke(star, with: .color(luth.sadaf.opacity(0.94)), lineWidth: 1.5 * scale)
+            ctx.stroke(octagonPath(center: center, radius: r * 0.62), with: .color(Color.white.opacity(0.26)), lineWidth: 0.8 * scale)
+        } else if isGhammaz {
+            // Gold-Bezeled Medallion + Inner Engraved Ring
+            let r: CGFloat = 14.0 * scale
+            let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+            ctx.fill(
+                Path(ellipseIn: rect),
+                with: .radialGradient(
+                    Gradient(colors: [luth.ghammazGem, luth.ghammazGemDark]),
+                    center: CGPoint(x: center.x - r * 0.28, y: center.y - r * 0.30),
+                    startRadius: 1.2,
+                    endRadius: r * 1.25
+                )
+            )
+            ctx.stroke(Path(ellipseIn: rect), with: .color(luth.rosetteRing), lineWidth: 2.0 * scale)
+            let innerR = r * 0.78
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: center.x - innerR, y: center.y - innerR, width: innerR * 2, height: innerR * 2)),
+                with: .color(Color.white.opacity(0.26)),
+                lineWidth: 0.8 * scale
+            )
+        } else {
+            // Dark Ebony Disc + Pale Silver/Sadaf Ring + Inner Brass Groove
+            let r: CGFloat = 12.2 * scale
+            let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+            ctx.fill(
+                Path(ellipseIn: rect),
+                with: .radialGradient(
+                    Gradient(colors: [luth.ebonyLight.opacity(0.94), luth.ebonyDark.opacity(0.97)]),
+                    center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25),
+                    startRadius: 1.0,
+                    endRadius: r * 1.2
+                )
+            )
+            ctx.stroke(
+                Path(ellipseIn: rect),
+                with: .color(luth.sadaf.opacity(0.95)),
+                style: isOpen ? StrokeStyle(lineWidth: 2.0 * scale, dash: [4, 3]) : StrokeStyle(lineWidth: 2.0 * scale)
+            )
+            let grooveR = r * 0.76
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: center.x - grooveR, y: center.y - grooveR, width: grooveR * 2, height: grooveR * 2)),
+                with: .color(luth.rosetteRing.opacity(0.28)),
+                lineWidth: 0.7 * scale
+            )
+        }
     }
 }
