@@ -148,6 +148,10 @@ public struct StudyScene: Identifiable, Codable, Hashable {
 
 public enum MicroLabQwertyProfile: String, CaseIterable, Identifiable, Codable, Sendable {
     case auto
+    case rowZ
+    case rowA
+    case rowQ
+    case row1
     case piano2Row
     case pianoHomeRow
     case linear4Row
@@ -160,6 +164,10 @@ public enum MicroLabQwertyProfile: String, CaseIterable, Identifiable, Codable, 
     public var label: String {
         switch self {
         case .auto: return "Auto (Adaptativo ao Teclado)"
+        case .rowZ: return "P1 = Z (Fileira Inferior Z–/ → A → Q → 1)"
+        case .rowA: return "P1 = A (Fileira Central A–; → Q → 1 → Z)"
+        case .rowQ: return "P1 = Q (Fileira Superior Q–P → 1 → A → Z)"
+        case .row1: return "P1 = 1 (Fileira Numérica 1–0 → Q → A → Z)"
         case .piano2Row: return "Piano 2 Fileiras (Z–M + Q–P)"
         case .pianoHomeRow: return "Piano Fileira Central (A–L + W–U)"
         case .linear4Row: return "Contínuo 4 Fileiras (36 passos)"
@@ -172,6 +180,10 @@ public enum MicroLabQwertyProfile: String, CaseIterable, Identifiable, Codable, 
     public var shortLabel: String {
         switch self {
         case .auto: return "Auto"
+        case .rowZ: return "P1 = Z"
+        case .rowA: return "P1 = A"
+        case .rowQ: return "P1 = Q"
+        case .row1: return "P1 = 1"
         case .piano2Row: return "Piano 2F"
         case .pianoHomeRow: return "Piano A–L"
         case .linear4Row: return "4 Fileiras"
@@ -183,13 +195,17 @@ public enum MicroLabQwertyProfile: String, CaseIterable, Identifiable, Codable, 
 
     public var summary: String {
         switch self {
-        case .auto: return "Seleciona Piano 2F para 12-TET, Contínuo 4 Fileiras para 24/32/53-TET."
+        case .auto: return "Seleciona Piano A–L para 12/24-TET, Contínuo 4 Fileiras para 32/53-TET."
+        case .rowZ: return "Começa P1 na fileira inferior (Z X C V B N M , . /) e sobe para A, Q e 1."
+        case .rowA: return "Começa P1 na fileira central (A S D F G H J K L ;) e sobe para Q, 1 e Z."
+        case .rowQ: return "Começa P1 na fileira superior (Q W E R T Y U I O P) e segue para 1, A e Z."
+        case .row1: return "Começa P1 na fileira numérica (1 2 3 4 5 6 7 8 9 0) e desce para Q, A e Z."
         case .piano2Row: return "Duas oitavas cromáticas: Z–M (oitava grave) e Q–P (oitava aguda) com sustenidos acima."
         case .pianoHomeRow: return "Clássico DAW: A S D F G H J K L (brancas) e W E T Y U O P (pretas)."
         case .linear4Row: return "Mapeia até 36 passos microtonais sequenciais de Z–/ até 1–0 sem lacunas."
         case .isomorphic4Row: return "Eixo horizontal por graus vizinhos e fileiras superiores transpostas por quarta/quinta."
         case .abnt2: return "Estende a fileira central com Ç e teclas adjacentes do teclado brasileiro ABNT2."
-        case .custom: return "Usa suas teclas personalizadas salvas localmente — clique em Editar Teclas para redefinir."
+        case .custom: return "Usa suas teclas personalizadas salvas localmente — clique em Personalizar Teclas para redefinir."
         }
     }
 }

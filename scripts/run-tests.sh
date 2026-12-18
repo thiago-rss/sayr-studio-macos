@@ -67,6 +67,63 @@ int main() {
         require(maxPeak <= 1.05f, "Optical limiter exceeded safe ceiling");
     }
 
+    // 1b. Acoustic & Spectral Differentiation Check across key timbre families (ensuring non-Oud timbres never collapse into Oud)
+    auto measureTimbreSignature = [](int modelId) -> std::pair<double, double> {
+        SayrDSPKernel* tk = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(tk, modelId, 0.50, 0.0, 0.58);
+        sayr_dsp_set_hybrid_body(tk, 0.35, 0.40);
+        sayr_dsp_set_sympathetic(tk, 0.32);
+        sayr_dsp_enqueue_pluck(tk, 261.63, 0.90);
+        std::vector<float> bufL(48000, 0.0f), bufR(48000, 0.0f);
+        sayr_dsp_render(tk, bufL.data(), bufR.data(), 48000); // 1.0s
+        double earlySq = 0.0, lateSq = 0.0, zcr = 0.0;
+        for (int i = 0; i < 4800; ++i) earlySq += static_cast<double>(bufL[i]) * bufL[i];
+        for (int i = 33600; i < 48000; ++i) lateSq += static_cast<double>(bufL[i]) * bufL[i];
+        for (int i = 1; i < 12000; ++i) {
+            if ((bufL[i - 1] <= 0.0f && bufL[i] > 0.0f) || (bufL[i - 1] >= 0.0f && bufL[i] < 0.0f)) zcr += 1.0;
+        }
+        sayr_dsp_destroy(tk);
+        double earlyRms = std::sqrt(earlySq / 4800.0);
+        double lateRms = std::sqrt(lateSq / 14400.0);
+        double sustainRatio = lateRms / std::max(1e-5, earlyRms);
+        double brightZcr = zcr / 12000.0;
+        return { sustainRatio, brightZcr };
+    };
+    auto sigOud = measureTimbreSignature(SAYR_TIMBRE_OUD);
+    auto sigOrgan = measureTimbreSignature(SAYR_TIMBRE_PIPE_ORGAN);
+    auto sigHarpsi = measureTimbreSignature(SAYR_TIMBRE_HARPSICHORD);
+    auto sigBass = measureTimbreSignature(SAYR_TIMBRE_ACOUSTIC_BASS);
+    auto sigPiano = measureTimbreSignature(SAYR_TIMBRE_CONCERT_PIANO);
+    auto sigCelesta = measureTimbreSignature(SAYR_TIMBRE_CELESTA);
+    std::printf("INFO [DSP Timbre Signatures @ 1.0s]: Oud(sus=%.2f,zcr=%.3f) Organ(sus=%.2f,zcr=%.3f) Piano(sus=%.2f,zcr=%.3f) Harpsi(sus=%.2f,zcr=%.3f) Bass(sus=%.2f,zcr=%.3f) Celesta(sus=%.2f,zcr=%.3f)\n",
+                sigOud.first, sigOud.second, sigOrgan.first, sigOrgan.second, sigPiano.first, sigPiano.second,
+                sigHarpsi.first, sigHarpsi.second, sigBass.first, sigBass.second, sigCelesta.first, sigCelesta.second);
+    // 1c. Strict Solo Audibility Check for ALL 22 Timbres (zero drone, zero drums — catches any silent voice bug immediately)
+    for (int m = 0; m < 22; ++m) {
+        SayrDSPKernel* sk = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(sk, m, 0.50, 0.0, 0.55);
+        sayr_dsp_set_drone(sk, 0, 146.83, 0.0);
+        sayr_dsp_enqueue_pluck(sk, 261.63, 0.90);
+        std::vector<float> sL(16000, 0.0f), sR(16000, 0.0f);
+        sayr_dsp_render(sk, sL.data(), sR.data(), 16000);
+        double sq = 0.0;
+        for (int i = 0; i < 16000; ++i) {
+            require(std::isfinite(sL[i]) && std::isfinite(sR[i]), "Non-finite solo timbre sample");
+            sq += static_cast<double>(sL[i]) * sL[i];
+        }
+        double rms = std::sqrt(sq / 16000.0);
+        sayr_dsp_destroy(sk);
+        if (rms <= 0.005) {
+            std::fprintf(stderr, "FAIL [DSP]: Solo timbre ID %d produced silence or near-silence (RMS=%.6f)\n", m, rms);
+            return 1;
+        }
+    }
+
+    require(sigOrgan.first > sigOud.first * 1.4, "Pipe Organ must sustain significantly longer than Oud");
+    require(sigHarpsi.second > sigBass.second * 1.5, "Harpsichord must be spectrally brighter than Acoustic Bass");
+    require(sigPiano.first > sigOud.first * 1.15, "Concert Piano must sustain cleanly beyond Oud decay");
+    require(sigCelesta.second > sigBass.second * 1.5, "Celesta must be brighter than Acoustic Bass");
+
     // 2. Test 32-bin Goertzel spectrum analyzer + compressor telemetry
     float bins[32] = {};
     int copied = sayr_dsp_copy_spectrum(k, bins, 32);

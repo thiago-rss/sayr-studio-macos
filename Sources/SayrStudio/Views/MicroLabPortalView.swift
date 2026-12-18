@@ -84,7 +84,7 @@ struct MicroLabPortalView: View {
                 segments: [
                     SayrCommandSegment(id: 0, icon: "hexagon", kicker: "Sistema & EDO", value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: "\(entity.shortName) · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "doc.text", kicker: "Scala (.scl/.kbm)", value: "A4 \(Int(state.a4Hz))Hz · \(state.kbmMapping.mapSize) teclas"),
+                    SayrCommandSegment(id: 2, icon: "pianokeys", kicker: "Teclado, QWERTY & Scala", value: "\(ui.keyboardLayout.rawValue) · \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)) · \(state.qwertyPlayEnabled ? state.microLabQwertyProfile.shortLabel : "QWERTY Off")"),
                     SayrCommandSegment(id: 3, icon: "waveform", kicker: "Timbre & Som", value: state.droneEnabled ? "Drone Ativo" : state.acousticTimbre.name)
                 ],
                 controller: capsule
@@ -158,51 +158,30 @@ struct MicroLabPortalView: View {
 
                     // Floating Stage Clarity + Legend Pill
                     HStack(spacing: 10) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(p.ink)
-                            Text(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ))
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(p.brass)
-                            Button("+8ª") { state.microOctaveBaseQ = min(144, state.microOctaveBaseQ + 24) }
+                            ForEach([72, 96, 120, 144, 168], id: \.self) { octQ in
+                                let active = state.microOctaveBaseQ == octQ
+                                Button(MicrotonalTheory.noteLabel(forQuarterTone: octQ)) {
+                                    state.microOctaveBaseQ = octQ
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 9.5, weight: active ? .bold : .medium, design: .monospaced))
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill(active ? p.brass : Color.clear))
+                                .foregroundStyle(active ? p.ground : p.muted)
+                            }
+                            Button("+8ª") { state.microOctaveBaseQ = min(168, state.microOctaveBaseQ + 24) }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(p.ink)
                         }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
-
-                        HStack(spacing: 2) {
-                            ForEach(MicroKeyboardLayout.allCases) { mode in
-                                let active = ui.keyboardLayout == mode
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                        ui.keyboardLayout = mode
-                                        if mode == .piano12 {
-                                            state.customEdoDivisions = 12
-                                        } else if mode == .keyboard32 {
-                                            state.customEdoDivisions = 32
-                                        } else if mode == .keyboard53 {
-                                            state.customEdoDivisions = 53
-                                        } else if state.customEdoDivisions == 12 || state.customEdoDivisions == 32 || state.customEdoDivisions == 53 {
-                                            state.customEdoDivisions = 24
-                                        }
-                                    }
-                                } label: {
-                                    Label(mode.rawValue, systemImage: mode.icon)
-                                        .font(.system(size: 9.8, weight: active ? .bold : .medium))
-                                        .padding(.horizontal, 7.5)
-                                        .padding(.vertical, 4.5)
-                                        .background(Capsule().fill(active ? p.brass : Color.clear))
-                                        .foregroundStyle(active ? p.ground : p.ink)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
                         .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
                         .overlay(Capsule().stroke(p.line.opacity(0.35), lineWidth: 0.7))
 
@@ -216,53 +195,6 @@ struct MicroLabPortalView: View {
                             state.toggleMicroLabSustain()
                         }
                         .help("Pedal Sustain DSP (atalho: Barra de Espaço no MicroLab)")
-
-                        togglePill("QWERTY", icon: "keyboard", active: state.qwertyPlayEnabled, palette: p) {
-                            state.qwertyPlayEnabled.toggle()
-                            state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY ativo (\(state.microLabQwertyProfile.shortLabel) · Espaço = Sustain)" : "Teclado QWERTY desativado")
-                        }
-
-                        Menu {
-                            ForEach(MicroLabQwertyProfile.allCases) { prof in
-                                Button {
-                                    state.setMicroLabQwertyProfile(prof)
-                                } label: {
-                                    HStack {
-                                        Text(prof.label)
-                                        if state.microLabQwertyProfile == prof {
-                                            Image(systemName: "checkmark")
-                                        }
-                                    }
-                                }
-                            }
-                            Divider()
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.16)) {
-                                    ui.showQwertyEditor.toggle()
-                                    if !ui.showQwertyEditor {
-                                        state.microLabQwertyLearnStep = nil
-                                    }
-                                }
-                            } label: {
-                                Label(ui.showQwertyEditor ? "Fechar Editor de Teclas" : "Personalizar Teclas QWERTY...", systemImage: "slider.horizontal.3")
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(state.microLabQwertyProfile.shortLabel)
-                                    .font(.system(size: 9.8, weight: .semibold, design: .monospaced))
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 8, weight: .bold))
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(ui.showQwertyEditor ? p.brass.opacity(0.24) : p.panel.opacity(p.isLight ? 0.56 : 0.42)))
-                            .overlay(Capsule().stroke(ui.showQwertyEditor ? p.brass.opacity(0.75) : p.line.opacity(0.45), lineWidth: 0.8))
-                            .foregroundStyle(ui.showQwertyEditor ? p.brass : p.ink)
-                        }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help("Escolher perfil de mapeamento QWERTY ou personalizar teclas")
 
                         Spacer()
 
@@ -964,32 +896,162 @@ struct MicroLabPortalView: View {
                 showRootControls: true,
                 onSelect: { capsule.close() }
             )
-        case 2: // Scala (.scl / .kbm)
-            HStack(spacing: 10) {
-                Button("Importar .scl") { capsule.close(); state.importScalaPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Exportar .scl") { capsule.close(); state.exportScalaPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Importar .kbm") { capsule.close(); state.importKbmPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Exportar .kbm") { capsule.close(); state.exportKbmPanel() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Exportar .tun") { capsule.close(); state.exportTunPanel() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(p.brass)
-                    .controlSize(.small)
-                Spacer()
-                HStack(spacing: 6) {
-                    Text("A4 \(Int(state.a4Hz)) Hz")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.ink)
-                    Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                        .frame(width: 115)
-                        .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+        case 2: // Teclado, Oitava, QWERTY & Scala (.scl / .kbm / .tun)
+            VStack(alignment: .leading, spacing: 11) {
+                // 1. Modelo de Teclado + Seletor de Oitavas
+                HStack(spacing: 14) {
+                    SayrPopoverField("Modelo de Teclado", palette: p) {
+                        HStack(spacing: 3) {
+                            ForEach(MicroKeyboardLayout.allCases) { mode in
+                                let active = ui.keyboardLayout == mode
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                        ui.keyboardLayout = mode
+                                        if mode == .piano12 {
+                                            state.customEdoDivisions = 12
+                                        } else if mode == .keyboard32 {
+                                            state.customEdoDivisions = 32
+                                        } else if mode == .keyboard53 {
+                                            state.customEdoDivisions = 53
+                                        } else if state.customEdoDivisions == 12 || state.customEdoDivisions == 32 || state.customEdoDivisions == 53 {
+                                            state.customEdoDivisions = 24
+                                        }
+                                    }
+                                } label: {
+                                    Label(mode.rawValue, systemImage: mode.icon)
+                                        .font(.system(size: 9.8, weight: active ? .bold : .medium))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4.5)
+                                        .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                        .foregroundStyle(active ? p.ground : p.ink)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    SayrPopoverField("Oitava Base (\(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)))", palette: p) {
+                        HStack(spacing: 3) {
+                            Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            ForEach([72, 96, 120, 144, 168], id: \.self) { octQ in
+                                let active = state.microOctaveBaseQ == octQ
+                                Button(MicrotonalTheory.noteLabel(forQuarterTone: octQ)) {
+                                    state.microOctaveBaseQ = octQ
+                                }
+                                .font(.system(size: 10, weight: active ? .bold : .medium, design: .monospaced))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                                .foregroundStyle(active ? p.ground : p.ink)
+                                .buttonStyle(.plain)
+                            }
+                            Button("+8ª") { state.microOctaveBaseQ = min(168, state.microOctaveBaseQ + 24) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                    }
+                }
+
+                // 2. Controles QWERTY, Fileira Inicial (P1) & Mapeamento
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 10) {
+                        Toggle("Teclado QWERTY", isOn: Binding(
+                            get: { state.qwertyPlayEnabled },
+                            set: {
+                                state.qwertyPlayEnabled = $0
+                                state.whisper($0 ? "QWERTY ativo (\(state.microLabQwertyProfile.shortLabel) · Espaço = Sustain)" : "QWERTY desativado")
+                            }
+                        ))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                        HStack(spacing: 4) {
+                            Text("Fileira P1:")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(p.muted)
+                            ForEach([MicroLabQwertyProfile.rowZ, .rowA, .rowQ, .row1], id: \.self) { rowProf in
+                                let active = state.microLabQwertyProfile == rowProf
+                                Button(rowProf.shortLabel) {
+                                    state.qwertyPlayEnabled = true
+                                    state.setMicroLabQwertyProfile(rowProf)
+                                }
+                                .font(.system(size: 9.8, weight: active ? .bold : .semibold, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                                .overlay(Capsule().stroke(active ? p.brass : p.line.opacity(0.35), lineWidth: 0.7))
+                                .foregroundStyle(active ? p.ground : p.ink)
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Spacer()
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                ui.showQwertyEditor.toggle()
+                                if !ui.showQwertyEditor {
+                                    state.microLabQwertyLearnStep = nil
+                                }
+                            }
+                            capsule.close()
+                        } label: {
+                            Label(ui.showQwertyEditor ? "Fechar Editor" : "Personalizar Teclas...", systemImage: "slider.horizontal.3")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    HStack(spacing: 10) {
+                        SayrPopoverField("Perfil Completo QWERTY", palette: p) {
+                            Picker("Perfil QWERTY", selection: Binding(
+                                get: { state.microLabQwertyProfile },
+                                set: { state.setMicroLabQwertyProfile($0) }
+                            )) {
+                                ForEach(MicroLabQwertyProfile.allCases) { prof in
+                                    Text(prof.label).tag(prof)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                        }
+                        Text(state.microLabQwertyProfile.summary)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(p.muted)
+                            .frame(maxWidth: 270, alignment: .leading)
+                            .lineLimit(2)
+                    }
+                }
+
+                // 3. Scala (.scl / .kbm / .tun) & Referência A4
+                HStack(spacing: 8) {
+                    Button("Importar .scl") { capsule.close(); state.importScalaPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Exportar .scl") { capsule.close(); state.exportScalaPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Importar .kbm") { capsule.close(); state.importKbmPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Exportar .kbm") { capsule.close(); state.exportKbmPanel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Exportar .tun") { capsule.close(); state.exportTunPanel() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.brass)
+                        .controlSize(.small)
+                    Spacer()
+                    HStack(spacing: 6) {
+                        Text("A4 \(Int(state.a4Hz)) Hz")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.ink)
+                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                            .frame(width: 115)
+                            .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                    }
                 }
             }
         default: // Timbre & Som
@@ -1001,20 +1063,34 @@ struct MicroLabPortalView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
 
-                SayrPopoverField("Timbre Acústico", palette: p) {
-                    Picker("Timbre", selection: Binding(
-                        get: { state.acousticTimbre },
-                        set: { state.acousticTimbre = $0; state.syncAcousticModel() }
-                    )) {
-                        ForEach(AcousticTimbre.allCases) { t in
-                            Text(t.name).tag(t)
+                SayrPopoverField("Timbre Acústico (\(AcousticTimbre.allCases.count) Modelos)", palette: p) {
+                    HStack(spacing: 6) {
+                        Picker("Timbre", selection: Binding(
+                            get: { state.acousticTimbre },
+                            set: {
+                                state.acousticTimbre = $0
+                                state.syncAcousticModel()
+                                state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ, velocity: 0.84, recordToMotif: false)
+                            }
+                        )) {
+                            ForEach(AcousticTimbre.allCases) { t in
+                                Text(t.name).tag(t)
+                            }
                         }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                        Button {
+                            state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ, velocity: 0.88, recordToMotif: false)
+                        } label: {
+                            Image(systemName: "speaker.wave.2.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Ouvir timbre atual")
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
                 }
 
-                SayrPopoverField("Palheta (\(Int(state.rishaPosition * 100))%)", palette: p) {
+                SayrPopoverField("Palheta / Brilho (\(Int(state.rishaPosition * 100))%)", palette: p) {
                     Slider(value: $state.rishaPosition, in: 0.1...0.9)
                         .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
                 }
@@ -1116,11 +1192,23 @@ struct MicroLabPortalView: View {
 
     // MARK: - Computer QWERTY Engine (7 Selectable Profiles + Custom Key-Rebinding + ABNT2)
 
+    private let qwertyRowZ: [String] = ["z", "x", "c", "v", "b", "n", "m", ",", ".", "/"]
+    private let qwertyRowA: [String] = ["a", "s", "d", "f", "g", "h", "j", "k", "l", ";"]
+    private let qwertyRowQ: [String] = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
+    private let qwertyRow1: [String] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+
     private var linear4RowSequence: [String] {
-        ["z", "x", "c", "v", "b", "n", "m", ",", ".", "/",
-         "a", "s", "d", "f", "g", "h", "j", "k", "l", ";",
-         "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
-         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+        qwertyRowZ + qwertyRowA + qwertyRowQ + qwertyRow1
+    }
+
+    private func rowAnchoredSequence(for profile: MicroLabQwertyProfile) -> [String]? {
+        switch profile {
+        case .rowZ: return qwertyRowZ + qwertyRowA + qwertyRowQ + qwertyRow1
+        case .rowA: return qwertyRowA + qwertyRowQ + qwertyRow1 + qwertyRowZ
+        case .rowQ: return qwertyRowQ + qwertyRow1 + qwertyRowA + qwertyRowZ
+        case .row1: return qwertyRow1 + qwertyRowQ + qwertyRowA + qwertyRowZ
+        default: return nil
+        }
     }
 
     private func presetQwertyMap(for profile: MicroLabQwertyProfile, layout: MicroKeyboardLayout) -> [Int: String] {
@@ -1138,6 +1226,21 @@ struct MicroLabPortalView: View {
         }
 
         var map: [Int: String] = [:]
+
+        // Quick row-anchor presets (P1 = Z, P1 = A, P1 = Q, P1 = 1) work across all 5 keyboard models
+        if let seq = rowAnchoredSequence(for: effective) {
+            let maxCount: Int
+            switch layout {
+            case .piano12: maxCount = 25
+            case .piano24: maxCount = 40
+            case .keyboard32: maxCount = 33
+            case .keyboard53: maxCount = 18
+            case .isomorphic: maxCount = 30
+            }
+            for (i, k) in seq.prefix(maxCount).enumerated() { map[i] = k }
+            return map
+        }
+
         switch layout {
         case .piano12:
             // Steps 0...24 (semitone offsets in 2 octaves)
@@ -1404,7 +1507,7 @@ struct MicroLabPortalView: View {
                 return true
             }
             if ch == "x" {
-                state.microOctaveBaseQ = min(144, state.microOctaveBaseQ + 24)
+                state.microOctaveBaseQ = min(168, state.microOctaveBaseQ + 24)
                 state.whisper("MicroLab +8ª (\(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)))")
                 return true
             }
