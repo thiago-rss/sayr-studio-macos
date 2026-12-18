@@ -547,6 +547,9 @@ public final class StudioState: ObservableObject {
 
     @Published public var lastDrumHitAt: TimeInterval = 0
     @Published public var lastDrumHitKind: IqaBeatKind = .dum
+    @Published public var lastIqaStepAt: TimeInterval = 0
+    @Published public var lastRiqqHitAt: TimeInterval = 0
+    @Published public var lastIqaWasFill: Bool = false
 
     @Published public var microOctaveBaseQ: Int = 120
     @Published public var newSceneName: String = ""
@@ -804,6 +807,7 @@ public final class StudioState: ObservableObject {
                 self.audio.triggerDrum(.ka, velocity: 0.85)
                 return nil
             case "4":
+                self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                 self.audio.triggerRiqq(velocity: 0.82)
                 return nil
             default:
@@ -2883,6 +2887,8 @@ public final class StudioState: ObservableObject {
         let isFourthCycle = (iqaCycleCounter % 4 == 3)
         let isFillStep = iqaAutoFill && activeIqaBeats.count >= 4 && idx >= activeIqaBeats.count - 2 && ((seqMode > 0 || iqaChainEnabled) || isFourthCycle)
         let kind: IqaBeatKind = isFillStep ? (idx == activeIqaBeats.count - 2 ? .tak : .ka) : activeIqaBeats[idx]
+        self.lastIqaStepAt = Date().timeIntervalSinceReferenceDate
+        self.lastIqaWasFill = isFillStep
         let stepDur = 60.0 / Double(max(40, bpm)) * 0.5
         let swingDelaySec = (idx % 2 == 1 && iqaSwingAmount > 0.01) ? (stepDur * iqaSwingAmount) : 0.0
         let feelFrac = iqaRegionalFeel.timingOffsetFraction(step: idx, totalSteps: activeIqaBeats.count)
@@ -2906,9 +2912,11 @@ public final class StudioState: ObservableObject {
                 }
             } else if ornament == .riqqRoll && idx % 2 == 1 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.35) {
+                    self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                     self.audio.triggerRiqq(velocity: 0.48)
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.68) {
+                    self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                     self.audio.triggerRiqq(velocity: 0.58)
                 }
             } else if ornament == .doubleTak && kind == .tak {
@@ -2921,6 +2929,7 @@ public final class StudioState: ObservableObject {
                 || (self.iqaPolyrhythmLayer == 3 && idx % 3 == 0)
                 || isFillStep
             if playRiqq {
+                self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                 self.audio.triggerRiqq(velocity: idx == 0 || isFillStep ? 0.85 : 0.62)
             }
             // v30.0 Multitrack Looper 4x playback synced to Iqa' clock

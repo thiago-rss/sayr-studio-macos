@@ -187,15 +187,18 @@ struct IqaPortalView: View {
         let beats = state.activeIqaBeats
         let sculpt = effectiveSculptForm
         let polyCount = state.iqaPolyrhythmLayer == 3 ? 6 : (state.iqaPolyrhythmLayer > 0 ? beats.count : 0)
+        let metalAvailable = SayrMetalRuntime.shared.isAvailable
+        let fillAnticipation = state.transportRunning && (state.lastIqaWasFill || (state.iqaAutoFill && beats.count >= 4 && state.currentIqaStep >= beats.count - 2 && (state.iqaCycleCounter % 4 == 3 || state.iqaSequencerMode > 0 || state.iqaChainEnabled)))
 
         return GeometryReader { geo in
             let side = min(geo.size.width - 24, 412)
+            let membraneDiameter = side * (104.0 / 400.0)
             ZStack {
                 // Soft ambient radial stage spotlight (Zero Box)
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [p.brass.opacity(p.isLight ? 0.14 : 0.20), p.stageSpot.opacity(0.18), Color.clear],
+                            colors: [p.brass.opacity(p.isLight ? 0.14 : 0.22), p.stageSpot.opacity(0.20), Color.clear],
                             center: .center,
                             startRadius: 18,
                             endRadius: side * 0.56
@@ -204,9 +207,26 @@ struct IqaPortalView: View {
                     .frame(width: side * 1.12, height: side * 1.12)
                     .allowsHitTesting(false)
 
+                // Fase 2: Metal GPU Reactive Drum-Head Membrane in Center Plate
+                if metalAvailable {
+                    SayrIqaMembraneMetalView(
+                        hitAt: state.lastDrumHitAt,
+                        riqqAt: state.lastRiqqHitAt,
+                        hitKind: state.lastDrumHitKind,
+                        fillActive: fillAnticipation,
+                        palette: p
+                    )
+                    .frame(width: membraneDiameter, height: membraneDiameter)
+                    .clipShape(Circle())
+                    .allowsHitTesting(false)
+                }
+
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
                     let now = timeline.date.timeIntervalSinceReferenceDate
                     let hitAge = now - state.lastDrumHitAt
+                    let stepAge = now - state.lastIqaStepAt
+                    let riqqAge = now - state.lastRiqqHitAt
+                    let stepDuration = 60.0 / Double(max(40, state.bpm)) * 0.5
                     Canvas { ctx, size in
                         let cx = size.width * 0.5
                         let cy = size.height * 0.5
@@ -221,11 +241,17 @@ struct IqaPortalView: View {
                             polyCount: polyCount,
                             sculptForm: sculpt,
                             hitAge: hitAge,
+                            stepAge: stepAge,
+                            stepDuration: stepDuration,
+                            riqqAge: riqqAge,
+                            fillActive: fillAnticipation,
+                            metalMembraneActive: metalAvailable,
                             countIn: state.iqaCountInRemaining,
                             palette: p,
                             now: now
                         )
                     }
+                    .drawingGroup()
                     .frame(width: side, height: side)
                     .contentShape(Circle())
                     .gesture(
@@ -272,6 +298,11 @@ struct IqaPortalView: View {
         polyCount: Int,
         sculptForm: String,
         hitAge: TimeInterval,
+        stepAge: TimeInterval,
+        stepDuration: TimeInterval,
+        riqqAge: TimeInterval,
+        fillActive: Bool,
+        metalMembraneActive: Bool,
         countIn: Int,
         palette p: SayrPalette,
         now: TimeInterval
@@ -282,11 +313,12 @@ struct IqaPortalView: View {
         let rPoly: CGFloat = 88
         let n = max(1, beats.count)
 
-        // 1. Halo radial + Aro duplo astrolábio
+        // 1. Halo radial + Aro duplo astrolábio (reage ao Auto-Fill nos 2 últimos passos)
+        let outerHaloColor = fillActive ? p.brass.opacity(0.28) : p.brass.opacity(0.16)
         ctx.fill(
             Path(ellipseIn: CGRect(x: cx - 192, y: cy - 192, width: 384, height: 384)),
             with: .radialGradient(
-                Gradient(colors: [p.brass.opacity(0.16), p.elevated.opacity(0.24), Color.clear]),
+                Gradient(colors: [outerHaloColor, p.elevated.opacity(0.24), Color.clear]),
                 center: CGPoint(x: cx, y: cy),
                 startRadius: 12,
                 endRadius: 192
@@ -295,11 +327,11 @@ struct IqaPortalView: View {
         ctx.stroke(
             Path(ellipseIn: CGRect(x: cx - 184, y: cy - 184, width: 368, height: 368)),
             with: .linearGradient(
-                Gradient(colors: [p.brass.opacity(0.56), p.ink.opacity(0.14), p.brass.opacity(0.36)]),
+                Gradient(colors: [p.brass.opacity(fillActive ? 0.88 : 0.56), p.ink.opacity(0.14), p.brass.opacity(fillActive ? 0.72 : 0.36)]),
                 startPoint: CGPoint(x: 16, y: 16),
                 endPoint: CGPoint(x: 384, y: 384)
             ),
-            lineWidth: 2.0
+            lineWidth: fillActive ? 2.6 : 2.0
         )
         ctx.stroke(
             Path(ellipseIn: CGRect(x: cx - 176, y: cy - 176, width: 352, height: 352)),
@@ -334,86 +366,143 @@ struct IqaPortalView: View {
             ctx.stroke(tPath, with: .color(isMajor ? p.brass.opacity(0.62) : p.line.opacity(0.45)), lineWidth: isMajor ? 1.8 : 1.0)
         }
 
-        // 5. Trilha rebaixada + órbita principal + prato central
+        // 5. Trilha rebaixada + órbita principal + shimmer do Riqq
         ctx.stroke(Path(ellipseIn: CGRect(x: cx - rMain, y: cy - rMain, width: rMain * 2, height: rMain * 2)), with: .color(p.ground.opacity(0.55)), lineWidth: 10)
-        ctx.stroke(Path(ellipseIn: CGRect(x: cx - rMain, y: cy - rMain, width: rMain * 2, height: rMain * 2)), with: .color(p.brass.opacity(0.46)), lineWidth: 1.5)
+        ctx.stroke(Path(ellipseIn: CGRect(x: cx - rMain, y: cy - rMain, width: rMain * 2, height: rMain * 2)), with: .color(p.brass.opacity(fillActive ? 0.72 : 0.46)), lineWidth: fillActive ? 2.0 : 1.5)
 
-        if polyCount > 0 {
+        if polyCount > 0 || riqqAge < 0.45 {
+            let riqqBoost = riqqAge < 0.45 ? max(0.0, 1.0 - riqqAge / 0.45) : 0.0
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: cx - rPoly, y: cy - rPoly, width: rPoly * 2, height: rPoly * 2)),
-                with: .color(p.accentBlue.opacity(0.45)),
-                style: StrokeStyle(lineWidth: 1.3, dash: [4, 4])
+                with: .color(p.accentBlue.opacity(0.35 + riqqBoost * 0.55)),
+                style: StrokeStyle(lineWidth: 1.3 + CGFloat(riqqBoost) * 1.4, dash: [4, 4])
             )
         }
 
-        // Prato central
-        ctx.stroke(Path(ellipseIn: CGRect(x: cx - 58, y: cy - 58, width: 116, height: 116)), with: .color(p.brass.opacity(0.50)), lineWidth: 1.4)
-        ctx.fill(
-            Path(ellipseIn: CGRect(x: cx - 52, y: cy - 52, width: 104, height: 104)),
-            with: .radialGradient(
-                Gradient(colors: [p.elevated.opacity(0.96), p.ground.opacity(0.94)]),
-                center: CGPoint(x: cx - 12, y: cy - 14),
-                startRadius: 6,
-                endRadius: 62
-            )
+        // Prato central: aro metálico + fallback caso Metal não esteja disponível
+        ctx.stroke(
+            Path(ellipseIn: CGRect(x: cx - 58, y: cy - 58, width: 116, height: 116)),
+            with: .color(fillActive ? p.brass.opacity(0.88) : p.brass.opacity(0.55)),
+            lineWidth: fillActive ? 2.2 : 1.5
         )
+        if !metalMembraneActive {
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: cx - 52, y: cy - 52, width: 104, height: 104)),
+                with: .radialGradient(
+                    Gradient(colors: [p.elevated.opacity(0.96), p.ground.opacity(0.94)]),
+                    center: CGPoint(x: cx - 12, y: cy - 14),
+                    startRadius: 6,
+                    endRadius: 62
+                )
+            )
+        } else {
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: cx - 52, y: cy - 52, width: 104, height: 104)),
+                with: .color(Color.white.opacity(p.isLight ? 0.30 : 0.16)),
+                lineWidth: 1.1
+            )
+        }
 
-        // 6. Ponteiro angular luminoso com leque (handSweep) quando rodando
+        // 6. Ponteiro orbital contínuo 60fps com cauda luminosa em múltiplas camadas
         if activeStep >= 0 {
-            let ang = (Double(activeStep % n) / Double(n)) * 2.0 * .pi - .pi * 0.5
-            let sweepStart = Angle(radians: ang - 0.28)
-            let sweepEnd = Angle(radians: ang)
-            var fan = Path()
-            fan.move(to: CGPoint(x: cx, y: cy))
-            fan.addArc(center: CGPoint(x: cx, y: cy), radius: rMain, startAngle: sweepStart, endAngle: sweepEnd, clockwise: false)
-            fan.closeSubpath()
-            ctx.fill(fan, with: .color(p.brass.opacity(0.18)))
+            let ang = SayrVisualPhysics.continuousOrbitalAngle(
+                activeStep: activeStep,
+                totalSteps: n,
+                stepAge: stepAge,
+                stepDuration: stepDuration
+            )
+            let trailColor = fillActive ? p.luthier.rootGem : p.brass
+            for layerIdx in 0..<5 {
+                let span = 0.52 * (1.0 - Double(layerIdx) * 0.17)
+                let alpha = 0.055 + Double(layerIdx) * 0.042
+                var fan = Path()
+                fan.move(to: CGPoint(x: cx + CGFloat(cos(ang - span)) * 54, y: cy + CGFloat(sin(ang - span)) * 54))
+                fan.addArc(center: CGPoint(x: cx, y: cy), radius: rMain, startAngle: Angle(radians: ang - span), endAngle: Angle(radians: ang), clockwise: false)
+                fan.addLine(to: CGPoint(x: cx + CGFloat(cos(ang)) * 54, y: cy + CGFloat(sin(ang)) * 54))
+                fan.addArc(center: CGPoint(x: cx, y: cy), radius: 54, startAngle: Angle(radians: ang), endAngle: Angle(radians: ang - span), clockwise: true)
+                fan.closeSubpath()
+                ctx.fill(fan, with: .color(trailColor.opacity(alpha)))
+            }
+
+            var orbitTrail = Path()
+            orbitTrail.addArc(center: CGPoint(x: cx, y: cy), radius: rMain, startAngle: Angle(radians: ang - 0.45), endAngle: Angle(radians: ang), clockwise: false)
+            ctx.stroke(orbitTrail, with: .color(trailColor.opacity(0.68)), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
 
             var hand = Path()
             hand.move(to: CGPoint(x: cx + CGFloat(cos(ang)) * 52, y: cy + CGFloat(sin(ang)) * 52))
             hand.addLine(to: CGPoint(x: cx + CGFloat(cos(ang)) * rMain, y: cy + CGFloat(sin(ang)) * rMain))
-            ctx.stroke(hand, with: .color(p.brass), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            ctx.stroke(hand, with: .color(trailColor.opacity(0.32)), style: StrokeStyle(lineWidth: 6.0, lineCap: .round))
+            ctx.stroke(hand, with: .color(trailColor), style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
 
             let tipX = cx + CGFloat(cos(ang)) * rMain
             let tipY = cy + CGFloat(sin(ang)) * rMain
-            ctx.fill(Path(ellipseIn: CGRect(x: tipX - 27, y: tipY - 27, width: 54, height: 54)), with: .color(p.brass.opacity(0.14)))
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: tipX - 24, y: tipY - 24, width: 48, height: 48)),
+                with: .radialGradient(Gradient(colors: [trailColor.opacity(0.45), Color.clear]), center: CGPoint(x: tipX, y: tipY), startRadius: 2, endRadius: 24)
+            )
+            ctx.fill(Path(ellipseIn: CGRect(x: tipX - 4.2, y: tipY - 4.2, width: 8.4, height: 8.4)), with: .color(Color(hex: 0xFFFDF8)))
         }
 
-        // 7. Nós táteis em 3 camadas (DUM octógono, TAK círculo, KA estrela 4p, ES anel)
+        // 7. Nós táteis em 3 camadas com física elástica (spring-damper) e dupla onda de choque
         for idx in 0..<n {
             let kind = beats[idx]
             let ang = (Double(idx) / Double(n)) * 2.0 * .pi - .pi * 0.5
             let x = cx + CGFloat(cos(ang)) * rMain
             let y = cy + CGFloat(sin(ang)) * rMain
             let isAct = (activeStep == idx)
+            let isFillTail = fillActive && idx >= n - 2
+            let elasticScale: CGFloat = isAct && kind != .rest
+                ? SayrVisualPhysics.elasticHitScale(age: hitAge, duration: 0.34, peakBoost: kind == .dum ? 0.28 : 0.22)
+                : 1.0
 
-            if isAct && kind != .rest && hitAge < 0.35 {
-                let t = CGFloat(max(0, min(1, hitAge / 0.35)))
-                let ripR = 20 + t * 24
+            if isAct && kind != .rest && hitAge < 0.42 {
+                let t = CGFloat(max(0, min(1, hitAge / 0.42)))
+                let ripColor = kind == .dum ? p.luthier.rootGem : (kind == .tak ? p.micro : p.brass)
+                let ripR1 = 18 + t * 28
                 ctx.stroke(
-                    Path(ellipseIn: CGRect(x: x - ripR, y: y - ripR, width: ripR * 2, height: ripR * 2)),
-                    with: .color((kind == .dum ? p.luthier.rootGem : p.brass).opacity(Double(1.0 - t) * 0.78)),
-                    lineWidth: 2.2
+                    Path(ellipseIn: CGRect(x: x - ripR1, y: y - ripR1, width: ripR1 * 2, height: ripR1 * 2)),
+                    with: .color(ripColor.opacity(Double(1.0 - t) * 0.82)),
+                    lineWidth: 2.4 * (1.0 - t * 0.5)
+                )
+                if t > 0.14 {
+                    let t2 = (t - 0.14) / 0.86
+                    let ripR2 = 16 + t2 * 19
+                    ctx.stroke(
+                        Path(ellipseIn: CGRect(x: x - ripR2, y: y - ripR2, width: ripR2 * 2, height: ripR2 * 2)),
+                        with: .color(Color(hex: 0xFFFDF8).opacity(Double(1.0 - t2) * 0.45)),
+                        lineWidth: 1.2
+                    )
+                }
+            }
+
+            if isFillTail {
+                let pulse = 0.5 + 0.5 * sin(now * 14.0)
+                ctx.stroke(
+                    Path(ellipseIn: CGRect(x: x - 24, y: y - 24, width: 48, height: 48)),
+                    with: .color(p.brass.opacity(0.30 + pulse * 0.35)),
+                    style: StrokeStyle(lineWidth: 1.4, dash: [3, 3])
                 )
             }
 
             switch kind {
             case .dum:
-                let r: CGFloat = isAct ? 23.5 : 20.0
+                let r: CGFloat = (isAct ? 21.5 : 20.0) * elasticScale
                 let oct = regularPolygonPath(cx: x, cy: y, r: r, sides: 8, rotDeg: 22.5)
                 ctx.fill(oct, with: .linearGradient(Gradient(colors: [p.luthier.rootGem, p.luthier.rootGemDark]), startPoint: CGPoint(x: x - r, y: y - r), endPoint: CGPoint(x: x + r, y: y + r)))
-                ctx.stroke(oct, with: .color(isAct ? Color.white : p.brass), lineWidth: isAct ? 2.4 : 1.6)
-                ctx.stroke(Path(ellipseIn: CGRect(x: x - 14.5, y: y - 14.5, width: 29, height: 29)), with: .color(Color.white.opacity(0.25)), lineWidth: 1.0)
-                ctx.fill(Path(ellipseIn: CGRect(x: x - 8, y: y - 9, width: 5.5, height: 5.5)), with: .color(Color.white.opacity(0.45)))
+                ctx.stroke(oct, with: .color(isAct ? Color.white : p.brass), lineWidth: isAct ? 2.5 : 1.6)
+                ctx.stroke(Path(ellipseIn: CGRect(x: x - r * 0.72, y: y - r * 0.72, width: r * 1.44, height: r * 1.44)), with: .color(Color.white.opacity(0.28)), lineWidth: 1.0)
+                ctx.fill(Path(ellipseIn: CGRect(x: x - r * 0.40, y: y - r * 0.44, width: 5.5, height: 5.5)), with: .color(Color.white.opacity(0.48)))
             case .tak:
-                let r: CGFloat = isAct ? 19.0 : 16.2
+                let r: CGFloat = (isAct ? 17.6 : 16.2) * elasticScale
                 let circ = Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
                 ctx.fill(circ, with: .linearGradient(Gradient(colors: [p.micro, p.micro.opacity(0.76)]), startPoint: CGPoint(x: x - r, y: y - r), endPoint: CGPoint(x: x + r, y: y + r)))
-                ctx.stroke(circ, with: .color(isAct ? Color.white : p.luthier.sadaf), lineWidth: isAct ? 2.2 : 1.4)
-                ctx.fill(Path(ellipseIn: CGRect(x: x - 6.5, y: y - 7.5, width: 4.5, height: 4.5)), with: .color(Color.white.opacity(0.45)))
+                ctx.stroke(circ, with: .color(isAct ? Color.white : p.luthier.sadaf), lineWidth: isAct ? 2.3 : 1.4)
+                ctx.fill(Path(ellipseIn: CGRect(x: x - r * 0.38, y: y - r * 0.44, width: 4.5, height: 4.5)), with: .color(Color.white.opacity(0.48)))
             case .ka:
-                let star = starPolygonPath(cx: x, cy: y, rOut: isAct ? 19.0 : 15.5, rIn: isAct ? 10.5 : 8.5, tips: 4, rotDeg: -90)
-                ctx.fill(star, with: .color(p.brass.opacity(0.92)))
+                let rOut: CGFloat = (isAct ? 17.8 : 15.5) * elasticScale
+                let rIn: CGFloat = (isAct ? 9.8 : 8.5) * elasticScale
+                let star = starPolygonPath(cx: x, cy: y, rOut: rOut, rIn: rIn, tips: 4, rotDeg: -90)
+                ctx.fill(star, with: .color(p.brass.opacity(0.94)))
                 ctx.stroke(star, with: .color(isAct ? Color.white : p.ground), lineWidth: 1.4)
             case .rest:
                 let r: CGFloat = isAct ? 12.2 : 9.6
@@ -435,19 +524,20 @@ struct IqaPortalView: View {
                 let x = cx + CGFloat(cos(ang)) * rPoly
                 let y = cy + CGFloat(sin(ang)) * rPoly
                 let isAct = (idx == activePoly)
-                let r: CGFloat = isAct ? 9.5 : 6.2
+                let r: CGFloat = (isAct ? 9.5 : 6.2) * (isAct ? SayrVisualPhysics.elasticHitScale(age: riqqAge, duration: 0.26, peakBoost: 0.20) : 1.0)
                 ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(isAct ? p.accentBlue : p.accentBlue.opacity(0.65)))
                 ctx.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(Color.white.opacity(0.65)), lineWidth: 1.0)
             }
         }
 
-        // 9. Mostrador Central Editorial
+        // 9. Mostrador Central Editorial (com badge AUTO-FILL quando ativo)
         let nonRest = beats.filter { $0 != .rest }.count
         let mainText = countIn > 0 ? "COUNT \(countIn)" : (polyCount > 0 ? "\(n):\(polyCount)" : "\(n) / \(nonRest)")
-        let subText = state.iqaChainEnabled ? "CADEIA \(state.iqaChainSlots[state.iqaChainSlotIndex % max(1, state.iqaChainSlots.count)].section.badge)" : sculptForm.uppercased()
+        let subText = fillActive
+            ? "✦ AUTO-FILL"
+            : (state.iqaChainEnabled ? "CADEIA \(state.iqaChainSlots[state.iqaChainSlotIndex % max(1, state.iqaChainSlots.count)].section.badge)" : sculptForm.uppercased())
         ctx.draw(Text(mainText).font(.system(size: 16, weight: .bold, design: .serif)).foregroundStyle(p.ink), at: CGPoint(x: cx, y: cy - 6))
-        ctx.draw(Text(subText).font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundStyle(p.brass), at: CGPoint(x: cx, y: cy + 14))
-        _ = now
+        ctx.draw(Text(subText).font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundStyle(fillActive ? p.luthier.rootGem : p.brass), at: CGPoint(x: cx, y: cy + 14))
     }
 
     private func drawSculpturalBackdrop(ctx: inout GraphicsContext, form: String, cx: CGFloat, cy: CGFloat, palette p: SayrPalette) {
@@ -540,6 +630,7 @@ struct IqaPortalView: View {
                     state.audio.triggerDrum(.ka, velocity: 0.86)
                 }
                 drumPadCard(key: "4", title: "RIQQ", sub: "Platinelas", color: p.accentBlue, palette: p) {
+                    state.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                     state.audio.triggerRiqq(velocity: 0.85)
                 }
             }

@@ -1,0 +1,459 @@
+import AppKit
+import Metal
+import MetalKit
+import SwiftUI
+
+// MARK: - Sayr Visual Physics Helpers (Spring-Damper, Continuous Phase & Particles)
+
+enum SayrVisualPhysics {
+    /// Damped elastic bounce scale on percussive impact (returns 1.0 at rest).
+    static func elasticHitScale(age: TimeInterval, duration: TimeInterval = 0.34, peakBoost: CGFloat = 0.24) -> CGFloat {
+        guard age >= 0, age < duration else { return 1.0 }
+        let t = age / duration
+        let decay = exp(-5.2 * t)
+        let osc = cos(t * .pi * 2.4)
+        return max(0.88, 1.0 + peakBoost * CGFloat(decay * osc))
+    }
+
+    /// Smooth continuous orbital angle (radians, 12 o'clock = -pi/2) interpolating between steps at 60–120 fps.
+    static func continuousOrbitalAngle(
+        activeStep: Int,
+        totalSteps: Int,
+        stepAge: TimeInterval,
+        stepDuration: TimeInterval
+    ) -> Double {
+        let n = max(1, totalSteps)
+        let safeStep = max(0, activeStep % n)
+        let frac = max(0.0, min(1.0, stepAge / max(0.04, stepDuration)))
+        // Ease slightly out of the beat impact for organic hand-drum feel while staying continuous
+        let smoothFrac = frac * 0.92 + (1.0 - pow(1.0 - frac, 2.0)) * 0.08
+        let continuousStep = Double(safeStep) + smoothFrac
+        return (continuousStep / Double(n)) * 2.0 * .pi - .pi * 0.5
+    }
+
+    /// Deterministic radial particle burst (used on Melograph ±4¢ emerald lock-in & Call-and-Lock hits).
+    struct BurstParticle {
+        let dx: CGFloat
+        let dy: CGFloat
+        let radius: CGFloat
+        let opacity: Double
+        let isGold: Bool
+    }
+
+    static func lockInBurstParticles(age: TimeInterval, count: Int = 14, maxRadius: CGFloat = 58) -> [BurstParticle] {
+        guard age >= 0, age < 0.85 else { return [] }
+        let t = CGFloat(age / 0.85)
+        let easeOut = 1.0 - pow(1.0 - t, 3.0)
+        let fade = Double(1.0 - pow(t, 1.4))
+        var out: [BurstParticle] = []
+        out.reserveCapacity(count)
+        for i in 0..<count {
+            let fi = Double(i)
+            let ang = (fi / Double(count)) * 2.0 * .pi + sin(fi * 3.7) * 0.18
+            let speedMult = 0.62 + 0.38 * abs(sin(fi * 2.31))
+            let dist = maxRadius * CGFloat(speedMult) * easeOut
+            let dx = CGFloat(cos(ang)) * dist
+            let dy = CGFloat(sin(ang)) * dist + t * t * 10.0 // subtle gravity drift
+            let rad = (2.6 + CGFloat(i % 3) * 0.9) * (1.0 - t * 0.55)
+            out.append(BurstParticle(dx: dx, dy: dy, radius: max(0.8, rad), opacity: fade * 0.88, isGold: i % 3 == 0))
+        }
+        return out
+    }
+
+    /// Converts a SwiftUI Color into RGBA SIMD4<Float> for Metal uniform buffers.
+    static func rgba(_ color: Color) -> SIMD4<Float> {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? NSColor.white
+        return SIMD4<Float>(
+            Float(ns.redComponent),
+            Float(ns.greenComponent),
+            Float(ns.blueComponent),
+            Float(ns.alphaComponent)
+        )
+    }
+}
+
+// MARK: - Sayr Metal GPU Runtime (Runtime MSL Compilation + Safe Fallback)
+
+final class SayrMetalRuntime {
+    static let shared = SayrMetalRuntime()
+
+    let device: MTLDevice?
+    let commandQueue: MTLCommandQueue?
+    let iqaMembranePipeline: MTLRenderPipelineState?
+    let spectrogramPipeline: MTLRenderPipelineState?
+
+    var isAvailable: Bool {
+        device != nil && commandQueue != nil && iqaMembranePipeline != nil && spectrogramPipeline != nil
+    }
+
+    private init() {
+        guard let dev = MTLCreateSystemDefaultDevice(),
+              let queue = dev.makeCommandQueue() else {
+            self.device = nil
+            self.commandQueue = nil
+            self.iqaMembranePipeline = nil
+            self.spectrogramPipeline = nil
+            return
+        }
+
+        self.device = dev
+        self.commandQueue = queue
+
+        let library: MTLLibrary? = {
+            if let defLib = dev.makeDefaultLibrary() {
+                return defLib
+            }
+            if let url = Bundle.main.url(forResource: "SayrShaders", withExtension: "metal"),
+               let source = try? String(contentsOf: url, encoding: .utf8),
+               let compiled = try? dev.makeLibrary(source: source, options: nil) {
+                return compiled
+            }
+            return try? dev.makeLibrary(source: SayrMetalRuntime.embeddedFallbackMSL, options: nil)
+        }()
+
+        guard let lib = library,
+              let vert = lib.makeFunction(name: "sayrFullscreenVertex") else {
+            self.iqaMembranePipeline = nil
+            self.spectrogramPipeline = nil
+            return
+        }
+
+        self.iqaMembranePipeline = SayrMetalRuntime.makeAlphaPipeline(
+            device: dev,
+            vertex: vert,
+            fragment: lib.makeFunction(name: "iqaMembraneFragment")
+        )
+        self.spectrogramPipeline = SayrMetalRuntime.makeAlphaPipeline(
+            device: dev,
+            vertex: vert,
+            fragment: lib.makeFunction(name: "melographSpectrogramFragment")
+        )
+    }
+
+    private static func makeAlphaPipeline(
+        device: MTLDevice,
+        vertex: MTLFunction,
+        fragment: MTLFunction?
+    ) -> MTLRenderPipelineState? {
+        guard let fragment else { return nil }
+        let desc = MTLRenderPipelineDescriptor()
+        desc.vertexFunction = vertex
+        desc.fragmentFunction = fragment
+        desc.colorAttachments[0].pixelFormat = .bgra8Unorm
+        desc.colorAttachments[0].isBlendingEnabled = true
+        desc.colorAttachments[0].rgbBlendOperation = .add
+        desc.colorAttachments[0].alphaBlendOperation = .add
+        desc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        desc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        desc.colorAttachments[0].sourceAlphaBlendFactor = .one
+        desc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        return try? device.makeRenderPipelineState(descriptor: desc)
+    }
+
+    /// Minimal self-contained MSL fallback if SayrShaders.metal is not found in Bundle.main (e.g. direct binary launch).
+    private static let embeddedFallbackMSL = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct SayrVertexOut { float4 position [[position]]; float2 uv; };
+    vertex SayrVertexOut sayrFullscreenVertex(uint vid [[vertex_id]]) {
+        float2 positions[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
+        SayrVertexOut out;
+        out.position = float4(positions[vid], 0.0, 1.0);
+        out.uv = positions[vid] * 0.5 + 0.5;
+        return out;
+    }
+    struct IqaMembraneUniforms {
+        float time; float hitAge; float riqqAge; float hitKind;
+        float fillGlow; float isLight; float pad0; float pad1;
+        float4 baseColor; float4 rimColor; float4 dumColor;
+        float4 takColor; float4 kaColor; float4 riqqColor;
+    };
+    fragment float4 iqaMembraneFragment(SayrVertexOut in [[stage_in]], constant IqaMembraneUniforms &u [[buffer(0)]]) {
+        float2 p = in.uv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) return float4(0.0);
+        float alpha = smoothstep(1.0, 0.94, r);
+        float3 col = mix(u.baseColor.rgb * 0.84, u.baseColor.rgb * 1.08, 1.0 - r * r * 0.35);
+        float age = max(0.0, u.hitAge);
+        if (age < 1.0 && u.hitKind < 2.5) {
+            float env = exp(-age * 4.5);
+            float wave = sin(r * 15.0 - age * 26.0) * 0.5 + 0.5;
+            float3 hc = (u.hitKind < 0.5) ? u.dumColor.rgb : ((u.hitKind < 1.5) ? u.takColor.rgb : u.kaColor.rgb);
+            col = mix(col, hc, env * wave * 0.42);
+        }
+        if (u.fillGlow > 0.01) {
+            col += u.kaColor.rgb * smoothstep(0.55, 0.95, r) * u.fillGlow * 0.35;
+        }
+        return float4(col, alpha * 0.95);
+    }
+    struct SpectrogramUniforms {
+        float time; float isLight; float intensity; float pad0;
+        float4 lowColor; float4 midColor; float4 highColor; float4 coreColor;
+    };
+    fragment float4 melographSpectrogramFragment(SayrVertexOut in [[stage_in]], texture2d<float, access::sample> specTex [[texture(0)]], constant SpectrogramUniforms &u [[buffer(0)]]) {
+        constexpr sampler linSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+        float mag = specTex.sample(linSampler, float2(in.uv.x, 1.0 - in.uv.y)).r;
+        float e = pow(clamp(mag, 0.0, 1.0), 0.8) * u.intensity;
+        if (e < 0.02) return float4(0.0);
+        float3 col = mix(u.lowColor.rgb, mix(u.midColor.rgb, u.highColor.rgb, smoothstep(0.35, 0.85, e)), smoothstep(0.0, 0.65, e));
+        return float4(col, clamp(e * 0.40, 0.0, 0.48));
+    }
+    """
+}
+
+// MARK: - Fase 2: Reactive Metal Drum-Head Membrane View (Roda do Iqa')
+
+private struct IqaMembraneUniformsSwift {
+    var time: Float
+    var hitAge: Float
+    var riqqAge: Float
+    var hitKind: Float
+    var fillGlow: Float
+    var isLight: Float
+    var pad0: Float = 0
+    var pad1: Float = 0
+    var baseColor: SIMD4<Float>
+    var rimColor: SIMD4<Float>
+    var dumColor: SIMD4<Float>
+    var takColor: SIMD4<Float>
+    var kaColor: SIMD4<Float>
+    var riqqColor: SIMD4<Float>
+}
+
+struct SayrIqaMembraneMetalView: NSViewRepresentable {
+    var hitAt: TimeInterval
+    var riqqAt: TimeInterval
+    var hitKind: IqaBeatKind
+    var fillActive: Bool
+    var palette: SayrPalette
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: SayrMetalRuntime.shared.device)
+        view.colorPixelFormat = .bgra8Unorm
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        view.layer?.isOpaque = false
+        view.preferredFramesPerSecond = 60
+        view.enableSetNeedsDisplay = false
+        view.isPaused = false
+        view.delegate = context.coordinator
+        context.coordinator.update(hitAt: hitAt, riqqAt: riqqAt, hitKind: hitKind, fillActive: fillActive, palette: palette)
+        return view
+    }
+
+    func updateNSView(_ nsView: MTKView, context: Context) {
+        context.coordinator.update(hitAt: hitAt, riqqAt: riqqAt, hitKind: hitKind, fillActive: fillActive, palette: palette)
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate {
+        private var hitAt: TimeInterval = 0
+        private var riqqAt: TimeInterval = 0
+        private var hitKind: Float = 3.0
+        private var fillTarget: Float = 0.0
+        private var fillCurrent: Float = 0.0
+        private var isLight: Float = 0.0
+        private var baseCol = SIMD4<Float>(0.15, 0.13, 0.11, 1)
+        private var rimCol = SIMD4<Float>(0.82, 0.68, 0.42, 1)
+        private var dumCol = SIMD4<Float>(0.85, 0.34, 0.25, 1)
+        private var takCol = SIMD4<Float>(0.36, 0.72, 0.88, 1)
+        private var kaCol = SIMD4<Float>(0.90, 0.76, 0.42, 1)
+        private var riqqCol = SIMD4<Float>(0.45, 0.76, 0.96, 1)
+
+        func update(hitAt: TimeInterval, riqqAt: TimeInterval, hitKind: IqaBeatKind, fillActive: Bool, palette: SayrPalette) {
+            self.hitAt = hitAt
+            self.riqqAt = riqqAt
+            switch hitKind {
+            case .dum: self.hitKind = 0.0
+            case .tak: self.hitKind = 1.0
+            case .ka: self.hitKind = 2.0
+            case .rest: self.hitKind = 3.0
+            }
+            self.fillTarget = fillActive ? 1.0 : 0.0
+            self.isLight = palette.isLight ? 1.0 : 0.0
+            self.baseCol = SayrVisualPhysics.rgba(palette.elevated)
+            self.rimCol = SayrVisualPhysics.rgba(palette.brass)
+            self.dumCol = SayrVisualPhysics.rgba(palette.luthier.rootGem)
+            self.takCol = SayrVisualPhysics.rgba(palette.micro)
+            self.kaCol = SayrVisualPhysics.rgba(palette.brass)
+            self.riqqCol = SayrVisualPhysics.rgba(palette.accentBlue)
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+        func draw(in view: MTKView) {
+            guard let queue = SayrMetalRuntime.shared.commandQueue,
+                  let pipeline = SayrMetalRuntime.shared.iqaMembranePipeline,
+                  let rpd = view.currentRenderPassDescriptor,
+                  let drawable = view.currentDrawable,
+                  let cmd = queue.makeCommandBuffer(),
+                  let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else {
+                return
+            }
+
+            let now = Date().timeIntervalSinceReferenceDate
+            fillCurrent += (fillTarget - fillCurrent) * 0.12
+
+            var uniforms = IqaMembraneUniformsSwift(
+                time: Float(now.truncatingRemainder(dividingBy: 3600.0)),
+                hitAge: Float(max(0.0, min(5.0, now - hitAt))),
+                riqqAge: Float(max(0.0, min(5.0, now - riqqAt))),
+                hitKind: hitKind,
+                fillGlow: fillCurrent,
+                isLight: isLight,
+                baseColor: baseCol,
+                rimColor: rimCol,
+                dumColor: dumCol,
+                takColor: takCol,
+                kaColor: kaCol,
+                riqqColor: riqqCol
+            )
+
+            enc.setRenderPipelineState(pipeline)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<IqaMembraneUniformsSwift>.stride, index: 0)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            enc.endEncoding()
+            cmd.present(drawable)
+            cmd.commit()
+        }
+    }
+}
+
+// MARK: - Fase 3: Fluid GPU Harmonic Spectrogram View (Melograph)
+
+private struct SpectrogramUniformsSwift {
+    var time: Float
+    var isLight: Float
+    var intensity: Float
+    var pad0: Float = 0
+    var lowColor: SIMD4<Float>
+    var midColor: SIMD4<Float>
+    var highColor: SIMD4<Float>
+    var coreColor: SIMD4<Float>
+}
+
+struct SayrSpectrogramMetalView: NSViewRepresentable {
+    var history: [[Float]]
+    var palette: SayrPalette
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: SayrMetalRuntime.shared.device)
+        view.colorPixelFormat = .bgra8Unorm
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        view.layer?.isOpaque = false
+        view.enableSetNeedsDisplay = true
+        view.isPaused = true
+        view.delegate = context.coordinator
+        context.coordinator.update(history: history, palette: palette, view: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: MTKView, context: Context) {
+        context.coordinator.update(history: history, palette: palette, view: nsView)
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate {
+        private let texW = 120
+        private let texH = 32
+        private var texture: MTLTexture?
+        private var pixelBuffer: [Float]
+        private var isLight: Float = 0.0
+        private var lowCol = SIMD4<Float>(0.24, 0.56, 0.85, 1)
+        private var midCol = SIMD4<Float>(0.85, 0.45, 0.28, 1)
+        private var highCol = SIMD4<Float>(0.90, 0.74, 0.36, 1)
+        private var coreCol = SIMD4<Float>(1.0, 0.98, 0.92, 1)
+
+        override init() {
+            self.pixelBuffer = [Float](repeating: 0.0, count: 120 * 32)
+            super.init()
+            if let dev = SayrMetalRuntime.shared.device {
+                let td = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .r32Float,
+                    width: texW,
+                    height: texH,
+                    mipmapped: false
+                )
+                td.usage = [.shaderRead]
+                self.texture = dev.makeTexture(descriptor: td)
+            }
+        }
+
+        func update(history: [[Float]], palette: SayrPalette, view: MTKView) {
+            self.isLight = palette.isLight ? 1.0 : 0.0
+            self.lowCol = SayrVisualPhysics.rgba(palette.accentBlue)
+            self.midCol = SayrVisualPhysics.rgba(palette.micro)
+            self.highCol = SayrVisualPhysics.rgba(palette.brass)
+            self.coreCol = SIMD4<Float>(1.0, 0.985, 0.93, 1.0)
+
+            // Pack latest up to 120 slices × 32 bands into contiguous R32Float buffer
+            pixelBuffer.withUnsafeMutableBufferPointer { buf in
+                buf.initialize(repeating: 0.0)
+                let sliceCount = min(texW, history.count)
+                let offset = max(0, history.count - sliceCount)
+                let xStart = texW - sliceCount
+                for s in 0..<sliceCount {
+                    let bands = history[offset + s]
+                    let bMax = min(texH, bands.count)
+                    let x = xStart + s
+                    for b in 0..<bMax {
+                        buf[b * texW + x] = max(0.0, min(1.0, bands[b]))
+                    }
+                }
+            }
+
+            if let tex = texture {
+                pixelBuffer.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    tex.replace(
+                        region: MTLRegionMake2D(0, 0, texW, texH),
+                        mipmapLevel: 0,
+                        withBytes: base,
+                        bytesPerRow: texW * MemoryLayout<Float>.stride
+                    )
+                }
+            }
+
+            view.setNeedsDisplay(view.bounds)
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+            view.setNeedsDisplay(view.bounds)
+        }
+
+        func draw(in view: MTKView) {
+            guard let queue = SayrMetalRuntime.shared.commandQueue,
+                  let pipeline = SayrMetalRuntime.shared.spectrogramPipeline,
+                  let tex = texture,
+                  let rpd = view.currentRenderPassDescriptor,
+                  let drawable = view.currentDrawable,
+                  let cmd = queue.makeCommandBuffer(),
+                  let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else {
+                return
+            }
+
+            var uniforms = SpectrogramUniformsSwift(
+                time: Float(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600.0)),
+                isLight: isLight,
+                intensity: 1.15,
+                lowColor: lowCol,
+                midColor: midCol,
+                highColor: highCol,
+                coreColor: coreCol
+            )
+
+            enc.setRenderPipelineState(pipeline)
+            enc.setFragmentTexture(tex, index: 0)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<SpectrogramUniformsSwift>.stride, index: 0)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            enc.endEncoding()
+            cmd.present(drawable)
+            cmd.commit()
+        }
+    }
+}

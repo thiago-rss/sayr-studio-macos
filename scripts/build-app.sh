@@ -44,6 +44,8 @@ build_arch() {
     -framework CoreAudio \
     -framework CoreMIDI \
     -framework Accelerate \
+    -framework Metal \
+    -framework MetalKit \
     -lc++ \
     "$obj_out" \
     $(find "$MACOS_DIR/Sources/SayrStudio" -name '*.swift' | sort) \
@@ -76,6 +78,15 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/SayrStudio"
 ICON_SRC="$ROOT_DIR/desktop-tauri/src-tauri/icons/icon.icns"
 if [[ -f "$ICON_SRC" ]]; then
   cp "$ICON_SRC" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
+
+SHADER_SRC="$MACOS_DIR/Sources/SayrStudio/Shaders/SayrShaders.metal"
+if [[ -f "$SHADER_SRC" ]]; then
+  cp "$SHADER_SRC" "$APP_BUNDLE/Contents/Resources/SayrShaders.metal"
+  if xcrun --find metal >/dev/null 2>&1 && xcrun --find metallib >/dev/null 2>&1; then
+    xcrun -sdk macosx metal -c "$SHADER_SRC" -o "$BUILD_DIR/SayrShaders.air" \
+      && xcrun -sdk macosx metallib "$BUILD_DIR/SayrShaders.air" -o "$APP_BUNDLE/Contents/Resources/default.metallib" || true
+  fi
 fi
 
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
