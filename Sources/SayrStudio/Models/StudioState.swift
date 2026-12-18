@@ -147,50 +147,75 @@ public enum IqaOverlayMode: String, CaseIterable, Identifiable, Codable, Sendabl
 
     public var id: String { rawValue }
 
+    public var isFloatingCompact: Bool { self == .compact }
+
     public var label: String {
         switch self {
-        case .off: return "Desligado"
         case .compact: return "Compacto"
-        case .hidden: return "Oculto"
+        case .off, .hidden: return "Embutido"
         }
     }
 }
 
 public enum PercussionKitProfile: String, CaseIterable, Identifiable, Codable, Sendable {
     case egyptianDarbuka
+    case turkishDarbuka
+    case clayDoholla
     case classicRiqq
     case sufiBendirDaf
+    case persianTombak
     case tablaBaya
+    case mridangam
     case cajonPalmas
+    case pandeiroZabumba
+    case atabaqueAgogo
+    case congaClave
     case drumLabAcoustic
     case drumLabJazzBrush
+    case drumLabFunkDry
     case drumLabElectronic
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
-        case .egyptianDarbuka: return "Darbuka Egípcia"
-        case .classicRiqq: return "Riq Clássico"
+        case .egyptianDarbuka: return "Darbuka Egípcia (Alumínio)"
+        case .turkishDarbuka: return "Darbuka Turca (Cobre Seco)"
+        case .clayDoholla: return "Doholla de Barro (Grave)"
+        case .classicRiqq: return "Riq Clássico (Platinelas)"
         case .sufiBendirDaf: return "Bendir & Daf Sufi"
-        case .tablaBaya: return "Tabla & Baya"
-        case .cajonPalmas: return "Cajón & Palmas"
-        case .drumLabAcoustic: return "DrumLab Acústica"
-        case .drumLabJazzBrush: return "DrumLab Jazz Brush"
-        case .drumLabElectronic: return "DrumLab Eletrônica"
+        case .persianTombak: return "Tombak Persa (Madeira)"
+        case .tablaBaya: return "Tabla & Baya (Hindustani)"
+        case .mridangam: return "Mridangam (Carnático)"
+        case .cajonPalmas: return "Cajón & Palmas (Flamenco)"
+        case .pandeiroZabumba: return "Pandeiro & Zabumba (Brasil)"
+        case .atabaqueAgogo: return "Atabaque & Agogô (Ijexá)"
+        case .congaClave: return "Conga & Clave (Afro-Cubano)"
+        case .drumLabAcoustic: return "DrumLab Acústica (Estúdio)"
+        case .drumLabJazzBrush: return "DrumLab Jazz (Vassourinhas)"
+        case .drumLabFunkDry: return "DrumLab Funk (Caixa Seca)"
+        case .drumLabElectronic: return "DrumLab Eletrônica (808/909)"
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .egyptianDarbuka: return "Darbuka"
+        case .egyptianDarbuka: return "Darbuka Eg."
+        case .turkishDarbuka: return "Darbuka Tr."
+        case .clayDoholla: return "Doholla"
         case .classicRiqq: return "Riq"
         case .sufiBendirDaf: return "Bendir/Daf"
+        case .persianTombak: return "Tombak"
         case .tablaBaya: return "Tabla"
+        case .mridangam: return "Mridangam"
         case .cajonPalmas: return "Cajón"
+        case .pandeiroZabumba: return "Zabumba"
+        case .atabaqueAgogo: return "Atabaque"
+        case .congaClave: return "Conga"
         case .drumLabAcoustic: return "DrumLab Ac."
         case .drumLabJazzBrush: return "DrumLab Jazz"
-        case .drumLabElectronic: return "DrumLab El."
+        case .drumLabFunkDry: return "DrumLab Funk"
+        case .drumLabElectronic: return "DrumLab 808"
         }
     }
 }
@@ -3672,6 +3697,19 @@ public final class StudioState: ObservableObject {
                 switch kit {
                 case .egyptianDarbuka:
                     self.audio.triggerDrum(kind, velocity: baseVel)
+                case .turkishDarbuka:
+                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel * 0.92) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.96) }
+                    else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.82) }
+                case .clayDoholla:
+                    if kind == .dum {
+                        self.audio.triggerBendir(velocity: baseVel)
+                        self.audio.triggerDrum(.dum, velocity: baseVel * 0.72)
+                    } else if kind == .tak {
+                        self.audio.triggerDaf(velocity: baseVel * 0.84)
+                    } else {
+                        self.audio.triggerDrum(.ka, velocity: baseVel * 0.55)
+                    }
                 case .classicRiqq:
                     if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel * 0.82) }
                     self.audio.triggerRiqq(velocity: baseVel * (kind == .ka ? 0.65 : 0.92))
@@ -3679,14 +3717,34 @@ public final class StudioState: ObservableObject {
                     if kind == .dum { self.audio.triggerBendir(velocity: baseVel) }
                     else if kind == .tak { self.audio.triggerDaf(velocity: baseVel * 0.92) }
                     else { self.audio.triggerDaf(velocity: baseVel * 0.56) }
+                case .persianTombak:
+                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel * 0.96) }
+                    else if kind == .tak { self.audio.triggerDaf(velocity: baseVel * 0.88); self.audio.triggerDrum(.tak, velocity: baseVel * 0.48) }
+                    else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.74) }
                 case .tablaBaya:
                     if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.95) }
                     else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.88) }
                     else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.65) }
+                case .mridangam:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.92); self.audio.triggerDaf(velocity: baseVel * 0.35) }
+                    else if kind == .tak { self.audio.triggerDrum(.tak, velocity: baseVel * 0.95) }
+                    else { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.62) }
                 case .cajonPalmas:
                     if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.90) }
                     else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.95) }
                     else { self.audio.triggerRiqq(velocity: baseVel * 0.48) }
+                case .pandeiroZabumba:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel); self.audio.triggerRiqq(velocity: baseVel * 0.25) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.82); self.audio.triggerRiqq(velocity: baseVel * 0.52) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * 0.72) }
+                case .atabaqueAgogo:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.98) }
+                    else if kind == .tak { self.audio.triggerDrum(.tak, velocity: baseVel * 0.96) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * 0.66) }
+                case .congaClave:
+                    if kind == .dum { self.audio.triggerDaf(velocity: baseVel * 0.95) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.94) }
+                    else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.70) }
                 case .drumLabAcoustic:
                     if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.98) }
                     else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.92) }
@@ -3694,6 +3752,10 @@ public final class StudioState: ObservableObject {
                 case .drumLabJazzBrush:
                     if kind == .dum { self.audio.triggerDaf(velocity: baseVel * 0.72) }
                     else { self.audio.triggerRiqq(velocity: baseVel * (kind == .tak ? 0.78 : 0.50)) }
+                case .drumLabFunkDry:
+                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel); self.audio.triggerBendir(velocity: baseVel * 0.42) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * 0.44) }
                 case .drumLabElectronic:
                     if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel) }
                     else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel) }

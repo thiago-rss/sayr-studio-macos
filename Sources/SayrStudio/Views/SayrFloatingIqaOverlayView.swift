@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Overlay flutuante do Iqa' Studio exibido sobre outros estúdios (Oud, FretLab, MicroLab, Melograph).
-/// Suporta 3 estados em `state.iqaOverlayMode`:
-/// - `.off`: oculto completamente
-/// - `.compact`: barra flutuante minimalista com Play/Stop, ciclo atual, BPM, kit percussivo, DrumLab e atalho ao Iqa' Studio
-/// - `.hidden`: pílula discreta com indicador pulsante de batida/BPM para reabrir em 1 clique
+/// Overlay flutuante compacto do Iqa' Studio exibido sobre outros estúdios
+/// (Oud, FretLab, MicroLab, Melograph) quando `state.iqaOverlayMode == .compact`.
+/// Quando desativado (`.off`), os controles e o botão Play/Stop ficam contidos
+/// dentro da caixa "Timbre & Efeitos" de cada estúdio.
 public struct SayrFloatingIqaOverlayView: View {
     @ObservedObject var state: StudioState
 
@@ -14,66 +13,16 @@ public struct SayrFloatingIqaOverlayView: View {
 
     public var body: some View {
         let p = state.palette
-        if state.activePortal == .iqa || state.iqaOverlayMode == .off {
+        if state.activePortal == .iqa || state.iqaOverlayMode != .compact {
             EmptyView()
-        } else if state.iqaOverlayMode == .hidden {
-            hiddenIndicatorPill(p: p)
         } else {
             compactBar(p: p)
         }
     }
 
-    private func hiddenIndicatorPill(p: SayrPalette) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(state.transportRunning ? (state.lastDrumHitKind == .dum ? p.brass : p.accentBlue) : p.muted.opacity(0.55))
-                .frame(width: 7, height: 7)
-            Button {
-                state.toggleTransport()
-            } label: {
-                Image(systemName: state.transportRunning ? "stop.fill" : "play.fill")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(state.transportRunning ? p.brass : p.ink)
-            }
-            .buttonStyle(.plain)
-            .help(state.transportRunning ? "Parar Iqa'" : "Tocar Iqa'")
-
-            Button {
-                state.iqaOverlayMode = .compact
-                state.persistPrefs()
-            } label: {
-                HStack(spacing: 4) {
-                    Text(state.currentIqa.name.components(separatedBy: " ").first ?? "Iqa'")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(p.ink)
-                    Text("\(state.bpm)")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.brass)
-                    if state.drumLabCoupled {
-                        Text("DRUM")
-                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(p.accentBlue.opacity(0.22), in: Capsule())
-                            .foregroundStyle(p.accentBlue)
-                    }
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(p.muted)
-                }
-            }
-            .buttonStyle(.plain)
-            .help("Expandir barra compacta do Iqa' Studio")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(p.elevated.opacity(0.95), in: Capsule())
-        .overlay(Capsule().stroke(state.transportRunning ? p.brass.opacity(0.7) : p.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-    }
-
     private func compactBar(p: SayrPalette) -> some View {
         HStack(spacing: 9) {
+            // Play / Stop real da bateria eletrônica / Iqa'
             Button {
                 state.toggleTransport()
             } label: {
@@ -85,7 +34,9 @@ public struct SayrFloatingIqaOverlayView: View {
                     .overlay(Circle().stroke(state.transportRunning ? p.brass : p.line, lineWidth: 1))
             }
             .buttonStyle(.plain)
+            .help(state.transportRunning ? "Parar bateria / Iqa'" : "Tocar bateria / Iqa'")
 
+            // Seletor rápido de ciclo rítmico por região
             Menu {
                 ForEach(MicrotonalTheory.culturalRegions.filter { $0.id != "all" }) { region in
                     let items = MicrotonalTheory.iqaPatterns.filter { $0.region == region.id }
@@ -120,6 +71,7 @@ public struct SayrFloatingIqaOverlayView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
+            // Mini LEDs de pulso sincronizados
             HStack(spacing: 2.5) {
                 ForEach(0..<min(state.activeIqaBeats.count, 12), id: \.self) { idx in
                     let beat = state.activeIqaBeats[idx]
@@ -135,6 +87,7 @@ public struct SayrFloatingIqaOverlayView: View {
                 }
             }
 
+            // BPM - / valor / +
             HStack(spacing: 3) {
                 Button {
                     state.bpm = max(40, state.bpm - 4)
@@ -166,6 +119,7 @@ public struct SayrFloatingIqaOverlayView: View {
                 .buttonStyle(.plain)
             }
 
+            // Kit Percussivo rápido (16 kits)
             Menu {
                 ForEach(PercussionKitProfile.allCases) { kit in
                     Button {
@@ -187,21 +141,23 @@ public struct SayrFloatingIqaOverlayView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
-            Button {
-                state.drumLabCoupled.toggle()
-                state.persistPrefs()
-            } label: {
+            // Seletor On/Off da DrumLab acoplada
+            Toggle(isOn: Binding(
+                get: { state.drumLabCoupled },
+                set: {
+                    state.drumLabCoupled = $0
+                    state.persistPrefs()
+                }
+            )) {
                 Text("DrumLab")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(state.drumLabCoupled ? p.accentBlue.opacity(0.22) : p.panel.opacity(0.65), in: Capsule())
                     .foregroundStyle(state.drumLabCoupled ? p.accentBlue : p.muted)
-                    .overlay(Capsule().stroke(state.drumLabCoupled ? p.accentBlue : p.line, lineWidth: 1))
             }
-            .buttonStyle(.plain)
-            .help("Acoplar bateria DrumLab ao ciclo rítmico")
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .help("Ligar ou desligar a bateria DrumLab acoplada")
 
+            // Abrir Iqa' Studio completo
             Button {
                 state.openIqaStudioFromOverlay()
             } label: {
@@ -212,17 +168,7 @@ public struct SayrFloatingIqaOverlayView: View {
             .buttonStyle(.plain)
             .help("Abrir Iqa' Studio completo")
 
-            Button {
-                state.iqaOverlayMode = .hidden
-                state.persistPrefs()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(p.muted)
-            }
-            .buttonStyle(.plain)
-            .help("Recolher para indicador discreto")
-
+            // Recolher overlay para dentro de Timbre & Efeitos
             Button {
                 state.iqaOverlayMode = .off
                 state.persistPrefs()
@@ -232,7 +178,7 @@ public struct SayrFloatingIqaOverlayView: View {
                     .foregroundStyle(p.muted)
             }
             .buttonStyle(.plain)
-            .help("Fechar barra flutuante do Iqa'")
+            .help("Recolher barra compacta para Timbre & Efeitos")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

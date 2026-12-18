@@ -98,8 +98,8 @@ struct IqaPortalView: View {
                 architecture: arch,
                 segments: [
                     SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: "Ritmo & Estilo", value: "\(iqa.name) · \(iqa.meterLabel)"),
-                    SayrCommandSegment(id: 1, icon: "metronome", kicker: "Tempo & Groove", value: "\(state.bpm) BPM · \(state.iqaRegionalFeel.shortLabel)"),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Variações & Poli", value: (state.iqaOrnamented ? "Ornamentado" : "Base") + " · " + polyShortLabel),
+                    SayrCommandSegment(id: 1, icon: "metronome", kicker: "Tempo & Groove", value: "\(state.bpm) BPM · \(state.iqaRegionalFeel.shortLabel) · \(polyShortLabel)"),
+                    SayrCommandSegment(id: 2, icon: "dial.medium", kicker: "Timbres & Kits", value: state.percussionKit.shortLabel + (state.drumLabCoupled ? " + DrumLab" : "")),
                     SayrCommandSegment(id: 3, icon: "waveform", kicker: "Drone & Improviso", value: "\(state.currentRoot.label) · \(state.droneEnabled ? "ON" : "OFF")")
                 ],
                 controller: capsule
@@ -969,7 +969,7 @@ struct IqaPortalView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("KIT PERCUSSIVO (8 TIMBRES)")
+                        Text("KIT PERCUSSIVO (16 TIMBRES)")
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(p.muted)
                         Picker("Kit", selection: Binding(
@@ -982,7 +982,7 @@ struct IqaPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
-                        .frame(width: 195)
+                        .frame(width: 220)
                     }
 
                     Toggle("Bateria DrumLab Acoplada", isOn: Binding(
@@ -996,28 +996,14 @@ struct IqaPortalView: View {
 
                     Spacer()
 
-                    // Controle do modo de exibição sobre outros estúdios
-                    HStack(spacing: 4) {
-                        Text("Overlay:")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(p.muted)
-                        ForEach(IqaOverlayMode.allCases) { mode in
-                            let active = state.iqaOverlayMode == mode
-                            Button {
-                                state.iqaOverlayMode = mode
-                                state.persistPrefs()
-                            } label: {
-                                Text(mode.label)
-                                    .font(.system(size: 10, weight: active ? .bold : .medium))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3.5)
-                                    .background(Capsule().fill(active ? p.brass : p.panel))
-                                    .foregroundStyle(active ? p.ground : p.ink)
-                                    .overlay(Capsule().stroke(active ? p.brass : p.line, lineWidth: 0.9))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    Toggle("Overlay Compacto", isOn: Binding(
+                        get: { state.iqaOverlayMode == .compact },
+                        set: { state.iqaOverlayMode = $0 ? .compact : .off; state.persistPrefs() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(state.iqaOverlayMode == .compact ? p.brass : p.muted)
                 }
 
                 if state.drumLabCoupled {
@@ -1146,22 +1132,103 @@ struct IqaPortalView: View {
                         }
                     }
                 }
-            }
-        case 2:
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Modo Ornamentado (Muzakhraf)", isOn: Binding(get: { state.iqaOrnamented }, set: { _ in state.toggleIqaOrnamented() }))
-                    .toggleStyle(.switch).controlSize(.small)
-                Toggle("Auto-Fill Orgânico (a cada 4 ciclos)", isOn: $state.iqaAutoFill)
-                    .toggleStyle(.switch).controlSize(.small)
-                SayrPopoverField("Polirritmia (Anel 2)", palette: p) {
-                    Picker("Poli", selection: $state.iqaPolyrhythmLayer) {
-                        Text("Desligada").tag(0)
-                        Text("Riqq Colcheias").tag(1)
-                        Text("Riqq Contratempo").tag(2)
-                        Text("Polirritmia 3:2").tag(3)
-                    }.labelsHidden().pickerStyle(.menu)
+                Divider().overlay(p.line.opacity(0.45))
+                // Variações & Polirritmia integradas em Tempo & Groove
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("VARIAÇÕES & POLIRRITMIA")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Toggle("Modo Ornamentado (Muzakhraf)", isOn: Binding(get: { state.iqaOrnamented }, set: { _ in state.toggleIqaOrnamented() }))
+                        .toggleStyle(.switch).controlSize(.small)
+                    Toggle("Auto-Fill Orgânico (a cada 4 ciclos)", isOn: $state.iqaAutoFill)
+                        .toggleStyle(.switch).controlSize(.small)
+                    SayrPopoverField("Polirritmia (Anel 2)", palette: p) {
+                        Picker("Poli", selection: $state.iqaPolyrhythmLayer) {
+                            Text("Desligada").tag(0)
+                            Text("Riqq Colcheias").tag(1)
+                            Text("Riqq Contratempo").tag(2)
+                            Text("Polirritmia 3:2").tag(3)
+                        }.labelsHidden().pickerStyle(.menu)
+                    }
                 }
             }
+        case 2: // Seletor Rápido de Timbres Percussivos (16 Kits) + Link ao Mixer Aprofundado
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("TIMBRES PERCUSSIVOS (16 KITS)")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Spacer()
+                    Text(state.percussionKit.shortLabel)
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.brass)
+                }
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                        ForEach(PercussionKitProfile.allCases) { kit in
+                            let active = state.percussionKit == kit
+                            Button {
+                                state.percussionKit = kit
+                                state.persistPrefs()
+                                state.audio.triggerDrum(.dum, velocity: 0.85)
+                            } label: {
+                                Text(kit.label)
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(active ? p.brass : p.panel.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+                                    .foregroundStyle(active ? p.ground : p.ink)
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.brass : p.line, lineWidth: 0.9))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 205)
+
+                Divider().overlay(p.line.opacity(0.45))
+
+                HStack(spacing: 12) {
+                    Toggle("Bateria DrumLab", isOn: Binding(
+                        get: { state.drumLabCoupled },
+                        set: { state.drumLabCoupled = $0; state.persistPrefs() }
+                    ))
+                    .toggleStyle(.switch).controlSize(.small)
+                    Spacer()
+                    Toggle("Overlay Compacto", isOn: Binding(
+                        get: { state.iqaOverlayMode == .compact },
+                        set: { state.iqaOverlayMode = $0 ? .compact : .off; state.persistPrefs() }
+                    ))
+                    .toggleStyle(.switch).controlSize(.small)
+                }
+
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        ui.deckTab = .mixer
+                        ui.deckOpen = true
+                    }
+                    capsule.close()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Abrir Seletor Aprofundado (Mixer, Kits & DrumLab)")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Spacer()
+                        Image(systemName: "arrow.down.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(p.brass.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(p.brass)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.brass.opacity(0.55), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(width: 390)
         default:
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Drone Mestre 3:2 (\(state.currentRoot.label))", isOn: Binding(get: { state.droneEnabled }, set: { _ in state.toggleDrone() }))

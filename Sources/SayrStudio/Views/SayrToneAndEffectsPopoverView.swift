@@ -3,7 +3,8 @@ import SwiftUI
 /// Menu unificado "Timbre & Efeitos" para Oud, FretLab e MicroLab.
 /// Concentra seleção de timbre (filtrada por estúdio), Drone 3:2, EQ de 3 bandas,
 /// Rack de Efeitos (Saturação, Chorus, Delay, Shimmer), Ambiência/IR, articulação
-/// Risha/Tremolo e link direto para o Iqa' Studio (Ritmos & Metrônomo) + HUD flutuante.
+/// Risha/Tremolo e controles embutidos do Iqa' Studio (Play/Stop sempre visível,
+/// seletor On/Off da bateria, Overlay Compacto On/Off, Kit Percussivo e DrumLab On/Off).
 public struct SayrToneAndEffectsPopoverView: View {
     @ObservedObject var state: StudioState
     public let portal: PortalKind
@@ -170,54 +171,106 @@ public struct SayrToneAndEffectsPopoverView: View {
 
                 Divider().overlay(p.line.opacity(0.5))
 
-                // 5. Link direto para o Iqa' Studio (Ritmos & Metrônomo) + Modo Flutuante
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text("IQA' STUDIO · RITMOS & METRÔNOMO")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.muted)
-                        Spacer()
-                        Text("\(state.currentIqa.name) · \(state.bpm) BPM")
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(p.brass)
-                            .lineLimit(1)
-                    }
-
-                    // Controle do modo de exibição sobre outros estúdios
-                    HStack(spacing: 5) {
-                        Text("Overlay:")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(p.muted)
-                        ForEach(IqaOverlayMode.allCases) { mode in
-                            let selected = state.iqaOverlayMode == mode
-                            Button {
-                                state.iqaOverlayMode = mode
-                                state.persistPrefs()
-                            } label: {
-                                Text(mode.label)
-                                    .font(.system(size: 10, weight: selected ? .bold : .medium))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(selected ? p.brass : p.panel.opacity(0.65), in: Capsule())
-                                    .foregroundStyle(selected ? p.ground : p.ink)
-                                    .overlay(Capsule().stroke(selected ? p.brass : p.line, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Spacer()
+                // 5. Iqa' Studio embutido: Play/Stop sempre visível + Seletores On/Off + Kit + Link
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
                         Button {
-                            state.drumLabCoupled.toggle()
-                            state.persistPrefs()
+                            state.toggleTransport()
                         } label: {
-                            Text(state.drumLabCoupled ? "DrumLab ON" : "DrumLab")
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(state.drumLabCoupled ? p.accentBlue.opacity(0.22) : p.panel.opacity(0.6), in: Capsule())
-                                .foregroundStyle(state.drumLabCoupled ? p.accentBlue : p.muted)
-                                .overlay(Capsule().stroke(state.drumLabCoupled ? p.accentBlue : p.line, lineWidth: 1))
+                            HStack(spacing: 5) {
+                                Image(systemName: state.transportRunning ? "stop.fill" : "play.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(state.transportRunning ? "Parar" : "Tocar")
+                                    .font(.system(size: 10.5, weight: .bold))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(state.transportRunning ? p.brass : p.panel, in: Capsule())
+                            .foregroundStyle(state.transportRunning ? p.ground : p.ink)
+                            .overlay(Capsule().stroke(state.transportRunning ? p.brass : p.line, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("IQA' STUDIO · RITMOS & METRÔNOMO")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                            Text("\(state.currentIqa.name) · \(state.bpm) BPM")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                    }
+
+                    // Seletores On/Off claros (sem ocultar controles quando desligado)
+                    VStack(spacing: 6) {
+                        Toggle(isOn: Binding(
+                            get: { state.transportRunning },
+                            set: { on in
+                                if on {
+                                    if !state.transportRunning { state.startTransport() }
+                                } else {
+                                    state.stopTransport()
+                                }
+                            }
+                        )) {
+                            Text("Bateria Eletrônica / Iqa'")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(p.ink)
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+
+                        Toggle(isOn: Binding(
+                            get: { state.iqaOverlayMode == .compact },
+                            set: { on in
+                                state.iqaOverlayMode = on ? .compact : .off
+                                state.persistPrefs()
+                            }
+                        )) {
+                            Text("Overlay Compacto no Palco")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(p.ink)
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+
+                        Toggle(isOn: Binding(
+                            get: { state.drumLabCoupled },
+                            set: {
+                                state.drumLabCoupled = $0
+                                state.persistPrefs()
+                            }
+                        )) {
+                            Text("Bateria DrumLab Acoplada")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(p.ink)
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                    }
+                    .padding(8)
+                    .background(p.panel.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line.opacity(0.5), lineWidth: 0.8))
+
+                    // Seletor rápido de Kit Percussivo (16 timbres)
+                    HStack(spacing: 8) {
+                        Text("Kit Percussivo")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(p.muted)
+                        Spacer()
+                        Picker("Kit", selection: Binding(
+                            get: { state.percussionKit },
+                            set: { state.percussionKit = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(PercussionKitProfile.allCases) { kit in
+                                Text(kit.label).tag(kit)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 210)
                     }
 
                     Button {
@@ -243,7 +296,7 @@ public struct SayrToneAndEffectsPopoverView: View {
             }
             .padding(14)
         }
-        .frame(width: 400, height: 460)
+        .frame(width: 405, height: 500)
         .background(p.elevated)
     }
 

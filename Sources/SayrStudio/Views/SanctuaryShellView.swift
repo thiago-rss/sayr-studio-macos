@@ -96,8 +96,8 @@ struct SanctuaryShellView: View {
                                 .zIndex(90)
                             }
 
-                            // Overlay flutuante compacto / modo oculto do Iqa' Studio sobre outros estúdios
-                            if !state.inSanctuary && state.activePortal != .iqa && state.iqaOverlayMode != .off {
+                            // Overlay flutuante compacto do Iqa' Studio sobre outros estúdios
+                            if !state.inSanctuary && state.activePortal != .iqa && state.iqaOverlayMode == .compact {
                                 VStack {
                                     Spacer()
                                     HStack {
@@ -1759,12 +1759,9 @@ struct SanctuaryShellView: View {
                             }
                         }
                         if q.isEmpty || "iqa overlay compacto oculto ritmo bateria drumlab".contains(q) {
-                            cmdRow(title: "Alternar Overlay Flutuante do Iqa' (\(state.iqaOverlayMode.label))", tag: "IQA'", palette: p) {
-                                let all = IqaOverlayMode.allCases
-                                if let idx = all.firstIndex(of: state.iqaOverlayMode) {
-                                    state.iqaOverlayMode = all[(idx + 1) % all.count]
-                                    state.persistPrefs()
-                                }
+                            cmdRow(title: state.iqaOverlayMode == .compact ? "Ocultar Overlay Compacto do Iqa'" : "Mostrar Overlay Compacto do Iqa'", tag: "IQA'", palette: p) {
+                                state.iqaOverlayMode = (state.iqaOverlayMode == .compact) ? .off : .compact
+                                state.persistPrefs()
                                 state.commandMirrorOpen = false
                             }
                         }
