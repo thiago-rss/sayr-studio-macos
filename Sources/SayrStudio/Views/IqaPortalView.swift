@@ -9,6 +9,8 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
     case catalog
     case arranger
     case mixer
+    case practice
+    case custom
     case looper
     case export
 
@@ -19,6 +21,8 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
         case .catalog: return "Catálogo (\(MicrotonalTheory.iqaPatterns.count))"
         case .arranger: return "Arranjador A→B→C"
         case .mixer: return "Mixer & Sotaque"
+        case .practice: return "Treino & Onset"
+        case .custom: return "Construtor & Setlist"
         case .looper: return "Looper 4x"
         case .export: return "MIDI & Stems"
         }
@@ -29,6 +33,8 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
         case .catalog: return "circle.dashed.inset.filled"
         case .arranger: return "arrow.triangle.branch"
         case .mixer: return "slider.horizontal.3"
+        case .practice: return "waveform.path.ecg"
+        case .custom: return "hammer"
         case .looper: return "repeat.circle"
         case .export: return "square.and.arrow.up"
         }
@@ -769,6 +775,12 @@ struct IqaPortalView: View {
                         arrangerDeckPane(palette: p)
                     case .mixer:
                         mixerAndFeelDeckPane(palette: p)
+                    case .practice:
+                        IqaPracticeAndLessonsDeckView(state: state)
+                            .padding(14)
+                    case .custom:
+                        IqaCustomBuilderAndSetlistDeckView(state: state)
+                            .padding(14)
                     case .looper:
                         MultitrackLooperDeckView(state: state, looper: state.looper)
                             .padding(14)

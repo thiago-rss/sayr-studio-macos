@@ -110,12 +110,15 @@ struct MicroLabPortalView: View {
                     if !ui.focusKeyboard {
                         VStack(spacing: 8) {
                             // Floating Lab Switcher Pill
-                            HStack(spacing: 8) {
+                            ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 2) {
                                     labTabPill("Polar 360°", icon: "circle.dashed", active: ui.visualLabTab == 0, palette: p) { ui.visualLabTab = 0 }
                                     labTabPill("Série Harmônica 1–16", icon: "chart.bar.xaxis", active: ui.visualLabTab == 1, palette: p) { ui.visualLabTab = 1 }
                                     labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
                                     labTabPill("Curva Microtonal", icon: "slider.horizontal.below.rectangle", active: ui.visualLabTab == 3, palette: p) { ui.visualLabTab = 3 }
+                                    labTabPill("Tonnetz 2D", icon: "triangle", active: ui.visualLabTab == 6, palette: p) { ui.visualLabTab = 6 }
+                                    labTabPill("Rugosidade", icon: "waveform.path.ecg", active: ui.visualLabTab == 7, palette: p) { ui.visualLabTab = 7 }
+                                    labTabPill("Acordes 24-TET", icon: "pianokeys", active: ui.visualLabTab == 8, palette: p) { ui.visualLabTab = 8 }
                                     labTabPill("Lições & Teoria", icon: "books.vertical", active: ui.visualLabTab == 4, palette: p) { ui.visualLabTab = 4 }
                                     labTabPill("Pro Lab & FX", icon: "slider.horizontal.3", active: ui.visualLabTab == 5, palette: p) { ui.visualLabTab = 5 }
                                 }
@@ -127,8 +130,6 @@ struct MicroLabPortalView: View {
                                     tintOpacity: p.isLight ? 0.54 : 0.42,
                                     shadowRadius: 8
                                 )
-
-                                Spacer()
                             }
 
                             // Active Visual Lab Canvas (Open-Air, Zero Box)
@@ -150,6 +151,12 @@ struct MicroLabPortalView: View {
                                         }
                                         .padding(.horizontal, 8)
                                     }
+                                case 6:
+                                    MicroLabTonnetz2DView(state: state)
+                                case 7:
+                                    MicroLabRoughnessCurveView(state: state)
+                                case 8:
+                                    MicroLabChordBuilderView(state: state)
                                 default:
                                     polarStructureLabView(height: labH - 36, palette: p, entity: entity)
                                 }

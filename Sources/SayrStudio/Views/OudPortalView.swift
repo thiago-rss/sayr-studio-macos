@@ -27,7 +27,7 @@ struct OudPortalView: View {
     @StateObject private var ui = OudPortalUIState()
     @StateObject private var capsule = SayrCapsuleController()
 
-    private let maxQuarterSteps = 16 // 16q (SOLTA..S8) exact 1:1 web App-Oud-Visualizer fingerboard range
+    private let maxQuarterSteps = 24 // 24q (SOLTA..S12, 1 oitava acústica completa): S2/D em ~21.8% e junção 10q em ~50.2%
 
     // Exact 1:1 Web SVG Horizontal Coordinate Frame (App-Oud-Visualizer — Refined Proportions)
     private let vW: CGFloat = 1120.0
@@ -267,7 +267,7 @@ struct OudPortalView: View {
                                 withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                             }
                             SayrStageToolbarPill(title: "Guias 24-TET", icon: "ruler", isActive: state.showNeckGuides, palette: p, arch: arch) {
-                                state.showNeckGuides.toggle()
+                                state.toggleOudMasterGuides()
                             }
                             SayrStageToolbarPill(title: "Dedilhado", icon: "hand.point.up.left", isActive: state.showOudFingering, palette: p, arch: arch) {
                                 state.showOudFingering.toggle(); state.persistPrefs()
@@ -315,12 +315,12 @@ struct OudPortalView: View {
                                         }
                                         .buttonStyle(.plain)
 
-                                        Text("\(state.oudBoxAnchorQ)q–\(min(16, state.oudBoxAnchorQ + 6))q")
+                                        Text("\(state.oudBoxAnchorQ)q–\(min(24, state.oudBoxAnchorQ + 6))q")
                                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                                             .foregroundStyle(p.ink)
 
                                         Button {
-                                            state.oudBoxAnchorQ = min(10, state.oudBoxAnchorQ + 1)
+                                            state.oudBoxAnchorQ = min(18, state.oudBoxAnchorQ + 1)
                                         } label: {
                                             Image(systemName: "chevron.right")
                                                 .font(.system(size: 9.5, weight: .bold))
@@ -442,31 +442,35 @@ struct OudPortalView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isOn ? color : p.muted.opacity(0.55))
+
                 Canvas { ctx, size in
                     var line = Path()
                     line.move(to: CGPoint(x: 1, y: size.height * 0.5))
                     line.addLine(to: CGPoint(x: size.width - 1, y: size.height * 0.5))
-                    let strokeColor = isOn ? color : p.muted.opacity(0.45)
+                    let strokeColor = isOn ? color : p.muted.opacity(0.42)
                     if dash.isEmpty {
-                        ctx.stroke(line, with: .color(strokeColor), lineWidth: 1.8)
+                        ctx.stroke(line, with: .color(strokeColor), lineWidth: 2.0)
                     } else {
-                        ctx.stroke(line, with: .color(strokeColor), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
+                        ctx.stroke(line, with: .color(strokeColor), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: dash))
                     }
                 }
-                .frame(width: 24, height: 10)
+                .frame(width: 22, height: 10)
 
                 Text(title)
-                    .font(.system(size: 10.5, weight: isOn ? .semibold : .medium))
+                    .font(.system(size: 10.5, weight: isOn ? .bold : .medium))
                     .foregroundStyle(isOn ? p.ink : p.muted)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 5.5)
+            .padding(.vertical, 6)
             .background(
-                Capsule().fill(isOn ? color.opacity(p.isLight ? 0.14 : 0.18) : p.ink.opacity(p.isLight ? 0.04 : 0.06))
+                Capsule().fill(isOn ? color.opacity(p.isLight ? 0.22 : 0.28) : p.ink.opacity(p.isLight ? 0.03 : 0.05))
             )
             .overlay(
-                Capsule().stroke(isOn ? color.opacity(0.60) : p.line.opacity(0.35), lineWidth: 0.9)
+                Capsule().stroke(isOn ? color.opacity(0.88) : p.line.opacity(0.45), lineWidth: isOn ? 1.3 : 0.9)
             )
         }
         .buttonStyle(.plain)
@@ -632,39 +636,40 @@ struct OudPortalView: View {
                 }
 
                 SayrPopoverField("Tracejados de Guia no Espelho (24-TET)", palette: p) {
-                    HStack(spacing: 8) {
-                        oudGuideTogglePill(
-                            title: "Tom (200¢)",
-                            isOn: state.showOudToneGuides,
-                            color: p.brass,
-                            dash: [],
-                            palette: p
-                        ) {
-                            state.showOudToneGuides.toggle()
-                            if state.showOudToneGuides { state.showNeckGuides = true }
-                            state.persistPrefs()
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            oudGuideTogglePill(
+                                title: "Tom (200¢)",
+                                isOn: state.showNeckGuides && state.showOudToneGuides,
+                                color: p.brass,
+                                dash: [],
+                                palette: p
+                            ) {
+                                state.toggleOudGuideKind("tone")
+                            }
+                            oudGuideTogglePill(
+                                title: "Meio-Tom (100¢)",
+                                isOn: state.showNeckGuides && state.showOudSemitoneGuides,
+                                color: p.luthier.sadaf,
+                                dash: [5, 3],
+                                palette: p
+                            ) {
+                                state.toggleOudGuideKind("semitone")
+                            }
+                            oudGuideTogglePill(
+                                title: "Quarto de Tom (50¢)",
+                                isOn: state.showNeckGuides && state.showOudQuarterToneGuides,
+                                color: p.micro,
+                                dash: [1.5, 3.5],
+                                palette: p
+                            ) {
+                                state.toggleOudGuideKind("quarter")
+                            }
                         }
-                        oudGuideTogglePill(
-                            title: "Meio-Tom (100¢)",
-                            isOn: state.showOudSemitoneGuides,
-                            color: p.luthier.sadaf,
-                            dash: [5, 3],
-                            palette: p
-                        ) {
-                            state.showOudSemitoneGuides.toggle()
-                            if state.showOudSemitoneGuides { state.showNeckGuides = true }
-                            state.persistPrefs()
-                        }
-                        oudGuideTogglePill(
-                            title: "Quarto de Tom (50¢)",
-                            isOn: state.showOudQuarterToneGuides,
-                            color: p.micro,
-                            dash: [1.5, 3.5],
-                            palette: p
-                        ) {
-                            state.showOudQuarterToneGuides.toggle()
-                            if state.showOudQuarterToneGuides { state.showNeckGuides = true }
-                            state.persistPrefs()
+                        if !state.showNeckGuides {
+                            Text("Guias 24-TET ocultas no palco — clique em qualquer opção acima para reativar.")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(p.muted)
                         }
                     }
                 }
@@ -1176,8 +1181,8 @@ struct OudPortalView: View {
         let p = state.palette
         return [
             (.firstPos, vXForQuarterStep(1), vXForQuarterStep(8), 26.0, p.ink),
-            (.secondPos, vXForQuarterStep(4), vXForQuarterStep(10), 50.0, p.brass),
-            (.thirdPos, vXForQuarterStep(9), vXForQuarterStep(16), 26.0, p.micro)
+            (.secondPos, vXForQuarterStep(4), vXForQuarterStep(12), 50.0, p.brass),
+            (.thirdPos, vXForQuarterStep(10), vXForQuarterStep(20), 26.0, p.micro)
         ]
     }
 
@@ -1262,8 +1267,8 @@ struct OudPortalView: View {
             }
         }
 
-        // 4. 16q Vertical Guides — Independent Toggles & Distinct Visual Grammar (Tom / Meio-Tom / Quarto de Tom)
-        let topStarSteps: Set<Int> = [2, 4, 5, 7, 9, 10, 12, 14]
+        // 4. 24q Vertical Guides — Synchronized Toggles & Clear Visual Grammar (Tom / Meio-Tom / Quarto de Tom)
+        let topStarSteps: Set<Int> = [2, 4, 5, 7, 9, 10, 12, 14, 17, 19, 24]
         for q in 1...maxQuarterSteps {
             let x = vXForQuarterStep(Double(q))
             let hh = vHalfHeightAt(x: x)
@@ -1272,51 +1277,53 @@ struct OudPortalView: View {
             line.addLine(to: CGPoint(x: x, y: vCenterY + hh - 2))
 
             if q % 4 == 0 {
-                // Tom Inteiro (200¢ — 4q, 8q, 12q, 16q): linha contínua fina em latão quente
+                // Tom Inteiro (200¢ — 4q, 8q, 12q, 16q, 20q, 24q): linha contínua nítida em latão quente
                 if state.showOudToneGuides {
-                    ctx.stroke(line, with: .color(luth.rosetteRing.opacity(0.36)), lineWidth: 1.15)
+                    ctx.stroke(line, with: .color(luth.rosetteRing.opacity(0.55)), lineWidth: 1.35)
                 }
             } else if q % 4 == 2 {
-                // Meio-Tom (100¢ — 2q, 6q, 10q, 14q): tracejado médio limpo (10q com realce sutil da junção do tampo)
+                // Meio-Tom (100¢ — 2q, 6q, 10q, 14q, 18q, 22q): tracejado nítido em madrepérola (10q com destaque da junção do tampo)
                 if state.showOudSemitoneGuides {
                     if q == 10 {
                         var joint = Path()
                         joint.move(to: CGPoint(x: x, y: vCenterY - hh - 4))
                         joint.addLine(to: CGPoint(x: x, y: vCenterY + hh + 4))
-                        ctx.stroke(joint, with: .color(luth.rosetteRing.opacity(0.52)), style: StrokeStyle(lineWidth: 1.25, dash: [5, 3]))
+                        ctx.stroke(joint, with: .color(luth.rosetteRing.opacity(0.68)), style: StrokeStyle(lineWidth: 1.45, dash: [5, 3]))
                     } else {
-                        ctx.stroke(line, with: .color(luth.sadaf.opacity(0.24)), style: StrokeStyle(lineWidth: 0.95, dash: [6, 4]))
+                        ctx.stroke(line, with: .color(luth.sadaf.opacity(0.42)), style: StrokeStyle(lineWidth: 1.15, dash: [6, 3.5]))
                     }
                 }
             } else {
-                // Quarto de Tom (50¢ — 1q, 3q, 5q, ..., 15q): pontilhado delicado em lavanda translúcida
+                // Quarto de Tom (50¢ — 1q, 3q, 5q, ...): pontilhado limpo em lavanda
                 if state.showOudQuarterToneGuides {
-                    ctx.stroke(line, with: .color(p.micro.opacity(0.22)), style: StrokeStyle(lineWidth: 0.85, dash: [1.5, 4.5]))
+                    ctx.stroke(line, with: .color(p.micro.opacity(0.42)), style: StrokeStyle(lineWidth: 1.0, dash: [2, 4]))
                 }
             }
 
             // Top 4-point star inlays (gold even / lavender odd)
             if topStarSteps.contains(q) {
-                let starCol = (q % 2 == 0) ? luth.rosetteRing.opacity(0.92) : p.micro.opacity(0.88)
+                let starCol = (q % 2 == 0) ? luth.rosetteRing.opacity(0.94) : p.micro.opacity(0.88)
                 SayrFretboardCanvasHelpers.drawFourPointStar(
                     ctx: &ctx,
                     center: CGPoint(x: x, y: vCenterY - hh - 13.0),
-                    outerR: 5.5,
+                    outerR: q == 24 ? 6.2 : 5.2,
                     innerR: 1.7,
                     color: starCol
                 )
             }
 
-            // Bottom ruler labels: 1q, S1, 3q, S2 ... 15q, S8
-            let rulerLabel = (q % 2 == 0) ? "S\(q / 2)" : "\(q)q"
-            let rulerColor = (q % 2 == 0) ? p.brass.opacity(0.92) : p.micro.opacity(0.82)
-            drawUnflippedText(
-                ctx: &ctx,
-                text: rulerLabel,
-                font: .system(size: q % 2 == 0 ? 10.0 : 9.2, weight: q % 2 == 0 ? .bold : .semibold, design: .monospaced),
-                color: rulerColor,
-                at: CGPoint(x: x, y: 392.0)
-            )
+            // Bottom ruler labels: S1..S12 for all semitones; odd quarter-tones up to 11q to prevent crowding in upper octave
+            if q % 2 == 0 || q <= 11 {
+                let rulerLabel = (q % 2 == 0) ? "S\(q / 2)" : "\(q)q"
+                let rulerColor = (q % 2 == 0) ? p.brass.opacity(0.92) : p.micro.opacity(0.82)
+                drawUnflippedText(
+                    ctx: &ctx,
+                    text: rulerLabel,
+                    font: .system(size: q % 2 == 0 ? 9.6 : 8.8, weight: q % 2 == 0 ? .bold : .semibold, design: .monospaced),
+                    color: rulerColor,
+                    at: CGPoint(x: x, y: 392.0)
+                )
+            }
         }
 
         // Open string ruler label SOLTA (0)

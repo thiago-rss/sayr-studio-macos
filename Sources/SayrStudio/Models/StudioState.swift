@@ -324,6 +324,7 @@ private struct PersistedPrefs: Codable {
     var showOudToneGuides: Bool?
     var showOudSemitoneGuides: Bool?
     var showOudQuarterToneGuides: Bool?
+    var fretInlayStyleId: String?
 }
 
 public struct ActiveEntitySnapshot {
@@ -399,21 +400,21 @@ public enum OudPositionMode: String, CaseIterable, Identifiable, Codable, Sendab
     public func rangeQ(boxAnchorQ: Int) -> ClosedRange<Int> {
         switch self {
         case .firstPos: return 0...8
-        case .secondPos: return 4...10
-        case .thirdPos: return 8...16
+        case .secondPos: return 4...12
+        case .thirdPos: return 10...20
         case .movableBox:
-            let lo = max(1, min(10, boxAnchorQ))
-            return lo...min(16, lo + 6)
-        case .fullNeck: return 0...16
+            let lo = max(1, min(18, boxAnchorQ))
+            return lo...min(24, lo + 6)
+        case .fullNeck: return 0...24
         }
     }
 
     public func thumbAnchorQ(boxAnchorQ: Int) -> Int {
         switch self {
         case .firstPos: return 3
-        case .secondPos: return 5
-        case .thirdPos: return 10
-        case .movableBox: return min(16, max(2, boxAnchorQ + 1))
+        case .secondPos: return 6
+        case .thirdPos: return 11
+        case .movableBox: return min(24, max(2, boxAnchorQ + 1))
         case .fullNeck: return 3
         }
     }
@@ -422,8 +423,8 @@ public enum OudPositionMode: String, CaseIterable, Identifiable, Codable, Sendab
         switch self {
         case .firstPos: return 2
         case .secondPos: return 4
-        case .thirdPos: return 9
-        case .movableBox: return max(1, min(10, boxAnchorQ))
+        case .thirdPos: return 10
+        case .movableBox: return max(1, min(18, boxAnchorQ))
         case .fullNeck: return 2
         }
     }
@@ -482,6 +483,35 @@ public enum FretMicroMode: String, CaseIterable, Identifiable, Codable, Sendable
     }
 }
 
+/// Marcações de Casa (Inlays) inspiradas em guitarras reais — desacopladas do tema visual
+public enum FretInlayStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case trapezoids
+    case blocks
+    case sharkfins
+    case birds
+    case treeOfLife
+    case splitBlocks
+    case offsetDots
+    case classicDots
+    case none
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .trapezoids: return "Trapezóides (Les Paul Standard)"
+        case .blocks: return "Blocos Retangulares (Les Paul Custom / Jazz)"
+        case .sharkfins: return "Barbatanas / Sharkfin (Jackson / Ibanez)"
+        case .birds: return "Pássaros em Voo (PRS Birds)"
+        case .treeOfLife: return "Árvore da Vida / Vinha (Ibanez JEM)"
+        case .splitBlocks: return "Blocos Divididos / Flags (Gibson / ESP)"
+        case .offsetDots: return "Pontos Deslocados (Modern Offset)"
+        case .classicDots: return "Pontos Clássicos (Strat / Tele)"
+        case .none: return "Sem Marcação (Escala Limpa)"
+        }
+    }
+}
+
 @MainActor
 public final class StudioState: ObservableObject {
     @Published public var inSanctuary: Bool = true
@@ -535,6 +565,7 @@ public final class StudioState: ObservableObject {
     @Published public var fretWindowStart: Int = 0
     @Published public var fretWindowSpan: Int = 5
     @Published public var fretMicroMode: FretMicroMode = .frets12
+    @Published public var fretInlayStyle: FretInlayStyle = .trapezoids
     @Published public var workbenchOpen: Bool = false
     @Published public var workbenchHeight: CGFloat = 248
     @Published public var activeWorkbenchTab: WorkbenchTab = .about
@@ -1486,7 +1517,8 @@ public final class StudioState: ObservableObject {
             highContrastEnabled: highContrastEnabled,
             showOudToneGuides: showOudToneGuides,
             showOudSemitoneGuides: showOudSemitoneGuides,
-            showOudQuarterToneGuides: showOudQuarterToneGuides
+            showOudQuarterToneGuides: showOudQuarterToneGuides,
+            fretInlayStyleId: fretInlayStyle.rawValue
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -1551,6 +1583,7 @@ public final class StudioState: ObservableObject {
         if let v = prefs.showOudToneGuides { showOudToneGuides = v }
         if let v = prefs.showOudSemitoneGuides { showOudSemitoneGuides = v }
         if let v = prefs.showOudQuarterToneGuides { showOudQuarterToneGuides = v }
+        if let id = prefs.fretInlayStyleId, let style = FretInlayStyle(rawValue: id) { fretInlayStyle = style }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
@@ -2171,6 +2204,51 @@ public final class StudioState: ObservableObject {
         oudClarityMode = (pos == .fullNeck) ? .fullNeck : .position
         persistPrefs()
         whisper("Oud · \(pos.shortTitle)")
+    }
+
+    public func toggleOudMasterGuides() {
+        if showNeckGuides {
+            showNeckGuides = false
+        } else {
+            showNeckGuides = true
+            if !showOudToneGuides && !showOudSemitoneGuides && !showOudQuarterToneGuides {
+                showOudToneGuides = true
+                showOudSemitoneGuides = true
+            }
+        }
+        persistPrefs()
+    }
+
+    public func toggleOudGuideKind(_ kind: String) {
+        switch kind {
+        case "tone":
+            if !showNeckGuides {
+                showNeckGuides = true
+                showOudToneGuides = true
+            } else {
+                showOudToneGuides.toggle()
+            }
+        case "semitone":
+            if !showNeckGuides {
+                showNeckGuides = true
+                showOudSemitoneGuides = true
+            } else {
+                showOudSemitoneGuides.toggle()
+            }
+        case "quarter":
+            if !showNeckGuides {
+                showNeckGuides = true
+                showOudQuarterToneGuides = true
+            } else {
+                showOudQuarterToneGuides.toggle()
+            }
+        default:
+            break
+        }
+        if !showOudToneGuides && !showOudSemitoneGuides && !showOudQuarterToneGuides {
+            showNeckGuides = false
+        }
+        persistPrefs()
     }
 
     public func playOudPositionSequence(_ pos: OudPositionMode) {
