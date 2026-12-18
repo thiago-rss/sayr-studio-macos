@@ -95,6 +95,20 @@ struct SanctuaryShellView: View {
                                 .padding(.trailing, 16)
                                 .zIndex(90)
                             }
+
+                            // Overlay flutuante compacto / modo oculto do Iqa' Studio sobre outros estúdios
+                            if !state.inSanctuary && state.activePortal != .iqa && state.iqaOverlayMode != .off {
+                                VStack {
+                                    Spacer()
+                                    HStack {
+                                        Spacer()
+                                        SayrFloatingIqaOverlayView(state: state)
+                                        Spacer()
+                                    }
+                                    .padding(.bottom, 12)
+                                }
+                                .zIndex(85)
+                            }
                         }
 
                         if !state.zenMode {
@@ -304,7 +318,7 @@ struct SanctuaryShellView: View {
                             SayrSidebarNavRow(
                                 icon: portal.sfSymbol,
                                 sayrIcon: SayrIconKind.forPortal(portal),
-                                title: "\(portal.numeral) · \(portal.shortTitle)",
+                                title: portal.shortTitle,
                                 isActive: active,
                                 accent: p.brass,
                                 isExpandedRail: expanded,
@@ -925,7 +939,7 @@ struct SanctuaryShellView: View {
 
             Picker("Painel Secundário", selection: $state.mirrorPortal) {
                 ForEach(PortalKind.allCases) { portal in
-                    Text("\(portal.numeral) · \(portal.title)").tag(portal)
+                    Text(portal.title).tag(portal)
                 }
             }
             .labelsHidden()
@@ -1733,7 +1747,7 @@ struct SanctuaryShellView: View {
                             }
                         }
                         ForEach(PortalKind.allCases.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { portal in
-                            cmdRow(title: "\(portal.numeral) · \(portal.title)", tag: "ESTÚDIO", palette: p) {
+                            cmdRow(title: portal.title, tag: "ESTÚDIO", palette: p) {
                                 state.enterPortal(portal)
                                 state.commandMirrorOpen = false
                             }
@@ -1741,6 +1755,29 @@ struct SanctuaryShellView: View {
                         ForEach(MirrorRitual.presets.filter { q.isEmpty || $0.title.lowercased().contains(q) }) { preset in
                             cmdRow(title: preset.title, tag: "DIVIDIR", palette: p) {
                                 state.launchRitual(preset)
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        if q.isEmpty || "iqa overlay compacto oculto ritmo bateria drumlab".contains(q) {
+                            cmdRow(title: "Alternar Overlay Flutuante do Iqa' (\(state.iqaOverlayMode.label))", tag: "IQA'", palette: p) {
+                                let all = IqaOverlayMode.allCases
+                                if let idx = all.firstIndex(of: state.iqaOverlayMode) {
+                                    state.iqaOverlayMode = all[(idx + 1) % all.count]
+                                    state.persistPrefs()
+                                }
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        if q.isEmpty || "palco performance stage zen tela cheia".contains(q) {
+                            cmdRow(title: state.zenMode ? "Sair do Modo Palco (Tela Cheia)" : "Ativar Modo Palco (Tela Cheia)", tag: "PALCO", palette: p) {
+                                state.zenMode.toggle()
+                                state.stagePerformanceMode = state.zenMode
+                                state.commandMirrorOpen = false
+                            }
+                        }
+                        if q.isEmpty || "vault sync preset auv3 sincronizar".contains(q) {
+                            cmdRow(title: "Sincronizar Preset Vault (Standalone ↔ AUv3)", tag: "VAULT", palette: p) {
+                                state.syncSharedPresetVault()
                                 state.commandMirrorOpen = false
                             }
                         }

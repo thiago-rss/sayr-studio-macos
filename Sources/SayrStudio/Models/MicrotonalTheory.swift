@@ -541,7 +541,9 @@ public enum MicrotonalTheory {
         CulturalRegionOption(id: "afro_maghreb", label: "África & Magrebe"),
         CulturalRegionOption(id: "afro_latin", label: "Afro-Cubano & Latino"),
         CulturalRegionOption(id: "brazilian", label: "Brasil & Nordeste"),
-        CulturalRegionOption(id: "indian_global", label: "Indiano & Global")
+        CulturalRegionOption(id: "indian_global", label: "Indiano & Global"),
+        CulturalRegionOption(id: "jazz_fusion", label: "Jazz, Funk & Ímpares"),
+        CulturalRegionOption(id: "metronome", label: "Metrônomo & Polirritmia")
     ]
 
     // 18+ Maqamat from database.js + preserved fusion modes
@@ -1146,7 +1148,41 @@ public enum MicrotonalTheory {
         IqaPattern(id: "katakufti_8_8", name: "Katakufti (8/8)", meterLabel: "8/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .ka], region: "arabic_levant", subdiv: "3+3+2", defaultBpm: 122, notePt: "Variação síncopada em 8/8 com deslocamento do segundo Dum."),
         IqaPattern(id: "muhajjar_14_4", name: "Muhajjar (14/4)", meterLabel: "14/4", beats: [.dum, .rest, .dum, .dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .tak, .ka, .rest], region: "arabic_levant", subdiv: "4+4+6", defaultBpm: 88, notePt: "Ciclo longo clássico dos Muwashahat de Alepo."),
         IqaPattern(id: "mudawwar_12_4", name: "Mudawwar (12/4)", meterLabel: "12/4", beats: [.dum, .rest, .tak, .dum, .rest, .rest, .dum, .rest, .tak, .rest, .tak, .ka], region: "arabic_levant", subdiv: "3+3+3+3", defaultBpm: 86, notePt: "Ciclo nobre de 12 tempos do repertório clássico egípcio e sírio."),
-        IqaPattern(id: "fakhit_20_4", name: "Fakhit (10/2 · 16p)", meterLabel: "10/2", beats: [.dum, .rest, .dum, .rest, .tak, .rest, .dum, .rest, .rest, .tak, .dum, .rest, .tak, .ka, .tak, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 80, notePt: "Grande ciclo clássico de concerto (Muwashah) com respiros amplos.")
+        IqaPattern(id: "fakhit_20_4", name: "Fakhit (10/2 · 16p)", meterLabel: "10/2", beats: [.dum, .rest, .dum, .rest, .tak, .rest, .dum, .rest, .rest, .tak, .dum, .rest, .tak, .ka, .tak, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 80, notePt: "Grande ciclo clássico de concerto (Muwashah) com respiros amplos."),
+        // Expansão Árabe & Levante
+        IqaPattern(id: "fallahi_2_4", name: "Fallahi (2/4)", meterLabel: "2/4", beats: [.dum, .ka, .tak, .ka, .dum, .ka, .tak, .rest], region: "arabic_levant", subdiv: "2+2+2+2", defaultBpm: 128, notePt: "Ritmo camponês egípcio ágil e festivo, dobrado sobre Maqsum."),
+        IqaPattern(id: "karachi_2_4", name: "Karachi (2/4)", meterLabel: "2/4", beats: [.tak, .ka, .rest, .ka, .dum, .rest, .tak, .rest], region: "arabic_levant", subdiv: "4+4", defaultBpm: 122, notePt: "Padrão invertido que abre no Tak — assinatura de finais de solo."),
+        IqaPattern(id: "fox_2_4", name: "Fox Árabe (2/4)", meterLabel: "2/4", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .tak, .ka], region: "arabic_levant", subdiv: "2+2", defaultBpm: 118, notePt: "Marcha leve muito usada em aberturas orquestrais clássicas do Cairo."),
+        IqaPattern(id: "ciftetelli_arabic", name: "Ciftetelli Árabe (8/4)", meterLabel: "8/4", beats: [.dum, .rest, .ka, .tak, .rest, .ka, .tak, .rest, .dum, .rest, .dum, .rest, .tak, .rest, .rest, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 82, notePt: "Base espaçosa e contemplativa para taqsim de oud e violino."),
+        IqaPattern(id: "masmudi_saghir", name: "Masmudi Saghir (4/4)", meterLabel: "4/4", beats: [.dum, .rest, .dum, .rest, .tak, .rest, .dum, .rest, .tak, .rest, .ka, .rest, .tak, .ka, .rest, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 96, notePt: "Baladi expandido com dois Dums de entrada e contratempos de Riqq."),
+        IqaPattern(id: "bam_4_4", name: "Bamb (8/4)", meterLabel: "8/4", beats: [.dum, .rest, .dum, .rest, .rest, .rest, .dum, .rest, .tak, .rest, .rest, .rest, .tak, .rest, .ka, .rest], region: "arabic_levant", subdiv: "4+4+4+4", defaultBpm: 94, notePt: "Ritmo nubio-egípcio de pulso largo e balanço terroso."),
+        // Expansão Otomano & Balcãs
+        IqaPattern(id: "sofyan_4_4", name: "Sofyan (4/4)", meterLabel: "4/4", beats: [.dum, .rest, .tak, .ka, .tak, .rest, .ka, .rest], region: "ottoman_balkan", subdiv: "2+2", defaultBpm: 100, notePt: "Usul otomano fundamental de 4 tempos, base de ilahis e peşrevs leves."),
+        IqaPattern(id: "duyek_8_8", name: "Düyek (8/8)", meterLabel: "8/8", beats: [.dum, .tak, .tak, .dum, .rest, .dum, .tak, .ka], region: "ottoman_balkan", subdiv: "1+2+2+2+1", defaultBpm: 96, notePt: "Usul clássico turco de 8 tempos com dois Dums centrais encadeados."),
+        IqaPattern(id: "kopanitsa_11_8", name: "Kopanitsa (11/8)", meterLabel: "11/8", beats: [.dum, .rest, .tak, .rest, .dum, .rest, .ka, .tak, .rest, .dum, .tak], region: "ottoman_balkan", subdiv: "2+2+3+2+2", defaultBpm: 156, notePt: "Dança búlgara assimétrica em 11/8 com eixo central ternário."),
+        IqaPattern(id: "rachenitsa_7_8", name: "Rachenitsa (7/8)", meterLabel: "7/8", beats: [.dum, .rest, .tak, .rest, .dum, .ka, .tak], region: "ottoman_balkan", subdiv: "2+2+3", defaultBpm: 148, notePt: "Ciclo balcânico enérgico com agrupamento final de 3 colcheias."),
+        IqaPattern(id: "lesnoto_7_8", name: "Lesnoto (7/8)", meterLabel: "7/8", beats: [.dum, .rest, .ka, .tak, .rest, .dum, .tak], region: "ottoman_balkan", subdiv: "3+2+2", defaultBpm: 132, notePt: "Ciclo macedônio lírico com abertura ternária suave."),
+        // Expansão Brasil & Nordeste
+        IqaPattern(id: "samba_enredo_4_4", name: "Samba Partido (4/4)", meterLabel: "4/4", beats: [.dum, .ka, .tak, .dum, .rest, .tak, .ka, .dum, .rest, .ka, .tak, .rest, .dum, .ka, .tak, .ka], region: "brazilian", subdiv: "4+4+4+4", defaultBpm: 102, notePt: "Telecoteco de partido-alto com surdo de primeira e segunda."),
+        IqaPattern(id: "xote_4_4", name: "Xote Nordestino (4/4)", meterLabel: "4/4", beats: [.dum, .rest, .ka, .tak, .dum, .dum, .ka, .tak], region: "brazilian", subdiv: "2+2", defaultBpm: 92, notePt: "Zabumba dobrada no segundo tempo com triângulo constante."),
+        IqaPattern(id: "ijexa_4_4", name: "Ijexá da Bahia (4/4)", meterLabel: "4/4", beats: [.dum, .rest, .tak, .ka, .dum, .tak, .rest, .tak, .dum, .rest, .tak, .ka, .dum, .rest, .tak, .rest], region: "brazilian", subdiv: "4+4+4+4", defaultBpm: 98, notePt: "Cadência de afoxé baiano com agogô sincopado e atabaque firme."),
+        IqaPattern(id: "choro_2_4", name: "Choro / Pandeiro (2/4)", meterLabel: "2/4", beats: [.dum, .ka, .tak, .ka, .dum, .ka, .tak, .dum], region: "brazilian", subdiv: "4+4", defaultBpm: 96, notePt: "Levada clássica de pandeiro carioca para estudos de oud e violão 7c."),
+        // Expansão Afro-Cubano & Latino
+        IqaPattern(id: "bossa_clave_23", name: "Clave 2-3 Bossa (4/4)", meterLabel: "4/4", beats: [.rest, .rest, .tak, .rest, .tak, .rest, .rest, .rest, .dum, .rest, .rest, .tak, .rest, .rest, .tak, .rest], region: "afro_latin", subdiv: "8+8", defaultBpm: 116, notePt: "Clave 2-3 suave para harmonias estendidas e improvisação modal."),
+        IqaPattern(id: "tumbao_4_4", name: "Tumbao Conga (4/4)", meterLabel: "4/4", beats: [.ka, .rest, .tak, .ka, .rest, .ka, .dum, .dum], region: "afro_latin", subdiv: "4+4", defaultBpm: 112, notePt: "Padrão clássico de conga com dois tons abertos antecipando o compasso."),
+        // Expansão Jazz, Funk & Ímpares
+        IqaPattern(id: "jazz_swing_4_4", name: "Jazz Ride Swing (4/4)", meterLabel: "4/4", beats: [.dum, .rest, .ka, .tak, .rest, .ka, .dum, .rest, .ka, .tak, .rest, .ka], region: "jazz_fusion", subdiv: "3+3+3+3", defaultBpm: 132, notePt: "Condução de prato swing em tercinas com chimbal no 2 e 4."),
+        IqaPattern(id: "funk_16_4_4", name: "Funk Pocket 16 (4/4)", meterLabel: "4/4", beats: [.dum, .ka, .rest, .dum, .tak, .ka, .rest, .ka, .rest, .dum, .dum, .ka, .tak, .ka, .rest, .ka], region: "jazz_fusion", subdiv: "4+4+4+4", defaultBpm: 100, notePt: "Groove de bateria acoplada em semicolcheias com caixa seca no 2 e 4."),
+        IqaPattern(id: "take_five_5_4", name: "Jazz Ímpar (5/4)", meterLabel: "5/4", beats: [.dum, .rest, .ka, .tak, .rest, .ka, .dum, .rest, .tak, .ka], region: "jazz_fusion", subdiv: "3+2", defaultBpm: 158, notePt: "Compasso 5/4 clássico em subdivisão 3+2 para fraseado modal."),
+        IqaPattern(id: "odd_7_8_fusion", name: "Fusion 7/8 (2+2+3)", meterLabel: "7/8", beats: [.dum, .ka, .tak, .ka, .dum, .ka, .tak], region: "jazz_fusion", subdiv: "2+2+3", defaultBpm: 138, notePt: "Groove contemporâneo em 7/8 para baixo, guitarra e oud elétrico."),
+        IqaPattern(id: "waltz_jazz_3_4", name: "Jazz Waltz (3/4)", meterLabel: "3/4", beats: [.dum, .rest, .ka, .tak, .rest, .ka, .tak, .rest, .ka], region: "jazz_fusion", subdiv: "3+3+3", defaultBpm: 144, notePt: "Valsa jazzística em 3/4 com condução fluida para solos."),
+        // Metrônomo & Polirritmia
+        IqaPattern(id: "metro_4_4", name: "Metrônomo 4/4", meterLabel: "4/4", beats: [.dum, .tak, .tak, .tak], region: "metronome", subdiv: "1+1+1+1", defaultBpm: 100, notePt: "Pulso limpo de metrônomo em 4/4 com acento no tempo 1."),
+        IqaPattern(id: "metro_3_4", name: "Metrônomo 3/4", meterLabel: "3/4", beats: [.dum, .tak, .tak], region: "metronome", subdiv: "1+1+1", defaultBpm: 108, notePt: "Pulso ternário limpo de metrônomo para estudo de valsas e sama'i."),
+        IqaPattern(id: "metro_6_8", name: "Metrônomo 6/8", meterLabel: "6/8", beats: [.dum, .ka, .ka, .tak, .ka, .ka], region: "metronome", subdiv: "3+3", defaultBpm: 120, notePt: "Pulso composto em 6/8 com marcação clara dos dois tempos ternários."),
+        IqaPattern(id: "metro_5_4", name: "Metrônomo 5/4", meterLabel: "5/4", beats: [.dum, .tak, .tak, .dum, .tak], region: "metronome", subdiv: "3+2", defaultBpm: 112, notePt: "Metrônomo ímpar 5/4 (3+2) para precisão em compassos assimétricos."),
+        IqaPattern(id: "poly_3_2", name: "Polirritmia 3:2 (6p)", meterLabel: "6/8", beats: [.dum, .rest, .tak, .dum, .tak, .rest], region: "metronome", subdiv: "3 contra 2", defaultBpm: 116, notePt: "Sobreposição rítmica 3 contra 2 para internalização de hemiola."),
+        IqaPattern(id: "poly_4_3", name: "Polirritmia 4:3 (12p)", meterLabel: "12/8", beats: [.dum, .rest, .rest, .tak, .dum, .rest, .tak, .rest, .dum, .tak, .rest, .rest], region: "metronome", subdiv: "4 contra 3", defaultBpm: 128, notePt: "Grade polirrítmica de 12 pulsos cruzando acentos de 4 e 3.")
     ]
 
     // 5 Oud Tunings (exact from database.js)

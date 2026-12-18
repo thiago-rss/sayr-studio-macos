@@ -284,7 +284,7 @@ expectUniqueIds(MicrotonalTheory.guitarTunings.map(\.id), label: "guitarTunings"
 expect(MicrotonalTheory.maqamat.count == 43, "Expected 43 unique Maqamat, got \(MicrotonalTheory.maqamat.count)")
 expect(MicrotonalTheory.scalesCatalog.count == 18, "Expected 18 scales in catalog, got \(MicrotonalTheory.scalesCatalog.count)")
 expect(MicrotonalTheory.chordsCatalog.count == 27, "Expected 27 chords in catalog, got \(MicrotonalTheory.chordsCatalog.count)")
-expect(MicrotonalTheory.iqaPatterns.count == 32, "Expected 32 Iqa patterns, got \(MicrotonalTheory.iqaPatterns.count)")
+expect(MicrotonalTheory.iqaPatterns.count == 60, "Expected 60 Iqa patterns, got \(MicrotonalTheory.iqaPatterns.count)")
 expect(TemperamentProfile.allCases.count == 14, "Expected 14 temperament profiles, got \(TemperamentProfile.allCases.count)")
 expect(AcousticTimbre.allCases.count == 22, "Expected 22 acoustic timbres, got \(AcousticTimbre.allCases.count)")
 expect(MicroLabWebDatabase.listenSeeLessons.count == 10, "Expected 10 MicroLab Listen & See lessons")

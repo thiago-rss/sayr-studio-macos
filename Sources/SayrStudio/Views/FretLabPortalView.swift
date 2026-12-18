@@ -61,7 +61,7 @@ struct FretLabPortalView: View {
                     SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Cordas & Afinação", value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz"),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Braço & Forma", value: "\(fretCount) casas · \(formOption.label) · \(positionLabel)"),
-                    SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: "Timbre & Efeitos", value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
                 ],
                 controller: capsule
             ) { idx in
@@ -274,6 +274,29 @@ struct FretLabPortalView: View {
                             }
                             SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
                                 state.leftHandedMode.toggle(); state.persistPrefs()
+                            }
+                            SayrStageToolbarPill(title: "Tensão", icon: "flame", isActive: state.fretTensionHeatEnabled, palette: p, arch: arch) {
+                                state.fretTensionHeatEnabled.toggle()
+                                state.whisper(state.fretTensionHeatEnabled ? "Mapa de Tensão Harmônica ativado" : "Mapa de Tensão oculto")
+                            }
+                            SayrStageToolbarPill(title: state.riffRecorderActive ? "Gravando (\(state.riffRecorderNotes.count))" : "Riff", icon: state.riffRecorderActive ? "record.circle.fill" : "record.circle", isActive: state.riffRecorderActive, accent: p.accentBlue, palette: p, arch: arch) {
+                                state.riffRecorderActive.toggle()
+                                state.whisper(state.riffRecorderActive ? "Gravador de Riff armado — toque no braço" : "Gravação de Riff pausada (\(state.riffRecorderNotes.count) notas)")
+                            }
+                            if !state.riffRecorderNotes.isEmpty {
+                                SayrStageToolbarPill(title: "▶ Riff", icon: "play.fill", isActive: false, accent: p.statusOk, palette: p, arch: arch) {
+                                    state.playRecordedRiff()
+                                }
+                                if let riffURL = state.makeDraggableRiffMidiURL() {
+                                    Label("MIDI", systemImage: "hand.draw")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                                        .foregroundStyle(p.accentBlue)
+                                        .draggable(riffURL)
+                                        .help("Arraste o riff gravado (.mid) para sua DAW")
+                                }
                             }
                             SayrStageToolbarPill(title: "Pedagogia", icon: "square.grid.3x3.topright.filled", isActive: state.fretPedagogyPanelOpen, palette: p, arch: arch) {
                                 withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
@@ -749,51 +772,9 @@ struct FretLabPortalView: View {
                 }
             }
 
-        default: // Ritmo & Som (Navegador de 19 Ritmos + Transporte/Drone/BPM)
-            VStack(alignment: .leading, spacing: 10) {
-                SayrRhythmCatalogBrowser(
-                    state: state,
-                    showABControls: false,
-                    maxListHeight: 175
-                )
-
-                Rectangle()
-                    .fill(p.line.opacity(0.32))
-                    .frame(height: 0.8)
-
-                HStack(spacing: 14) {
-                    Button {
-                        state.toggleTransport()
-                    } label: {
-                        Label(state.transportRunning ? "Pausar" : "Tocar Ritmo", systemImage: state.transportRunning ? "pause.fill" : "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(state.transportRunning ? p.statusOk : p.brass))
-                            .foregroundStyle(p.ground)
-                    }
-                    .buttonStyle(.plain)
-
-                    Toggle("Drone 3:2", isOn: Binding(
-                        get: { state.droneEnabled },
-                        set: { _ in state.toggleDrone() }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(p.ink)
-
-                    HStack(spacing: 6) {
-                        Text("\(state.bpm) BPM")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.ink)
-                            .frame(width: 56, alignment: .leading)
-                        Slider(value: Binding(get: { Double(state.bpm) }, set: { state.bpm = Int($0); state.rescheduleTransportIfRunning() }), in: 40...220, step: 1)
-                            .tint(p.brass)
-                            .frame(width: 140)
-                    }
-                    Spacer()
-                }
+        default: // Timbre & Efeitos + Link para Iqa' Studio
+            SayrToneAndEffectsPopoverView(state: state, portal: .fretlab) {
+                capsule.close()
             }
         }
     }

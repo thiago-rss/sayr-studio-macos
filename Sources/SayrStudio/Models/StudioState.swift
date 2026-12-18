@@ -133,11 +133,66 @@ public struct MirrorRitual: Identifiable {
     public let mirror: PortalKind
 
     public static let presets: [MirrorRitual] = [
-        MirrorRitual(id: "intonation", code: "I+IV", title: "Oud + Melograph", primary: .oud, mirror: .melograph),
-        MirrorRitual(id: "rhythm", code: "I+V", title: "Oud + Iqa'", primary: .oud, mirror: .iqa),
-        MirrorRitual(id: "luthier", code: "II+I", title: "FretLab + Oud", primary: .fretlab, mirror: .oud),
-        MirrorRitual(id: "micro", code: "III+IV", title: "MicroLab + Melograph", primary: .microlab, mirror: .melograph)
+        MirrorRitual(id: "intonation", code: "OUD+MEL", title: "Oud + Melograph", primary: .oud, mirror: .melograph),
+        MirrorRitual(id: "rhythm", code: "OUD+IQA", title: "Oud + Iqa'", primary: .oud, mirror: .iqa),
+        MirrorRitual(id: "luthier", code: "FRT+OUD", title: "FretLab + Oud", primary: .fretlab, mirror: .oud),
+        MirrorRitual(id: "micro", code: "MIC+MEL", title: "MicroLab + Melograph", primary: .microlab, mirror: .melograph)
     ]
+}
+
+public enum IqaOverlayMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case off
+    case compact
+    case hidden
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .off: return "Desligado"
+        case .compact: return "Compacto"
+        case .hidden: return "Oculto"
+        }
+    }
+}
+
+public enum PercussionKitProfile: String, CaseIterable, Identifiable, Codable, Sendable {
+    case egyptianDarbuka
+    case classicRiqq
+    case sufiBendirDaf
+    case tablaBaya
+    case cajonPalmas
+    case drumLabAcoustic
+    case drumLabJazzBrush
+    case drumLabElectronic
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .egyptianDarbuka: return "Darbuka Egípcia"
+        case .classicRiqq: return "Riq Clássico"
+        case .sufiBendirDaf: return "Bendir & Daf Sufi"
+        case .tablaBaya: return "Tabla & Baya"
+        case .cajonPalmas: return "Cajón & Palmas"
+        case .drumLabAcoustic: return "DrumLab Acústica"
+        case .drumLabJazzBrush: return "DrumLab Jazz Brush"
+        case .drumLabElectronic: return "DrumLab Eletrônica"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .egyptianDarbuka: return "Darbuka"
+        case .classicRiqq: return "Riq"
+        case .sufiBendirDaf: return "Bendir/Daf"
+        case .tablaBaya: return "Tabla"
+        case .cajonPalmas: return "Cajón"
+        case .drumLabAcoustic: return "DrumLab Ac."
+        case .drumLabJazzBrush: return "DrumLab Jazz"
+        case .drumLabElectronic: return "DrumLab El."
+        }
+    }
 }
 
 public struct StudyScene: Identifiable, Codable, Hashable {
@@ -331,6 +386,10 @@ private struct PersistedPrefs: Codable {
     var showOudSemitoneGuides: Bool?
     var showOudQuarterToneGuides: Bool?
     var fretInlayStyleId: String?
+    var iqaOverlayModeId: String?
+    var percussionKitId: String?
+    var drumLabCoupled: Bool?
+    var drumLabGain: Double?
 }
 
 public struct ActiveEntitySnapshot {
@@ -587,6 +646,19 @@ public final class StudioState: ObservableObject {
     @Published public var fretWindowSpan: Int = 5
     @Published public var fretMicroMode: FretMicroMode = .frets12
     @Published public var fretInlayStyle: FretInlayStyle = .crownTrapezoids
+    @Published public var iqaOverlayMode: IqaOverlayMode = .off
+    @Published public var percussionKit: PercussionKitProfile = .egyptianDarbuka
+    @Published public var drumLabCoupled: Bool = false
+    @Published public var drumLabGain: Double = 0.78
+    @Published public var drumLabKickGain: Double = 0.90
+    @Published public var drumLabSnareGain: Double = 0.80
+    @Published public var drumLabHatGain: Double = 0.70
+    @Published public var rishaTremoloEnabled: Bool = false
+    @Published public var oudStringAtlasEnabled: Bool = false
+    @Published public var fretTensionHeatEnabled: Bool = false
+    @Published public var riffRecorderActive: Bool = false
+    @Published public var riffRecorderNotes: [MotifStep] = []
+    @Published public var stagePerformanceMode: Bool = false
     @Published public var workbenchOpen: Bool = false
     @Published public var workbenchHeight: CGFloat = 248
     @Published public var activeWorkbenchTab: WorkbenchTab = .about
@@ -1539,7 +1611,11 @@ public final class StudioState: ObservableObject {
             showOudToneGuides: showOudToneGuides,
             showOudSemitoneGuides: showOudSemitoneGuides,
             showOudQuarterToneGuides: showOudQuarterToneGuides,
-            fretInlayStyleId: fretInlayStyle.rawValue
+            fretInlayStyleId: fretInlayStyle.rawValue,
+            iqaOverlayModeId: iqaOverlayMode.rawValue,
+            percussionKitId: percussionKit.rawValue,
+            drumLabCoupled: drumLabCoupled,
+            drumLabGain: drumLabGain
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -1605,6 +1681,10 @@ public final class StudioState: ObservableObject {
         if let v = prefs.showOudSemitoneGuides { showOudSemitoneGuides = v }
         if let v = prefs.showOudQuarterToneGuides { showOudQuarterToneGuides = v }
         if let id = prefs.fretInlayStyleId { fretInlayStyle = FretInlayStyle.fromPersisted(id) }
+        if let id = prefs.iqaOverlayModeId, let mode = IqaOverlayMode(rawValue: id) { iqaOverlayMode = mode }
+        if let id = prefs.percussionKitId, let kit = PercussionKitProfile(rawValue: id) { percussionKit = kit }
+        if let v = prefs.drumLabCoupled { drumLabCoupled = v }
+        if let v = prefs.drumLabGain { drumLabGain = max(0.0, min(1.0, v)) }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers
@@ -2392,6 +2472,20 @@ public final class StudioState: ObservableObject {
             let relQ = q - (120 + rootQ)
             motifSteps.append(MotifStep(offsetQ: relQ, beats: motifStepDuration, velocity: velocity))
             if motifSteps.count > 64 { motifSteps.removeFirst() }
+        }
+        if recordToMotif && riffRecorderActive {
+            let relQ = q - (120 + rootQ)
+            riffRecorderNotes.append(MotifStep(offsetQ: relQ, beats: 0.5, velocity: velocity))
+            if riffRecorderNotes.count > 64 { riffRecorderNotes.removeFirst() }
+        }
+        if rishaTremoloEnabled && velocity >= 0.45 {
+            let subVel = velocity * 0.58
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.085) { [weak self] in
+                self?.audio.playPluck(frequencyHz: hz, velocity: subVel)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
+                self?.audio.playPluck(frequencyHz: hz, velocity: subVel * 0.72)
+            }
         }
         if recordToMotif {
             looper.recordNoteIfArmed(quarterTone: q, velocity: velocity, step: currentIqaStep, cycleSteps: max(4, activeIqaBeats.count))
@@ -3564,11 +3658,58 @@ public final class StudioState: ObservableObject {
         let humanizeVelDelta = (idx > 0 && rhythmHumanize > 0.02) ? Double.random(in: (-rhythmHumanize * 0.12)...(rhythmHumanize * 0.08)) : 0.0
         let velMult = max(0.55, min(1.12, iqaRegionalFeel.velocityMultiplier(step: idx, kind: kind) + humanizeVelDelta))
         let ornament = iqaSubdivisionOrnament
+        let kit = self.percussionKit
+        let coupledDrum = self.drumLabCoupled
+        let dlGain = self.drumLabGain
+        let dlKick = self.drumLabKickGain
+        let dlSnare = self.drumLabSnareGain
+        let dlHat = self.drumLabHatGain
         let fireBlock = {
             if kind != .rest {
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                 self.lastDrumHitKind = kind
-                self.audio.triggerDrum(kind, velocity: min(1.0, 0.90 * velMult))
+                let baseVel = min(1.0, 0.90 * velMult)
+                switch kit {
+                case .egyptianDarbuka:
+                    self.audio.triggerDrum(kind, velocity: baseVel)
+                case .classicRiqq:
+                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel * 0.82) }
+                    self.audio.triggerRiqq(velocity: baseVel * (kind == .ka ? 0.65 : 0.92))
+                case .sufiBendirDaf:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel) }
+                    else if kind == .tak { self.audio.triggerDaf(velocity: baseVel * 0.92) }
+                    else { self.audio.triggerDaf(velocity: baseVel * 0.56) }
+                case .tablaBaya:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.95) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.88) }
+                    else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.65) }
+                case .cajonPalmas:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.90) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.95) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * 0.48) }
+                case .drumLabAcoustic:
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.98) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.92) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * 0.60) }
+                case .drumLabJazzBrush:
+                    if kind == .dum { self.audio.triggerDaf(velocity: baseVel * 0.72) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * (kind == .tak ? 0.78 : 0.50)) }
+                case .drumLabElectronic:
+                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel) }
+                    else { self.audio.triggerRiqq(velocity: baseVel * 0.68) }
+                }
+            }
+            if coupledDrum && dlGain > 0.02 {
+                if kind == .dum && dlKick > 0.02 {
+                    self.audio.triggerBendir(velocity: min(1.0, 0.88 * velMult * dlGain * dlKick))
+                } else if kind == .tak && dlSnare > 0.02 {
+                    self.audio.triggerDarbukaSlap(velocity: min(1.0, 0.82 * velMult * dlGain * dlSnare))
+                }
+                if dlHat > 0.02 {
+                    let hatAccent = (idx % 2 == 0) ? 0.62 : 0.36
+                    self.audio.triggerRiqq(velocity: min(1.0, hatAccent * dlGain * dlHat))
+                }
             }
             // v25.0 Subdivision Ornaments
             if ornament == .ghostKa && kind == .rest {
@@ -4494,5 +4635,169 @@ public final class StudioState: ObservableObject {
     nonisolated public static func readBoundedString(from url: URL, maxBytes: Int) -> String? {
         guard let data = readBoundedData(from: url, maxBytes: maxBytes) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    // MARK: - v35.0 Paridade & Incrementos Nativos macOS
+
+    public func openIqaStudioFromOverlay() {
+        enterPortal(.iqa)
+        whisper("Iqa' Studio aberto · \(currentIqa.name) · \(bpm) BPM")
+    }
+
+    public func playZahfaSlideDrill() {
+        let baseQ = 120 + rootQ
+        let steps = activeEntity.steps24
+        let targetOffset = steps.first(where: { $0 % 2 != 0 }) ?? (steps.count > 2 ? steps[2] : 3)
+        let startQ = baseQ + max(0, targetOffset - 1)
+        let endQ = baseQ + targetOffset
+        playNote(quarterTone: startQ, velocity: 0.78, recordToMotif: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+            self?.playNote(quarterTone: endQ, velocity: 0.92, recordToMotif: false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+            self?.playNote(quarterTone: baseQ, velocity: 0.84, recordToMotif: false)
+        }
+        whisper("Exercício Zahfa: deslizamento microtonal → grau característico")
+    }
+
+    public func playRecordedRiff() {
+        guard !riffRecorderNotes.isEmpty else {
+            whisper("Nenhum riff gravado ainda — ative Gravar Riff e toque no braço")
+            return
+        }
+        let stepSec = 60.0 / Double(max(40, bpm)) * 0.5
+        for (i, note) in riffRecorderNotes.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * stepSec) { [weak self] in
+                guard let self else { return }
+                self.playNote(quarterTone: 120 + self.rootQ + note.offsetQ, velocity: note.velocity, recordToMotif: false)
+            }
+        }
+        whisper("Reproduzindo riff gravado (\(riffRecorderNotes.count) notas)")
+    }
+
+    public func clearRecordedRiff() {
+        riffRecorderNotes.removeAll()
+        whisper("Riff gravado limpo")
+    }
+
+    public func importDroppedTuningFile(url: URL) {
+        let ext = url.pathExtension.lowercased()
+        guard ext == "scl" || ext == "tun" else {
+            whisper("Formato não suportado: arraste arquivos .scl (Scala) ou .tun (AnaMark)")
+            return
+        }
+        guard let raw = Self.readBoundedString(from: url, maxBytes: 512 * 1024) else {
+            whisper("Não foi possível ler o arquivo de afinação")
+            return
+        }
+        let name = url.deletingPathExtension().lastPathComponent
+        if ext == "scl" {
+            applyImportedScala(raw: raw, filename: name)
+            enterPortal(.microlab)
+            return
+        }
+        var cents: [Double] = []
+        for lineRaw in raw.components(separatedBy: .newlines) {
+            let line = lineRaw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("note ") && line.contains("=") {
+                let rhs = line.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespaces) ?? ""
+                if let c = Double(rhs) { cents.append(c) }
+            }
+        }
+        guard !cents.isEmpty else {
+            whisper("Nenhuma altura válida encontrada em \(url.lastPathComponent)")
+            return
+        }
+        var steps: [Int] = [0]
+        for c in cents.prefix(24) {
+            let q = ((Int((c / 50.0).rounded()) % 24) + 24) % 24
+            if q > 0 && !steps.contains(q) { steps.append(q) }
+        }
+        steps.sort()
+        let custom = MaqamDefinition(
+            id: "custom_scala",
+            name: "TUN: \(name)",
+            arabicName: "سلم",
+            ajnas: "\(steps.count) graus (.tun)",
+            character: "Importado via Drag & Drop (.tun)",
+            steps24: steps,
+            emphasisSteps: Set(steps.filter { $0 % 2 != 0 })
+        )
+        customScalaMaqam = custom
+        maqamId = custom.id
+        customCentsTable = [0.0] + cents
+        enterPortal(.microlab)
+        whisper("Afinação .tun carregada: \(name) (\(steps.count) graus)")
+    }
+
+    public func makeDraggableIqaMidiURL() -> URL? {
+        let data = IqaMidiExporter.exportStandardMidiFile(
+            name: "Sayr Iqa - \(currentIqa.name)",
+            beats: activeIqaBeats,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            cycles: 4,
+            includeRiqq: iqaPolyrhythmLayer > 0
+        )
+        let safeName = Self.safeFilenameSlug(currentIqa.id, fallback: "iqa")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sayr_\(safeName)_\(bpm)bpm.mid")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public func makeDraggableRiffMidiURL() -> URL? {
+        guard !riffRecorderNotes.isEmpty else { return nil }
+        let data = MotifExporter.exportMIDI(
+            steps: riffRecorderNotes,
+            rootQ: rootQ,
+            bpm: bpm,
+            temperament: temperament,
+            title: "Sayr Riff - \(currentMaqam.name)"
+        )
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sayr_Riff_\(bpm)bpm.mid")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public func syncSharedPresetVault() {
+        let fm = FileManager.default
+        guard let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let dir = appSupport.appendingPathComponent("SayrStudio", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let vaultURL = dir.appendingPathComponent("SharedVault.json")
+        struct SharedVaultSnapshot: Codable {
+            let updatedAt: Double
+            let maqamId: String
+            let rootQ: Int
+            let bpm: Int
+            let a4Hz: Double
+            let iqaId: String
+            let percussionKitId: String
+            let drumLabCoupled: Bool
+            let temperamentId: String
+        }
+        let snap = SharedVaultSnapshot(
+            updatedAt: Date().timeIntervalSince1970,
+            maqamId: maqamId,
+            rootQ: rootQ,
+            bpm: bpm,
+            a4Hz: a4Hz,
+            iqaId: iqaId,
+            percussionKitId: percussionKit.rawValue,
+            drumLabCoupled: drumLabCoupled,
+            temperamentId: temperament.rawValue
+        )
+        if let data = try? JSONEncoder().encode(snap) {
+            try? data.write(to: vaultURL, options: .atomic)
+            whisper("Preset Vault sincronizado (Standalone ↔ AUv3)")
+        }
     }
 }

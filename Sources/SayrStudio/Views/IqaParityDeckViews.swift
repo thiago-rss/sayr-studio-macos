@@ -304,7 +304,7 @@ struct IqaPracticeAndLessonsDeckView: View {
                     .pickerStyle(.menu)
                     .frame(maxWidth: 128)
                 }
-                .onChange(of: state.pitchHistory.count) { _ in
+                .onChange(of: state.pitchHistory.count) { _, _ in
                     guard ui.micOnsetEnabled, state.micListening, let latest = state.pitchHistory.last else { return }
                     let now = Date().timeIntervalSinceReferenceDate
                     if now - ui.lastMicOnsetAt >= 0.16 && latest.frequencyHz > 55.0 {

@@ -33,6 +33,7 @@ private final class StudyCoachUIState: ObservableObject {
     @Published var searchQuery: String = ""
     @Published var noteDraft: String = ""
     @Published var loadedNoteLessonId: String = ""
+    @Published var selectedGlossaryTerm: String? = nil
 
     // Ear Challenge (24-TET degrees)
     @Published var earActive: Bool = false
@@ -553,6 +554,8 @@ struct StudyDossiersView: View {
 
                         ScrollView {
                             VStack(alignment: .leading, spacing: 14) {
+                                // Chips de Glossário Interativo Inline (Termos Fundamentais)
+                                glossaryChipBar(palette: p)
                                 switch coach.detailTab {
                                 case .dossier:
                                     dossierTheoryPane(active, palette: p, arch: arch)
@@ -1851,5 +1854,65 @@ struct StudyDossiersView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 15).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
         .overlay(RoundedRectangle(cornerRadius: 15).stroke(accent.opacity(0.24), lineWidth: 0.85))
+    }
+
+    private func glossaryChipBar(palette p: SayrPalette) -> some View {
+        let terms: [(id: String, term: String, desc: String)] = [
+            ("jins", "Jins / Ajnas", "Bloco melódico de 3 a 5 notas (tricorde, tetracorde ou pentacorde) que forma a célula básica de um Maqam."),
+            ("qarar", "Qarar", "Tônica fundamental ou nota de repouso onde o Maqam resolve sua tensão melódica."),
+            ("ghammaz", "Ghammaz", "Grau pivô (geralmente o 4º ou 5º) que conecta o Jins inferior ao Jins superior e serve de ponte de modulação."),
+            ("sayr", "Sayr", "Trajetória melódica idiomática que define por quais regiões, ênfases e cadências o Maqam se desenvolve."),
+            ("zahfa", "Zahfa", "Deslizamento ou inflexão microtonal expressiva ao atacar ou resolver graus neutros (3-, 7-)."),
+            ("iqa", "Iqa'", "Ciclo rítmico estruturado pela alternância de graves (Dum), agudos (Tak/Ka) e pausas (Es)."),
+            ("taqsim", "Taqsim", "Improvisação solo em ritmo livre dedicada a revelar o caráter, o Sayr e as modulações de um Maqam.")
+        ]
+        return VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("GLOSSÁRIO")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    ForEach(terms, id: \.id) { item in
+                        let active = coach.selectedGlossaryTerm == item.id
+                        Button {
+                            coach.selectedGlossaryTerm = active ? nil : item.id
+                        } label: {
+                            Text(item.term)
+                                .font(.system(size: 10, weight: active ? .bold : .medium))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(active ? p.brass : p.panel.opacity(0.65)))
+                                .foregroundStyle(active ? p.ground : p.ink)
+                                .overlay(Capsule().stroke(active ? p.brass : p.line.opacity(0.5), lineWidth: 0.85))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if let sel = coach.selectedGlossaryTerm, let match = terms.first(where: { $0.id == sel }) {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(match.term)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(p.brass)
+                    Text(match.desc)
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.ink.opacity(0.9))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button {
+                        coach.selectedGlossaryTerm = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(p.muted)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 9).fill(p.panel.opacity(0.78)))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(p.brass.opacity(0.45), lineWidth: 0.9))
+            }
+        }
     }
 }

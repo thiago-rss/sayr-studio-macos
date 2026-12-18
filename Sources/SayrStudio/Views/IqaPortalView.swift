@@ -962,6 +962,76 @@ struct IqaPortalView: View {
                 drumFader("Ka", value: $state.kaGain, color: p.brass, palette: p)
                 drumFader("Riqq", value: $state.riqqGain, color: p.accentBlue, palette: p)
             }
+
+            Divider().overlay(p.line.opacity(0.4))
+
+            // Seleção expandida de Kits Percussivos (8) + Bateria DrumLab Acoplada
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("KIT PERCUSSIVO (8 TIMBRES)")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Picker("Kit", selection: Binding(
+                            get: { state.percussionKit },
+                            set: { state.percussionKit = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(PercussionKitProfile.allCases) { kit in
+                                Text(kit.label).tag(kit)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 195)
+                    }
+
+                    Toggle("Bateria DrumLab Acoplada", isOn: Binding(
+                        get: { state.drumLabCoupled },
+                        set: { state.drumLabCoupled = $0; state.persistPrefs() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(state.drumLabCoupled ? p.accentBlue : p.ink)
+
+                    Spacer()
+
+                    // Controle do modo de exibição sobre outros estúdios
+                    HStack(spacing: 4) {
+                        Text("Overlay:")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(p.muted)
+                        ForEach(IqaOverlayMode.allCases) { mode in
+                            let active = state.iqaOverlayMode == mode
+                            Button {
+                                state.iqaOverlayMode = mode
+                                state.persistPrefs()
+                            } label: {
+                                Text(mode.label)
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3.5)
+                                    .background(Capsule().fill(active ? p.brass : p.panel))
+                                    .foregroundStyle(active ? p.ground : p.ink)
+                                    .overlay(Capsule().stroke(active ? p.brass : p.line, lineWidth: 0.9))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                if state.drumLabCoupled {
+                    HStack(spacing: 14) {
+                        drumFader("DrumLab Master", value: Binding(
+                            get: { state.drumLabGain },
+                            set: { state.drumLabGain = $0; state.persistPrefs() }
+                        ), color: p.accentBlue, palette: p)
+                        drumFader("Bumbo (Kick)", value: $state.drumLabKickGain, color: p.luthier.rootGem, palette: p)
+                        drumFader("Caixa (Snare)", value: $state.drumLabSnareGain, color: p.brass, palette: p)
+                        drumFader("Chimbal (Hat)", value: $state.drumLabHatGain, color: p.micro, palette: p)
+                    }
+                }
+            }
         }
         .padding(14)
     }
@@ -1018,6 +1088,19 @@ struct IqaPortalView: View {
                     .foregroundStyle(p.ink)
             }
             .buttonStyle(.plain)
+
+            // Drag-and-drop nativo macOS direto para DAW (Logic, Ableton, Reaper)
+            if let midiURL = state.makeDraggableIqaMidiURL() {
+                Label("Arrastar MIDI → DAW", systemImage: "hand.draw")
+                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(p.accentBlue.opacity(0.18)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.accentBlue.opacity(0.55), lineWidth: 1))
+                    .foregroundStyle(p.accentBlue)
+                    .draggable(midiURL)
+                    .help("Arraste diretamente para sua DAW para importar o ciclo rítmico em .mid")
+            }
 
             Spacer()
         }

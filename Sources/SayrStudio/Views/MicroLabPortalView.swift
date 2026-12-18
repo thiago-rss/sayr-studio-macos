@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 private enum MicroKeyboardLayout: String, CaseIterable, Identifiable {
     case piano12 = "12-TET"
@@ -88,7 +89,7 @@ struct MicroLabPortalView: View {
                     SayrCommandSegment(id: 0, icon: "hexagon", kicker: "Sistema & EDO", value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: "\(entity.shortName) · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "pianokeys", kicker: "Teclado, QWERTY & Scala", value: "\(ui.keyboardLayout.rawValue) · \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)) · \(state.qwertyPlayEnabled ? state.microLabQwertyProfile.shortLabel : "QWERTY Off")"),
-                    SayrCommandSegment(id: 3, icon: "waveform", kicker: "Timbre & Som", value: state.droneEnabled ? "Drone Ativo" : state.acousticTimbre.name)
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: "Timbre & Efeitos", value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
                 ],
                 controller: capsule
             ) { idx in
@@ -376,6 +377,23 @@ struct MicroLabPortalView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 8)
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            guard let provider = providers.first else { return false }
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                var droppedURL: URL?
+                if let data = item as? Data {
+                    droppedURL = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let url = item as? URL {
+                    droppedURL = url
+                }
+                if let url = droppedURL {
+                    DispatchQueue.main.async {
+                        state.importDroppedTuningFile(url: url)
+                    }
+                }
+            }
+            return true
+        }
     }
 
     // MARK: - Visual Lab 1: Interactive Harmonic Series (1–16) (Web Parity)
@@ -1088,51 +1106,9 @@ struct MicroLabPortalView: View {
                     }
                 }
             }
-        default: // Timbre & Som
-            HStack(spacing: 14) {
-                Toggle("Drone 3:2", isOn: Binding(
-                    get: { state.droneEnabled },
-                    set: { _ in state.toggleDrone() }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-
-                SayrPopoverField("Timbre Acústico (\(AcousticTimbre.allCases.count) Modelos)", palette: p) {
-                    HStack(spacing: 6) {
-                        Picker("Timbre", selection: Binding(
-                            get: { state.acousticTimbre },
-                            set: {
-                                state.acousticTimbre = $0
-                                state.syncAcousticModel()
-                                state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ, velocity: 0.84, recordToMotif: false)
-                            }
-                        )) {
-                            ForEach(AcousticTimbre.allCases) { t in
-                                Text(t.name).tag(t)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
-                        Button {
-                            state.playNote(quarterTone: state.microOctaveBaseQ + state.rootQ, velocity: 0.88, recordToMotif: false)
-                        } label: {
-                            Image(systemName: "speaker.wave.2.fill")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .help("Ouvir timbre atual")
-                    }
-                }
-
-                SayrPopoverField("Palheta / Brilho (\(Int(state.rishaPosition * 100))%)", palette: p) {
-                    Slider(value: $state.rishaPosition, in: 0.1...0.9)
-                        .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
-                }
-
-                SayrPopoverField("Sala (\(Int(state.roomAmbience * 100))%)", palette: p) {
-                    Slider(value: $state.roomAmbience, in: 0.0...0.85)
-                        .onChange(of: state.roomAmbience) { _, _ in state.syncAcousticModel() }
-                }
+        default: // Timbre & Efeitos + Link para Iqa' Studio
+            SayrToneAndEffectsPopoverView(state: state, portal: .microlab) {
+                capsule.close()
             }
         }
     }

@@ -60,7 +60,7 @@ struct OudPortalView: View {
                     SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Diapasão", value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
                     SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
                     SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Espelho & Posição", value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)"),
-                    SayrCommandSegment(id: 3, icon: "metronome", kicker: "Ritmo & Som", value: "\(state.currentIqa.name) · \(state.bpm) BPM")
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: "Timbre & Efeitos", value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
                 ],
                 controller: capsule
             ) { idx in
@@ -271,6 +271,13 @@ struct OudPortalView: View {
                             }
                             SayrStageToolbarPill(title: "Dedilhado", icon: "hand.point.up.left", isActive: state.showOudFingering, palette: p, arch: arch) {
                                 state.showOudFingering.toggle(); state.persistPrefs()
+                            }
+                            SayrStageToolbarPill(title: "Atlas =4ª", icon: "point.3.connected.trianglepath.dotted", isActive: state.oudStringAtlasEnabled, palette: p, arch: arch) {
+                                state.oudStringAtlasEnabled.toggle()
+                                state.whisper(state.oudStringAtlasEnabled ? "Atlas de Uníssonos (=4ª / ⇄P2) ativado" : "Atlas de Uníssonos oculto")
+                            }
+                            SayrStageToolbarPill(title: "Zahfa", icon: "waveform.path", isActive: false, accent: p.accentBlue, palette: p, arch: arch) {
+                                state.playZahfaSlideDrill()
                             }
                             SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
                                 state.leftHandedMode.toggle(); state.persistPrefs()
@@ -675,61 +682,9 @@ struct OudPortalView: View {
                 }
             }
 
-        default: // Ritmo & Som (Navegador de 19 Ritmos + Transporte/Drone/BPM/Palheta)
-            VStack(alignment: .leading, spacing: 10) {
-                SayrRhythmCatalogBrowser(
-                    state: state,
-                    showABControls: false,
-                    maxListHeight: 175
-                )
-
-                Rectangle()
-                    .fill(p.line.opacity(0.32))
-                    .frame(height: 0.8)
-
-                HStack(spacing: 14) {
-                    Button {
-                        state.toggleTransport()
-                    } label: {
-                        Label(state.transportRunning ? "Pausar" : "Tocar Ritmo", systemImage: state.transportRunning ? "pause.fill" : "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(state.transportRunning ? p.statusOk : p.brass))
-                            .foregroundStyle(p.ground)
-                    }
-                    .buttonStyle(.plain)
-
-                    Toggle("Drone 3:2", isOn: Binding(
-                        get: { state.droneEnabled },
-                        set: { _ in state.toggleDrone() }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(p.ink)
-
-                    HStack(spacing: 6) {
-                        Text("\(state.bpm) BPM")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.ink)
-                            .frame(width: 56, alignment: .leading)
-                        Slider(value: Binding(get: { Double(state.bpm) }, set: { state.bpm = Int($0); state.rescheduleTransportIfRunning() }), in: 40...220, step: 1)
-                            .tint(p.brass)
-                            .frame(width: 120)
-                    }
-
-                    HStack(spacing: 6) {
-                        Text("Palheta")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(p.muted)
-                        Slider(value: $state.rishaPosition, in: 0.1...0.9)
-                            .tint(p.accentBlue)
-                            .frame(width: 86)
-                            .onChange(of: state.rishaPosition) { _, _ in state.syncAcousticModel() }
-                    }
-                    Spacer()
-                }
+        default: // Timbre & Efeitos + Link para Iqa' Studio
+            SayrToneAndEffectsPopoverView(state: state, portal: .oud) {
+                capsule.close()
             }
         }
     }

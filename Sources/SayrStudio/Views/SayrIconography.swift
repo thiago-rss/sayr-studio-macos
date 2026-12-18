@@ -137,58 +137,95 @@ public struct SayrIcon: View {
 
             switch kind {
             case .oud:
-                // Silhueta minimalista: caixa em pera + braço diagonal + ponto da roseta
+                // Oud: caixa em pera + anel da roseta + braço + mão inclinada + 2 cordas
                 var body = Path()
-                body.move(to: CGPoint(x: 12.2, y: 11.8))
-                body.addCurve(to: CGPoint(x: 4.5, y: 17.0), control1: CGPoint(x: 8.2, y: 11.0), control2: CGPoint(x: 4.5, y: 13.5))
-                body.addCurve(to: CGPoint(x: 11.8, y: 19.8), control1: CGPoint(x: 4.5, y: 20.0), control2: CGPoint(x: 8.5, y: 21.0))
-                body.addCurve(to: CGPoint(x: 12.2, y: 11.8), control1: CGPoint(x: 14.5, y: 18.8), control2: CGPoint(x: 14.6, y: 14.2))
+                body.move(to: CGPoint(x: 12.0, y: 11.4))
+                body.addCurve(to: CGPoint(x: 4.0, y: 16.8), control1: CGPoint(x: 7.8, y: 10.6), control2: CGPoint(x: 4.0, y: 13.4))
+                body.addCurve(to: CGPoint(x: 11.6, y: 20.4), control1: CGPoint(x: 4.0, y: 20.0), control2: CGPoint(x: 8.2, y: 21.4))
+                body.addCurve(to: CGPoint(x: 12.0, y: 11.4), control1: CGPoint(x: 14.6, y: 19.4), control2: CGPoint(x: 14.8, y: 14.0))
                 ctx.stroke(body, with: .color(ink), style: stroke)
 
+                let rosette = Path(ellipseIn: CGRect(x: 7.4, y: 14.2, width: 3.6, height: 3.6))
+                ctx.stroke(rosette, with: .color(ink), style: StrokeStyle(lineWidth: lw * 0.85, lineCap: .round))
+
                 var neck = Path()
-                neck.move(to: CGPoint(x: 12.6, y: 11.4))
-                neck.addLine(to: CGPoint(x: 18.2, y: 5.8))
-                neck.addLine(to: CGPoint(x: 20.2, y: 6.8))
+                neck.move(to: CGPoint(x: 12.3, y: 11.1))
+                neck.addLine(to: CGPoint(x: 17.8, y: 5.6))
+                neck.addLine(to: CGPoint(x: 20.5, y: 7.2))
                 ctx.stroke(neck, with: .color(ink), style: stroke)
 
-                ctx.fill(Path(ellipseIn: CGRect(x: 8.2, y: 14.6, width: 2.6, height: 2.6)), with: .color(ink))
+                var strings = Path()
+                strings.move(to: CGPoint(x: 10.8, y: 12.8))
+                strings.addLine(to: CGPoint(x: 16.4, y: 7.2))
+                ctx.stroke(strings, with: .color(ink.opacity(0.6)), style: StrokeStyle(lineWidth: 1.0, lineCap: .round))
 
             case .fretlab:
-                // Braço limpo com 2 trastes e 1 marcador central
-                let neck = Path(roundedRect: CGRect(x: 3.5, y: 7.0, width: 17.0, height: 10.0), cornerRadius: 2.2)
+                // FretLab: braço com trastes, 3 cordas paralelas e 2 marcações de casa
+                let neck = Path(roundedRect: CGRect(x: 3.0, y: 6.2, width: 18.0, height: 11.6), cornerRadius: 2.0)
                 ctx.stroke(neck, with: .color(ink), style: stroke)
 
                 var frets = Path()
-                frets.move(to: CGPoint(x: 9.2, y: 7.0)); frets.addLine(to: CGPoint(x: 9.2, y: 17.0))
-                frets.move(to: CGPoint(x: 14.8, y: 7.0)); frets.addLine(to: CGPoint(x: 14.8, y: 17.0))
-                ctx.stroke(frets, with: .color(ink), style: stroke)
+                for x in [7.5, 12.0, 16.5] as [CGFloat] {
+                    frets.move(to: CGPoint(x: x, y: 6.2))
+                    frets.addLine(to: CGPoint(x: x, y: 17.8))
+                }
+                ctx.stroke(frets, with: .color(ink), style: StrokeStyle(lineWidth: lw * 0.82, lineCap: .round))
 
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.7, y: 10.7, width: 2.6, height: 2.6)), with: .color(ink))
+                var strings = Path()
+                for y in [9.0, 12.0, 15.0] as [CGFloat] {
+                    strings.move(to: CGPoint(x: 3.2, y: y))
+                    strings.addLine(to: CGPoint(x: 20.8, y: y))
+                }
+                ctx.stroke(strings, with: .color(ink.opacity(0.45)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+
+                ctx.fill(Path(ellipseIn: CGRect(x: 8.6, y: 10.9, width: 2.2, height: 2.2)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 17.6, y: 10.9, width: 2.2, height: 2.2)), with: .color(ink))
 
             case .microlab:
-                // Hexágono acústico limpo + ponto focal
-                let hex = polyPath(cx: 12, cy: 12, r: 8.5, sides: 6, rot: -.pi / 6)
-                ctx.stroke(hex, with: .color(ink), style: stroke)
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.4, y: 10.4, width: 3.2, height: 3.2)), with: .color(ink))
+                // MicroLab: cluster de teclado com tecla elevada de quarto de tom (24-TET)
+                let frame = Path(roundedRect: CGRect(x: 3.2, y: 5.5, width: 17.6, height: 13.0), cornerRadius: 2.2)
+                ctx.stroke(frame, with: .color(ink), style: stroke)
+
+                var dividers = Path()
+                dividers.move(to: CGPoint(x: 9.0, y: 11.8)); dividers.addLine(to: CGPoint(x: 9.0, y: 18.5))
+                dividers.move(to: CGPoint(x: 15.0, y: 11.8)); dividers.addLine(to: CGPoint(x: 15.0, y: 18.5))
+                ctx.stroke(dividers, with: .color(ink), style: StrokeStyle(lineWidth: lw * 0.85, lineCap: .round))
+
+                let black1 = Path(roundedRect: CGRect(x: 7.4, y: 5.5, width: 3.2, height: 6.4), cornerRadius: 0.8)
+                let black2 = Path(roundedRect: CGRect(x: 13.4, y: 5.5, width: 3.2, height: 6.4), cornerRadius: 0.8)
+                ctx.fill(black1, with: .color(ink))
+                ctx.fill(black2, with: .color(ink))
+
+                // Micro-marcação de quarto de tom no centro inferior
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.9, y: 14.0, width: 2.2, height: 2.2)), with: .color(ink))
 
             case .melograph:
-                // Contorno melódico contínuo minimalista
+                // Melograph: trilhos de corredor de afinação + contorno melódico contínuo + nó travado
+                var rails = Path()
+                rails.move(to: CGPoint(x: 3.2, y: 8.0)); rails.addLine(to: CGPoint(x: 20.8, y: 8.0))
+                rails.move(to: CGPoint(x: 3.2, y: 16.0)); rails.addLine(to: CGPoint(x: 20.8, y: 16.0))
+                ctx.stroke(rails, with: .color(ink.opacity(0.35)), style: StrokeStyle(lineWidth: 1.0, lineCap: .round, dash: [2.0, 2.2]))
+
                 var wave = Path()
-                wave.move(to: CGPoint(x: 3.5, y: 15.0))
-                wave.addCurve(to: CGPoint(x: 12.0, y: 8.0), control1: CGPoint(x: 6.8, y: 15.0), control2: CGPoint(x: 8.5, y: 8.0))
-                wave.addCurve(to: CGPoint(x: 20.5, y: 12.5), control1: CGPoint(x: 15.5, y: 8.0), control2: CGPoint(x: 17.2, y: 15.0))
+                wave.move(to: CGPoint(x: 3.2, y: 15.2))
+                wave.addCurve(to: CGPoint(x: 11.5, y: 8.0), control1: CGPoint(x: 6.5, y: 15.2), control2: CGPoint(x: 8.2, y: 8.0))
+                wave.addCurve(to: CGPoint(x: 20.8, y: 12.2), control1: CGPoint(x: 15.0, y: 8.0), control2: CGPoint(x: 17.2, y: 14.6))
                 ctx.stroke(wave, with: .color(ink), style: stroke)
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.5, y: 6.5, width: 3.0, height: 3.0)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.0, y: 6.5, width: 3.0, height: 3.0)), with: .color(ink))
 
             case .iqa:
-                // Ciclo rítmico minimalista: anel + ponteiro + Dum no topo
-                let ring = Path(ellipseIn: CGRect(x: 4.0, y: 4.0, width: 16.0, height: 16.0))
+                // Iqa' Studio: roda rítmica circular com 4 nós cardinais (Dum maior às 12h) + ponteiro orbital
+                let ring = Path(ellipseIn: CGRect(x: 4.2, y: 4.2, width: 15.6, height: 15.6))
                 ctx.stroke(ring, with: .color(ink), style: stroke)
                 var hand = Path()
-                hand.move(to: CGPoint(x: 12, y: 12))
-                hand.addLine(to: CGPoint(x: 16.5, y: 8.5))
+                hand.move(to: CGPoint(x: 12.0, y: 12.0))
+                hand.addLine(to: CGPoint(x: 16.2, y: 8.6))
                 ctx.stroke(hand, with: .color(ink), style: stroke)
-                ctx.fill(Path(ellipseIn: CGRect(x: 10.4, y: 2.4, width: 3.2, height: 3.2)), with: .color(ink))
+                // Dum (12h) + Tak/Ka cardinais (3h, 6h, 9h)
+                ctx.fill(Path(ellipseIn: CGRect(x: 10.3, y: 2.5, width: 3.4, height: 3.4)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 18.8, y: 11.0, width: 2.0, height: 2.0)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 11.0, y: 18.8, width: 2.0, height: 2.0)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 3.2, y: 11.0, width: 2.0, height: 2.0)), with: .color(ink))
 
             case .tuningPeg:
                 // Diapasão / cravelha limpa de 2 traços
