@@ -1615,13 +1615,14 @@ public enum SayrArtisticFormRenderer {
 
         // Subtle ebony wood grain & satin upper bevel along fingerboard
         for g in 1...7 {
+            if g == 4 { continue } // Nunca desenhar linha central que conflite com inlays e escala
             let frac = CGFloat(g) / 8.0
             let yStart = nutTop + (nutBot - nutTop) * frac
             let yFinish = endTop + (endBot - endTop) * frac
             var grain = Path()
             grain.move(to: CGPoint(x: nutX + 4, y: yStart))
             grain.addLine(to: CGPoint(x: endX - 2, y: yFinish))
-            ctx.stroke(grain, with: .color((g % 2 == 0 ? Color.white : Color.black).opacity(g % 2 == 0 ? 0.045 : 0.14)), lineWidth: 0.75)
+            ctx.stroke(grain, with: .color(Color.black.opacity(g % 2 == 0 ? 0.08 : 0.13)), lineWidth: 0.72)
         }
         var topBevel = Path()
         topBevel.move(to: CGPoint(x: nutX, y: nutTop + 0.8))

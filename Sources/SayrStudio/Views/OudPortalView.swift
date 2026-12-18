@@ -29,16 +29,14 @@ struct OudPortalView: View {
 
     private let maxQuarterSteps = 16 // 16q (SOLTA..S8) exact 1:1 web App-Oud-Visualizer fingerboard range
 
-    // Exact 1:1 Web SVG Horizontal Coordinate Frame (App-Oud-Visualizer)
+    // Exact 1:1 Web SVG Horizontal Coordinate Frame (App-Oud-Visualizer — Refined Proportions)
     private let vW: CGFloat = 1120.0
-    private let vH: CGFloat = 430.0
+    private let vH: CGFloat = 446.0
     private let vNutX: CGFloat = 175.0
     private let vNeckEndX: CGFloat = 965.0
     private let vTopY: CGFloat = 106.0
     private let vBottomY: CGFloat = 334.0
-    private let vCenterY: CGFloat = 220.0
-    private let vTaperNutScale: CGFloat = 0.80
-    private let vTaperEndScale: CGFloat = 1.02
+    private let vCenterY: CGFloat = 226.0
     private let vFarX: CGFloat = 1118.0
     private let vRosetteX: CGFloat = 1036.0
     private let vFocalR: CGFloat = 38.0
@@ -435,6 +433,45 @@ struct OudPortalView: View {
         .buttonStyle(.plain)
     }
 
+    private func oudGuideTogglePill(
+        title: String,
+        isOn: Bool,
+        color: Color,
+        dash: [CGFloat],
+        palette p: SayrPalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Canvas { ctx, size in
+                    var line = Path()
+                    line.move(to: CGPoint(x: 1, y: size.height * 0.5))
+                    line.addLine(to: CGPoint(x: size.width - 1, y: size.height * 0.5))
+                    let strokeColor = isOn ? color : p.muted.opacity(0.45)
+                    if dash.isEmpty {
+                        ctx.stroke(line, with: .color(strokeColor), lineWidth: 1.8)
+                    } else {
+                        ctx.stroke(line, with: .color(strokeColor), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
+                    }
+                }
+                .frame(width: 24, height: 10)
+
+                Text(title)
+                    .font(.system(size: 10.5, weight: isOn ? .semibold : .medium))
+                    .foregroundStyle(isOn ? p.ink : p.muted)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5.5)
+            .background(
+                Capsule().fill(isOn ? color.opacity(p.isLight ? 0.14 : 0.18) : p.ink.opacity(p.isLight ? 0.04 : 0.06))
+            )
+            .overlay(
+                Capsule().stroke(isOn ? color.opacity(0.60) : p.line.opacity(0.35), lineWidth: 0.9)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Virtual Frame Transform (Exact Web SVG Scaling)
 
     private func virtualTransform(in size: CGSize) -> (scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
@@ -459,22 +496,27 @@ struct OudPortalView: View {
     }
 
     private func vXForQuarterStep(_ q: Double) -> CGFloat {
-        if q <= 0 { return vNutX - 18.0 }
+        if q <= 0 { return vNutX - 32.0 }
         let clamped = min(Double(maxQuarterSteps), q)
         // Exact 1:1 Web App-Oud-Visualizer logarithmic string division along 16 quarter-tones (S1–S8)
         let ratio = (1.0 - pow(2.0, -clamped / 24.0)) / (1.0 - pow(2.0, -Double(maxQuarterSteps) / 24.0))
         return vNutX + CGFloat(ratio) * (vNeckEndX - vNutX)
     }
 
+    /// Realistic Oud string spread (half-span 86px at nut → 114px at body joint, no double-compression)
+    private func vStringHalfSpanAt(x: CGFloat) -> CGFloat {
+        let t = max(0, min(1, (x - vNutX) / max(1, vNeckEndX - vNutX)))
+        return 86.0 + (114.0 - 86.0) * t
+    }
+
+    /// Realistic trapezoidal Oud fingerboard width (half-height 98px at nut → 136px at body joint, ~1.39× flare)
     private func vHalfHeightAt(x: CGFloat) -> CGFloat {
         let t = max(0, min(1, (x - vNutX) / max(1, vNeckEndX - vNutX)))
-        let halfSpan = (vBottomY - vTopY) * 0.5
-        let scale = vTaperNutScale + (vTaperEndScale - vTaperNutScale) * t
-        return halfSpan * scale
+        return vStringHalfSpanAt(x: x) + 12.0 + 10.0 * t
     }
 
     private func vStringY(courseIdx: Int, totalCourses: Int, atX x: CGFloat) -> CGFloat {
-        let hh = vHalfHeightAt(x: x) * 0.80
+        let hh = vStringHalfSpanAt(x: x)
         let frac = totalCourses > 1 ? CGFloat(courseIdx) / CGFloat(totalCourses - 1) : 0.5
         return vCenterY - hh + frac * (hh * 2.0)
     }
@@ -532,59 +574,99 @@ struct OudPortalView: View {
                 onSelect: { capsule.close() }
             )
 
-        case 2: // Espelho, Posição & Forma (sem switches duplicados da barra de palco)
-            HStack(spacing: 12) {
-                SayrPopoverField("Posição no Espelho", palette: p) {
-                    Picker("Posição", selection: Binding(
-                        get: { state.oudPositionMode },
-                        set: { state.setOudPositionMode($0) }
-                    )) {
-                        ForEach(OudPositionMode.allCases) { pos in
-                            Text(pos.shortTitle).tag(pos)
+        case 2: // Espelho, Posição, Tracejados 24-TET & Forma
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    SayrPopoverField("Posição no Espelho", palette: p) {
+                        Picker("Posição", selection: Binding(
+                            get: { state.oudPositionMode },
+                            set: { state.setOudPositionMode($0) }
+                        )) {
+                            ForEach(OudPositionMode.allCases) { pos in
+                                Text(pos.shortTitle).tag(pos)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+
+                    SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
+                        Picker("Forma", selection: Binding(
+                            get: { state.artisticFormOverride },
+                            set: { state.artisticFormOverride = $0; state.persistPrefs() }
+                        )) {
+                            Text("Automática (segue o Tema)").tag("auto")
+                            ForEach(SayrArtisticFormCatalog.forms) { form in
+                                Text(form.label).tag(form.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+
+                    SayrPopoverField("Rótulos no Braço", palette: p) {
+                        Picker("Rótulos", selection: Binding(
+                            get: { state.neckLabelMode },
+                            set: { state.neckLabelMode = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(NeckLabelMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+
+                    SayrPopoverField("Timbre (Oud)", palette: p) {
+                        Picker("Timbre", selection: Binding(
+                            get: { state.acousticTimbre },
+                            set: { state.acousticTimbre = $0; state.syncAcousticModel() }
+                        )) {
+                            ForEach(state.allowedTimbres(for: .oud)) { t in
+                                Text(t.name).tag(t)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
                 }
 
-                SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
-                    Picker("Forma", selection: Binding(
-                        get: { state.artisticFormOverride },
-                        set: { state.artisticFormOverride = $0; state.persistPrefs() }
-                    )) {
-                        Text("Automática (segue o Tema)").tag("auto")
-                        ForEach(SayrArtisticFormCatalog.forms) { form in
-                            Text(form.label).tag(form.id)
+                SayrPopoverField("Tracejados de Guia no Espelho (24-TET)", palette: p) {
+                    HStack(spacing: 8) {
+                        oudGuideTogglePill(
+                            title: "Tom (200¢)",
+                            isOn: state.showOudToneGuides,
+                            color: p.brass,
+                            dash: [],
+                            palette: p
+                        ) {
+                            state.showOudToneGuides.toggle()
+                            if state.showOudToneGuides { state.showNeckGuides = true }
+                            state.persistPrefs()
+                        }
+                        oudGuideTogglePill(
+                            title: "Meio-Tom (100¢)",
+                            isOn: state.showOudSemitoneGuides,
+                            color: p.luthier.sadaf,
+                            dash: [5, 3],
+                            palette: p
+                        ) {
+                            state.showOudSemitoneGuides.toggle()
+                            if state.showOudSemitoneGuides { state.showNeckGuides = true }
+                            state.persistPrefs()
+                        }
+                        oudGuideTogglePill(
+                            title: "Quarto de Tom (50¢)",
+                            isOn: state.showOudQuarterToneGuides,
+                            color: p.micro,
+                            dash: [1.5, 3.5],
+                            palette: p
+                        ) {
+                            state.showOudQuarterToneGuides.toggle()
+                            if state.showOudQuarterToneGuides { state.showNeckGuides = true }
+                            state.persistPrefs()
                         }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-
-                SayrPopoverField("Rótulos no Braço", palette: p) {
-                    Picker("Rótulos", selection: Binding(
-                        get: { state.neckLabelMode },
-                        set: { state.neckLabelMode = $0; state.persistPrefs() }
-                    )) {
-                        ForEach(NeckLabelMode.allCases) { mode in
-                            Text(mode.label).tag(mode)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-
-                SayrPopoverField("Timbre (Oud)", palette: p) {
-                    Picker("Timbre", selection: Binding(
-                        get: { state.acousticTimbre },
-                        set: { state.acousticTimbre = $0; state.syncAcousticModel() }
-                    )) {
-                        ForEach(state.allowedTimbres(for: .oud)) { t in
-                            Text(t.name).tag(t)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
                 }
             }
 
@@ -993,7 +1075,7 @@ struct OudPortalView: View {
         )
 
         // Sculpted Translucent Pearl-Brass ANF Nut (luminous dream rim + cast shadow + carved string slots)
-        let nutRect = CGRect(x: vNutX - 8, y: vCenterY - nutHH - 2, width: 10, height: nutHH * 2 + 4)
+        let nutRect = CGRect(x: vNutX - 4.8, y: vCenterY - nutHH - 2.5, width: 9.6, height: nutHH * 2 + 5.0)
         ctx.fill(
             Path(roundedRect: nutRect.insetBy(dx: -3, dy: -2), cornerRadius: 5),
             with: .color(p.brass.opacity(0.16 + pulseEnergy * 0.14))
@@ -1180,7 +1262,7 @@ struct OudPortalView: View {
             }
         }
 
-        // 4. 16q Vertical Guides (Gold Semitones S1..S8, Dashed Lavender Quarter-Tones 1q..15q, 10q Body-Joint)
+        // 4. 16q Vertical Guides — Independent Toggles & Distinct Visual Grammar (Tom / Meio-Tom / Quarto de Tom)
         let topStarSteps: Set<Int> = [2, 4, 5, 7, 9, 10, 12, 14]
         for q in 1...maxQuarterSteps {
             let x = vXForQuarterStep(Double(q))
@@ -1189,16 +1271,28 @@ struct OudPortalView: View {
             line.move(to: CGPoint(x: x, y: vCenterY - hh + 2))
             line.addLine(to: CGPoint(x: x, y: vCenterY + hh - 2))
 
-            if q == 10 {
-                // Body-joint structural dashed line at 10q (S5)
-                var joint = Path()
-                joint.move(to: CGPoint(x: x, y: vCenterY - hh - 4))
-                joint.addLine(to: CGPoint(x: x, y: vCenterY + hh + 4))
-                ctx.stroke(joint, with: .color(luth.rosetteRing.opacity(0.55)), style: StrokeStyle(lineWidth: 1.3, dash: [4, 4]))
-            } else if q % 2 == 0 {
-                ctx.stroke(line, with: .color(luth.rosetteRing.opacity(q == 4 || q == 8 || q == 12 ? 0.30 : 0.18)), lineWidth: 1.0)
+            if q % 4 == 0 {
+                // Tom Inteiro (200¢ — 4q, 8q, 12q, 16q): linha contínua fina em latão quente
+                if state.showOudToneGuides {
+                    ctx.stroke(line, with: .color(luth.rosetteRing.opacity(0.36)), lineWidth: 1.15)
+                }
+            } else if q % 4 == 2 {
+                // Meio-Tom (100¢ — 2q, 6q, 10q, 14q): tracejado médio limpo (10q com realce sutil da junção do tampo)
+                if state.showOudSemitoneGuides {
+                    if q == 10 {
+                        var joint = Path()
+                        joint.move(to: CGPoint(x: x, y: vCenterY - hh - 4))
+                        joint.addLine(to: CGPoint(x: x, y: vCenterY + hh + 4))
+                        ctx.stroke(joint, with: .color(luth.rosetteRing.opacity(0.52)), style: StrokeStyle(lineWidth: 1.25, dash: [5, 3]))
+                    } else {
+                        ctx.stroke(line, with: .color(luth.sadaf.opacity(0.24)), style: StrokeStyle(lineWidth: 0.95, dash: [6, 4]))
+                    }
+                }
             } else {
-                ctx.stroke(line, with: .color(p.micro.opacity(0.18)), style: StrokeStyle(lineWidth: 0.85, dash: [3, 4]))
+                // Quarto de Tom (50¢ — 1q, 3q, 5q, ..., 15q): pontilhado delicado em lavanda translúcida
+                if state.showOudQuarterToneGuides {
+                    ctx.stroke(line, with: .color(p.micro.opacity(0.22)), style: StrokeStyle(lineWidth: 0.85, dash: [1.5, 4.5]))
+                }
             }
 
             // Top 4-point star inlays (gold even / lavender odd)
@@ -1221,7 +1315,7 @@ struct OudPortalView: View {
                 text: rulerLabel,
                 font: .system(size: q % 2 == 0 ? 10.0 : 9.2, weight: q % 2 == 0 ? .bold : .semibold, design: .monospaced),
                 color: rulerColor,
-                at: CGPoint(x: x, y: 372.0)
+                at: CGPoint(x: x, y: 392.0)
             )
         }
 
@@ -1231,14 +1325,14 @@ struct OudPortalView: View {
             text: "SOLTA (0)",
             font: .system(size: 9.5, weight: .bold, design: .monospaced),
             color: p.ink.opacity(0.85),
-            at: CGPoint(x: vNutX - 18.0, y: 372.0)
+            at: CGPoint(x: vNutX - 32.0, y: 392.0)
         )
 
         // 5. ▲ Polegar (Xq) Thumb Anchor Pill
         if entity.mode != .free {
             let thumbQ = state.oudPositionMode.thumbAnchorQ(boxAnchorQ: state.oudBoxAnchorQ)
             let tx = vXForQuarterStep(Double(thumbQ))
-            let thumbRect = CGRect(x: tx - 46.0, y: 387.0, width: 92.0, height: 22.0)
+            let thumbRect = CGRect(x: tx - 46.0, y: 408.0, width: 92.0, height: 22.0)
             ctx.fill(Path(roundedRect: thumbRect, cornerRadius: 11), with: .color(p.elevated.opacity(0.92)))
             ctx.stroke(Path(roundedRect: thumbRect, cornerRadius: 11), with: .color(p.micro.opacity(0.65)), lineWidth: 1.1)
             drawUnflippedText(

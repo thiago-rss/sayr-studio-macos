@@ -321,6 +321,9 @@ private struct PersistedPrefs: Codable {
     var sympatheticResonance: Double?
     var colorblindModeId: String?
     var highContrastEnabled: Bool?
+    var showOudToneGuides: Bool?
+    var showOudSemitoneGuides: Bool?
+    var showOudQuarterToneGuides: Bool?
 }
 
 public struct ActiveEntitySnapshot {
@@ -516,6 +519,10 @@ public final class StudioState: ObservableObject {
     @Published public var showStaffAboveNeck: Bool = true
     @Published public var neckLabelMode: NeckLabelMode = .notes
     @Published public var showNeckGuides: Bool = true
+    @Published public var showOudToneGuides: Bool = true
+    @Published public var showOudSemitoneGuides: Bool = true
+    @Published public var showOudQuarterToneGuides: Bool = true
+    @Published public var fretLuthierSheetOpen: Bool = false
     @Published public var leftHandedMode: Bool = false
     @Published public var showIntiqalOverlay: Bool = false
     @Published public var intiqalTargetMaqamId: String = "hijaz"
@@ -1476,7 +1483,10 @@ public final class StudioState: ObservableObject {
             droneTimbreId: droneTimbre.rawValue,
             sympatheticResonance: sympatheticResonance,
             colorblindModeId: colorblindMode.rawValue,
-            highContrastEnabled: highContrastEnabled
+            highContrastEnabled: highContrastEnabled,
+            showOudToneGuides: showOudToneGuides,
+            showOudSemitoneGuides: showOudSemitoneGuides,
+            showOudQuarterToneGuides: showOudQuarterToneGuides
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -1538,6 +1548,9 @@ public final class StudioState: ObservableObject {
         if let sr = prefs.sympatheticResonance { sympatheticResonance = max(0.0, min(1.0, sr)) }
         if let cbId = prefs.colorblindModeId, let cb = SayrColorblindMode(rawValue: cbId) { colorblindMode = cb }
         if let hc = prefs.highContrastEnabled { highContrastEnabled = hc }
+        if let v = prefs.showOudToneGuides { showOudToneGuides = v }
+        if let v = prefs.showOudSemitoneGuides { showOudSemitoneGuides = v }
+        if let v = prefs.showOudQuarterToneGuides { showOudQuarterToneGuides = v }
     }
 
     // MARK: - Palette, Architecture, Temperament & Dossiers

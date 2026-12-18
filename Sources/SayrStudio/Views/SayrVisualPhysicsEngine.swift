@@ -840,7 +840,8 @@ enum SayrDreamLuthierPrimitives {
         hoverVirtual: CGPoint?,
         now: TimeInterval,
         energy: Double,
-        palette p: SayrPalette
+        palette p: SayrPalette,
+        showHarmonicVeins: Bool = false
     ) {
         let luth = p.luthier
         let midY = (nutTop + nutBot + endTop + endBot) * 0.25
@@ -865,25 +866,27 @@ enum SayrDreamLuthierPrimitives {
                 )
             )
 
-            // 2. Flowing ethereal harmonic light veins drifting along the neck
-            let drift = CGFloat(sin(now * 0.55) * 28.0)
-            for idx in 0..<3 {
-                let f = CGFloat(idx) - 1.0
-                let y0 = midY + f * halfSpan * 0.44
-                let y1 = midY + f * halfSpan * 0.56
-                var vein = Path()
-                vein.move(to: CGPoint(x: nutX - 10, y: y0))
-                vein.addCurve(
-                    to: CGPoint(x: endX + 10, y: y1),
-                    control1: CGPoint(x: nutX + (endX - nutX) * 0.34 + drift, y: y0 - 16 * f + CGFloat(cos(now * 0.7 + Double(idx)) * 9)),
-                    control2: CGPoint(x: nutX + (endX - nutX) * 0.68 - drift, y: y1 + 14 * f - CGFloat(sin(now * 0.6 + Double(idx)) * 9))
-                )
-                let veinColor = (idx == 1) ? luth.sadaf : (idx == 0 ? p.brass : p.accentBlue)
-                layer.stroke(
-                    vein,
-                    with: .color(veinColor.opacity((idx == 1 ? 0.14 : 0.10) + energy * 0.12)),
-                    lineWidth: idx == 1 ? 2.2 : 1.3
-                )
+            // 2. Optional subtle outer harmonic light veins (disabled by default; never draws central axis line)
+            if showHarmonicVeins {
+                let drift = CGFloat(sin(now * 0.55) * 28.0)
+                for idx in [0, 2] {
+                    let f = CGFloat(idx) - 1.0
+                    let y0 = midY + f * halfSpan * 0.56
+                    let y1 = midY + f * halfSpan * 0.64
+                    var vein = Path()
+                    vein.move(to: CGPoint(x: nutX - 10, y: y0))
+                    vein.addCurve(
+                        to: CGPoint(x: endX + 10, y: y1),
+                        control1: CGPoint(x: nutX + (endX - nutX) * 0.34 + drift, y: y0 - 14 * f + CGFloat(cos(now * 0.7 + Double(idx)) * 7)),
+                        control2: CGPoint(x: nutX + (endX - nutX) * 0.68 - drift, y: y1 + 12 * f - CGFloat(sin(now * 0.6 + Double(idx)) * 7))
+                    )
+                    let veinColor = (idx == 0) ? p.brass : p.accentBlue
+                    layer.stroke(
+                        vein,
+                        with: .color(veinColor.opacity(0.08 + energy * 0.10)),
+                        lineWidth: 1.15
+                    )
+                }
             }
 
             // 3. Cursor-reactive iridescent pearlescent spotlight (or gentle resting drift)
