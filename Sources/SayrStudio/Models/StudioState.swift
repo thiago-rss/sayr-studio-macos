@@ -5295,7 +5295,7 @@ public final class StudioState: ObservableObject {
         let currentA4 = self.a4Hz
         systemAudioTap.onAnalysisFrame = { [weak self] monoSamples, sr in
             let sample = monoSamples.withUnsafeBufferPointer { buf in
-                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4)
+                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.003, cmndfThreshold: 0.18)
             }
             if let s = sample {
                 Task { @MainActor [weak self] in
@@ -5316,7 +5316,7 @@ public final class StudioState: ObservableObject {
         let currentA4 = self.a4Hz
         systemAudioTap.onAnalysisFrame = { [weak self] monoSamples, sr in
             let sample = monoSamples.withUnsafeBufferPointer { buf in
-                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4)
+                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.003, cmndfThreshold: 0.18)
             }
             if let s = sample {
                 Task { @MainActor [weak self] in

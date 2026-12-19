@@ -163,5 +163,13 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
+# Assinatura ad-hoc com entitlements para habilitar TCC (Microfone, BLE-MIDI e Áudio do Sistema / Process Tap)
+if command -v codesign >/dev/null 2>&1; then
+  echo "==> Assinando bundle macOS (ad-hoc + entitlements)..."
+  codesign --force --deep --sign - \
+    --entitlements "$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements" \
+    "$APP_BUNDLE" >/dev/null 2>&1 || true
+fi
+
 echo "✓ Bundle macOS nativo gerado com sucesso em:"
 echo "  $APP_BUNDLE"

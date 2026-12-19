@@ -13,8 +13,9 @@ public struct SystemAudioTargetApp: Identifiable, Hashable {
 }
 
 /// Native macOS 14.2+ Core Audio Process Tap Engine (zero virtual driver required).
-/// Captures either a specific application's audio (Spotify, Safari/YouTube, Apple Music, DAW)
-/// or all system audio while automatically excluding Sayr Studio's own PID to prevent feedback loops.
+/// Attaches the system's default output device as the hardware clock/main sub-device of a private
+/// CoreAudio Aggregate Device hosting the Process Tap, capturing either a specific app or all system
+/// audio while excluding Sayr Studio's own PID to prevent feedback loops.
 @MainActor
 public final class SayrSystemAudioTapEngine: ObservableObject {
     @Published public var isCapturing: Bool = false
@@ -24,6 +25,7 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
     @Published public var liveLevel: Float = 0.0
     @Published public var statusMessage: String = "Pronto (Core Audio Process Tap)"
     @Published public var lastErrorMessage: String? = nil
+    @Published public var needsPermissionHint: Bool = false
 
     /// Fired on the CoreAudio IO queue with 2048-frame mono Float32 windows + native sample rate.
     public var onAnalysisFrame: (([Float], Double) -> Void)?
@@ -32,6 +34,7 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
     private var aggregateDeviceID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID? = nil
     private let ioQueue = DispatchQueue(label: "labs.sayraudio.system.tap.io", qos: .userInteractive)
+    private var silenceWatchdogTask: Task<Void, Never>? = nil
 
     /// Window accumulator accessed exclusively on `ioQueue`.
     private final class TapAccumulator {
@@ -40,20 +43,24 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
         let hopSize = 512
         var sampleRate: Double = 48000.0
         var onFrame: (([Float], Double) -> Void)?
-        var onPeak: ((Float) -> Void)?
-        var frameCounter: Int = 0
+        var onPeak: ((Float, Int) -> Void)?
+        var callbackCount: Int = 0
+        var nonZeroCallbacks: Int = 0
 
         func ingest(mono: [Float]) {
             guard !mono.isEmpty else { return }
-            ring.append(contentsOf: mono)
+            callbackCount += 1
             var peak: Float = 0.0
             for s in mono {
                 let a = abs(s)
                 if a > peak { peak = a }
             }
-            frameCounter += 1
-            if frameCounter % 3 == 0 {
-                onPeak?(min(1.0, peak))
+            if peak > 1e-6 {
+                nonZeroCallbacks += 1
+            }
+            ring.append(contentsOf: mono)
+            if callbackCount % 3 == 0 {
+                onPeak?(min(1.0, peak), nonZeroCallbacks)
             }
             while ring.count >= windowSize {
                 let window = Array(ring.prefix(windowSize))
@@ -89,6 +96,12 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
             if #available(macOS 14.2, *) {
                 AudioHardwareDestroyProcessTap(tapID)
             }
+        }
+    }
+
+    public func openSystemAudioPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -176,7 +189,6 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
                 ?? (bundleID.split(separator: ".").last.map(String.init))
                 ?? "Processo \(pid)"
 
-            // Skip background daemons with no GUI unless they are actively outputting audio
             if runningApp == nil && isOutput == 0 { continue }
 
             seenPIDs.insert(pid)
@@ -222,6 +234,7 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
     public func start() {
         stop()
         lastErrorMessage = nil
+        needsPermissionHint = false
 
         guard #available(macOS 14.2, *) else {
             let msg = "Process Tap nativo requer macOS 14.2 ou superior"
@@ -230,58 +243,70 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
             return
         }
 
-        // 1. Build CATapDescription (either target app OR full system excluding Sayr Studio)
+        // 1. Resolve Default System Output Device UID (CRITICAL: provides hardware clock to the Aggregate Device)
+        guard let outputUID = readDefaultOutputDeviceUID() else {
+            let msg = "Nenhum dispositivo de saída padrão encontrado para relógio do Loopback"
+            lastErrorMessage = msg
+            statusMessage = "Saída padrão indisponível"
+            return
+        }
+
+        // 2. Build CATapDescription (Stereo mixdown is far more compatible across AirPods/Speakers/USB than mono)
         let tapDesc: CATapDescription
         let targetLabel: String
         if let target = selectedTarget {
-            tapDesc = CATapDescription(monoMixdownOfProcesses: [target.id])
+            tapDesc = CATapDescription(stereoMixdownOfProcesses: [target.id])
             targetLabel = target.name
         } else {
             var excluded: [AudioObjectID] = []
             if let myObj = translatePIDToAudioObjectID(ProcessInfo.processInfo.processIdentifier) {
                 excluded.append(myObj)
             }
-            tapDesc = CATapDescription(monoGlobalTapButExcludeProcesses: excluded)
+            tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             targetLabel = "Sistema (sem Sayr)"
         }
 
+        let explicitUUID = UUID()
+        tapDesc.uuid = explicitUUID
         tapDesc.name = "Sayr Melograph System Tap"
         tapDesc.isPrivate = true
         tapDesc.muteBehavior = .unmuted
 
-        // 2. Create Process Tap
+        // 3. Create Process Tap
         var newTapID = AudioObjectID(kAudioObjectUnknown)
         let tapStatus = AudioHardwareCreateProcessTap(tapDesc, &newTapID)
         guard tapStatus == noErr, newTapID != AudioObjectID(kAudioObjectUnknown) else {
-            let msg = "Permissão de Áudio do Sistema negada ou indisponível (OSStatus \(tapStatus)). Verifique Ajustes do Sistema → Privacidade → Áudio do Sistema."
+            let msg = "Permissão de Áudio do Sistema necessária (OSStatus \(tapStatus))"
             lastErrorMessage = msg
-            statusMessage = "Permissão necessária (OSStatus \(tapStatus))"
+            needsPermissionHint = true
+            statusMessage = msg
             return
         }
         self.tapObjectID = newTapID
 
-        // 3. Query Tap UID & Native Format (sampleRate)
-        guard let tapUID = readTapUID(tapID: newTapID) else {
-            cleanupCoreAudioResources()
-            lastErrorMessage = "Falha ao obter UID do Process Tap"
-            statusMessage = "Erro ao iniciar Tap"
-            return
-        }
+        // 4. Query Tap UID & Native Sample Rate
+        let tapUID = readTapUID(tapID: newTapID) ?? explicitUUID.uuidString
         let detectedSR = readTapSampleRate(tapID: newTapID) ?? 48000.0
         self.activeSampleRate = detectedSR
 
-        // 4. Create Private Aggregate Device hosting the Tap
+        // 5. Create Private Aggregate Device with Default Output Device as Main Sub-Device & Clock Source
         let aggUID = "labs.sayraudio.melograph.tap.\(UUID().uuidString)"
         let tapEntry: [String: Any] = [
             kAudioSubTapUIDKey: tapUID,
             kAudioSubTapDriftCompensationKey: true
         ]
+        let outputSubDevice: [String: Any] = [
+            kAudioSubDeviceUIDKey: outputUID
+        ]
         let aggDesc: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Sayr Melograph Loopback",
             kAudioAggregateDeviceUIDKey: aggUID,
+            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
+            kAudioAggregateDeviceClockDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceSubDeviceListKey: [outputSubDevice],
             kAudioAggregateDeviceTapListKey: [tapEntry]
         ]
 
@@ -289,20 +314,25 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
         let aggStatus = AudioHardwareCreateAggregateDevice(aggDesc as CFDictionary, &newAggID)
         guard aggStatus == noErr, newAggID != AudioObjectID(kAudioObjectUnknown) else {
             cleanupCoreAudioResources()
-            let msg = "Falha ao criar dispositivo agregado privado (OSStatus \(aggStatus))"
+            let msg = "Falha ao criar dispositivo agregado CoreAudio (OSStatus \(aggStatus))"
             lastErrorMessage = msg
             statusMessage = "Erro CoreAudio (\(aggStatus))"
             return
         }
         self.aggregateDeviceID = newAggID
 
-        // 5. Prepare accumulator & IOProc block
+        // 6. Prepare Accumulator & IOProc Block (handles both interleaved & non-interleaved stereo/mono)
         let acc = TapAccumulator()
         acc.sampleRate = detectedSR
         acc.onFrame = self.onAnalysisFrame
-        acc.onPeak = { [weak self] peak in
+        acc.onPeak = { [weak self] peak, nonZeroCount in
             Task { @MainActor [weak self] in
-                self?.liveLevel = peak
+                guard let self, self.isCapturing else { return }
+                self.liveLevel = peak
+                if nonZeroCount > 0 {
+                    self.needsPermissionHint = false
+                    self.statusMessage = "Sinal ativo: \(targetLabel) · \(Int(detectedSR)) Hz"
+                }
             }
         }
         self.accumulator = acc
@@ -310,27 +340,55 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
         var procID: AudioDeviceIOProcID? = nil
         let ioStatus = AudioDeviceCreateIOProcIDWithBlock(&procID, newAggID, ioQueue) { _, inInputData, _, _, _ in
             let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
-            guard let firstBuf = abl.first, let mData = firstBuf.mData else { return }
-            let channels = max(1, Int(firstBuf.mNumberChannels))
-            let totalFloats = Int(firstBuf.mDataByteSize) / MemoryLayout<Float>.size
-            let frameCount = totalFloats / channels
+            guard !abl.isEmpty else { return }
+
+            // Determine frame count from first non-empty Float32 buffer
+            var frameCount = 0
+            for buf in abl {
+                guard buf.mData != nil, buf.mDataByteSize > 0 else { continue }
+                let ch = max(1, Int(buf.mNumberChannels))
+                let floats = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
+                let frames = floats / ch
+                if frames > 0 {
+                    frameCount = frames
+                    break
+                }
+            }
             guard frameCount > 0 else { return }
 
-            let ptr = mData.assumingMemoryBound(to: Float.self)
+            // Mix all valid input buffers (interleaved or non-interleaved) down to mono
             var mono = [Float](repeating: 0, count: frameCount)
-            if channels == 1 {
-                for i in 0..<frameCount {
-                    mono[i] = ptr[i]
-                }
-            } else {
-                let invCh = 1.0 / Float(channels)
-                for i in 0..<frameCount {
-                    var sum: Float = 0
-                    let base = i * channels
-                    for c in 0..<channels {
-                        sum += ptr[base + c]
+            var totalChannelWeight: Float = 0.0
+
+            for buf in abl {
+                guard let raw = buf.mData, buf.mDataByteSize > 0 else { continue }
+                let ch = max(1, Int(buf.mNumberChannels))
+                let floats = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
+                let frames = min(frameCount, floats / ch)
+                guard frames > 0 else { continue }
+                let ptr = raw.assumingMemoryBound(to: Float.self)
+                if ch == 1 {
+                    for i in 0..<frames {
+                        mono[i] += ptr[i]
                     }
-                    mono[i] = sum * invCh
+                    totalChannelWeight += 1.0
+                } else {
+                    for i in 0..<frames {
+                        let base = i * ch
+                        var sum: Float = 0
+                        for c in 0..<ch {
+                            sum += ptr[base + c]
+                        }
+                        mono[i] += sum
+                    }
+                    totalChannelWeight += Float(ch)
+                }
+            }
+
+            if totalChannelWeight > 1.0 {
+                let inv = 1.0 / totalChannelWeight
+                for i in 0..<frameCount {
+                    mono[i] *= inv
                 }
             }
             acc.ingest(mono: mono)
@@ -345,24 +403,38 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
         }
         self.ioProcID = validProcID
 
-        // 6. Start CoreAudio capture
+        // 7. Start CoreAudio capture
         let startStatus = AudioDeviceStart(newAggID, validProcID)
         guard startStatus == noErr else {
             cleanupCoreAudioResources()
             let msg = "Falha ao iniciar captura do sistema (OSStatus \(startStatus))"
             lastErrorMessage = msg
+            needsPermissionHint = true
             statusMessage = "Erro ao iniciar (\(startStatus))"
             return
         }
 
         self.isCapturing = true
-        self.statusMessage = "Capturando: \(targetLabel) · \(Int(detectedSR)) Hz"
+        self.statusMessage = "Aguardando som: \(targetLabel) · \(Int(detectedSR)) Hz"
+
+        // 8. Watchdog: if after 2.5s we still receive pure silence, show helpful TCC permission hint
+        silenceWatchdogTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard let self, self.isCapturing, !Task.isCancelled else { return }
+            if self.liveLevel < 0.0001 {
+                self.needsPermissionHint = true
+                self.statusMessage = "Sem sinal (toque áudio externo ou autorize em Ajustes → Áudio do Sistema)"
+            }
+        }
     }
 
     public func stop() {
+        silenceWatchdogTask?.cancel()
+        silenceWatchdogTask = nil
         cleanupCoreAudioResources()
         isCapturing = false
         liveLevel = 0.0
+        needsPermissionHint = false
         if lastErrorMessage == nil {
             statusMessage = "Pronto (Core Audio Process Tap)"
         }
@@ -387,6 +459,33 @@ public final class SayrSystemAudioTapEngine: ObservableObject {
             tapObjectID = AudioObjectID(kAudioObjectUnknown)
         }
         accumulator = nil
+    }
+
+    private func readDefaultOutputDeviceUID() -> String? {
+        for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultSystemOutputDevice] {
+            var devID = AudioObjectID(kAudioObjectUnknown)
+            var size = UInt32(MemoryLayout<AudioObjectID>.size)
+            var addr = AudioObjectPropertyAddress(
+                mSelector: selector,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            if AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &devID) == noErr,
+               devID != AudioObjectID(kAudioObjectUnknown) {
+                var cfUID: Unmanaged<CFString>? = nil
+                var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+                var uidAddr = AudioObjectPropertyAddress(
+                    mSelector: kAudioDevicePropertyDeviceUID,
+                    mScope: kAudioObjectPropertyScopeGlobal,
+                    mElement: kAudioObjectPropertyElementMain
+                )
+                if AudioObjectGetPropertyData(devID, &uidAddr, 0, nil, &uidSize, &cfUID) == noErr,
+                   let uid = cfUID?.takeRetainedValue() {
+                    return uid as String
+                }
+            }
+        }
+        return nil
     }
 
     private func translatePIDToAudioObjectID(_ pid: pid_t) -> AudioObjectID? {

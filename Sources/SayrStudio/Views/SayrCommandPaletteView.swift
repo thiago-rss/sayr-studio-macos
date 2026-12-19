@@ -517,6 +517,24 @@ struct SayrSystemAudioTapControlRow: View {
                 .foregroundStyle(tap.lastErrorMessage != nil ? p.statusDanger : p.muted)
                 .lineLimit(1)
                 .truncationMode(.tail)
+
+            if tap.needsPermissionHint || tap.lastErrorMessage != nil {
+                Button {
+                    tap.openSystemAudioPrivacySettings()
+                } label: {
+                    Label("Ajustes", systemImage: "gearshape")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                        .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Abrir Ajustes do Sistema → Privacidade → Áudio do Sistema")
+            }
         }
     }
 }
