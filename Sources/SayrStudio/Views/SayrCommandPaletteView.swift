@@ -254,6 +254,160 @@ struct SayrCommandPaletteView: View {
     }
 }
 
+// MARK: - Isolated Reference Audio + Loopback Deck (Observes SayrReferenceAudioEngine)
+
+struct SayrReferenceLoopbackDeckView: View {
+    @ObservedObject var state: StudioState
+    @ObservedObject var ref: SayrReferenceAudioEngine
+    let palette: SayrPalette
+    let maxWidth: CGFloat
+
+    var body: some View {
+        let p = palette
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Label("REFERÊNCIA & LOOPBACK", systemImage: "waveform.and.magnifyingglass")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.0)
+                    .foregroundStyle(p.brass)
+                    .lineLimit(1)
+
+                Spacer(minLength: 6)
+
+                Button {
+                    state.smartCompanionEnabled.toggle()
+                    state.whisper(state.smartCompanionEnabled ? "Acompanhador Inteligente (Auto-Jins) ativado" : "Acompanhador Inteligente desativado")
+                } label: {
+                    Label(state.smartCompanionEnabled ? "Auto-Jins Ativo" : "Auto-Jins", systemImage: "sparkles")
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(state.smartCompanionEnabled ? p.micro.opacity(0.22) : p.ink.opacity(0.06)))
+                        .overlay(Capsule().stroke(state.smartCompanionEnabled ? p.micro.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(state.smartCompanionEnabled ? p.micro : p.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Alternar Acompanhador Inteligente de Modulações")
+
+                if let sug = state.smartCompanionSuggestedMaqam {
+                    Text(sug)
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.statusOk)
+                        .lineLimit(1)
+                }
+
+                Button {
+                    state.loadReferenceAudioPanel()
+                } label: {
+                    Label(ref.loadedFileName ?? "Abrir Áudio...", systemImage: "folder.badge.plus")
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                        .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Carregar áudio de referência para estudo lento")
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    Button {
+                        ref.togglePlay()
+                    } label: {
+                        Label(ref.isPlaying ? "Pausar" : "Tocar", systemImage: ref.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4.5)
+                            .background(Capsule().fill(ref.loadedFileName != nil ? p.brass : p.ink.opacity(0.10)))
+                            .foregroundStyle(ref.loadedFileName != nil ? p.ground : p.muted)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(ref.loadedFileName == nil)
+
+                    HStack(spacing: 3) {
+                        ForEach([0.50, 0.75, 0.85, 1.0], id: \.self) { rate in
+                            let sel = abs(ref.playbackRate - rate) < 0.03
+                            Button {
+                                ref.setRate(rate)
+                            } label: {
+                                Text(String(format: "%.2gx", rate))
+                                    .font(.system(size: 9.5, weight: sel ? .bold : .medium, design: .monospaced))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6.5)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(sel ? p.micro.opacity(0.22) : p.ink.opacity(0.05)))
+                                    .foregroundStyle(sel ? p.micro : p.ink)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Button {
+                        ref.loopEnabled.toggle()
+                    } label: {
+                        Label("Loop A–B", systemImage: "repeat")
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(ref.loopEnabled ? p.accentBlue.opacity(0.22) : p.ink.opacity(0.05)))
+                            .overlay(Capsule().stroke(ref.loopEnabled ? p.accentBlue.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
+                            .foregroundStyle(ref.loopEnabled ? p.accentBlue : p.muted)
+                    }
+                    .buttonStyle(.plain)
+
+                    if ref.loopEnabled {
+                        HStack(spacing: 5) {
+                            Text("A \(Int(ref.loopStartFrac * 100))%")
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                            Slider(value: Binding(get: { ref.loopStartFrac }, set: { ref.setLoopBounds(startFrac: $0, endFrac: ref.loopEndFrac) }), in: 0.0...0.90)
+                                .frame(width: 58)
+                                .tint(p.accentBlue)
+                            Text("B \(Int(ref.loopEndFrac * 100))%")
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                            Slider(value: Binding(get: { ref.loopEndFrac }, set: { ref.setLoopBounds(startFrac: ref.loopStartFrac, endFrac: $0) }), in: 0.10...1.0)
+                                .frame(width: 58)
+                                .tint(p.accentBlue)
+                        }
+                    }
+
+                    if let firstLoopback = ref.detectedLoopbackDevices.first {
+                        Button {
+                            state.selectLoopbackDevice(firstLoopback)
+                        } label: {
+                            Label("Driver: \(firstLoopback.name)", systemImage: "cable.connector")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(p.ink.opacity(0.06)))
+                                .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                                .foregroundStyle(p.muted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Divider().opacity(0.22)
+
+            SayrSystemAudioTapControlRow(state: state, tap: state.systemAudioTap, palette: p)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: maxWidth)
+        .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.68 : 0.58, shadowRadius: 14)
+    }
+}
+
 // MARK: - Isolated Native Core Audio Process Tap Control Row (macOS 14.2+)
 
 struct SayrSystemAudioTapControlRow: View {

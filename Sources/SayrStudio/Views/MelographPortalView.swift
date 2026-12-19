@@ -83,14 +83,17 @@ struct MelographPortalView: View {
             return abs(cur.quarterTone - Double(targetAbsQ)) <= 0.30
         }()
 
-        // CELESTIAL V7: Full-Bleed Edge-to-Edge Optical Sanctuary (Metal GPU + Native NSVisualEffectView)
+        // CELESTIAL V7: Full-Bleed Edge-to-Edge Optical Sanctuary (Strictly Viewport-Bounded)
+        GeometryReader { stageGeo in
+        let stageW = max(320, stageGeo.size.width)
+        let stageH = max(300, stageGeo.size.height)
         ZStack {
             // Subtle ambient radial sanctuary glow
             RadialGradient(
                 colors: [p.stageSpot.opacity(0.65), p.stageSpot.opacity(0.14), Color.clear],
                 center: .center,
                 startRadius: 30,
-                endRadius: 540
+                endRadius: min(540, max(stageW, stageH) * 0.65)
             )
             .allowsHitTesting(false)
 
@@ -118,7 +121,7 @@ struct MelographPortalView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // LAYER 1: Open-Air Sacred Astrolabe Idle Sanctuary (Zero Card Box)
-            if showIdleOverlay {
+            if showIdleOverlay && !ui.refDeckOpen && stageH >= 460 {
                 idleAstrolabeSanctuary(entity: entity, palette: p, arch: arch)
                     .transition(.opacity)
                     .zIndex(15)
@@ -180,73 +183,76 @@ struct MelographPortalView: View {
                             .foregroundStyle(p.ink)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize()
                     }
-
-                    // Listen & See Comparative Mode + Pitch Contour CSV/SVG Exporter
-                    Button {
-                        ui.dockMode = (ui.dockMode == 1) ? 0 : 1
-                        if ui.dockMode == 1 {
-                            let steps = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10] : Array(entity.orderedIntervalsQ.prefix(4))
-                            for (i, q) in steps.enumerated() {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.28) {
-                                    state.playNote(quarterTone: 48 + state.rootQ + q, velocity: 0.78, recordToMotif: false)
-                                }
-                            }
-                            state.whisper("Listen & See ativo · repita a frase de \(entity.shortName) (precisão: \(accuracyPct)%)")
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            SayrIcon(.earTrainer, size: 13, palette: p, active: ui.dockMode == 1)
-                            Text(ui.dockMode == 1 ? "Listen & See · \(accuracyPct)%" : "Listen & See")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                        .sayrSmokeGlass(
-                            palette: p,
-                            cornerRadius: 999,
-                            material: .hudWindow,
-                            tintOpacity: ui.dockMode == 1 ? 0.36 : (p.isLight ? 0.60 : 0.48),
-                            borderAccent: ui.dockMode == 1 ? p.statusOk.opacity(0.8) : p.brass.opacity(0.4),
-                            shadowRadius: 10
-                        )
-                        .foregroundStyle(ui.dockMode == 1 ? p.statusOk : p.ink)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        exportMelographContour(samples: activeSamples, title: entity.shortName)
-                    } label: {
-                        HStack(spacing: 4) {
-                            SayrIcon(.melograph, size: 13, palette: p, active: false)
-                            Text("CSV/SVG")
-                                .font(.system(size: 10.5, weight: .semibold))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.60 : 0.48, borderAccent: p.line, shadowRadius: 10)
-                        .foregroundStyle(p.ink)
-                    }
-                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
+                .frame(maxWidth: max(280, stageW - 24))
+                .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .zIndex(60)
 
-                // Contextual Floating Smoked-Mirror Strobe HUD (Native NSVisualEffectView)
+                // Contextual Floating Smoked-Mirror Strobe HUD + Compact Secondary Actions
                 if showIdleOverlay {
                     HStack(spacing: 8) {
-                        Circle().fill(p.brass.opacity(0.82)).frame(width: 6, height: 6)
-                        Text(entity.title)
-                            .font(.system(size: 11.5, weight: .semibold, design: arch.headingDesign))
+                        HStack(spacing: 7) {
+                            Circle().fill(p.brass.opacity(0.82)).frame(width: 6, height: 6)
+                            Text(entity.title)
+                                .font(.system(size: 11.5, weight: .semibold, design: arch.headingDesign))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text("· \(state.currentRoot.label) · \(state.temperament.name) · A4 \(Int(state.a4Hz)) Hz")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 12)
+
+                        Button {
+                            ui.dockMode = (ui.dockMode == 1) ? 0 : 1
+                            if ui.dockMode == 1 {
+                                let steps = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10] : Array(entity.orderedIntervalsQ.prefix(4))
+                                for (i, q) in steps.enumerated() {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.28) {
+                                        state.playNote(quarterTone: 48 + state.rootQ + q, velocity: 0.78, recordToMotif: false)
+                                    }
+                                }
+                                state.whisper("Listen & See ativo · repita a frase de \(entity.shortName) (precisão: \(accuracyPct)%)")
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                SayrIcon(.earTrainer, size: 12, palette: p, active: ui.dockMode == 1)
+                                Text("Listen & See")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.58 : 0.46, borderAccent: p.brass.opacity(0.38), shadowRadius: 10)
                             .foregroundStyle(p.ink)
-                        Text("· \(state.currentRoot.label) · \(state.temperament.name) · A4 \(Int(state.a4Hz)) Hz")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(p.muted)
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
+
+                        Button {
+                            exportMelographContour(samples: activeSamples, title: entity.shortName)
+                        } label: {
+                            HStack(spacing: 4) {
+                                SayrIcon(.melograph, size: 12, palette: p, active: false)
+                                Text("CSV/SVG")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.58 : 0.46, borderAccent: p.line, shadowRadius: 10)
+                            .foregroundStyle(p.ink)
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
                     }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 6)
-                    .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 12)
+                    .frame(maxWidth: max(280, stageW - 24))
                     .zIndex(20)
                 } else {
                     celestialStrobeHud(
@@ -383,162 +389,23 @@ struct MelographPortalView: View {
             VStack(spacing: 8) {
                 Spacer()
                 if ui.refDeckOpen {
-                    referenceAudioLoopbackDeck(palette: p, arch: arch)
-                        .padding(.horizontal, 16)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    SayrReferenceLoopbackDeckView(
+                        state: state,
+                        ref: state.referenceAudio,
+                        palette: p,
+                        maxWidth: min(max(300, stageW - 32), 880)
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                floatingGlassDock(isOffline: isOffline, entity: entity, palette: p, arch: arch)
+                floatingGlassDock(isOffline: isOffline, entity: entity, maxWidth: max(280, stageW - 28), palette: p, arch: arch)
                     .padding(.bottom, 14)
-                    .padding(.horizontal, 16)
             }
+            .frame(width: stageW, height: stageH)
             .zIndex(45)
         }
-    }
-
-    private func referenceAudioLoopbackDeck(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        let ref = state.referenceAudio
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Label("ÁUDIO DE REFERÊNCIA & LOOPBACK", systemImage: "waveform.and.magnifyingglass")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.1)
-                    .foregroundStyle(p.brass)
-
-                Spacer()
-
-                // Smart Taqsim Companion toggle
-                Button {
-                    state.smartCompanionEnabled.toggle()
-                    state.whisper(state.smartCompanionEnabled ? "Acompanhador Inteligente (Auto-Jins) ativado" : "Acompanhador Inteligente desativado")
-                } label: {
-                    Label(state.smartCompanionEnabled ? "Auto-Jins Ativo" : "Auto-Jins", systemImage: "sparkles")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(state.smartCompanionEnabled ? p.micro.opacity(0.22) : p.ink.opacity(0.06)))
-                        .overlay(Capsule().stroke(state.smartCompanionEnabled ? p.micro.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
-                        .foregroundStyle(state.smartCompanionEnabled ? p.micro : p.muted)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Alternar Acompanhador Inteligente de Modulações")
-
-                if let sug = state.smartCompanionSuggestedMaqam {
-                    Text("Sugestão: \(sug)")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.statusOk)
-                }
-
-                Button {
-                    state.loadReferenceAudioPanel()
-                } label: {
-                    Label(ref.loadedFileName ?? "Carregar Áudio (.wav/.mp3/.m4a)", systemImage: "folder.badge.plus")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(p.brass.opacity(0.18)))
-                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
-                        .foregroundStyle(p.brass)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Carregar áudio de referência para estudo lento")
-            }
-
-            HStack(spacing: 12) {
-                // Play/Stop Reference Audio
-                Button {
-                    ref.togglePlay()
-                } label: {
-                    Label(ref.isPlaying ? "Pausar" : "Tocar", systemImage: ref.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(ref.loadedFileName != nil ? p.brass : p.ink.opacity(0.10)))
-                        .foregroundStyle(ref.loadedFileName != nil ? p.ground : p.muted)
-                }
-                .buttonStyle(.plain)
-                .disabled(ref.loadedFileName == nil)
-                .accessibilityLabel("Reproduzir ou pausar áudio de referência")
-
-                // Pitch-Preserving Slowdown Presets (0.50x .. 1.00x)
-                HStack(spacing: 4) {
-                    Text("VELOCIDADE:")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(p.muted)
-                    ForEach([0.50, 0.75, 0.85, 1.0], id: \.self) { rate in
-                        let sel = abs(ref.playbackRate - rate) < 0.03
-                        Button {
-                            ref.setRate(rate)
-                        } label: {
-                            Text(String(format: "%.2gx", rate))
-                                .font(.system(size: 9.5, weight: sel ? .bold : .medium, design: .monospaced))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(sel ? p.micro.opacity(0.22) : p.ink.opacity(0.05)))
-                                .foregroundStyle(sel ? p.micro : p.ink)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                // Loop A-B Toggle
-                Button {
-                    ref.loopEnabled.toggle()
-                } label: {
-                    Label("Loop A–B", systemImage: "repeat")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(ref.loopEnabled ? p.accentBlue.opacity(0.22) : p.ink.opacity(0.05)))
-                        .overlay(Capsule().stroke(ref.loopEnabled ? p.accentBlue.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
-                        .foregroundStyle(ref.loopEnabled ? p.accentBlue : p.muted)
-                }
-                .buttonStyle(.plain)
-
-                if ref.loopEnabled {
-                    HStack(spacing: 6) {
-                        Text("A \(Int(ref.loopStartFrac * 100))%")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundStyle(p.muted)
-                        Slider(value: Binding(get: { ref.loopStartFrac }, set: { ref.setLoopBounds(startFrac: $0, endFrac: ref.loopEndFrac) }), in: 0.0...0.90)
-                            .frame(width: 65)
-                            .tint(p.accentBlue)
-                        Text("B \(Int(ref.loopEndFrac * 100))%")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundStyle(p.muted)
-                        Slider(value: Binding(get: { ref.loopEndFrac }, set: { ref.setLoopBounds(startFrac: ref.loopStartFrac, endFrac: $0) }), in: 0.10...1.0)
-                            .frame(width: 65)
-                            .tint(p.accentBlue)
-                    }
-                }
-
-                Spacer()
-
-                // Virtual Driver Fallback (BlackHole / Loopback)
-                if let firstLoopback = ref.detectedLoopbackDevices.first {
-                    Button {
-                        state.selectLoopbackDevice(firstLoopback)
-                    } label: {
-                        Label("Driver: \(firstLoopback.name)", systemImage: "cable.connector")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(p.ink.opacity(0.06)))
-                            .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
-                            .foregroundStyle(p.muted)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Usar driver virtual de loopback detectado como entrada do Melograph")
-                }
-            }
-
-            Divider().opacity(0.22)
-
-            // Native Core Audio Process Tap Row (macOS 14.2+ — Zero Virtual Driver)
-            SayrSystemAudioTapControlRow(state: state, tap: state.systemAudioTap, palette: p)
+        .frame(width: stageW, height: stageH)
+        .clipped()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.64 : 0.56, shadowRadius: 14)
     }
 
     // MARK: - Open-Air Sacred Astrolabe Idle Sanctuary (Zero Card Box)
@@ -1205,136 +1072,149 @@ struct MelographPortalView: View {
 
     // MARK: - Bottom Floating Liquid-Glass Dock (Native NSVisualEffectView)
 
-    private func floatingGlassDock(isOffline: Bool, entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                lensPill("Linear", icon: "waveform.path.ecg", active: ui.lens == 0, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 0 } }
-                lensPill("Polar 360°", icon: "circle.dashed", active: ui.lens == 1, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 1 } }
-                lensPill("Microscópio ±105¢", icon: "scope", active: ui.lens == 2, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 2 } }
-            }
-
-            Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
-
-            HStack(spacing: 2) {
-                lensPill("Ao Vivo", icon: "waveform", active: ui.dockMode == 0, palette: p) {
-                    ui.dockMode = 0
-                }
-                lensPill("Ouvir e Cravar", icon: "target", active: ui.dockMode == 1, palette: p) {
-                    ui.dockMode = 1
-                    pickNextCallAndLockTarget(entity: entity)
-                }
-            }
-
-            if ui.lens == 0 {
-                Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
+    private func floatingGlassDock(isOffline: Bool, entity: ActiveEntitySnapshot, maxWidth: CGFloat, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
                 HStack(spacing: 2) {
-                    lensPill("Lupa", icon: "magnifyingglass.circle", active: ui.showLoupe, palette: p) { ui.showLoupe.toggle() }
-                    lensPill("Ghost Sayr", icon: "sparkles", active: ui.showGhostSayr, palette: p) { ui.showGhostSayr.toggle() }
-                    lensPill("Hist.", icon: "chart.bar.xaxis", active: ui.showHistogram, palette: p) { ui.showHistogram.toggle() }
-                    lensPill("Espec.", icon: "waveform.path.ecg.rectangle", active: state.melographShowSpectrogram, palette: p) { state.melographShowSpectrogram.toggle() }
+                    lensPill("Linear", icon: "waveform.path.ecg", active: ui.lens == 0, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 0 } }
+                    lensPill("Polar 360°", icon: "circle.dashed", active: ui.lens == 1, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 1 } }
+                    lensPill("Microscópio", icon: "scope", active: ui.lens == 2, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 2 } }
                 }
-            }
 
-            Button {
-                state.runIntiqalTimelineAnalysis()
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen = true }
-            } label: {
-                Label("Intiqal v2", systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(p.micro.opacity(0.18)))
-                    .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.8))
-                    .foregroundStyle(p.micro)
-            }
-            .buttonStyle(.plain)
-            .help("Segmentar contorno de pitch em janelas Sayr e detectar modulações Intiqal")
-
-            if ui.lens == 0 && (isOffline || state.melographFrozen) {
                 Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
-                HStack(spacing: 6) {
-                    Text(String(format: "%.1fx", state.melographZoom))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                    Slider(value: $state.melographZoom, in: 1.0...6.0)
-                        .frame(width: 70)
-                        .tint(p.brass)
-                    if state.melographZoom > 1.05 {
-                        Slider(value: $state.melographScroll, in: 0.0...1.0)
-                            .frame(width: 60)
-                            .tint(p.micro)
+
+                HStack(spacing: 2) {
+                    lensPill("Ao Vivo", icon: "waveform", active: ui.dockMode == 0, palette: p) {
+                        ui.dockMode = 0
                     }
-                    Button {
-                        state.autoCalibrateA4FromOffline()
-                    } label: {
-                        Text("Auto-A4")
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(p.brass.opacity(0.18)))
-                            .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
-                            .foregroundStyle(p.brass)
+                    lensPill("Cravar", icon: "target", active: ui.dockMode == 1, palette: p) {
+                        ui.dockMode = 1
+                        pickNextCallAndLockTarget(entity: entity)
                     }
-                    .buttonStyle(.plain)
-                    .help("Ajusta automaticamente o A4 pela mediana da gravação")
                 }
-            }
 
-            Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
+                if ui.lens == 0 {
+                    Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
+                    HStack(spacing: 2) {
+                        lensPill("Lupa", icon: "magnifyingglass.circle", active: ui.showLoupe, palette: p) { ui.showLoupe.toggle() }
+                        lensPill("Ghost", icon: "sparkles", active: ui.showGhostSayr, palette: p) { ui.showGhostSayr.toggle() }
+                        lensPill("Hist.", icon: "chart.bar.xaxis", active: ui.showHistogram, palette: p) { ui.showHistogram.toggle() }
+                        lensPill("Espec.", icon: "waveform.path.ecg.rectangle", active: state.melographShowSpectrogram, palette: p) { state.melographShowSpectrogram.toggle() }
+                    }
+                }
 
-            Button {
-                state.melographFrozen.toggle()
-            } label: {
-                Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "pause.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(state.melographFrozen ? p.accentBlue.opacity(0.20) : Color.clear))
-                    .overlay(Capsule().stroke(state.melographFrozen ? p.accentBlue.opacity(0.65) : Color.clear, lineWidth: 0.85))
-                    .foregroundStyle(state.melographFrozen ? p.accentBlue : p.ink)
-            }
-            .buttonStyle(.plain)
+                Button {
+                    state.runIntiqalTimelineAnalysis()
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen = true }
+                } label: {
+                    Label("Intiqal", systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 10, weight: .bold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.micro.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.8))
+                        .foregroundStyle(p.micro)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Segmentar contorno de pitch em janelas Sayr e detectar modulações Intiqal")
 
-            Button {
-                state.pitchHistory.removeAll()
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(p.muted)
-                    .frame(width: 28, height: 26)
-            }
-            .buttonStyle(.plain)
-            .help("Limpar traçado")
+                if ui.lens == 0 && (isOffline || state.melographFrozen) {
+                    Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
+                    HStack(spacing: 5) {
+                        Text(String(format: "%.1fx", state.melographZoom))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Slider(value: $state.melographZoom, in: 1.0...6.0)
+                            .frame(width: 64)
+                            .tint(p.brass)
+                        if state.melographZoom > 1.05 {
+                            Slider(value: $state.melographScroll, in: 0.0...1.0)
+                                .frame(width: 56)
+                                .tint(p.micro)
+                        }
+                        Button {
+                            state.autoCalibrateA4FromOffline()
+                        } label: {
+                            Text("Auto-A4")
+                                .font(.system(size: 10, weight: .bold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(p.brass.opacity(0.18)))
+                                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                                .foregroundStyle(p.brass)
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                    }
+                }
 
-            Button {
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.refDeckOpen.toggle() }
-            } label: {
-                Label("Ref / Loopback", systemImage: "slowmo")
-                    .font(.system(size: 10, weight: ui.refDeckOpen ? .bold : .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(ui.refDeckOpen ? p.accentBlue.opacity(0.20) : Color.clear))
-                    .overlay(Capsule().stroke(ui.refDeckOpen ? p.accentBlue.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
-                    .foregroundStyle(ui.refDeckOpen ? p.accentBlue : p.ink)
-            }
-            .buttonStyle(.plain)
-            .help("Player de referência com slowdown 0.5x–1.0x, Loop A–B, Auto-Jins e Loopback")
+                Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
 
-            Button {
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }
-            } label: {
-                Label("Diagnóstico", systemImage: "sidebar.right")
-                    .font(.system(size: 10.5, weight: ui.drawerOpen ? .bold : .semibold))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(ui.drawerOpen ? p.brass.opacity(0.20) : Color.clear))
-                    .overlay(Capsule().stroke(ui.drawerOpen ? p.brass.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
-                    .foregroundStyle(ui.drawerOpen ? p.brass : p.ink)
+                Button {
+                    state.melographFrozen.toggle()
+                } label: {
+                    Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "pause.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(state.melographFrozen ? p.accentBlue.opacity(0.20) : Color.clear))
+                        .overlay(Capsule().stroke(state.melographFrozen ? p.accentBlue.opacity(0.65) : Color.clear, lineWidth: 0.85))
+                        .foregroundStyle(state.melographFrozen ? p.accentBlue : p.ink)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+
+                Button {
+                    state.pitchHistory.removeAll()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .help("Limpar traçado")
+
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.refDeckOpen.toggle() }
+                } label: {
+                    Label("Loopback", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 10, weight: ui.refDeckOpen ? .bold : .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(ui.refDeckOpen ? p.accentBlue.opacity(0.20) : Color.clear))
+                        .overlay(Capsule().stroke(ui.refDeckOpen ? p.accentBlue.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
+                        .foregroundStyle(ui.refDeckOpen ? p.accentBlue : p.ink)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Player de referência 0.5x–1.0x, Loop A–B, Auto-Jins e Loopback Nativo")
+
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }
+                } label: {
+                    Label("Diagnóstico", systemImage: "sidebar.right")
+                        .font(.system(size: 10, weight: ui.drawerOpen ? .bold : .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(ui.drawerOpen ? p.brass.opacity(0.20) : Color.clear))
+                        .overlay(Capsule().stroke(ui.drawerOpen ? p.brass.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
+                        .foregroundStyle(ui.drawerOpen ? p.brass : p.ink)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: maxWidth)
         .sayrSmokeGlass(
             palette: p,
             cornerRadius: 999,
@@ -2199,14 +2079,16 @@ struct MelographPortalView: View {
     private func lensPill(_ title: String, icon: String, active: Bool, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
-                .padding(.horizontal, 10)
+                .font(.system(size: 10, weight: active ? .semibold : .medium))
+                .lineLimit(1)
+                .padding(.horizontal, 8.5)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.22 : 0.20) : Color.clear))
                 .overlay(Capsule().stroke(active ? p.brass.opacity(0.62) : Color.clear, lineWidth: 0.85))
                 .foregroundStyle(active ? p.ink : p.muted)
         }
         .buttonStyle(.plain)
+        .fixedSize()
     }
 
     private func handleCanvasScrub(at loc: CGPoint, in size: CGSize, samples: [PitchSample], audition: Bool) {
