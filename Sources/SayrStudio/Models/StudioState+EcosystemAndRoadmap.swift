@@ -647,4 +647,82 @@ extension StudioState {
         whisper("Intiqal aplicado: \(name)")
     }
 
+    // MARK: - SayrSync Local Bonjour Session & Transport Bridge
+
+    public func toggleSayrSync() {
+        sayrSyncEnabled.toggle()
+        if sayrSyncEnabled {
+            syncBridge.onPeerCountChanged = { [weak self] count in
+                Task { @MainActor in
+                    self?.sayrSyncPeers = count
+                }
+            }
+            syncBridge.onRemoteSync = { [weak self] payload in
+                Task { @MainActor in
+                    guard let self, self.sayrSyncEnabled else { return }
+                    if self.bpm != payload.bpm { self.bpm = max(40, min(240, payload.bpm)) }
+                    if self.rootQ != payload.rootQ { self.rootQ = payload.rootQ }
+                    if self.allMaqamat.contains(where: { $0.id == payload.maqamId }) && self.maqamId != payload.maqamId {
+                        self.maqamId = payload.maqamId
+                    }
+                    if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == payload.iqaId }) && self.iqaId != payload.iqaId {
+                        self.iqaId = payload.iqaId
+                    }
+                }
+            }
+            syncBridge.start()
+            broadcastSayrSync()
+            whisper("SayrSync LAN ativo (Bonjour _sayrsync._udp)")
+        } else {
+            syncBridge.stop()
+            sayrSyncPeers = 0
+            whisper("SayrSync LAN pausado")
+        }
+    }
+
+    public func broadcastSayrSync() {
+        guard sayrSyncEnabled else { return }
+        let payload = SayrSyncPayload(
+            senderId: syncBridge.peerId,
+            bpm: bpm,
+            maqamId: maqamId,
+            rootQ: rootQ,
+            iqaId: iqaId,
+            transportPlaying: transportRunning
+        )
+        syncBridge.broadcast(payload)
+    }
+
+    // MARK: - FretLab Modal Etude Generator (Voice-Leading / CAGED / 3NPS)
+
+    public func playFretLabEtude() {
+        let entity = activeEntity
+        let intervals = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10, 14, 18, 21] : entity.orderedIntervalsQ
+        let baseQ = 96 + rootQ // C3 + tônica
+        // Estudo idiomático de 8 notas em terças e condução de voz ascendente/descendente
+        var seq: [Int] = []
+        for idx in 0..<min(4, intervals.count) {
+            seq.append(baseQ + intervals[idx])
+            let thirdIdx = (idx + 2) % intervals.count
+            seq.append(baseQ + intervals[thirdIdx])
+        }
+        seq.append(baseQ + 24)
+        seq.append(baseQ)
+
+        audio.updateAcousticModel(timbre: .guitar, rishaPosition: 0.56, roomAmbience: roomAmbience, irMix: 0.45)
+        let stepDelay = 60.0 / Double(max(60, bpm)) * 0.5
+        for (i, q) in seq.enumerated() {
+            let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.audio.playPluck(frequencyHz: hz, velocity: (i == 0 || i == seq.count - 1) ? 0.90 : 0.78)
+                self.lastPlayedLabel = MicrotonalTheory.noteLabel(forQuarterTone: q)
+                self.lastPlayedHz = hz
+            }
+            pendingAudioWorkItems.append(work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + stepDelay * Double(i), execute: work)
+        }
+        whisper("Estudo FretLab em \(entity.title) (\(seq.count) notas · \(bpm) BPM)")
+    }
+
 }

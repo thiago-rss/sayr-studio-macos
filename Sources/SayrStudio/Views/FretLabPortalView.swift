@@ -303,6 +303,17 @@ struct FretLabPortalView: View {
                         SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                         }
+                        SayrStageToolbarPill(title: SayrStrings.t("fretlab.tension", lang: state.appLanguage), icon: "waveform.path.ecg", isActive: state.fretHarmonicTensionOverlay, accent: p.micro, palette: p, arch: arch) {
+                            state.fretHarmonicTensionOverlay.toggle()
+                            state.whisper(state.fretHarmonicTensionOverlay ? "Sobreposição de Tensão Harmônica ativa" : "Tensão Harmônica oculta")
+                        }
+                        SayrStageToolbarPill(title: SayrStrings.t("fretlab.line_mode", lang: state.appLanguage), icon: "point.topleft.down.curvedto.point.bottomright.up", isActive: state.fretLineModeEnabled, accent: p.brass, palette: p, arch: arch) {
+                            state.fretLineModeEnabled.toggle()
+                            state.whisper(state.fretLineModeEnabled ? "Modo Linha (Voice-Leading) ativo" : "Modo Linha desativado")
+                        }
+                        SayrStageToolbarPill(title: SayrStrings.t("fretlab.etude", lang: state.appLanguage), icon: "sparkles", isActive: false, accent: p.statusOk, palette: p, arch: arch) {
+                            state.playFretLabEtude()
+                        }
                         SayrStageToolbarPill(title: state.riffRecorderActive ? "Gravando (\(state.riffRecorderNotes.count))" : "Riff", icon: state.riffRecorderActive ? "record.circle.fill" : "record.circle", isActive: state.riffRecorderActive, accent: p.accentBlue, palette: p, arch: arch) {
                             state.riffRecorderActive.toggle()
                             state.whisper(state.riffRecorderActive ? "Gravador de Riff armado — toque no braço" : "Gravação de Riff pausada (\(state.riffRecorderNotes.count) notas)")

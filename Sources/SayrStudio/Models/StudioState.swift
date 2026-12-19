@@ -722,6 +722,10 @@ public final class StudioState: ObservableObject {
     @Published public var melographOnsets: [MelographOnsetMarker] = []
     @Published public var taqsimSnapshot: TaqsimSessionSnapshot? = nil
     public var taqsimSession: TaqsimArcSession? = nil
+    @Published public var sayrSyncEnabled: Bool = false
+    @Published public var sayrSyncPeers: Int = 0
+    @Published public var fretHarmonicTensionOverlay: Bool = false
+    public let syncBridge = SayrSyncBridge()
     public let referenceAudio = SayrReferenceAudioEngine()
     internal var lastCompanionAutoSwitchAt: TimeInterval = 0
     var melodicUndoStack: [MelodicEditSnapshot] = []

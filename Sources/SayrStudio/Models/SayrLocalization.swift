@@ -133,7 +133,16 @@ public enum SayrStrings {
         "vocal.play_ref": [.ptBR: "Tocar na Minha Voz", .en: "Play in My Range", .es: "Tocar en Mi Voz", .fr: "Jouer dans Ma Voix", .ar: "عزف في طبقتي", .tr: "Sesimde Çal"],
         "melo.flow.mirror": [.ptBR: "Espelho de Frase", .en: "Phrase Mirror", .es: "Espejo de Frase", .fr: "Miroir de Phrase", .ar: "مرآة الجملة", .tr: "Cümle Aynası"],
         "melo.flow.vocal": [.ptBR: "Companion Vocal", .en: "Vocal Companion", .es: "Asistente Vocal", .fr: "Compagnon Vocal", .ar: "مرافق الغناء", .tr: "Vokal Rehber"],
-        "melo.flow.study": [.ptBR: "Estudo de Gravação", .en: "Recording Study", .es: "Estudio de Grabación", .fr: "Étude d'Enregistrement", .ar: "دراسة التسجيل", .tr: "Kayıt Çalışması"]
+        "melo.flow.study": [.ptBR: "Estudo de Gravação", .en: "Recording Study", .es: "Estudio de Grabación", .fr: "Étude d'Enregistrement", .ar: "دراسة التسجيل", .tr: "Kayıt Çalışması"],
+        "portal.basslab": [.ptBR: "Sayr BassLab", .en: "Sayr BassLab", .es: "Sayr BassLab", .fr: "Sayr BassLab", .ar: "سير باس لاب", .tr: "Sayr BassLab"],
+        "portal.takht": [.ptBR: "Sayr Takht", .en: "Sayr Takht", .es: "Sayr Takht", .fr: "Sayr Takht", .ar: "سير تخت", .tr: "Sayr Takht"],
+        "bass.walking": [.ptBR: "Walking Bass 4/4", .en: "4/4 Walking Bass", .es: "Walking Bass 4/4", .fr: "Walking Bass 4/4", .ar: "باص مشي 4/4", .tr: "Walking Bass 4/4"],
+        "bass.fretless": [.ptBR: "Fretless 24-TET", .en: "24-TET Fretless", .es: "Fretless 24-TET", .fr: "Fretless 24-TET", .ar: "باص بلا دساتين", .tr: "Perdesiz 24-TET"],
+        "bass.simandl": [.ptBR: "Simandl 1-2-4", .en: "Simandl 1-2-4", .es: "Simandl 1-2-4", .fr: "Simandl 1-2-4", .ar: "أصابع سيماندل", .tr: "Simandl 1-2-4"],
+        "takht.intiqal": [.ptBR: "Intiqal por Compasso", .en: "Per-Bar Intiqal", .es: "Intiqal por Compás", .fr: "Intiqal par Mesure", .ar: "انتقال لكل مازورة", .tr: "Ölçü Başı Geçki"],
+        "fretlab.line_mode": [.ptBR: "Modo Linha", .en: "Line Mode", .es: "Modo Línea", .fr: "Mode Ligne", .ar: "وضع الخط", .tr: "Çizgi Modu"],
+        "fretlab.etude": [.ptBR: "Gerar Estudo", .en: "Generate Etude", .es: "Generar Estudio", .fr: "Générer Étude", .ar: "توليد تمرين", .tr: "Etüt Üret"],
+        "sync.lan": [.ptBR: "SayrSync LAN", .en: "SayrSync LAN", .es: "SayrSync LAN", .fr: "SayrSync LAN", .ar: "مزامنة محلية", .tr: "SayrSync LAN"]
     ]
 
     public static func t(_ key: String, lang: SayrLanguage) -> String {
