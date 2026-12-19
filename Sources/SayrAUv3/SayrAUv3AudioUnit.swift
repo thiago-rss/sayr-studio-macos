@@ -64,9 +64,12 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private static let droneTimbreLabels = ["Bourdon", "Tanpura", "Pad Estéreo"]
 
     private var kernel: OpaquePointer?
-    private var outputBus: AUAudioUnitBus!
-    private var outputBusArray: AUAudioUnitBusArray!
-    private var _parameterTree: AUParameterTree!
+    private var outputBus: AUAudioUnitBus?
+    private var outputBusArray: AUAudioUnitBusArray?
+    private var _parameterTree: AUParameterTree?
+    public private(set) var hostTempoBpm: Double = 120.0
+    public private(set) var hostBeatPosition: Double = 0.0
+    public private(set) var hostSynced: Bool = false
     private var cachedA4Hz: Double = 440.0
     private var cachedMpeRangeSemitones: Double = 48.0
     private var cachedMaqamIndex: Int = 0
@@ -160,7 +163,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
 
     private func applyFactoryPreset(number: Int) {
         func set(_ addr: ParameterAddress, _ val: AUValue) {
-            _parameterTree.parameter(withAddress: addr.rawValue)?.value = val
+            _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
         }
         switch number {
         case 0: // Oud Damasco · Rast
@@ -196,9 +199,12 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     ) throws {
         try super.init(componentDescription: componentDescription, options: options)
 
-        let format = AVAudioFormat(standardFormatWithSampleRate: 48000.0, channels: 2)!
-        outputBus = try AUAudioUnitBus(format: format)
-        outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000.0, channels: 2) else {
+            throw NSError(domain: "labs.sayraudio.auv3", code: -10868, userInfo: [NSLocalizedDescriptionKey: "Falha ao criar AVAudioFormat estéreo 48 kHz"])
+        }
+        let bus = try AUAudioUnitBus(format: format)
+        outputBus = bus
+        outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [bus])
 
         let pTimbre = AUParameterTree.createParameter(withIdentifier: "timbre", name: "Acoustic Timbre", address: ParameterAddress.timbreId.rawValue, min: 0, max: 21, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pRisha = AUParameterTree.createParameter(withIdentifier: "risha", name: "Risha Position", address: ParameterAddress.rishaPosition.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
@@ -261,7 +267,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
             pIrPreset, pStereoW, pDroneTimbre
         ])
 
-        _parameterTree.implementorValueObserver = { [weak self] param, value in
+        _parameterTree?.implementorValueObserver = { [weak self] param, value in
             guard let self else { return }
             switch ParameterAddress(rawValue: param.address) {
             case .timbreId, .rishaPosition, .roomAmbience, .irMix:
@@ -361,7 +367,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private func pushAllParametersToKernel() {
         guard let k = kernel else { return }
         func val(_ addr: ParameterAddress, fallback: Float = 0) -> Float {
-            _parameterTree.parameter(withAddress: addr.rawValue)?.value ?? fallback
+            _parameterTree?.parameter(withAddress: addr.rawValue)?.value ?? fallback
         }
         sayr_dsp_set_acoustic_model(k, Int32(val(.timbreId)), Double(val(.rishaPosition, fallback: 0.42)), Double(val(.roomAmbience, fallback: 0.24)), Double(val(.irMix, fallback: 0.58)))
         sayr_dsp_set_sympathetic(k, Double(val(.sympathetic, fallback: 0.32)))
@@ -448,7 +454,9 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         return cachedA4Hz * pow(2.0, (effectiveMidi - 69.0) / 12.0)
     }
 
-    public override var outputBusses: AUAudioUnitBusArray { outputBusArray }
+    public override var outputBusses: AUAudioUnitBusArray {
+        outputBusArray ?? AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [])
+    }
     public override var parameterTree: AUParameterTree? {
         get { _parameterTree }
         set { _parameterTree = newValue }
@@ -456,7 +464,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
 
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
-        let sr = outputBus.format.sampleRate
+        let sr = outputBus?.format.sampleRate ?? 48000.0
         if let existing = kernel {
             sayr_dsp_destroy(existing)
         }
@@ -473,8 +481,20 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     }
 
     public override var internalRenderBlock: AUInternalRenderBlock {
+        let musicalContext = self.musicalContextBlock
         return { [weak self] _, _, frameCount, _, outputData, realtimeEventListHead, _ in
             guard let self, let k = self.kernel else { return noErr }
+
+            // Sync DAW host tempo & beat position via AUHostMusicalContextBlock
+            if let ctxBlock = musicalContext {
+                var tempo: Double = 0.0
+                var beatPos: Double = 0.0
+                if ctxBlock(&tempo, nil, nil, &beatPos, nil, nil), tempo.isFinite, tempo >= 20.0, tempo <= 320.0 {
+                    self.hostTempoBpm = tempo
+                    self.hostBeatPosition = beatPos
+                    self.hostSynced = true
+                }
+            }
 
             // Handle incoming MIDI / MPE events from DAW host with v38 microtonal Maqam quantization
             var eventPtr = realtimeEventListHead

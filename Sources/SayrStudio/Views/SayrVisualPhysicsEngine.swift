@@ -116,6 +116,8 @@ final class SayrMetalRuntime {
                 return defLib
             }
             if let url = Bundle.main.url(forResource: "SayrShaders", withExtension: "metal"),
+               let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+               let size = attrs[.size] as? Int, size <= 1_048_576,
                let source = try? String(contentsOf: url, encoding: .utf8),
                let compiled = try? dev.makeLibrary(source: source, options: nil) {
                 return compiled

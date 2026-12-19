@@ -120,6 +120,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
   <string>O Sayr Studio usa o microfone para análise microtonal de entonação em tempo real no Melograph.</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>O Sayr Studio usa Bluetooth Low Energy para conectar controladores e teclados BLE-MIDI sem fio.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>O Sayr Studio usa a rede local (opcionalmente) para sincronização OSC UDP com DAWs e controladores.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

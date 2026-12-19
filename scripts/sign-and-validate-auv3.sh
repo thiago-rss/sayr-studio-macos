@@ -6,6 +6,7 @@ MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 APP_BUNDLE="$MACOS_DIR/build/Sayr Studio.app"
 APPEX_BUNDLE="$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex"
 ENTITLEMENTS="$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements"
+APP_ENTITLEMENTS="$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
 if [[ ! -d "$APP_BUNDLE" ]]; then
@@ -21,10 +22,10 @@ fi
 echo "==> [1/3] Assinando SayrAUv3.appex e Sayr Studio.app (identidade: ${IDENTITY})..."
 if [[ "$IDENTITY" == "-" ]]; then
   codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APPEX_BUNDLE"
-  codesign --force --deep --sign - "$APP_BUNDLE"
+  codesign --force --deep --sign - --entitlements "$APP_ENTITLEMENTS" "$APP_BUNDLE"
 else
   codesign --force --options runtime --timestamp --sign "$IDENTITY" --entitlements "$ENTITLEMENTS" "$APPEX_BUNDLE"
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP_BUNDLE"
+  codesign --force --options runtime --timestamp --sign "$IDENTITY" --entitlements "$APP_ENTITLEMENTS" "$APP_BUNDLE"
 fi
 
 echo "==> [2/3] Registrando extensão no PlugInKit..."

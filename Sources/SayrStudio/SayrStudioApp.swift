@@ -112,6 +112,10 @@ struct SayrStudioApp: App {
                     state.exportIqaStemsPanel()
                 }
 
+                Button("Exportar Escala/Maqam em WAV Offline...") {
+                    state.exportActiveScaleWAV()
+                }
+
                 Button("Exportar Folha de Estudo (PDF Vetorial)...") {
                     state.exportVectorPDFPanel()
                 }
@@ -120,6 +124,24 @@ struct SayrStudioApp: App {
                 Button("Exportar Workbook Didático (PDF 2 Págs)...") {
                     state.exportWorkbookPDFPanel()
                 }
+
+                Button("Exportar Relatório de Campo (PDF)...") {
+                    state.exportSessionFieldReportPDF()
+                }
+
+                Divider()
+
+                Button("Desfazer Edição Melódica") {
+                    state.undoMelodicEdit()
+                }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!state.canUndoMelodic)
+
+                Button("Refazer Edição Melódica") {
+                    state.redoMelodicEdit()
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!state.canRedoMelodic)
 
                 Button("Copiar Link Compartilhável (sayr://)") {
                     state.copyShareableURLToClipboard()

@@ -1585,9 +1585,8 @@ struct SanctuaryShellView: View {
                                     .font(.system(size: 8.5, weight: .bold))
                                     .tracking(1.3)
                                     .foregroundStyle(p.micro)
-                                Text(state.customIRName != nil
-                                     ? "IR Ativo: \(state.customIRName!) · \(state.customIRTaps) taps"
-                                     : "IR Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
+                                Text(state.customIRName.map { "IR Ativo: \($0) · \(state.customIRTaps) taps" }
+                                     ?? "IR Interno (\(state.acousticTimbre.name)) · \(state.customIRTaps) taps")
                                     .font(.system(size: 11.5, design: .monospaced))
                                     .foregroundStyle(p.ink)
                             }

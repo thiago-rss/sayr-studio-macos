@@ -103,6 +103,7 @@ public enum OSCPacketCodec {
 
 public final class SayrOSCBridge: ObservableObject {
     @Published public var isListening: Bool = false
+    @Published public var allowLanConnections: Bool = false
     @Published public var remoteHost: String = "127.0.0.1"
     @Published public var remotePort: UInt16 = 9000
     @Published public var listenPort: UInt16 = 9001
@@ -114,21 +115,43 @@ public final class SayrOSCBridge: ObservableObject {
     private var listener: NWListener?
     private var connection: NWConnection?
     private let queue = DispatchQueue(label: "labs.sayraudio.osc", qos: .userInteractive)
+    private var rateWindowStart: CFAbsoluteTime = 0
+    private var rateWindowCount: Int = 0
+
+    public static let maxIncomingPacketBytes: Int = 4096
+    public static let maxMessagesPerSecond: Int = 120
 
     public init() {}
+
+    /// Validates incoming OSC datagram size, address prefix, and finite numeric arguments.
+    public static func validateIncomingPacket(_ data: Data) -> (address: String, arguments: [String])? {
+        guard !data.isEmpty, data.count <= maxIncomingPacketBytes else { return nil }
+        guard let decoded = OSCPacketCodec.decode(data) else { return nil }
+        guard decoded.address.hasPrefix("/"), decoded.address.count <= 128 else { return nil }
+        let safeArgs = decoded.arguments.prefix(16).filter { arg in
+            if let d = Double(arg) { return d.isFinite }
+            let lower = arg.lowercased()
+            return lower != "nan" && lower != "inf" && lower != "-inf" && lower != "infinity"
+        }
+        return (decoded.address, Array(safeArgs))
+    }
 
     public func start() {
         stop()
         do {
             let port = NWEndpoint.Port(rawValue: listenPort) ?? NWEndpoint.Port(integerLiteral: 9001)
             let params = NWParameters.udp
+            if !allowLanConnections {
+                params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: port)
+            }
             let newListener = try NWListener(using: params, on: port)
             newListener.stateUpdateHandler = { [weak self] state in
                 DispatchQueue.main.async {
                     switch state {
                     case .ready:
                         self?.isListening = true
-                        self?.statusText = "OSC UDP ativo (in :\(self?.listenPort ?? 9001) → \(self?.remoteHost ?? "127.0.0.1"):\(self?.remotePort ?? 9000))"
+                        let scope = (self?.allowLanConnections == true) ? "LAN" : "127.0.0.1"
+                        self?.statusText = "OSC UDP ativo (\(scope) :\(self?.listenPort ?? 9001) → \(self?.remoteHost ?? "127.0.0.1"):\(self?.remotePort ?? 9000))"
                     case .failed(let err):
                         self?.isListening = false
                         self?.statusText = "OSC falhou: \(err.localizedDescription)"
@@ -181,16 +204,25 @@ public final class SayrOSCBridge: ObservableObject {
 
     private func receiveLoop(on conn: NWConnection) {
         conn.receiveMessage { [weak self] content, _, _, error in
-            if let data = content, let decoded = OSCPacketCodec.decode(data) {
+            guard let self else { return }
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - self.rateWindowStart >= 1.0 {
+                self.rateWindowStart = now
+                self.rateWindowCount = 0
+            }
+            if self.rateWindowCount < Self.maxMessagesPerSecond,
+               let data = content,
+               let decoded = Self.validateIncomingPacket(data) {
+                self.rateWindowCount += 1
                 let msg = OSCMessage(address: decoded.address, arguments: decoded.arguments, direction: "IN")
                 DispatchQueue.main.async {
-                    self?.recentMessages.insert(msg, at: 0)
-                    if (self?.recentMessages.count ?? 0) > 24 { self?.recentMessages.removeLast() }
-                    self?.onReceiveOSC?(decoded.address, decoded.arguments)
+                    self.recentMessages.insert(msg, at: 0)
+                    if self.recentMessages.count > 24 { self.recentMessages.removeLast() }
+                    self.onReceiveOSC?(decoded.address, decoded.arguments)
                 }
             }
             if error == nil {
-                self?.receiveLoop(on: conn)
+                self.receiveLoop(on: conn)
             }
         }
     }
@@ -350,8 +382,9 @@ public final class SayrBLEMidiManager: NSObject, ObservableObject, CBCentralMana
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        connectedDeviceName = peripheral.name ?? "BLE-MIDI"
-        bluetoothStateText = "Conectado: \(connectedDeviceName!)"
+        let deviceName = peripheral.name ?? "BLE-MIDI"
+        connectedDeviceName = deviceName
+        bluetoothStateText = "Conectado: \(deviceName)"
         peripheral.discoverServices([BLEMidiPacketParser.serviceUUID])
     }
 

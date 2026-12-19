@@ -84,6 +84,8 @@ final class SayrAUv3ViewModel: ObservableObject {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? Int, size <= 524_288,
               let text = try? String(contentsOf: url, encoding: .utf8),
               let au = audioUnit else { return }
         if au.loadScalaScl(text, name: url.deletingPathExtension().lastPathComponent) {

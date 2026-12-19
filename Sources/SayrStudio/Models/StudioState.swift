@@ -670,7 +670,33 @@ public enum FretInlayStyle: String, CaseIterable, Identifiable, Codable, Sendabl
 }
 
 @MainActor
+/// Telemetria de alta frequência isolada (VU, pico, vozes) para evitar redraws globais em Tela Dividida.
+public final class StudioTelemetry: ObservableObject {
+    @Published public var peakLevel: Float = 0
+    @Published public var rmsLevel: Float = 0
+    @Published public var activeVoices: Int = 0
+    @Published public var cpuLoad: Float = 0
+    @Published public var lufsMomentary: Float = -60
+}
+
+/// Snapshot reversível para Undo/Redo nos estúdios melódicos (Oud, FretLab, MicroLab, Melograph).
+public struct MelodicEditSnapshot: Equatable {
+    public let maqamId: String
+    public let rootQ: Int
+    public let temperament: TemperamentProfile
+    public let oudTuningId: String
+    public let fretTuningId: String
+    public let customCentsTable: [Double]
+}
+
+@MainActor
 public final class StudioState: ObservableObject {
+    public let telemetry = StudioTelemetry()
+    @Published public var canUndoMelodic: Bool = false
+    @Published public var canRedoMelodic: Bool = false
+    private var melodicUndoStack: [MelodicEditSnapshot] = []
+    private var melodicRedoStack: [MelodicEditSnapshot] = []
+    private var pendingAudioWorkItems: [DispatchWorkItem] = []
     @Published public var inSanctuary: Bool = true
     @Published public var activePortal: PortalKind = .oud
     @Published public var mirrorOpen: Bool = false
@@ -1176,14 +1202,27 @@ public final class StudioState: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let t = self.audio.dspTelemetry()
-                self.dspPeakLevel = t.peakLevel
-                self.dspRmsLevel = t.rmsLevel
-                self.dspActiveVoices = Int(t.activeVoices)
-                self.dspCpuLoad = t.cpuLoadEstimate
-                self.dspGainReductionDb = t.gainReductionDb
-                self.dspLufsMomentary = t.lufsMomentary
-                self.customIRTaps = Int(t.irLengthTaps)
-                if self.mixerSheetOpen || t.peakLevel > 0.002 {
+                // Atualiza telemetria isolada em alta frequência
+                self.telemetry.peakLevel = t.peakLevel
+                self.telemetry.rmsLevel = t.rmsLevel
+                self.telemetry.activeVoices = Int(t.activeVoices)
+                self.telemetry.cpuLoad = t.cpuLoadEstimate
+                self.telemetry.lufsMomentary = t.lufsMomentary
+                // Só notifica @Published do StudioState global quando há delta perceptível ou mixer aberto
+                let significantDelta = abs(self.dspPeakLevel - t.peakLevel) > 0.015
+                    || abs(self.dspRmsLevel - t.rmsLevel) > 0.015
+                    || self.dspActiveVoices != Int(t.activeVoices)
+                    || self.customIRTaps != Int(t.irLengthTaps)
+                if self.mixerSheetOpen || significantDelta {
+                    self.dspPeakLevel = t.peakLevel
+                    self.dspRmsLevel = t.rmsLevel
+                    self.dspActiveVoices = Int(t.activeVoices)
+                    self.dspCpuLoad = t.cpuLoadEstimate
+                    self.dspGainReductionDb = t.gainReductionDb
+                    self.dspLufsMomentary = t.lufsMomentary
+                    self.customIRTaps = Int(t.irLengthTaps)
+                }
+                if self.mixerSheetOpen || t.peakLevel > 0.004 {
                     self.dspWaveform = self.audio.copyWaveform(count: 128)
                     if self.mixerSheetOpen && self.visualizerShowSpectrum {
                         let spec = self.audio.copySpectrum(bins: 32)
@@ -2561,10 +2600,10 @@ public final class StudioState: ObservableObject {
         }
         if rishaTremoloEnabled && velocity >= 0.45 {
             let subVel = velocity * 0.58
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.085) { [weak self] in
+            scheduleAudioWork(after: 0.085) { [weak self] in
                 self?.audio.playPluck(frequencyHz: hz, velocity: subVel)
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
+            scheduleAudioWork(after: 0.17) { [weak self] in
                 self?.audio.playPluck(frequencyHz: hz, velocity: subVel * 0.72)
             }
         }
@@ -2713,8 +2752,12 @@ public final class StudioState: ObservableObject {
         panel.nameFieldStringValue = "sayr-\(currentMaqam.id).kbm"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? text.write(to: url, atomically: true, encoding: .utf8)
-            whisper("Mapeamento .kbm exportado: \(url.lastPathComponent)")
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                whisper("Mapeamento .kbm exportado: \(url.lastPathComponent)")
+            } catch {
+                whisper("Erro ao salvar .kbm: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -2726,8 +2769,12 @@ public final class StudioState: ObservableObject {
         panel.nameFieldStringValue = "sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).tun"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? text.write(to: url, atomically: true, encoding: .utf8)
-            whisper("Afinação AnaMark .tun exportada: \(url.lastPathComponent)")
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                whisper("Afinação AnaMark .tun exportada: \(url.lastPathComponent)")
+            } catch {
+                whisper("Erro ao salvar .tun: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -2744,8 +2791,12 @@ public final class StudioState: ObservableObject {
         panel.nameFieldStringValue = "sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).syx"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? data.write(to: url, options: .atomic)
-            whisper("Tabela MIDI MTS (.syx) exportada: \(url.lastPathComponent)")
+            do {
+                try data.write(to: url, options: .atomic)
+                whisper("Tabela MIDI MTS (.syx) exportada: \(url.lastPathComponent)")
+            } catch {
+                whisper("Erro ao salvar .syx: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -3615,6 +3666,7 @@ public final class StudioState: ObservableObject {
         transportTimer = nil
         transportRunning = false
         iqaCountInRemaining = 0
+        cancelPendingAudioWork()
         midi.stopMidiClock()
     }
 
@@ -3839,23 +3891,23 @@ public final class StudioState: ObservableObject {
                     self.audio.triggerDrumLabHat(velocity: min(1.0, hatAccent * dlGain * dlHat))
                 }
             }
-            // v25.0 Subdivision Ornaments
+            // v25.0 Subdivision Ornaments (canceláveis no Stop/Panic)
             if ornament == .ghostKa && kind == .rest {
-                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.5) {
-                    self.audio.triggerDrum(.ka, velocity: 0.36)
+                self.scheduleAudioWork(after: stepDur * 0.5) { [weak self = self] in
+                    self?.audio.triggerDrum(.ka, velocity: 0.36)
                 }
             } else if ornament == .riqqRoll && idx % 2 == 1 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.35) {
-                    self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
-                    self.audio.triggerRiqq(velocity: 0.48)
+                self.scheduleAudioWork(after: stepDur * 0.35) { [weak self = self] in
+                    self?.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
+                    self?.audio.triggerRiqq(velocity: 0.48)
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.68) {
-                    self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
-                    self.audio.triggerRiqq(velocity: 0.58)
+                self.scheduleAudioWork(after: stepDur * 0.68) { [weak self = self] in
+                    self?.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
+                    self?.audio.triggerRiqq(velocity: 0.58)
                 }
             } else if ornament == .doubleTak && kind == .tak {
-                DispatchQueue.main.asyncAfter(deadline: .now() + stepDur * 0.45) {
-                    self.audio.triggerDrum(.tak, velocity: 0.62)
+                self.scheduleAudioWork(after: stepDur * 0.45) { [weak self = self] in
+                    self?.audio.triggerDrum(.tak, velocity: 0.62)
                 }
             }
             let playRiqq = (self.iqaPolyrhythmLayer == 1)
@@ -4099,6 +4151,7 @@ public final class StudioState: ObservableObject {
     public func panicStopAll() {
         repertoirePlaying = false
         previewTask?.cancel()
+        cancelPendingAudioWork()
         playingPhraseId = nil
         activePhraseStepIndex = -1
         activeStaffPitchQ = nil
@@ -4309,6 +4362,8 @@ public final class StudioState: ObservableObject {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? Int, size <= 10_485_760,
            let data = try? Data(contentsOf: url),
            let doc = try? SayrProjectCodec.decode(data) {
             maqamId = doc.maqamId
@@ -4933,5 +4988,202 @@ public final class StudioState: ObservableObject {
         iqaDrumMixMode = mode
         drumLabCoupled = (mode == .both || mode == .drumLabOnly)
         persistPrefs()
+    }
+
+    // MARK: - Cancelamento Atômico de Ornamentos & Arpejos
+
+    public func scheduleAudioWork(after delay: TimeInterval, _ action: @escaping () -> Void) {
+        let item = DispatchWorkItem(block: action)
+        pendingAudioWorkItems.append(item)
+        if pendingAudioWorkItems.count > 64 {
+            pendingAudioWorkItems.removeFirst(pendingAudioWorkItems.count - 64)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.0, delay), execute: item)
+    }
+
+    public func cancelPendingAudioWork() {
+        for item in pendingAudioWorkItems { item.cancel() }
+        pendingAudioWorkItems.removeAll()
+    }
+
+    // MARK: - Undo / Redo Melódico (Oud, FretLab, MicroLab, Melograph)
+
+    private func currentMelodicSnapshot() -> MelodicEditSnapshot {
+        MelodicEditSnapshot(
+            maqamId: maqamId,
+            rootQ: rootQ,
+            temperament: temperament,
+            oudTuningId: oudTuningId,
+            fretTuningId: guitarTuningId,
+            customCentsTable: customCentsTable
+        )
+    }
+
+    public func pushMelodicUndoSnapshot() {
+        let snap = currentMelodicSnapshot()
+        if melodicUndoStack.last == snap { return }
+        melodicUndoStack.append(snap)
+        if melodicUndoStack.count > 40 { melodicUndoStack.removeFirst() }
+        melodicRedoStack.removeAll()
+        canUndoMelodic = !melodicUndoStack.isEmpty
+        canRedoMelodic = false
+    }
+
+    public func undoMelodicEdit() {
+        guard let prev = melodicUndoStack.popLast() else { return }
+        melodicRedoStack.append(currentMelodicSnapshot())
+        applyMelodicSnapshot(prev)
+        canUndoMelodic = !melodicUndoStack.isEmpty
+        canRedoMelodic = !melodicRedoStack.isEmpty
+        whisper("Alteração melódica desfeita")
+    }
+
+    public func redoMelodicEdit() {
+        guard let next = melodicRedoStack.popLast() else { return }
+        melodicUndoStack.append(currentMelodicSnapshot())
+        applyMelodicSnapshot(next)
+        canUndoMelodic = !melodicUndoStack.isEmpty
+        canRedoMelodic = !melodicRedoStack.isEmpty
+        whisper("Alteração melódica refeita")
+    }
+
+    private func applyMelodicSnapshot(_ snap: MelodicEditSnapshot) {
+        maqamId = snap.maqamId
+        rootQ = snap.rootQ
+        temperament = snap.temperament
+        oudTuningId = snap.oudTuningId
+        guitarTuningId = snap.fretTuningId
+        customCentsTable = snap.customCentsTable
+        persistPrefs()
+    }
+
+    // MARK: - Exportação WAV Offline (Estúdios Melódicos via SayrDSPKernel C++20)
+
+    public static func renderScaleWAVData(frequenciesHz: [Double], sampleRate: Double = 48000.0, timbreId: Int32 = 0) -> Data {
+        guard let k = sayr_dsp_create(sampleRate) else { return Data() }
+        defer { sayr_dsp_destroy(k) }
+        sayr_dsp_set_acoustic_model(k, timbreId, 0.42, 0.24, 0.55)
+        let noteFrames = Int(sampleRate * 0.48)
+        let tailFrames = Int(sampleRate * 1.10)
+        let totalFrames = max(1, frequenciesHz.count * noteFrames + tailFrames)
+        var outL = [Float](repeating: 0, count: totalFrames)
+        var outR = [Float](repeating: 0, count: totalFrames)
+        let blockSize = 512
+        var cursor = 0
+        var nextNoteIdx = 0
+        while cursor < totalFrames {
+            if nextNoteIdx < frequenciesHz.count && cursor >= nextNoteIdx * noteFrames {
+                sayr_dsp_enqueue_pluck(k, frequenciesHz[nextNoteIdx], 0.88)
+                nextNoteIdx += 1
+            }
+            let n = min(blockSize, totalFrames - cursor)
+            outL.withUnsafeMutableBufferPointer { lBuf in
+                outR.withUnsafeMutableBufferPointer { rBuf in
+                    if let lBase = lBuf.baseAddress, let rBase = rBuf.baseAddress {
+                        sayr_dsp_render(k, lBase.advanced(by: cursor), rBase.advanced(by: cursor), Int32(n))
+                    }
+                }
+            }
+            cursor += n
+        }
+        // Encode 16-bit Stereo PCM WAV
+        let numChannels: UInt16 = 2
+        let bitsPerSample: UInt16 = 16
+        let byteRate: UInt32 = UInt32(sampleRate) * UInt32(numChannels) * UInt32(bitsPerSample / 8)
+        let blockAlign: UInt16 = numChannels * (bitsPerSample / 8)
+        let dataBytes: UInt32 = UInt32(totalFrames) * UInt32(blockAlign)
+        var wav = Data()
+        wav.reserveCapacity(44 + Int(dataBytes))
+        func appendLE<T: FixedWidthInteger>(_ v: T) { var le = v.littleEndian; withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) } }
+        wav.append(contentsOf: "RIFF".utf8)
+        appendLE(UInt32(36 + dataBytes))
+        wav.append(contentsOf: "WAVEfmt ".utf8)
+        appendLE(UInt32(16))
+        appendLE(UInt16(1))
+        appendLE(numChannels)
+        appendLE(UInt32(sampleRate))
+        appendLE(byteRate)
+        appendLE(blockAlign)
+        appendLE(bitsPerSample)
+        wav.append(contentsOf: "data".utf8)
+        appendLE(dataBytes)
+        for i in 0..<totalFrames {
+            let sL = Int16(max(-1.0, min(1.0, outL[i])) * 32767.0)
+            let sR = Int16(max(-1.0, min(1.0, outR[i])) * 32767.0)
+            appendLE(sL)
+            appendLE(sR)
+        }
+        return wav
+    }
+
+    public func exportActiveScaleWAV() {
+        let steps = activeEntity.steps24.isEmpty ? [0, 4, 8, 10, 14, 18, 22, 24] : activeEntity.steps24 + [24]
+        let freqs = steps.map { relQ -> Double in
+            let absQ = 120 + rootQ + relQ
+            let cents = temperament.centsOffset(forRelativeQ: relQ)
+            return MicrotonalTheory.frequencyHz(forQuarterTone: Double(absQ), a4Hz: a4Hz) * pow(2.0, cents / 1200.0)
+        }
+        let modelIdx = Int32(AcousticTimbre.allCases.firstIndex(of: acousticTimbre) ?? 0)
+        let wav = Self.renderScaleWAVData(frequenciesHz: freqs, sampleRate: 48000.0, timbreId: modelIdx)
+        guard !wav.isEmpty else { whisper("Falha ao renderizar WAV offline"); return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Sayr-\(currentMaqam.id)-\(currentRoot.label.lowercased()).wav"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try wav.write(to: url, options: .atomic)
+                whisper("Áudio WAV offline salvo: \(url.lastPathComponent)")
+            } catch {
+                whisper("Erro ao salvar WAV: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    // MARK: - Relatório de Campo da Sessão (Field Report PDF)
+
+    @MainActor
+    public func exportSessionFieldReportPDF() {
+        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let pdfCtx = CGContext(consumer: consumer, mediaBox: nil, nil) else { return }
+        var box = pageRect
+        pdfCtx.beginPage(mediaBox: &box)
+        let nsCtx = NSGraphicsContext(cgContext: pdfCtx, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = nsCtx
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 20), .foregroundColor: NSColor.black]
+        let headingAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.darkGray]
+        let bodyAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.black]
+        let monoAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .medium), .foregroundColor: NSColor.darkGray]
+        NSString(string: "Sayr Studio — Relatório de Campo (Field Report)").draw(at: CGPoint(x: 44, y: 730), withAttributes: titleAttrs)
+        NSString(string: "Modalidade: \(activeEntity.title) · Tônica: \(currentRoot.label) · Temperamento: \(temperament.rawValue) · A4 = \(Int(a4Hz)) Hz").draw(at: CGPoint(x: 44, y: 704), withAttributes: monoAttrs)
+        NSString(string: "Ciclo Rítmico: \(currentIqa.name) (\(currentIqa.meterLabel)) · \(bpm) BPM · Kit: \(percussionKit.label)").draw(at: CGPoint(x: 44, y: 686), withAttributes: monoAttrs)
+        NSString(string: "1. Métricas Consolidadas de Prática").draw(at: CGPoint(x: 44, y: 648), withAttributes: headingAttrs)
+        let completedLessons = analytics.lessonProgress.values.filter { $0.completed }.count
+        let avgCents = analytics.intonationSessions.isEmpty ? 0.0 : (analytics.intonationSessions.map(\.avgAbsCents).reduce(0, +) / Double(analytics.intonationSessions.count))
+        let avgRhythm = analytics.rhythmSessions.isEmpty ? 0.0 : (analytics.rhythmSessions.map(\.avgErrorMs).reduce(0, +) / Double(analytics.rhythmSessions.count))
+        NSString(string: "• Lições concluídas no currículo: \(completedLessons)").draw(at: CGPoint(x: 54, y: 624), withAttributes: bodyAttrs)
+        NSString(string: "• Sessões de entonação (Melograph): \(analytics.intonationSessions.count) · Desvio médio: \(String(format: "%.1f", avgCents)) cents").draw(at: CGPoint(x: 54, y: 604), withAttributes: bodyAttrs)
+        NSString(string: "• Sessões de pulso (Iqa' Studio): \(analytics.rhythmSessions.count) · Desvio médio: \(String(format: "%.1f", avgRhythm)) ms").draw(at: CGPoint(x: 54, y: 584), withAttributes: bodyAttrs)
+        NSString(string: "2. Recomendações Pedagógicas").draw(at: CGPoint(x: 44, y: 544), withAttributes: headingAttrs)
+        let rec1 = avgCents > 12.0 ? "• Pratique os quartos de tom com Drone 3:2 ativo e Melograph em Tela Dividida." : "• Entonação estável: avance para modulações de Jins no Radar de Modulação."
+        let rec2 = avgRhythm > 18.0 ? "• Reduza o andamento em 10 BPM e pratique na Pauta Rítmica com Auto-BPM progressivo." : "• Pulso consistente: experimente ativar o Anel 2 (polirritmia) ou o motor híbrido DrumLab."
+        NSString(string: rec1).draw(at: CGPoint(x: 54, y: 520), withAttributes: bodyAttrs)
+        NSString(string: rec2).draw(at: CGPoint(x: 54, y: 500), withAttributes: bodyAttrs)
+        NSGraphicsContext.restoreGraphicsState()
+        pdfCtx.endPage()
+        pdfCtx.closePDF()
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Sayr-Field-Report-\(currentMaqam.id).pdf"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try (data as Data).write(to: url, options: .atomic)
+                whisper("Relatório de Campo salvo: \(url.lastPathComponent)")
+            } catch {
+                whisper("Erro ao salvar Relatório de Campo: \(error.localizedDescription)")
+            }
+        }
     }
 }

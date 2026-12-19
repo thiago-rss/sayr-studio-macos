@@ -431,7 +431,9 @@ public final class StudyAnalyticsStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = attrs[.size] as? Int, size <= 10_485_760,
+              let data = try? Data(contentsOf: fileURL),
               let payload = try? JSONDecoder().decode(AnalyticsPayload.self, from: data) else {
             return
         }

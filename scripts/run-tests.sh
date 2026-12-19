@@ -673,8 +673,13 @@ for sc in [4, 6, 7, 8, 12] {
     let pk = LuthierTensionEngine.defaultPack(forStringCount: sc)
     expect(!pk.gauges.isEmpty, "LuthierTensionEngine.defaultPack must never fail for \(sc) strings")
 }
+// 17. OSC UDP Security Validation QA (oversize, missing slash, NaN/Inf filtering)
+let oversizeOsc = Data(repeating: 0x2F, count: 5000)
+expect(SayrOSCBridge.validateIncomingPacket(oversizeOsc) == nil, "SayrOSCBridge must reject datagrams > 4096 bytes")
+let badPrefixOsc = Data("no_slash\0\0\0\0,\0\0\0".utf8)
+expect(SayrOSCBridge.validateIncomingPacket(badPrefixOsc) == nil, "SayrOSCBridge must reject addresses not starting with /")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+print("PASS [Swift]: 24-TET math, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \
