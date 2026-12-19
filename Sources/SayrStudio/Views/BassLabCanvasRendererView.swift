@@ -77,7 +77,18 @@ extension BassLabPortalView {
                 endPoint: CGPoint(x: vNutX, y: vCenterY + endHH)
             )
         )
-        ctx.stroke(fb, with: .color(p.brass.opacity(0.42)), lineWidth: 1.2)
+        SayrArtisticFormRenderer.drawArtisticNeckDress(
+            ctx: &ctx,
+            formId: formId,
+            palette: p,
+            nutX: vNutX,
+            endX: vNeckEndX,
+            nutTop: vCenterY - nutHH,
+            nutBot: vCenterY + nutHH,
+            endTop: vCenterY - endHH,
+            endBot: vCenterY + endHH,
+            dir: 1.0
+        )
 
         SayrDreamLuthierPrimitives.drawDreamNeckOverlay(
             ctx: &ctx,

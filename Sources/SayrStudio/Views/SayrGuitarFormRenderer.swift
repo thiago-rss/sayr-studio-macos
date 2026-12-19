@@ -1,13 +1,18 @@
 import Foundation
 import SwiftUI
 
-// MARK: - 16 Differentiated Sculptural Guitar Forms for Sayr FretLab
-// Completely distinct from Oud's pear/rosette silhouettes in SayrArtisticFormRenderer.swift,
-// while sharing the 16 thematic aesthetic families of Sayr Studio.
+// MARK: - 16 Post-Skeuomorphic Dream-Matter Guitar Forms for Sayr FretLab
+// Shares the exact "portals, smoke and mirrors" dream-matter material vocabulary of
+// SayrArtisticFormRenderer (Oud Visualizer) — volumetric ambient aura, levitating translucent
+// etherealWings, dream-silk lacquer currents, counter-phase glass planes, dark-crystal voidCutouts,
+// 3-layer luminous energyRibbons, twinkling constellationNodes, and volumetric resonance portals —
+// while establishing a distinct, unmistakable guitar architectural identity:
+// cantilevered asymmetric cutaway wings, waisted negative-space channels, twin magnetic-flux
+// resonance filaments, and open sculptural 6/7/8-string guitar headstock topologies.
 
 public enum SayrGuitarFormRenderer {
 
-    // MARK: - 1. Guitar Headstock Tuner Layout (6 / 7 / 8 Strings)
+    // MARK: - 1. Guitar Open-Headstock Tuner Topologies (6 / 7 / 8 Strings)
 
     public static func evalGuitarTunerUV(
         formId: String,
@@ -17,44 +22,67 @@ public enum SayrGuitarFormRenderer {
         availAxis: CGFloat
     ) -> (u: CGFloat, v: CGFloat, straight: Bool) {
         let count = max(1, total)
+        let half = max(0.5, CGFloat(count - 1) / 2.0)
+        let norm = (CGFloat(slotIndex) - half) / half // -1.0 .. +1.0
+        let distEdge = min(slotIndex, count - 1 - slotIndex)
+        let edgeRatio = half > 0 ? CGFloat(distEdge) / half : 0.0
         let opt = SayrArtisticFormCatalog.option(for: formId)
-        let topHalf = (count + 1) / 2
 
         switch opt.id {
-        case "arabesque", "artnouveau", "ukiyoe", "vanguarda", "bauhaus", "kufic":
-            // 6/7/8-in-line or reverse-inline sculptural guitar headstock
-            let reverse = (opt.id == "vanguarda" || opt.id == "kufic")
+        case "vanguarda", "bauhaus", "ukiyoe":
+            // Swept cantilevered 6/7/8-in-line diagonal harp cascade
             let frac = CGFloat(slotIndex) / CGFloat(max(1, count - 1))
-            let t = reverse ? (1.0 - frac) : frac
-            let u = availAxis * (0.28 + 0.68 * t)
-            let sweep: CGFloat = (opt.id == "ukiyoe" || opt.id == "artnouveau") ? sin(frac * .pi) * 10.0 : 0.0
-            let v = openRel * 1.12 - sweep
-            return (u, v, true)
+            let tDiag = opt.id == "bauhaus" ? (1.0 - frac) : frac
+            return (availAxis * (0.28 + 0.66 * (1.0 - tDiag)), openRel * 1.08, true)
 
-        case "artdeco", "egyptian", "khatam":
-            // Aggressive swept 4+2 / 5+2 / 5+3 modern-offset headstock
+        case "kufic":
+            // Reverse-stepped monolithic orthogonal cascade
+            let halfCount = CGFloat(count) * 0.5
+            let step: CGFloat = CGFloat(slotIndex) < halfCount
+                ? (0.34 + (CGFloat(slotIndex) / max(1.0, half)) * 0.52)
+                : (0.88 - ((CGFloat(slotIndex) - half) / max(1.0, half)) * 0.52)
+            return (availAxis * max(0.30, min(0.94, step)), openRel * 1.12, true)
+
+        case "artdeco", "egyptian":
+            // Asymmetric 4+2 / 5+2 swept streamline blade
             let topCount = max(3, count - 2)
             if slotIndex < topCount {
                 let frac = CGFloat(slotIndex) / CGFloat(max(1, topCount - 1))
-                let u = availAxis * (0.30 + 0.64 * frac)
-                let v = openRel * 1.24 - 6.0
-                return (u, v, true)
+                return (availAxis * (0.30 + 0.64 * frac), openRel * 1.22, false)
             } else {
                 let bIdx = slotIndex - topCount
-                let u = availAxis * (0.36 + 0.42 * CGFloat(bIdx))
-                let v = openRel * 1.24 + 8.0
-                return (u, v, true)
+                return (availAxis * (0.42 + 0.36 * CGFloat(bIdx)), openRel * 1.26, false)
             }
 
+        case "arabesque":
+            // Orbital crescent sweep
+            return (availAxis * (0.58 + 0.24 * sin(norm * 1.48) + 0.12 * abs(norm)), openRel * 1.20, false)
+
+        case "artnouveau", "baroque":
+            // Whiplash S-spiral open scroll
+            return (availAxis * (0.60 - 0.26 * sin(norm * .pi * 0.85) - 0.06 * norm), openRel * 1.18, false)
+
+        case "safavid":
+            // Ogival pointed crown 3+3 / 4+3 / 4+4
+            return (availAxis * (0.42 + 0.48 * (1.0 - pow(abs(norm), 1.45))), openRel * 1.20, false)
+
+        case "khatam":
+            // Faceted crystalline staggered chevron
+            let zig: CGFloat = (slotIndex % 2 == 0) ? 0.10 : -0.06
+            return (availAxis * min(0.94, max(0.32, (0.86 - edgeRatio * 0.42) + zig)), openRel * 1.22, false)
+
+        case "zellij":
+            // Open geometric star-arch
+            return (availAxis * (0.38 + 0.52 * pow(abs(norm), 1.15)), openRel * 1.24, false)
+
+        case "tezhip":
+            // Botanical tulip petal crown
+            let petal: CGFloat = edgeRatio < 0.35 ? 0.88 : (edgeRatio < 0.70 ? 0.54 : 0.78)
+            return (availAxis * petal, openRel * 1.20, false)
+
         default:
-            // Classic carved 3+3 / 4+3 / 4+4 symmetrical guitar headstock
-            let isTop = slotIndex < topHalf
-            let rank = isTop ? slotIndex : (count - 1 - slotIndex)
-            let perSide = max(1, isTop ? topHalf : (count - topHalf))
-            let frac = perSide > 1 ? CGFloat(rank) / CGFloat(perSide - 1) : 0.5
-            let u = availAxis * (0.32 + 0.60 * frac)
-            let v = openRel * 1.26
-            return (u, v, false)
+            // Open chevron / lyre-wing (iznik, mesopotamia, african)
+            return (availAxis * (0.88 - edgeRatio * 0.48), openRel * 1.24, false)
         }
     }
 
@@ -70,15 +98,15 @@ public enum SayrGuitarFormRenderer {
             let openRel = stringNutYs[i] - head.centerPerp
             let uv = evalGuitarTunerUV(formId: formId, slotIndex: i, total: total, openRel: openRel, availAxis: head.availAxis)
             let nodePt = head.pt(uv.u, uv.v)
-            let anchorU = max(8.0, uv.u - nodeRadius * 0.72)
-            let anchorV = openRel + (uv.v - openRel) * 0.84
+            let anchorU = max(8.0, uv.u - nodeRadius * 0.76)
+            let anchorV = openRel + (uv.v - openRel) * (uv.straight ? 0.88 : 0.86)
             let anchorPt = head.pt(anchorU, anchorV)
             result.append(SculpturalCourseNode(slotIndex: i, nodeCenter: nodePt, anchorPoint: anchorPt, u: uv.u, v: uv.v, straight: uv.straight))
         }
         return result
     }
 
-    // MARK: - 2. 16 Sculptural Guitar Headstocks
+    // MARK: - 2. 16 Open-Air Sculptural Guitar Headstocks (Post-Skeuomorphic Negative Space)
 
     public static func drawGuitarHeadstock(
         ctx: inout GraphicsContext,
@@ -95,158 +123,211 @@ public enum SayrGuitarFormRenderer {
         let A = head.availAxis
         let H = head.nutHalfW
         let accent = luth.rosetteRing
-        let inlay = luth.inlayStripe
+        let eye = luth.inlayStripe
         let collar = luth.pegCollar
         let pt: (CGFloat, CGFloat) -> CGPoint = { head.pt($0, $1) }
 
-        var plate = Path()
-        var ornamentLines: [(Path, Color, CGFloat)] = []
+        var mainD = Path()
+        var fillOpacity: Double = 0.68
+        var extraFills: [(Path, Color, Double)] = []
+        var accentLayers: [(Path, Color, Double, Bool)] = []
+        var extraCircles: [(CGPoint, CGFloat, Color?, Color?, Double)] = []
 
         switch opt.id {
-        case "arabesque":
-            // Swept 6-in-line orbital crescent guitar headstock
-            plate.move(to: pt(0, -H * 0.92))
-            plate.addCurve(to: pt(A * 1.04, -H * 1.18), control1: pt(A * 0.42, -H * 1.06), control2: pt(A * 0.78, -H * 1.28))
-            plate.addQuadCurve(to: pt(A * 0.96, H * 0.56), control: pt(A * 1.14, -H * 0.24))
-            plate.addCurve(to: pt(0, H * 0.92), control1: pt(A * 0.56, H * 0.88), control2: pt(A * 0.28, H * 0.76))
-            plate.closeSubpath()
-            var arc = Path()
-            arc.move(to: pt(A * 0.22, -H * 0.86))
-            arc.addQuadCurve(to: pt(A * 0.88, H * 0.36), control: pt(A * 0.76, -H * 0.48))
-            ornamentLines.append((arc, accent.opacity(0.66), 1.1))
+        case "vanguarda":
+            // Cantilevered Neoconcrete twin suspended guitar blades
+            mainD.move(to: pt(-2, -H * 0.90))
+            mainD.addLine(to: pt(A * 1.02, -H * 1.16))
+            mainD.addQuadCurve(to: pt(A * 0.34, H * 1.10), control: pt(A * 0.70, -H * 0.08))
+            mainD.addLine(to: pt(-2, H * 0.88))
+            mainD.addQuadCurve(to: pt(-2, -H * 0.90), control: pt(A * 0.24, 0))
+            mainD.closeSubpath()
+            fillOpacity = 0.56
+            var planeB = Path()
+            planeB.move(to: pt(A * 0.16, -H * 1.06)); planeB.addLine(to: pt(A * 0.96, -H * 0.82))
+            planeB.addLine(to: pt(A * 0.56, H * 0.96)); planeB.addLine(to: pt(A * 0.10, H * 0.42)); planeB.closeSubpath()
+            extraFills.append((planeB, eye.opacity(0.24), 0.54))
+            accentLayers.append((planeB, accent.opacity(0.58), 0.95, false))
+            var beam = Path()
+            beam.move(to: pt(A * 1.00, -H * 1.18)); beam.addLine(to: pt(A * 0.30, H * 1.16))
+            accentLayers.append((beam, collar.opacity(0.92), 2.0, false))
 
         case "artdeco":
-            // Streamline stepped Art Deco blade headstock
-            plate.move(to: pt(0, -H * 0.90))
-            plate.addLine(to: pt(A * 0.72, -H * 1.22))
-            plate.addLine(to: pt(A * 1.06, -H * 0.82))
-            plate.addLine(to: pt(A * 0.94, 0))
-            plate.addLine(to: pt(A * 1.02, H * 0.76))
-            plate.addLine(to: pt(A * 0.48, H * 1.12))
-            plate.addLine(to: pt(0, H * 0.90))
-            plate.closeSubpath()
-            for off: CGFloat in [0.22, 0.42] {
+            // Asymmetric Streamline 4+2 cantilevered blade with speed-chevrons
+            mainD.move(to: pt(A * 0.10, -H * 0.90))
+            mainD.addLine(to: pt(A * 1.04, -H * 1.24))
+            mainD.addLine(to: pt(A * 0.82, -H * 0.24))
+            mainD.addLine(to: pt(A * 0.36, 0))
+            mainD.addLine(to: pt(A * 0.88, H * 1.14))
+            mainD.addLine(to: pt(A * 0.58, H * 1.14))
+            mainD.addLine(to: pt(A * 0.14, H * 0.18))
+            mainD.addLine(to: pt(A * 0.14, -H * 0.18))
+            mainD.addLine(to: pt(A * 0.68, -H * 1.06))
+            mainD.closeSubpath()
+            fillOpacity = 0.72
+            for off: CGFloat in [0.14, 0.26] {
                 var chev = Path()
-                chev.move(to: pt(A * off, -H * 0.72))
-                chev.addLine(to: pt(A * (off + 0.38), 0))
-                chev.addLine(to: pt(A * off, H * 0.72))
-                ornamentLines.append((chev, accent.opacity(0.62), 1.0))
+                chev.move(to: pt(A * (0.96 - off), -H * 1.12))
+                chev.addLine(to: pt(A * (0.34 - off * 0.45), 0))
+                chev.addLine(to: pt(A * (0.82 - off), H * 1.06))
+                accentLayers.append((chev, accent.opacity(0.64), 1.05, false))
             }
 
         case "egyptian":
-            // Winged Solar-Blade Explorer-inspired guitar headstock
-            plate.move(to: pt(0, -H * 0.86))
-            plate.addLine(to: pt(A * 1.08, -H * 1.26))
-            plate.addLine(to: pt(A * 0.86, -H * 0.14))
-            plate.addLine(to: pt(A * 1.04, H * 0.86))
-            plate.addLine(to: pt(A * 0.42, H * 1.10))
-            plate.addLine(to: pt(0, H * 0.86))
-            plate.closeSubpath()
-            var ray = Path()
-            ray.move(to: pt(A * 0.16, 0)); ray.addLine(to: pt(A * 0.92, -H * 0.82))
-            ornamentLines.append((ray, inlay.opacity(0.65), 1.15))
+            // Winged Solar-Blade asymmetrical guitar crest
+            mainD.move(to: pt(A * 1.04, -H * 1.24))
+            mainD.addCurve(to: pt(A * 0.88, H * 1.16), control1: pt(A * 0.56, -H * 0.72), control2: pt(A * 0.52, H * 0.68))
+            mainD.addCurve(to: pt(A * 0.22, 0), control1: pt(A * 0.68, H * 1.18), control2: pt(A * 0.22, H * 0.64))
+            mainD.addCurve(to: pt(A * 1.04, -H * 1.24), control1: pt(A * 0.22, -H * 0.64), control2: pt(A * 0.78, -H * 1.26))
+            mainD.closeSubpath()
+            fillOpacity = 0.66
+            var arc = Path()
+            arc.move(to: pt(A * 0.88, -H * 1.10)); arc.addQuadCurve(to: pt(A * 0.76, H * 1.04), control: pt(A * 0.34, 0))
+            accentLayers.append((arc, accent.opacity(0.62), 1.05, false))
+            extraCircles.append((pt(A * 0.82, -H * 0.08), 9.5, accent.opacity(0.26), eye, 1.1))
 
         case "khatam":
-            // Faceted Stealth / Diamond-Bevel headstock
-            plate.move(to: pt(0, -H * 0.88))
-            plate.addLine(to: pt(A * 0.56, -H * 1.26))
-            plate.addLine(to: pt(A * 1.08, -H * 0.46))
-            plate.addLine(to: pt(A * 0.88, H * 0.88))
-            plate.addLine(to: pt(A * 0.36, H * 1.14))
-            plate.addLine(to: pt(0, H * 0.88))
-            plate.closeSubpath()
-            var spine = Path()
-            spine.move(to: pt(A * 0.12, 0)); spine.addLine(to: pt(A * 0.98, -H * 0.24))
-            ornamentLines.append((spine, inlay.opacity(0.70), 1.2))
+            // Faceted open diamond-lattice guitar headstock
+            mainD.move(to: pt(A * 0.14, -H * 0.92))
+            mainD.addLine(to: pt(A * 0.64, -H * 1.22))
+            mainD.addLine(to: pt(A * 1.04, -H * 0.48))
+            mainD.addLine(to: pt(A * 0.80, 0))
+            mainD.addLine(to: pt(A * 1.00, H * 0.54))
+            mainD.addLine(to: pt(A * 0.60, H * 1.20))
+            mainD.addLine(to: pt(A * 0.14, H * 0.92))
+            mainD.addLine(to: pt(A * 0.44, H * 0.44))
+            mainD.addLine(to: pt(A * 0.30, 0))
+            mainD.addLine(to: pt(A * 0.44, -H * 0.44))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var dPath = Path()
+            dPath.move(to: pt(A * 0.52, -H * 0.86)); dPath.addLine(to: pt(A * 0.80, 0)); dPath.addLine(to: pt(A * 0.52, H * 0.86)); dPath.addLine(to: pt(A * 0.38, 0)); dPath.closeSubpath()
+            accentLayers.append((dPath, eye.opacity(0.76), 1.2, false))
 
-        case "vanguarda", "kufic":
-            // Architectural reverse-angled monolith guitar headstock
-            plate.move(to: pt(0, -H * 0.94))
-            plate.addLine(to: pt(A * 0.52, -H * 1.14))
-            plate.addLine(to: pt(A * 1.04, -H * 0.92))
-            plate.addLine(to: pt(A * 1.04, H * 1.08))
-            plate.addLine(to: pt(A * 0.38, H * 1.08))
-            plate.addLine(to: pt(0, H * 0.94))
-            plate.closeSubpath()
-            var bar = Path()
-            bar.move(to: pt(A * 0.16, -H * 0.72)); bar.addLine(to: pt(A * 0.90, H * 0.78))
-            ornamentLines.append((bar, accent.opacity(0.75), 1.4))
+        case "ukiyoe":
+            // Swept Sumi-e ink-wave cantilevered blade + gold Kintsugi vein
+            mainD.move(to: pt(A * 1.04, -H * 1.18))
+            mainD.addCurve(to: pt(A * 0.32, H * 1.12), control1: pt(A * 0.88, -H * 0.34), control2: pt(A * 0.64, H * 0.40))
+            mainD.addCurve(to: pt(A * 0.74, -H * 0.44), control1: pt(A * 0.16, H * 1.00), control2: pt(A * 0.44, H * 0.28))
+            mainD.addCurve(to: pt(A * 1.04, -H * 1.18), control1: pt(A * 0.86, -H * 0.76), control2: pt(A * 0.84, -H * 1.06))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var goldLine = Path()
+            goldLine.move(to: pt(A * 1.00, -H * 1.18))
+            goldLine.addCurve(to: pt(A * 0.28, H * 1.14), control1: pt(A * 0.76, -H * 0.28), control2: pt(A * 0.60, H * 0.34))
+            accentLayers.append((goldLine, Color(hex: 0xF5C85B, alpha: 0.88), 1.8, false))
 
         case "bauhaus":
-            // Constructivist diagonal wedge guitar headstock
-            plate.move(to: pt(0, -H * 0.92))
-            plate.addLine(to: pt(A * 1.04, -H * 1.20))
-            plate.addLine(to: pt(A * 1.04, H * 0.36))
-            plate.addLine(to: pt(A * 0.42, H * 1.12))
-            plate.addLine(to: pt(0, H * 0.92))
-            plate.closeSubpath()
-            var diag = Path()
-            diag.move(to: pt(A * 0.18, -H * 0.96)); diag.addLine(to: pt(A * 0.92, H * 0.44))
-            ornamentLines.append((diag, inlay.opacity(0.74), 1.3))
+            // Constructivist diagonal cantilever + floating primary circle
+            mainD.move(to: pt(A * 0.28, -H * 1.14))
+            mainD.addLine(to: pt(A * 1.00, H * 1.12))
+            mainD.addLine(to: pt(A * 0.70, H * 1.12))
+            mainD.addLine(to: pt(A * 0.06, -H * 1.14))
+            mainD.closeSubpath()
+            fillOpacity = 0.62
+            extraCircles.append((pt(A * 0.56, -H * 0.22), H * 0.52, nil, accent.opacity(0.68), 1.25))
+            var bLine = Path()
+            bLine.move(to: pt(A * 0.26, -H * 1.16)); bLine.addLine(to: pt(A * 1.00, H * 1.14))
+            accentLayers.append((bLine, eye.opacity(0.75), 1.5, false))
 
-        case "ukiyoe", "artnouveau":
-            // Wave-crest / Whiplash ergonomic 6-in-line headstock
-            plate.move(to: pt(0, -H * 0.92))
-            plate.addCurve(to: pt(A * 1.06, -H * 1.24), control1: pt(A * 0.36, -H * 1.22), control2: pt(A * 0.82, -H * 1.32))
-            plate.addCurve(to: pt(A * 0.78, H * 0.98), control1: pt(A * 1.14, -H * 0.42), control2: pt(A * 1.02, H * 0.44))
-            plate.addQuadCurve(to: pt(0, H * 0.92), control: pt(A * 0.36, H * 1.12))
-            plate.closeSubpath()
-            var seam = Path()
-            seam.move(to: pt(A * 0.12, -H * 0.64))
-            seam.addCurve(to: pt(A * 0.96, H * 0.42), control1: pt(A * 0.48, -H * 0.82), control2: pt(A * 0.68, H * 0.56))
-            ornamentLines.append((seam, opt.id == "ukiyoe" ? Color(hex: 0xF5C85B, alpha: 0.85) : accent.opacity(0.75), 1.5))
+        case "kufic":
+            // Brutalist open orthogonal gantry portal
+            mainD.move(to: pt(A * 0.12, -H * 1.10))
+            mainD.addLine(to: pt(A * 0.96, -H * 1.10)); mainD.addLine(to: pt(A * 0.96, -H * 0.76))
+            mainD.addLine(to: pt(A * 0.40, -H * 0.76)); mainD.addLine(to: pt(A * 0.40, H * 0.76))
+            mainD.addLine(to: pt(A * 0.96, H * 0.76)); mainD.addLine(to: pt(A * 0.96, H * 1.10))
+            mainD.addLine(to: pt(A * 0.12, H * 1.10))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var kLine = Path()
+            kLine.move(to: pt(A * 0.60, -H * 0.54)); kLine.addLine(to: pt(A * 0.86, -H * 0.54))
+            kLine.addLine(to: pt(A * 0.86, H * 0.54)); kLine.addLine(to: pt(A * 0.60, H * 0.54))
+            accentLayers.append((kLine, eye.opacity(0.74), 1.35, false))
 
         case "safavid", "tezhip":
-            // Pointed ogival / tulip-crown symmetrical 3+3 headstock
-            plate.move(to: pt(0, -H * 0.90))
-            plate.addCurve(to: pt(A * 0.82, -H * 1.18), control1: pt(A * 0.28, -H * 1.08), control2: pt(A * 0.58, -H * 1.22))
-            plate.addQuadCurve(to: pt(A * 1.10, 0), control: pt(A * 0.96, -H * 0.46))
-            plate.addQuadCurve(to: pt(A * 0.82, H * 1.18), control: pt(A * 0.96, H * 0.46))
-            plate.addCurve(to: pt(0, H * 0.90), control1: pt(A * 0.58, H * 1.22), control2: pt(A * 0.28, H * 1.08))
-            plate.closeSubpath()
+            // Open ogival / botanical pointed crown
+            mainD.move(to: pt(A * 0.14, -H * 0.92))
+            mainD.addCurve(to: pt(A * 1.06, 0), control1: pt(A * 0.56, -H * 1.24), control2: pt(A * 0.88, -H * 0.58))
+            mainD.addCurve(to: pt(A * 0.14, H * 0.92), control1: pt(A * 0.88, H * 0.58), control2: pt(A * 0.56, H * 1.24))
+            mainD.addCurve(to: pt(A * 0.58, 0), control1: pt(A * 0.44, H * 0.66), control2: pt(A * 0.54, H * 0.24))
+            mainD.addCurve(to: pt(A * 0.14, -H * 0.92), control1: pt(A * 0.54, -H * 0.24), control2: pt(A * 0.44, -H * 0.66))
+            mainD.closeSubpath()
+            fillOpacity = 0.70
             var crest = Path()
-            crest.move(to: pt(A * 0.22, 0)); crest.addLine(to: pt(A * 0.96, 0))
-            ornamentLines.append((crest, accent.opacity(0.72), 1.2))
+            crest.move(to: pt(A * 0.26, -H * 0.74)); crest.addQuadCurve(to: pt(A * 0.94, 0), control: pt(A * 0.80, -H * 0.44))
+            crest.addQuadCurve(to: pt(A * 0.26, H * 0.74), control: pt(A * 0.80, H * 0.44))
+            accentLayers.append((crest, accent.opacity(0.76), 1.25, false))
+
+        case "artnouveau", "baroque":
+            // Swept open whiplash S-scroll ribbon
+            mainD.move(to: pt(A * 0.92, -H * 1.18))
+            mainD.addCurve(to: pt(A * 0.44, H * 1.14), control1: pt(A * 0.32, -H * 0.74), control2: pt(A * 0.96, H * 0.08))
+            mainD.addCurve(to: pt(A * 0.16, -H * 0.72), control1: pt(A * 0.22, H * 1.08), control2: pt(A * 0.70, H * 0.10))
+            mainD.addCurve(to: pt(A * 0.92, -H * 1.18), control1: pt(A * 0.40, -H * 1.14), control2: pt(A * 0.74, -H * 1.22))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var sCurve = Path()
+            sCurve.move(to: pt(A * 0.86, -H * 1.14))
+            sCurve.addCurve(to: pt(A * 0.38, H * 1.14), control1: pt(A * 0.26, -H * 0.68), control2: pt(A * 0.92, H * 0.10))
+            accentLayers.append((sCurve, collar.opacity(0.90), 1.55, false))
+
+        case "arabesque":
+            // Orbital crescent ribbon + concentric meridian rings
+            mainD.move(to: pt(A * 0.86, -H * 1.18))
+            mainD.addCurve(to: pt(A * 0.96, H * 1.16), control1: pt(A * 0.40, -H * 0.62), control2: pt(A * 0.94, H * 0.34))
+            mainD.addCurve(to: pt(A * 0.20, -H * 0.50), control1: pt(A * 0.72, H * 1.20), control2: pt(A * 0.64, H * 0.32))
+            mainD.addCurve(to: pt(A * 0.86, -H * 1.18), control1: pt(A * 0.34, -H * 0.92), control2: pt(A * 0.62, -H * 1.18))
+            mainD.closeSubpath()
+            fillOpacity = 0.66
+            extraCircles.append((pt(A * 0.60, 0), H * 0.84, nil, accent.opacity(0.54), 1.05))
+            extraCircles.append((pt(A * 0.60, 0), H * 0.46, nil, eye.opacity(0.44), 0.85))
 
         default:
-            // Classic carved 3+3 luthier paddle headstock (baroque, iznik, mesopotamia, african, zellij)
-            let notch: CGFloat = (opt.id == "baroque" || opt.id == "mesopotamia") ? 14.0 : 0.0
-            plate.move(to: pt(0, -H * 0.92))
-            plate.addCurve(to: pt(A * 1.02, -H * 1.16), control1: pt(A * 0.34, -H * 1.12), control2: pt(A * 0.72, -H * 1.20))
-            plate.addQuadCurve(to: pt(A * 1.02 - notch, 0), control: pt(A * 1.06, -H * 0.48))
-            plate.addQuadCurve(to: pt(A * 1.02, H * 1.16), control: pt(A * 1.06, H * 0.48))
-            plate.addCurve(to: pt(0, H * 0.92), control1: pt(A * 0.72, H * 1.20), control2: pt(A * 0.34, H * 1.12))
-            plate.closeSubpath()
-            var centerVein = Path()
-            centerVein.move(to: pt(A * 0.14, -H * 0.42))
-            centerVein.addLine(to: pt(A * 0.86, 0))
-            centerVein.addLine(to: pt(A * 0.14, H * 0.42))
-            ornamentLines.append((centerVein, inlay.opacity(0.62), 1.05))
+            // Open sculptural lyre / chevron wings (iznik, mesopotamia, african, zellij)
+            mainD.move(to: pt(A * 0.96, -H * 1.22))
+            mainD.addCurve(to: pt(A * 0.32, 0), control1: pt(A * 0.56, -H * 0.84), control2: pt(A * 0.30, -H * 0.36))
+            mainD.addCurve(to: pt(A * 0.96, H * 1.22), control1: pt(A * 0.30, H * 0.36), control2: pt(A * 0.56, H * 0.84))
+            mainD.addCurve(to: pt(A * 0.16, 0), control1: pt(A * 0.68, H * 1.16), control2: pt(A * 0.16, H * 0.64))
+            mainD.addCurve(to: pt(A * 0.96, -H * 1.22), control1: pt(A * 0.16, -H * 0.64), control2: pt(A * 0.68, -H * 1.16))
+            mainD.closeSubpath()
+            fillOpacity = 0.68
+            var vein = Path()
+            vein.move(to: pt(A * 0.88, -H * 1.10)); vein.addQuadCurve(to: pt(A * 0.88, H * 1.10), control: pt(A * 0.28, 0))
+            accentLayers.append((vein, eye.opacity(0.62), 1.1, opt.id == "african"))
         }
 
-        // Fill sculpted guitar headstock with ebony/veneer sheen
+        // Translucent dream-matter ebony lacquer fill (matches Oud Visualizer refinement)
         ctx.fill(
-            plate,
+            mainD,
             with: .linearGradient(
-                Gradient(colors: [luth.ebonyLight, luth.ebony, luth.ebonyDark]),
-                startPoint: pt(0, -H),
-                endPoint: pt(A, H)
+                Gradient(colors: [
+                    luth.ebonyLight.opacity(0.88 * fillOpacity + 0.10),
+                    luth.ebony.opacity(0.76 * fillOpacity + 0.10),
+                    luth.ebonyDark.opacity(0.64 * fillOpacity + 0.08)
+                ]),
+                startPoint: head.pt(0, -H),
+                endPoint: head.pt(A, H)
             )
         )
-        ctx.stroke(plate, with: .color(accent.opacity(0.80)), lineWidth: 1.35)
+        ctx.stroke(mainD, with: .color(accent.opacity(0.80)), lineWidth: 1.2)
 
-        for (op, oc, ow) in ornamentLines {
-            ctx.stroke(op, with: .color(oc), lineWidth: ow)
+        for (fp, fc, fo) in extraFills {
+            ctx.fill(fp, with: .color(fc.opacity(fo)))
+        }
+        for (ap, ac, aw, dashed) in accentLayers {
+            if dashed {
+                ctx.stroke(ap, with: .color(ac), style: StrokeStyle(lineWidth: aw, dash: [6, 4]))
+            } else {
+                ctx.stroke(ap, with: .color(ac), lineWidth: aw)
+            }
+        }
+        for (cc, cr, cf, cs, lw) in extraCircles {
+            let rect = CGRect(x: cc.x - cr, y: cc.y - cr, width: cr * 2, height: cr * 2)
+            if let cf { ctx.fill(Path(ellipseIn: rect), with: .color(cf)) }
+            if let cs { ctx.stroke(Path(ellipseIn: rect), with: .color(cs), lineWidth: lw) }
         }
 
-        // Truss-rod cover bell right behind nut (authentic guitar detail)
-        var truss = Path()
-        truss.move(to: pt(4, -10)); truss.addQuadCurve(to: pt(26, 0), control: pt(18, -11))
-        truss.addQuadCurve(to: pt(4, 10), control: pt(18, 11)); truss.closeSubpath()
-        ctx.fill(truss, with: .color(Color.black.opacity(0.55)))
-        ctx.stroke(truss, with: .color(accent.opacity(0.55)), lineWidth: 0.8)
-
-        // Compute tuner positions and draw guitar strings + tuning machines
+        // Converging guitar strings + capstan anchors + 16 sculpted tuning jewels
         let nodes = computeGuitarTuners(formId: opt.id, head: head, stringNutYs: stringNutYs, nodeRadius: nodeRadius)
         let courses = stringNutYs.count
 
@@ -254,22 +335,30 @@ public enum SayrGuitarFormRenderer {
             let isBass = idx >= max(1, courses - 3)
             let sColor = isBass ? luth.bassString : luth.trebleString
             let isHot = idx == activeIndex
+            let startP = stringNutYs[idx]
+            let endP = tuner.anchorPoint.y
 
             var strPath = Path()
-            strPath.move(to: CGPoint(x: head.nutAxis, y: stringNutYs[idx]))
-            strPath.addLine(to: CGPoint(x: head.openAxis, y: stringNutYs[idx]))
-            strPath.addLine(to: tuner.anchorPoint)
+            strPath.move(to: CGPoint(x: head.nutAxis, y: startP))
+            strPath.addLine(to: CGPoint(x: head.openAxis, y: startP))
+            if tuner.straight {
+                let midAx = (head.openAxis + tuner.anchorPoint.x) * 0.5
+                strPath.addCurve(to: tuner.anchorPoint, control1: CGPoint(x: midAx, y: startP), control2: CGPoint(x: midAx, y: endP))
+            } else {
+                let c1Ax = head.openAxis + head.awayDir * (tuner.u * 0.48)
+                let c2Ax = head.openAxis + head.awayDir * (tuner.u * 0.72)
+                strPath.addCurve(to: tuner.anchorPoint, control1: CGPoint(x: c1Ax, y: startP), control2: CGPoint(x: c2Ax, y: endP))
+            }
             ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.86)), lineWidth: isBass ? 1.45 : 1.0)
 
-            // Chrome/Brass machine-head post
-            var post = Path()
-            post.move(to: tuner.anchorPoint); post.addLine(to: tuner.nodeCenter)
-            ctx.stroke(post, with: .color(collar.opacity(0.82)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            let capR: CGFloat = 3.0
-            ctx.fill(Path(ellipseIn: CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)), with: .color(luth.ebonyDark))
-            ctx.stroke(Path(ellipseIn: CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)), with: .color(accent.opacity(0.85)), lineWidth: 1.1)
+            var conn = Path()
+            conn.move(to: tuner.anchorPoint); conn.addLine(to: tuner.nodeCenter)
+            ctx.stroke(conn, with: .color(collar.opacity(0.78)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            let capR: CGFloat = 2.8
+            let capRect = CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)
+            ctx.fill(Path(ellipseIn: capRect), with: .color(luth.ebonyDark))
+            ctx.stroke(Path(ellipseIn: capRect), with: .color(isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2)), lineWidth: 1.2)
 
-            // Tuning jewel button
             let ordLabel = "\(idx + 1)ª"
             let noteLabel = idx < stringLabels.count ? stringLabels[idx] : ""
             SayrArtisticFormRenderer.drawArtisticTuningNode(
@@ -287,7 +376,9 @@ public enum SayrGuitarFormRenderer {
         return nodes
     }
 
-    // MARK: - 3. 16 Differentiated Sculptural Guitar Bodies (Carved Horns, Pickups, F-Holes & Bridges)
+    // MARK: - 3. 16 Differentiated Dream-Matter Sculptural Guitar Bodies
+    // Distinct from Oud's pear/bowl wings: cantilevered asymmetric cutaway horns, waisted
+    // negative-space channels, floating magnetic-flux resonance blades, and sculptural focal portals.
 
     public static func drawGuitarSoundboard(
         ctx: inout GraphicsContext,
@@ -303,492 +394,691 @@ public enum SayrGuitarFormRenderer {
         let farU = body.farU
         let hE = body.neckHalfEnd
         let W = body.maxHalfPerp
+        let fU = body.rosetteU
         let accent = luth.rosetteRing
         let inlay = luth.inlayStripe
         let pt: (CGFloat, CGFloat) -> CGPoint = { body.pt($0, $1) }
         let breath = 0.5 + 0.5 * sin(time * 0.65)
+        let slowDrift = sin(time * 0.42)
 
-        var silhouette = Path()
-        var carvedBevels: [(Path, Color, CGFloat)] = []
-        var soundHoles: [Path] = []
-        var floatingAccents: [(Path, Color)] = []
-        var pickupStyle: GuitarPickupStyle = .dualHumbucker
+        let sbGrad = Gradient(colors: [luth.soundboard, luth.soundboard, luth.soundboardEdge])
+        let glassBGrad = Gradient(colors: [inlay.opacity(0.36), accent.opacity(0.24), luth.ebony.opacity(0.46)])
+        let nebulaWingGrad = Gradient(colors: [
+            p.accentBlue.opacity(0.24 + pulseEnergy * 0.14),
+            accent.opacity(0.22 + pulseEnergy * 0.12),
+            inlay.opacity(0.14),
+            Color.clear
+        ])
+
+        var primaryD = Path()
+        var primaryOpacity: Double = 0.88
+        var planes: [(Path, Bool, Color?)] = []
+        var etherealWings: [(Path, Color)] = []
+        var voidCutouts: [(Path, Color)] = []
+        var energyRibbons: [(Path, Color, Double)] = []
+        var lines: [(Path, Color, Double, Bool)] = []
+        var extraCircles: [(CGPoint, CGFloat, Color, Double, Bool)] = []
+        var constellationNodes: [(CGPoint, CGFloat, Color)] = []
 
         switch opt.id {
         case "arabesque":
-            // Semi-Hollow Double-Cutaway Orbital Guitar
-            silhouette = makeDoubleCutGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperHornReach: 34, lowerHornReach: 22, waistPinch: 0.74)
-            pickupStyle = .dualHumbucker
-            soundHoles = makeSymmetricCrescentSlits(pt: pt, farU: farU, W: W)
-            var orbit = Path()
-            orbit.addArc(center: pt(body.rosetteU, 0), radius: W * 0.68, startAngle: .degrees(-120), endAngle: .degrees(120), clockwise: false)
-            carvedBevels.append((orbit, accent.opacity(0.52), 1.15))
+            // Deconstructed Double-Cutaway Orbital Wings: cantilevered asymmetric horns + waisted astrolabe channel
+            primaryD.move(to: pt(-24, -W * 0.84))
+            primaryD.addCurve(to: pt(farU * 1.06, -W * 0.48), control1: pt(22, -W * 1.24), control2: pt(farU * 0.72, -W * 1.16))
+            primaryD.addCurve(to: pt(26, -W * 0.54), control1: pt(farU * 0.82, -W * 0.54), control2: pt(farU * 0.46, -W * 0.68))
+            primaryD.addCurve(to: pt(-24, -W * 0.84), control1: pt(4, -W * 0.52), control2: pt(-10, -W * 0.68))
+            primaryD.closeSubpath()
+            var lowerHorn = Path()
+            lowerHorn.move(to: pt(-12, W * 0.78))
+            lowerHorn.addCurve(to: pt(farU * 1.06, W * 0.52), control1: pt(34, W * 1.18), control2: pt(farU * 0.78, W * 1.14))
+            lowerHorn.addCurve(to: pt(28, W * 0.48), control1: pt(farU * 0.80, W * 0.58), control2: pt(farU * 0.50, W * 0.66))
+            lowerHorn.addCurve(to: pt(-12, W * 0.78), control1: pt(10, W * 0.48), control2: pt(-2, W * 0.64))
+            lowerHorn.closeSubpath()
+            planes.append((lowerHorn, false, accent))
+            var upperHaloWing = Path()
+            upperHaloWing.move(to: pt(-14, -W * 1.06))
+            upperHaloWing.addCurve(to: pt(farU * 1.10, -W * 0.76), control1: pt(48, -W * 1.34), control2: pt(farU * 0.88, -W * 1.18))
+            upperHaloWing.addCurve(to: pt(-14, -W * 1.06), control1: pt(farU * 0.84, -W * 0.96), control2: pt(38, -W * 1.12))
+            upperHaloWing.closeSubpath()
+            etherealWings.append((upperHaloWing, inlay))
+            var fluxArc = Path()
+            fluxArc.move(to: pt(12, -W * 0.74)); fluxArc.addCurve(to: pt(farU * 0.98, W * 0.76), control1: pt(fU + 26, -W * 0.28), control2: pt(fU - 24, W * 0.34))
+            energyRibbons.append((fluxArc, accent, 1.3))
+            extraCircles.append((pt(fU, 0), W * 0.72, accent.opacity(0.50), 1.05, true))
+            constellationNodes.append((pt(-24, -W * 0.84), 3.4, accent))
+            constellationNodes.append((pt(farU * 1.06, W * 0.52), 3.2, inlay))
 
         case "iznik":
-            // Botanical Archtop Cutaway with Saz-leaf F-holes
-            silhouette = makeSingleCutArchtopPath(pt: pt, farU: farU, hE: hE, W: W, hornReach: 28, upperBout: 0.96, lowerBout: 1.06)
-            pickupStyle = .floatingJazz
-            soundHoles = makeSazLeafFHoles(pt: pt, farU: farU, W: W)
-            var vine = Path()
-            vine.move(to: pt(12, -W * 0.72)); vine.addCurve(to: pt(farU * 0.92, -W * 0.54), control1: pt(farU * 0.42, -W * 0.98), control2: pt(farU * 0.76, -W * 0.84))
-            carvedBevels.append((vine, p.accentBlue.opacity(0.68), 1.3))
+            // Cantilevered Archtop Saz-Wing Cutaway: sweeping upper botanical shoulder + open lower Florentine blade
+            primaryD.move(to: pt(-8, -W * 0.74))
+            primaryD.addCurve(to: pt(farU * 1.08, -W * 0.52), control1: pt(28, -W * 1.24), control2: pt(farU * 0.76, -W * 1.16))
+            primaryD.addCurve(to: pt(14, -W * 0.42), control1: pt(farU * 0.78, -W * 0.58), control2: pt(48, -W * 0.52))
+            primaryD.closeSubpath()
+            var florCut = Path()
+            florCut.move(to: pt(-18, W * 0.82))
+            florCut.addCurve(to: pt(farU * 1.06, W * 0.48), control1: pt(24, W * 1.22), control2: pt(farU * 0.80, W * 1.12))
+            florCut.addCurve(to: pt(22, W * 0.52), control1: pt(farU * 0.74, W * 0.62), control2: pt(48, W * 0.64))
+            florCut.closeSubpath()
+            planes.append((florCut, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var saz = Path()
+                saz.move(to: pt(16, sgn * W * 0.96))
+                saz.addCurve(to: pt(farU * 1.12, sgn * W * 0.82), control1: pt(farU * 0.52, sgn * W * 1.32), control2: pt(farU * 0.92, sgn * W * 1.16))
+                saz.addCurve(to: pt(16, sgn * W * 0.96), control1: pt(farU * 0.82, sgn * W * 0.86), control2: pt(48, sgn * W * 0.94))
+                saz.closeSubpath()
+                etherealWings.append((saz, p.accentBlue))
+                // Ethereal botanical F-slit void cutout
+                var fVoid = Path()
+                fVoid.move(to: pt(farU * 0.22, sgn * W * 0.54))
+                fVoid.addCurve(to: pt(farU * 0.84, sgn * W * 0.64), control1: pt(farU * 0.46, sgn * W * 0.42), control2: pt(farU * 0.66, sgn * W * 0.76))
+                fVoid.addCurve(to: pt(farU * 0.22, sgn * W * 0.54), control1: pt(farU * 0.64, sgn * W * 0.62), control2: pt(farU * 0.44, sgn * W * 0.52))
+                fVoid.closeSubpath()
+                voidCutouts.append((fVoid, p.accentBlue))
+            }
+            var vein = Path()
+            vein.move(to: pt(-6, -W * 0.74)); vein.addCurve(to: pt(farU * 1.06, -W * 0.52), control1: pt(farU * 0.44, -W * 1.08), control2: pt(farU * 0.82, -W * 0.92))
+            energyRibbons.append((vein, p.accentBlue, 1.25))
 
         case "mesopotamia":
-            // Stepped Ziggurat Carved-Top Guitar
-            silhouette.move(to: pt(0, -hE * 0.96))
-            silhouette.addLine(to: pt(-24, -W * 0.78))
-            silhouette.addLine(to: pt(16, -W * 1.04))
-            silhouette.addLine(to: pt(farU * 0.56, -W * 0.96))
-            silhouette.addLine(to: pt(farU * 1.04, -W * 0.72))
-            silhouette.addLine(to: pt(farU * 1.06, W * 0.72))
-            silhouette.addLine(to: pt(farU * 0.56, W * 0.96))
-            silhouette.addLine(to: pt(16, W * 1.04))
-            silhouette.addLine(to: pt(-14, W * 0.72))
-            silhouette.addLine(to: pt(0, hE * 0.96))
-            silhouette.closeSubpath()
-            pickupStyle = .dualRail
+            // Stepped Ziggurat Double-Cutaway Terraces with floating acoustic air-gaps
+            primaryD.move(to: pt(-20, -W * 0.80)); primaryD.addLine(to: pt(20, -W * 1.10)); primaryD.addLine(to: pt(farU * 1.04, -W * 0.76))
+            primaryD.addLine(to: pt(farU * 1.00, -W * 0.44)); primaryD.addLine(to: pt(28, -W * 0.68)); primaryD.addLine(to: pt(-6, -W * 0.56)); primaryD.closeSubpath()
+            var botTer = Path()
+            botTer.move(to: pt(-10, W * 0.76)); botTer.addLine(to: pt(24, W * 1.08)); botTer.addLine(to: pt(farU * 1.04, W * 0.76))
+            botTer.addLine(to: pt(farU * 1.00, W * 0.44)); botTer.addLine(to: pt(28, W * 0.66)); botTer.addLine(to: pt(4, W * 0.54)); botTer.closeSubpath()
+            planes.append((botTer, true, accent))
             for sgn: CGFloat in [-1, 1] {
-                var terrace = Path()
-                terrace.move(to: pt(16, sgn * W * 0.86)); terrace.addLine(to: pt(farU * 0.88, sgn * W * 0.62))
-                carvedBevels.append((terrace, accent.opacity(0.58), 1.25))
+                var tier = Path()
+                tier.move(to: pt(22, sgn * W * 1.22)); tier.addLine(to: pt(farU * 1.08, sgn * W * 0.96)); tier.addLine(to: pt(farU * 1.02, sgn * W * 0.82)); tier.addLine(to: pt(26, sgn * W * 1.08)); tier.closeSubpath()
+                etherealWings.append((tier, accent))
+                constellationNodes.append((pt(20, sgn * W * 1.10), 3.0, inlay))
             }
+            var zBar = Path()
+            zBar.move(to: pt(farU * 0.96, -W * 0.72)); zBar.addLine(to: pt(farU * 0.96, W * 0.72))
+            energyRibbons.append((zBar, inlay, 1.15))
 
         case "artdeco":
-            // Streamline Deco Offset with Aerodynamic Louvers
-            silhouette = makeOffsetGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperSkew: -32, lowerSkew: 18)
-            pickupStyle = .dualHumbucker
+            // Streamline Offset Guitar Turbine: cantilevered swept upper-blade + lower aerodynamic louver fins
+            primaryD.move(to: pt(-28, -W * 0.86))
+            primaryD.addCurve(to: pt(farU * 1.06, -W * 0.86), control1: pt(34, -W * 1.22), control2: pt(farU * 0.78, -W * 1.14))
+            primaryD.addLine(to: pt(farU * 1.00, -W * 0.48))
+            primaryD.addCurve(to: pt(-28, -W * 0.86), control1: pt(farU * 0.70, -W * 0.62), control2: pt(24, -W * 0.68))
+            primaryD.closeSubpath()
+            var pBot = Path()
+            pBot.move(to: pt(12, W * 0.84))
+            pBot.addCurve(to: pt(farU * 1.06, W * 0.88), control1: pt(56, W * 1.18), control2: pt(farU * 0.82, W * 1.12))
+            pBot.addLine(to: pt(farU * 1.00, W * 0.50))
+            pBot.addCurve(to: pt(12, W * 0.84), control1: pt(farU * 0.74, W * 0.64), control2: pt(48, W * 0.68))
+            pBot.closeSubpath()
+            planes.append((pBot, true, accent))
             for sgn: CGFloat in [-1, 1] {
-                for k in 0..<3 {
-                    let vOff = sgn * (W * 0.56 + CGFloat(k) * 11.0)
-                    var louver = Path()
-                    louver.move(to: pt(26 + CGFloat(k) * 10, vOff))
-                    louver.addLine(to: pt(farU * 0.94 - CGFloat(k) * 8, vOff * 0.88))
-                    carvedBevels.append((louver, k == 0 ? accent.opacity(0.78) : inlay.opacity(0.52), k == 0 ? 1.6 : 1.0))
-                }
+                var midBlade = Path()
+                midBlade.move(to: pt(26, sgn * W * 0.42)); midBlade.addLine(to: pt(farU * 1.04, sgn * W * 0.36))
+                midBlade.addLine(to: pt(farU * 0.96, sgn * W * 0.18)); midBlade.addLine(to: pt(38, sgn * W * 0.24)); midBlade.closeSubpath()
+                planes.append((midBlade, false, inlay))
+                var outerFin = Path()
+                outerFin.move(to: pt(18, sgn * W * 1.16)); outerFin.addLine(to: pt(farU * 1.10, sgn * W * 1.10))
+                outerFin.addLine(to: pt(farU * 1.04, sgn * W * 0.98)); outerFin.addLine(to: pt(34, sgn * W * 1.02)); outerFin.closeSubpath()
+                etherealWings.append((outerFin, accent))
+                var speed = Path()
+                speed.move(to: pt(16, sgn * W * 0.48)); speed.addLine(to: pt(farU * 1.12, sgn * W * 0.48))
+                energyRibbons.append((speed, accent, 1.15))
             }
 
         case "african":
-            // Carved Double-Horn Sculptural Offset
-            silhouette = makeDoubleCutGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperHornReach: 44, lowerHornReach: 34, waistPinch: 0.68)
-            pickupStyle = .dualRail
+            // Sculptural Double-Horn Offset Crescents: deep sweeping cantilevered horns + scarification dashes
+            primaryD.move(to: pt(-30, -W * 0.80))
+            primaryD.addCurve(to: pt(farU * 1.06, -W * 0.68), control1: pt(24, -W * 1.26), control2: pt(farU * 0.78, -W * 1.16))
+            primaryD.addCurve(to: pt(18, -W * 0.40), control1: pt(farU * 0.74, -W * 0.68), control2: pt(44, -W * 0.64))
+            primaryD.closeSubpath()
+            var pBot = Path()
+            pBot.move(to: pt(-20, W * 0.78))
+            pBot.addCurve(to: pt(farU * 1.06, W * 0.68), control1: pt(28, W * 1.24), control2: pt(farU * 0.78, W * 1.16))
+            pBot.addCurve(to: pt(20, W * 0.40), control1: pt(farU * 0.74, W * 0.68), control2: pt(44, W * 0.64))
+            pBot.closeSubpath()
+            planes.append((pBot, true, accent))
             for sgn: CGFloat in [-1, 1] {
-                var bevel = Path()
-                bevel.move(to: pt(-24, sgn * W * 0.72))
-                bevel.addQuadCurve(to: pt(farU * 0.94, sgn * W * 0.66), control: pt(farU * 0.44, sgn * W * 1.04))
-                carvedBevels.append((bevel, inlay.opacity(0.64), 1.3))
+                var hornWing = Path()
+                hornWing.move(to: pt(8, sgn * W * 1.08))
+                hornWing.addCurve(to: pt(farU * 1.10, sgn * W * 0.96), control1: pt(farU * 0.52, sgn * W * 1.32), control2: pt(farU * 0.88, sgn * W * 1.20))
+                hornWing.addCurve(to: pt(8, sgn * W * 1.08), control1: pt(farU * 0.78, sgn * W * 0.96), control2: pt(46, sgn * W * 1.00))
+                hornWing.closeSubpath()
+                etherealWings.append((hornWing, inlay))
+                var scar = Path()
+                scar.move(to: pt(10, sgn * W * 0.58)); scar.addQuadCurve(to: pt(farU * 0.94, sgn * W * 0.54), control: pt(farU * 0.52, sgn * W * 0.82))
+                lines.append((scar, inlay.opacity(0.62), 1.2, true))
             }
+            var bridge = Path()
+            bridge.move(to: pt(farU * 0.96, -W * 0.68)); bridge.addQuadCurve(to: pt(farU * 0.96, W * 0.68), control: pt(farU * 1.16, 0))
+            energyRibbons.append((bridge, accent, 1.4))
 
         case "egyptian":
-            // Winged Solar-Horizon Explorer / Wedge Guitar
-            silhouette.move(to: pt(0, -hE * 0.92))
-            silhouette.addLine(to: pt(-32, -W * 0.84))
-            silhouette.addLine(to: pt(farU * 0.42, -W * 1.08))
-            silhouette.addLine(to: pt(farU * 1.08, -W * 0.62))
-            silhouette.addLine(to: pt(farU * 0.92, 0))
-            silhouette.addLine(to: pt(farU * 1.08, W * 0.78))
-            silhouette.addLine(to: pt(farU * 0.24, W * 1.04))
-            silhouette.addLine(to: pt(-10, W * 0.64))
-            silhouette.addLine(to: pt(0, hE * 0.92))
-            silhouette.closeSubpath()
-            pickupStyle = .dualHumbucker
-            var collar = Path()
-            collar.move(to: pt(18, -W * 0.78)); collar.addQuadCurve(to: pt(18, W * 0.78), control: pt(farU * 0.72, 0))
-            carvedBevels.append((collar, accent.opacity(0.62), 1.35))
+            // Deconstructed Winged Solar Wedge (abstracted Explorer silhouette in levitating falcon-wing planes)
+            primaryD.move(to: pt(-26, -W * 0.82)); primaryD.addLine(to: pt(farU * 0.46, -W * 1.18)); primaryD.addLine(to: pt(farU * 1.08, -W * 0.74))
+            primaryD.addLine(to: pt(farU * 0.96, -W * 0.36)); primaryD.addLine(to: pt(24, -W * 0.54)); primaryD.closeSubpath()
+            var lowWing = Path()
+            lowWing.move(to: pt(8, W * 0.72)); lowWing.addLine(to: pt(farU * 0.32, W * 1.12)); lowWing.addLine(to: pt(farU * 1.08, W * 0.84))
+            lowWing.addLine(to: pt(farU * 0.94, W * 0.40)); lowWing.addLine(to: pt(26, W * 0.48)); lowWing.closeSubpath()
+            planes.append((lowWing, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var feather = Path()
+                feather.move(to: pt(18, sgn * W * 1.14)); feather.addLine(to: pt(farU * 1.12, sgn * W * 1.04))
+                feather.addLine(to: pt(farU * 1.04, sgn * W * 0.88)); feather.addLine(to: pt(34, sgn * W * 0.98)); feather.closeSubpath()
+                etherealWings.append((feather, accent))
+                var ray = Path()
+                ray.move(to: pt(12, sgn * hE * 0.78)); ray.addLine(to: pt(farU * 1.06, sgn * W * 0.64))
+                energyRibbons.append((ray, accent, 1.15))
+            }
+            extraCircles.append((pt(fU, 0), W * 0.78, accent.opacity(0.42), 1.0, true))
 
         case "artnouveau":
-            // Whiplash Asymmetric Hollowbody Guitar
-            silhouette = makeOffsetGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperSkew: -26, lowerSkew: 28)
-            pickupStyle = .floatingJazz
-            soundHoles = makeClassicFHoles(pt: pt, farU: farU, W: W, sway: 1.25)
+            // Asymmetric Whiplash Offset Hollowbody Plumes + opal apertures
+            primaryD.move(to: pt(-24, -W * 0.84))
+            primaryD.addCurve(to: pt(farU * 1.08, -W * 0.56), control1: pt(20, -W * 1.28), control2: pt(farU * 0.76, -W * 1.20))
+            primaryD.addCurve(to: pt(24, -W * 0.24), control1: pt(farU * 0.82, -W * 0.24), control2: pt(farU * 0.48, -W * 0.16))
+            primaryD.addCurve(to: pt(-24, -W * 0.84), control1: pt(0, -W * 0.42), control2: pt(-10, -W * 0.62))
+            primaryD.closeSubpath()
+            var p2 = Path()
+            p2.move(to: pt(14, W * 0.66))
+            p2.addCurve(to: pt(farU * 1.06, W * 0.80), control1: pt(58, W * 1.20), control2: pt(farU * 0.84, W * 1.14))
+            p2.addCurve(to: pt(14, W * 0.66), control1: pt(farU * 0.78, W * 0.78), control2: pt(50, W * 0.72))
+            p2.closeSubpath()
+            planes.append((p2, false, accent))
+            var opalWing = Path()
+            opalWing.move(to: pt(22, -W * 1.22))
+            opalWing.addCurve(to: pt(farU * 1.12, -W * 0.18), control1: pt(farU * 0.66, -W * 1.34), control2: pt(farU * 1.10, -W * 0.70))
+            opalWing.addCurve(to: pt(22, -W * 1.22), control1: pt(farU * 0.82, -W * 0.66), control2: pt(54, -W * 1.02))
+            opalWing.closeSubpath()
+            etherealWings.append((opalWing, inlay))
             var whip = Path()
-            whip.move(to: pt(8, -W * 0.78))
-            whip.addCurve(to: pt(farU * 0.96, W * 0.74), control1: pt(farU * 0.68, -W * 0.96), control2: pt(farU * 0.34, W * 0.94))
-            carvedBevels.append((whip, accent.opacity(0.68), 1.4))
+            whip.move(to: pt(-10, -W * 0.76)); whip.addCurve(to: pt(farU * 1.04, W * 0.76), control1: pt(farU * 0.62, -W * 0.94), control2: pt(farU * 0.30, W * 0.94))
+            energyRibbons.append((whip, accent, 1.45))
+            constellationNodes.append((pt(-24, -W * 0.84), 3.2, inlay))
+            constellationNodes.append((pt(farU * 1.06, W * 0.80), 3.0, accent))
 
         case "vanguarda":
-            // Neoconcrete Multi-Plane Ergonomic Guitar
-            silhouette.move(to: pt(0, -hE * 0.96))
-            silhouette.addLine(to: pt(-28, -W * 0.88))
-            silhouette.addLine(to: pt(farU * 0.68, -W * 1.06))
-            silhouette.addLine(to: pt(farU * 1.06, -W * 0.34))
-            silhouette.addLine(to: pt(farU * 0.88, W * 0.98))
-            silhouette.addLine(to: pt(24, W * 0.92))
-            silhouette.addLine(to: pt(0, hE * 0.96))
-            silhouette.closeSubpath()
-            pickupStyle = .slantedModern
-            var facet = Path()
-            facet.move(to: pt(28, -W * 0.92)); facet.addLine(to: pt(farU * 0.98, -W * 0.22)); facet.addLine(to: pt(farU * 0.76, W * 0.82)); facet.closeSubpath()
-            floatingAccents.append((facet, inlay))
+            // Neoconcrete Multi-Plane Ergonomic Guitar Origami: asymmetric floating planes + tension laser
+            primaryD.move(to: pt(-24, -W * 0.86)); primaryD.addLine(to: pt(farU * 0.62, -W * 1.18))
+            primaryD.addLine(to: pt(farU * 1.06, -W * 0.54)); primaryD.addLine(to: pt(farU * 0.84, -W * 0.18))
+            primaryD.addLine(to: pt(12, -W * 0.44)); primaryD.closeSubpath()
+            var p2 = Path()
+            p2.move(to: pt(20, W * 0.34)); p2.addLine(to: pt(farU * 1.06, W * 0.10)); p2.addLine(to: pt(farU * 0.88, W * 1.12)); p2.addLine(to: pt(36, W * 0.96)); p2.closeSubpath()
+            planes.append((p2, false, accent))
+            var w1 = Path()
+            w1.move(to: pt(30, -W * 1.24)); w1.addLine(to: pt(farU * 1.10, -W * 0.88)); w1.addLine(to: pt(farU * 0.78, -W * 0.36)); w1.addLine(to: pt(18, -W * 0.72)); w1.closeSubpath()
+            etherealWings.append((w1, inlay))
+            var vSlice = Path()
+            vSlice.move(to: pt(38, -W * 0.24)); vSlice.addLine(to: pt(farU * 0.84, -W * 0.08)); vSlice.addLine(to: pt(farU * 0.74, W * 0.14)); vSlice.addLine(to: pt(28, W * 0.06)); vSlice.closeSubpath()
+            voidCutouts.append((vSlice, accent))
+            var rib = Path()
+            rib.move(to: pt(-14, -W * 0.88)); rib.addCurve(to: pt(farU * 0.92, W * 1.08), control1: pt(farU * 0.40, -W * 0.22), control2: pt(farU * 0.60, W * 0.32))
+            energyRibbons.append((rib, inlay, 1.45))
+            constellationNodes.append((pt(farU * 0.62, -W * 1.18), 3.6, accent))
+            constellationNodes.append((pt(farU * 0.88, W * 1.12), 3.6, inlay))
 
         case "ukiyoe":
-            // Sumi-e Wave Offset Guitar with Kintsugi Gold Seam
-            silhouette = makeOffsetGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperSkew: -38, lowerSkew: 24)
-            pickupStyle = .slantedModern
+            // Sumi-e Offset Wave Islands split by a golden Kintsugi lightning river
+            primaryD.move(to: pt(-26, -W * 0.88))
+            primaryD.addCurve(to: pt(farU * 1.08, -W * 0.64), control1: pt(26, -W * 1.28), control2: pt(farU * 0.78, -W * 1.12))
+            primaryD.addCurve(to: pt(-26, -W * 0.88), control1: pt(farU * 0.74, -W * 0.46), control2: pt(24, -W * 0.56))
+            primaryD.closeSubpath()
+            var p2 = Path()
+            p2.move(to: pt(14, W * 0.92))
+            p2.addCurve(to: pt(farU * 1.06, W * 0.50), control1: pt(52, W * 0.46), control2: pt(farU * 0.78, W * 0.28))
+            p2.addLine(to: pt(farU * 1.06, W * 1.12))
+            p2.addCurve(to: pt(14, W * 0.92), control1: pt(farU * 0.74, W * 1.16), control2: pt(48, W * 1.14))
+            p2.closeSubpath()
+            planes.append((p2, true, accent))
+            var mistFin = Path()
+            mistFin.move(to: pt(28, -W * 0.16))
+            mistFin.addCurve(to: pt(farU * 1.10, W * 0.26), control1: pt(farU * 0.52, -W * 0.34), control2: pt(farU * 0.88, 0))
+            mistFin.addCurve(to: pt(28, -W * 0.16), control1: pt(farU * 0.78, W * 0.22), control2: pt(farU * 0.48, -W * 0.02))
+            mistFin.closeSubpath()
+            etherealWings.append((mistFin, Color(hex: 0xEAB949)))
             var kintsugi = Path()
-            kintsugi.move(to: pt(4, -W * 0.72))
-            kintsugi.addCurve(to: pt(farU * 0.56, W * 0.08), control1: pt(farU * 0.26, -W * 0.42), control2: pt(farU * 0.42, -W * 0.14))
-            kintsugi.addQuadCurve(to: pt(farU * 0.98, W * 0.78), control: pt(farU * 0.82, W * 0.44))
-            carvedBevels.append((kintsugi, Color(hex: 0xF5C85B, alpha: 0.90), 2.1))
+            kintsugi.move(to: pt(-18, -W * 0.82))
+            kintsugi.addCurve(to: pt(fU, W * 0.16), control1: pt(34, -W * 0.52), control2: pt(fU - 24, -12))
+            kintsugi.addQuadCurve(to: pt(farU * 1.06, W * 0.94), control: pt(farU * 0.84, W * 0.56))
+            energyRibbons.append((kintsugi, Color(hex: 0xF5C85B), 2.2))
 
         case "bauhaus":
-            // Constructivist Geometric Offset Solidbody
-            silhouette.move(to: pt(0, -hE * 0.94))
-            silhouette.addLine(to: pt(-22, -W * 0.92))
-            silhouette.addLine(to: pt(farU * 0.84, -W * 0.92))
-            silhouette.addArc(center: pt(farU * 0.78, 0), radius: W * 0.92, startAngle: .degrees(-85), endAngle: .degrees(85), clockwise: false)
-            silhouette.addLine(to: pt(12, W * 0.92))
-            silhouette.addLine(to: pt(0, hE * 0.94))
-            silhouette.closeSubpath()
-            pickupStyle = .dualRail
-            var diag = Path()
-            diag.move(to: pt(6, -W * 0.92)); diag.addLine(to: pt(farU * 0.92, W * 0.86))
-            carvedBevels.append((diag, accent.opacity(0.75), 1.6))
+            // Constructivist Offset Guitar Mobile: primary cantilevered horn-triangle + lower quarter-arc
+            primaryD.move(to: pt(-20, -W * 0.96)); primaryD.addLine(to: pt(farU * 1.04, -W * 1.06))
+            primaryD.addLine(to: pt(farU * 1.04, -W * 0.12)); primaryD.addQuadCurve(to: pt(-20, -W * 0.96), control: pt(farU * 0.40, -W * 0.26))
+            primaryD.closeSubpath()
+            primaryOpacity = 0.84
+            var p2 = Path()
+            p2.move(to: pt(18, W * 0.42)); p2.addCurve(to: pt(farU * 1.04, W * 1.06), control1: pt(farU * 0.48, W * 0.20), control2: pt(farU * 0.82, W * 0.46))
+            p2.addLine(to: pt(32, W * 1.14)); p2.addCurve(to: pt(18, W * 0.42), control1: pt(10, W * 0.96), control2: pt(6, W * 0.62)); p2.closeSubpath()
+            planes.append((p2, false, accent))
+            var triWing = Path()
+            triWing.move(to: pt(-4, -W * 1.24)); triWing.addLine(to: pt(farU * 0.88, -W * 1.24)); triWing.addLine(to: pt(farU * 0.48, -W * 0.52)); triWing.closeSubpath()
+            etherealWings.append((triWing, inlay))
+            var rod = Path()
+            rod.move(to: pt(-12, -W * 1.08)); rod.addLine(to: pt(farU * 1.06, W * 1.10))
+            energyRibbons.append((rod, accent, 1.8))
+            extraCircles.append((pt(farU * 0.36, -W * 0.62), 24, accent.opacity(0.78), 1.45, false))
+            constellationNodes.append((pt(farU * 0.36, -W * 0.62), 3.8, accent))
 
         case "safavid":
-            // Ogival Carved Archtop Guitar
-            silhouette = makeDoubleCutGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperHornReach: 30, lowerHornReach: 30, waistPinch: 0.72)
-            pickupStyle = .floatingJazz
-            soundHoles = makeSymmetricCrescentSlits(pt: pt, farU: farU, W: W)
-            var arch = Path()
-            arch.move(to: pt(14, -W * 0.68)); arch.addQuadCurve(to: pt(farU * 0.96, 0), control: pt(farU * 0.64, -W * 0.88))
-            arch.addQuadCurve(to: pt(14, W * 0.68), control: pt(farU * 0.64, W * 0.88))
-            carvedBevels.append((arch, accent.opacity(0.60), 1.2))
+            // Ogival Double-Cutaway Split-Dome Archtop Wings
+            primaryD.move(to: pt(-18, -W * 0.82))
+            primaryD.addCurve(to: pt(farU * 1.08, -W * 0.38), control1: pt(20, -W * 1.26), control2: pt(farU * 0.72, -W * 1.20))
+            primaryD.addCurve(to: pt(14, -W * 0.46), control1: pt(farU * 0.68, -W * 0.68), control2: pt(34, -W * 0.68))
+            primaryD.closeSubpath()
+            var lowDome = Path()
+            lowDome.move(to: pt(-18, W * 0.82))
+            lowDome.addCurve(to: pt(farU * 1.08, W * 0.38), control1: pt(20, W * 1.26), control2: pt(farU * 0.72, W * 1.20))
+            lowDome.addCurve(to: pt(14, W * 0.46), control1: pt(farU * 0.68, W * 0.68), control2: pt(34, W * 0.68))
+            lowDome.closeSubpath()
+            planes.append((lowDome, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var fin = Path()
+                fin.move(to: pt(24, sgn * W * 1.02))
+                fin.addCurve(to: pt(farU * 1.10, sgn * W * 0.56), control1: pt(farU * 0.56, sgn * W * 1.32), control2: pt(farU * 0.90, sgn * W * 1.04))
+                fin.addCurve(to: pt(24, sgn * W * 1.02), control1: pt(farU * 0.78, sgn * W * 0.84), control2: pt(52, sgn * W * 1.02))
+                fin.closeSubpath()
+                etherealWings.append((fin, accent))
+                var rib = Path()
+                rib.move(to: pt(8, sgn * W * 0.76)); rib.addQuadCurve(to: pt(farU * 1.04, 0), control: pt(farU * 0.62, sgn * W * 0.94))
+                energyRibbons.append((rib, inlay, 1.15))
+            }
+            constellationNodes.append((pt(farU * 1.06, 0), 3.8, accent))
 
         case "khatam":
-            // Faceted Stealth / Diamond-Bevel Modern Guitar
-            silhouette.move(to: pt(0, -hE * 0.90))
-            silhouette.addLine(to: pt(-36, -W * 0.82))
-            silhouette.addLine(to: pt(28, -W * 1.06))
-            silhouette.addLine(to: pt(farU * 0.86, -W * 0.88))
-            silhouette.addLine(to: pt(farU * 1.08, 0))
-            silhouette.addLine(to: pt(farU * 0.86, W * 0.88))
-            silhouette.addLine(to: pt(28, W * 1.06))
-            silhouette.addLine(to: pt(-24, W * 0.76))
-            silhouette.addLine(to: pt(0, hE * 0.90))
-            silhouette.closeSubpath()
-            pickupStyle = .slantedModern
-            var innerDiamond = Path()
-            innerDiamond.move(to: pt(24, -W * 0.86)); innerDiamond.addLine(to: pt(farU * 0.92, 0)); innerDiamond.addLine(to: pt(24, W * 0.86))
-            carvedBevels.append((innerDiamond, inlay.opacity(0.68), 1.2))
+            // Fractured Stealth Diamond-Bevel Cutaway Shards
+            primaryD.move(to: pt(-26, -W * 0.82)); primaryD.addLine(to: pt(28, -W * 1.14)); primaryD.addLine(to: pt(farU * 0.84, -W * 0.94))
+            primaryD.addLine(to: pt(farU * 0.92, -W * 0.42)); primaryD.addLine(to: pt(24, -W * 0.46)); primaryD.closeSubpath()
+            var botShard = Path()
+            botShard.move(to: pt(-18, W * 0.80)); botShard.addLine(to: pt(28, W * 1.14)); botShard.addLine(to: pt(farU * 0.84, W * 0.94))
+            botShard.addLine(to: pt(farU * 0.92, W * 0.42)); botShard.addLine(to: pt(24, W * 0.46)); botShard.closeSubpath()
+            planes.append((botShard, true, accent))
+            var tailPrism = Path()
+            tailPrism.move(to: pt(farU * 0.78, -W * 0.46)); tailPrism.addLine(to: pt(farU * 1.12, 0)); tailPrism.addLine(to: pt(farU * 0.78, W * 0.46)); tailPrism.addLine(to: pt(farU * 0.64, 0)); tailPrism.closeSubpath()
+            planes.append((tailPrism, false, inlay))
+            for sgn: CGFloat in [-1, 1] {
+                var shard = Path()
+                shard.move(to: pt(34, sgn * W * 1.08)); shard.addLine(to: pt(farU * 0.68, sgn * W * 1.26)); shard.addLine(to: pt(farU * 1.08, sgn * W * 0.74)); shard.addLine(to: pt(farU * 0.60, sgn * W * 0.72)); shard.closeSubpath()
+                etherealWings.append((shard, inlay))
+                var rib = Path()
+                rib.move(to: pt(28, sgn * W * 1.14)); rib.addLine(to: pt(farU * 1.12, 0))
+                energyRibbons.append((rib, accent, 1.1))
+            }
 
         case "baroque":
-            // Carved Jazz Archtop Guitar (Classic Violin Bouts + F-Holes)
-            silhouette = makeSingleCutArchtopPath(pt: pt, farU: farU, hE: hE, W: W, hornReach: 24, upperBout: 0.94, lowerBout: 1.04)
-            pickupStyle = .floatingJazz
-            soundHoles = makeClassicFHoles(pt: pt, farU: farU, W: W, sway: 1.0)
-            var purfling = Path()
-            purfling.move(to: pt(18, -W * 0.86)); purfling.addCurve(to: pt(18, W * 0.86), control1: pt(farU * 1.04, -W * 1.02), control2: pt(farU * 1.04, W * 1.02))
-            carvedBevels.append((purfling, accent.opacity(0.55), 1.1))
+            // Deconstructed Archtop Jazz Volute: full carved upper bout + cantilevered lower Venetian cutaway + ethereal F-voids
+            primaryD.move(to: pt(-6, -W * 0.74))
+            primaryD.addCurve(to: pt(farU * 1.06, -W * 0.64), control1: pt(22, -W * 1.22), control2: pt(farU * 0.74, -W * 1.24))
+            primaryD.addCurve(to: pt(28, -W * 0.36), control1: pt(farU * 0.78, -W * 0.44), control2: pt(54, -W * 0.56))
+            primaryD.closeSubpath()
+            var lowVol = Path()
+            lowVol.move(to: pt(-18, W * 0.78))
+            lowVol.addCurve(to: pt(farU * 1.06, W * 0.64), control1: pt(24, W * 1.22), control2: pt(farU * 0.74, W * 1.24))
+            lowVol.addCurve(to: pt(28, W * 0.36), control1: pt(farU * 0.78, W * 0.44), control2: pt(54, W * 0.56))
+            lowVol.closeSubpath()
+            planes.append((lowVol, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var ribWing = Path()
+                ribWing.move(to: pt(12, sgn * W * 0.96))
+                ribWing.addCurve(to: pt(farU * 1.10, sgn * W * 0.84), control1: pt(farU * 0.48, sgn * W * 1.32), control2: pt(farU * 0.86, sgn * W * 1.18))
+                ribWing.addCurve(to: pt(12, sgn * W * 0.96), control1: pt(farU * 0.76, sgn * W * 0.96), control2: pt(44, sgn * W * 1.06))
+                ribWing.closeSubpath()
+                etherealWings.append((ribWing, accent))
+                var fVoid = Path()
+                fVoid.move(to: pt(farU * 0.20, sgn * W * 0.52))
+                fVoid.addCurve(to: pt(farU * 0.82, sgn * W * 0.64), control1: pt(farU * 0.44, sgn * W * 0.38), control2: pt(farU * 0.60, sgn * W * 0.78))
+                fVoid.addCurve(to: pt(farU * 0.20, sgn * W * 0.52), control1: pt(farU * 0.60, sgn * W * 0.64), control2: pt(farU * 0.44, sgn * W * 0.48))
+                fVoid.closeSubpath()
+                voidCutouts.append((fVoid, accent))
+            }
 
         case "zellij":
-            // Octagonal Tessellated Semi-Hollow Guitar
-            silhouette = makeDoubleCutGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperHornReach: 28, lowerHornReach: 28, waistPinch: 0.78)
-            pickupStyle = .dualHumbucker
+            // Exploded Octagonal Semi-Hollow Archipelago: floating star-tile cutaway islands
+            primaryD.move(to: pt(-18, -W * 0.82)); primaryD.addLine(to: pt(28, -W * 1.12)); primaryD.addLine(to: pt(farU * 0.64, -W * 0.92))
+            primaryD.addLine(to: pt(farU * 0.48, -W * 0.42)); primaryD.addLine(to: pt(8, -W * 0.46)); primaryD.closeSubpath()
+            var botTile = Path()
+            botTile.move(to: pt(-18, W * 0.82)); botTile.addLine(to: pt(28, W * 1.12)); botTile.addLine(to: pt(farU * 0.64, W * 0.92))
+            botTile.addLine(to: pt(farU * 0.48, W * 0.42)); botTile.addLine(to: pt(8, W * 0.46)); botTile.closeSubpath()
+            planes.append((botTile, true, accent))
             for sgn: CGFloat in [-1, 1] {
-                var tile = Path()
-                tile.move(to: pt(34, sgn * W * 0.62)); tile.addLine(to: pt(72, sgn * W * 0.84))
-                tile.addLine(to: pt(106, sgn * W * 0.62)); tile.addLine(to: pt(72, sgn * W * 0.42)); tile.closeSubpath()
-                floatingAccents.append((tile, accent))
+                var island = Path()
+                island.move(to: pt(farU * 0.58, sgn * W * 1.02)); island.addLine(to: pt(farU * 1.08, sgn * W * 0.84))
+                island.addLine(to: pt(farU * 0.96, sgn * W * 0.36)); island.addLine(to: pt(farU * 0.52, sgn * W * 0.56)); island.closeSubpath()
+                planes.append((island, false, inlay))
+                var outerWing = Path()
+                outerWing.move(to: pt(30, sgn * W * 1.22)); outerWing.addLine(to: pt(farU * 0.72, sgn * W * 1.22))
+                outerWing.addLine(to: pt(farU * 0.60, sgn * W * 1.00)); outerWing.addLine(to: pt(22, sgn * W * 1.00)); outerWing.closeSubpath()
+                etherealWings.append((outerWing, accent))
+                var bridge = Path()
+                bridge.move(to: pt(28, sgn * W * 1.12)); bridge.addLine(to: pt(farU * 1.08, sgn * W * 0.84))
+                energyRibbons.append((bridge, accent, 1.15))
             }
 
         case "tezhip":
-            // Carved Tulip Double-Cutaway Guitar
-            silhouette = makeDoubleCutGuitarPath(pt: pt, farU: farU, hE: hE, W: W, upperHornReach: 38, lowerHornReach: 38, waistPinch: 0.70)
-            pickupStyle = .dualHumbucker
-            soundHoles = makeSazLeafFHoles(pt: pt, farU: farU, W: W)
+            // Ethereal Tulip Double-Cutaway Rumi Wings
+            primaryD.move(to: pt(-22, -W * 0.82))
+            primaryD.addCurve(to: pt(farU * 1.06, -W * 0.86), control1: pt(30, -W * 1.28), control2: pt(farU * 0.76, -W * 1.18))
+            primaryD.addCurve(to: pt(24, -W * 0.36), control1: pt(farU * 0.74, -W * 0.62), control2: pt(48, -W * 0.58))
+            primaryD.closeSubpath()
+            var botLeaf = Path()
+            botLeaf.move(to: pt(-22, W * 0.82))
+            botLeaf.addCurve(to: pt(farU * 1.06, W * 0.86), control1: pt(30, W * 1.28), control2: pt(farU * 0.76, W * 1.18))
+            botLeaf.addCurve(to: pt(24, W * 0.36), control1: pt(farU * 0.74, W * 0.62), control2: pt(48, W * 0.58))
+            botLeaf.closeSubpath()
+            planes.append((botLeaf, true, accent))
+            for sgn: CGFloat in [-1, 1] {
+                var rumi = Path()
+                rumi.move(to: pt(14, sgn * W * 1.00))
+                rumi.addCurve(to: pt(farU * 1.12, sgn * W * 0.54), control1: pt(farU * 0.50, sgn * W * 1.32), control2: pt(farU * 0.88, sgn * W * 1.02))
+                rumi.addCurve(to: pt(14, sgn * W * 1.00), control1: pt(farU * 0.76, sgn * W * 0.74), control2: pt(44, sgn * W * 0.98))
+                rumi.closeSubpath()
+                etherealWings.append((rumi, accent))
+                var vine = Path()
+                vine.move(to: pt(-10, sgn * W * 0.78)); vine.addCurve(to: pt(farU * 1.08, sgn * W * 0.30), control1: pt(farU * 0.44, sgn * W * 1.04), control2: pt(farU * 0.78, sgn * W * 0.64))
+                energyRibbons.append((vine, accent, 1.3))
+            }
 
         default: // kufic
-            // Brutalist Orthogonal Monolith Guitar
-            silhouette.move(to: pt(0, -hE * 0.96))
-            silhouette.addLine(to: pt(-24, -W * 0.94))
-            silhouette.addLine(to: pt(farU * 1.02, -W * 0.94))
-            silhouette.addLine(to: pt(farU * 1.06, -W * 0.78))
-            silhouette.addLine(to: pt(farU * 1.06, W * 0.78))
-            silhouette.addLine(to: pt(farU * 1.02, W * 0.94))
-            silhouette.addLine(to: pt(-14, W * 0.94))
-            silhouette.addLine(to: pt(0, hE * 0.96))
-            silhouette.closeSubpath()
-            pickupStyle = .dualRail
+            // Brutalist Cantilevered Orthogonal Guitar Monolith with Light-Slits
+            primaryD.move(to: pt(-20, -W * 1.02)); primaryD.addLine(to: pt(farU * 1.04, -W * 1.02)); primaryD.addLine(to: pt(farU * 1.04, -W * 0.56))
+            primaryD.addLine(to: pt(28, -W * 0.56)); primaryD.addLine(to: pt(28, -W * 0.34)); primaryD.addLine(to: pt(-6, -W * 0.34)); primaryD.closeSubpath()
+            var botSlab = Path()
+            botSlab.move(to: pt(-10, W * 1.02)); botSlab.addLine(to: pt(farU * 1.04, W * 1.02)); botSlab.addLine(to: pt(farU * 1.04, W * 0.56))
+            botSlab.addLine(to: pt(28, W * 0.56)); botSlab.addLine(to: pt(28, W * 0.34)); botSlab.addLine(to: pt(4, W * 0.34)); botSlab.closeSubpath()
+            planes.append((botSlab, true, accent))
             for sgn: CGFloat in [-1, 1] {
-                var slit = Path()
-                slit.move(to: pt(14, sgn * W * 0.74)); slit.addLine(to: pt(farU * 0.92, sgn * W * 0.74))
-                carvedBevels.append((slit, inlay.opacity(0.72), 1.45))
+                var lintel = Path()
+                lintel.move(to: pt(14, sgn * W * 1.22)); lintel.addLine(to: pt(farU * 1.08, sgn * W * 1.22))
+                lintel.addLine(to: pt(farU * 1.08, sgn * W * 1.10)); lintel.addLine(to: pt(14, sgn * W * 1.10)); lintel.closeSubpath()
+                etherealWings.append((lintel, accent))
+                var bar = Path()
+                bar.move(to: pt(38, sgn * W * 0.44)); bar.addLine(to: pt(farU * 0.96, sgn * W * 0.44))
+                energyRibbons.append((bar, inlay, 1.4))
             }
+            var endPillar = Path()
+            endPillar.move(to: pt(farU * 0.90, -W * 0.44)); endPillar.addLine(to: pt(farU * 1.04, -W * 0.44))
+            endPillar.addLine(to: pt(farU * 1.04, W * 0.44)); endPillar.addLine(to: pt(farU * 0.90, W * 0.44)); endPillar.closeSubpath()
+            planes.append((endPillar, false, inlay))
         }
 
-        // 0. Volumetric Dream-Matter Aura behind Guitar Body
-        let focalCenter = pt(body.rosetteU, 0)
-        let auraR = max(farU, W) * (1.18 + CGFloat(breath) * 0.05 + CGFloat(pulseEnergy) * 0.14)
+        // Render the unified 6-Layer Dream-Matter Sculptural Stack
+        renderDreamMatterLayers(
+            ctx: &ctx,
+            body: body,
+            palette: p,
+            primaryD: primaryD,
+            primaryOpacity: primaryOpacity,
+            planes: planes,
+            etherealWings: etherealWings,
+            voidCutouts: voidCutouts,
+            energyRibbons: energyRibbons,
+            lines: lines,
+            extraCircles: extraCircles,
+            constellationNodes: constellationNodes,
+            sbGrad: sbGrad,
+            glassBGrad: glassBGrad,
+            nebulaWingGrad: nebulaWingGrad,
+            pulseEnergy: pulseEnergy,
+            time: time,
+            breath: breath,
+            slowDrift: slowDrift
+        )
+
+        // Ethereal Twin Magnetic-Flux Resonance Filaments flanking the portal (abstract guitar signature)
+        let fluxH = hE * 0.82
+        for (idx, uOff) in [CGFloat(-26), CGFloat(26)].enumerated() {
+            let ux = fU + uOff
+            let shimmer = 0.5 + 0.5 * sin(time * 1.15 + Double(idx) * 2.0)
+            var flux = Path()
+            flux.move(to: pt(ux, -fluxH))
+            flux.addQuadCurve(to: pt(ux, fluxH), control: pt(ux + (idx == 0 ? -5 : 5), 0))
+            ctx.stroke(flux, with: .color(accent.opacity(0.18 + shimmer * 0.12 + pulseEnergy * 0.24)), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+            ctx.stroke(flux, with: .color(inlay.opacity(0.58 + shimmer * 0.16 + pulseEnergy * 0.22)), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
+        }
+
+        // Clickable Sculptural Acoustic/Magnetic Resonance Portal
+        SayrArtisticFormRenderer.drawArtisticAcousticFocal(
+            ctx: &ctx,
+            formId: opt.id,
+            palette: p,
+            body: body,
+            focalRadius: focalRadius,
+            pulseEnergy: pulseEnergy,
+            time: time
+        )
+    }
+
+    // MARK: - Shared 6-Layer Dream-Matter Renderer (100% Oud Visualizer Material Parity)
+
+    static func renderDreamMatterLayers(
+        ctx: inout GraphicsContext,
+        body: SculpturalBodyFrame,
+        palette p: SayrPalette,
+        primaryD: Path,
+        primaryOpacity: Double,
+        planes: [(Path, Bool, Color?)],
+        etherealWings: [(Path, Color)],
+        voidCutouts: [(Path, Color)],
+        energyRibbons: [(Path, Color, Double)],
+        lines: [(Path, Color, Double, Bool)],
+        extraCircles: [(CGPoint, CGFloat, Color, Double, Bool)],
+        constellationNodes: [(CGPoint, CGFloat, Color)],
+        sbGrad: Gradient,
+        glassBGrad: Gradient,
+        nebulaWingGrad: Gradient,
+        pulseEnergy: Double,
+        time: Double,
+        breath: Double,
+        slowDrift: Double
+    ) {
+        let luth = p.luthier
+        let farU = body.farU
+        let W = body.maxHalfPerp
+        let accent = luth.rosetteRing
+        let inlay = luth.inlayStripe
+        let pt: (CGFloat, CGFloat) -> CGPoint = { body.pt($0, $1) }
+        let portalCenter = pt(body.rosetteU, 0)
+
+        // 0. Volumetric dream-matter ambient under-aura
+        let haloR = max(farU, W) * (1.22 + CGFloat(breath) * 0.05 + CGFloat(pulseEnergy) * 0.16)
         ctx.fill(
-            Path(ellipseIn: CGRect(x: focalCenter.x - auraR, y: focalCenter.y - auraR, width: auraR * 2, height: auraR * 2)),
+            Path(ellipseIn: CGRect(x: portalCenter.x - haloR, y: portalCenter.y - haloR, width: haloR * 2, height: haloR * 2)),
             with: .radialGradient(
                 Gradient(colors: [
-                    accent.opacity(0.14 + breath * 0.04 + pulseEnergy * 0.16),
-                    p.accentBlue.opacity(0.08 + pulseEnergy * 0.10),
+                    accent.opacity(0.14 + breath * 0.05 + pulseEnergy * 0.18),
+                    p.accentBlue.opacity(0.09 + breath * 0.04 + pulseEnergy * 0.12),
                     Color.clear
                 ]),
-                center: focalCenter,
-                startRadius: 12,
-                endRadius: auraR
+                center: portalCenter,
+                startRadius: 10,
+                endRadius: haloR
             )
         )
 
-        // 1. Contact Drop Shadow
-        ctx.drawLayer { shadowLayer in
-            shadowLayer.translateBy(x: 2.5, y: 6.5)
-            shadowLayer.fill(silhouette, with: .color(Color.black.opacity(0.42)))
-        }
-
-        // 2. Sculpted Carved Guitar Body Fill (Flame/Sunburst Lacquer + Dream-Silk Sheen)
-        ctx.fill(
-            silhouette,
-            with: .radialGradient(
-                Gradient(colors: [
-                    luth.soundboard.opacity(0.95),
-                    luth.soundboardEdge.opacity(0.94),
-                    luth.ebonyDark.opacity(0.98)
-                ]),
-                center: pt(farU * 0.42, 0),
-                startRadius: 16,
-                endRadius: max(farU, W) * 1.12
-            )
-        )
-
-        // Interior satin highlight & subtle carved-top contour
-        ctx.drawLayer { sheen in
-            sheen.clip(to: silhouette)
-            sheen.fill(
-                silhouette,
-                with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.20 + breath * 0.04), Color.clear, Color.black.opacity(0.26)]),
-                    startPoint: pt(-20, -W),
-                    endPoint: pt(farU, W)
-                )
-            )
-        }
-        ctx.stroke(silhouette, with: .color(accent.opacity(0.84 + pulseEnergy * 0.14)), lineWidth: 1.7)
-        ctx.stroke(silhouette, with: .color(Color.white.opacity(0.22)), lineWidth: 0.7)
-
-        // 3. Floating Geometric Accents
-        for (ap, ac) in floatingAccents {
-            ctx.fill(ap, with: .color(ac.opacity(0.16)))
-            ctx.stroke(ap, with: .color(ac.opacity(0.68)), lineWidth: 1.1)
-        }
-
-        // 4. Carved Bevels / Purfling / Speedlines
-        for (bp, bc, bw) in carvedBevels {
-            ctx.stroke(bp, with: .color(bc), style: StrokeStyle(lineWidth: bw, lineCap: .round))
-        }
-
-        // 5. Archtop / Semi-Hollow Sound Apertures (F-holes / Saz Slits)
-        for hole in soundHoles {
-            ctx.fill(hole, with: .color(Color(hex: 0x060403, alpha: 0.90)))
-            ctx.stroke(hole, with: .color(accent.opacity(0.70)), lineWidth: 1.15)
-        }
-
-        // 6. Sculptural Guitar Pickups & Tone/Volume Control Knobs
-        drawGuitarPickupsAndControls(
-            ctx: &ctx,
-            style: pickupStyle,
-            pt: pt,
-            farU: farU,
-            hE: hE,
-            W: W,
-            rosetteU: body.rosetteU,
-            palette: p,
-            pulseEnergy: pulseEnergy
-        )
-    }
-
-    // MARK: - Guitar Body Geometry Builders
-
-    private enum GuitarPickupStyle {
-        case dualHumbucker
-        case dualRail
-        case slantedModern
-        case floatingJazz
-    }
-
-    private static func makeDoubleCutGuitarPath(
-        pt: (CGFloat, CGFloat) -> CGPoint,
-        farU: CGFloat,
-        hE: CGFloat,
-        W: CGFloat,
-        upperHornReach: CGFloat,
-        lowerHornReach: CGFloat,
-        waistPinch: CGFloat
-    ) -> Path {
-        var path = Path()
-        path.move(to: pt(0, -hE * 0.90))
-        // Upper carved horn
-        path.addCurve(to: pt(-upperHornReach, -W * 0.76), control1: pt(-6, -hE * 1.18), control2: pt(-upperHornReach * 0.65, -W * 0.56))
-        path.addCurve(to: pt(farU * 0.34, -W * 0.88), control1: pt(-upperHornReach * 0.92, -W * 1.06), control2: pt(16, -W * 1.06))
-        // Upper waist -> rear bout
-        path.addCurve(to: pt(farU * 1.04, -W * 0.56), control1: pt(farU * 0.56, -W * waistPinch), control2: pt(farU * 0.92, -W * 1.04))
-        path.addCurve(to: pt(farU * 1.04, W * 0.56), control1: pt(farU * 1.12, -W * 0.22), control2: pt(farU * 1.12, W * 0.22))
-        // Lower bout -> waist -> lower horn
-        path.addCurve(to: pt(farU * 0.34, W * 0.88), control1: pt(farU * 0.92, W * 1.04), control2: pt(farU * 0.56, W * waistPinch))
-        path.addCurve(to: pt(-lowerHornReach, W * 0.72), control1: pt(16, W * 1.04), control2: pt(-lowerHornReach * 0.86, W * 0.98))
-        path.addCurve(to: pt(0, hE * 0.90), control1: pt(-lowerHornReach * 0.52, W * 0.52), control2: pt(-4, hE * 1.12))
-        path.closeSubpath()
-        return path
-    }
-
-    private static func makeSingleCutArchtopPath(
-        pt: (CGFloat, CGFloat) -> CGPoint,
-        farU: CGFloat,
-        hE: CGFloat,
-        W: CGFloat,
-        hornReach: CGFloat,
-        upperBout: CGFloat,
-        lowerBout: CGFloat
-    ) -> Path {
-        var path = Path()
-        path.move(to: pt(0, -hE * 0.92))
-        // Full rounded upper archtop shoulder
-        path.addCurve(to: pt(farU * 0.42, -W * upperBout), control1: pt(-10, -W * 0.82), control2: pt(14, -W * upperBout))
-        path.addCurve(to: pt(farU * 1.05, -W * 0.54), control1: pt(farU * 0.74, -W * upperBout), control2: pt(farU * 1.02, -W * 0.96))
-        path.addCurve(to: pt(farU * 1.05, W * 0.58), control1: pt(farU * 1.12, -W * 0.16), control2: pt(farU * 1.12, W * 0.20))
-        path.addCurve(to: pt(farU * 0.32, W * lowerBout), control1: pt(farU * 0.98, W * 1.06), control2: pt(farU * 0.64, W * lowerBout))
-        // Florentine / Venetian lower cutaway horn
-        path.addCurve(to: pt(-hornReach, W * 0.68), control1: pt(12, W * 0.98), control2: pt(-hornReach * 0.85, W * 0.92))
-        path.addCurve(to: pt(0, hE * 0.92), control1: pt(-hornReach * 0.45, W * 0.50), control2: pt(-2, hE * 1.08))
-        path.closeSubpath()
-        return path
-    }
-
-    private static func makeOffsetGuitarPath(
-        pt: (CGFloat, CGFloat) -> CGPoint,
-        farU: CGFloat,
-        hE: CGFloat,
-        W: CGFloat,
-        upperSkew: CGFloat,
-        lowerSkew: CGFloat
-    ) -> Path {
-        var path = Path()
-        path.move(to: pt(0, -hE * 0.90))
-        path.addCurve(to: pt(upperSkew, -W * 0.82), control1: pt(upperSkew * 0.25, -W * 0.64), control2: pt(upperSkew * 0.75, -W * 0.68))
-        path.addCurve(to: pt(farU * 1.04, -W * 0.66), control1: pt(upperSkew * 0.6, -W * 1.16), control2: pt(farU * 0.82, -W * 1.12))
-        path.addCurve(to: pt(farU * 1.06, W * 0.52), control1: pt(farU * 1.14, -W * 0.28), control2: pt(farU * 1.16, W * 0.14))
-        path.addCurve(to: pt(lowerSkew, W * 0.88), control1: pt(farU * 0.88, W * 1.08), control2: pt(farU * 0.46, W * 1.08))
-        path.addCurve(to: pt(0, hE * 0.90), control1: pt(lowerSkew * 0.4, W * 0.76), control2: pt(2, hE * 1.05))
-        path.closeSubpath()
-        return path
-    }
-
-    private static func makeClassicFHoles(pt: (CGFloat, CGFloat) -> CGPoint, farU: CGFloat, W: CGFloat, sway: CGFloat) -> [Path] {
-        var holes: [Path] = []
-        for sgn: CGFloat in [-1, 1] {
-            let vy = sgn * W * 0.66
-            var f = Path()
-            f.move(to: pt(farU * 0.18, vy - sgn * 8 * sway))
-            f.addCurve(to: pt(farU * 0.86, vy + sgn * 10 * sway), control1: pt(farU * 0.42, vy - sgn * 22 * sway), control2: pt(farU * 0.62, vy + sgn * 24 * sway))
-            f.addCurve(to: pt(farU * 0.18, vy - sgn * 8 * sway), control1: pt(farU * 0.64, vy + sgn * 14 * sway), control2: pt(farU * 0.44, vy - sgn * 12 * sway))
-            f.closeSubpath()
-            holes.append(f)
-        }
-        return holes
-    }
-
-    private static func makeSymmetricCrescentSlits(pt: (CGFloat, CGFloat) -> CGPoint, farU: CGFloat, W: CGFloat) -> [Path] {
-        var holes: [Path] = []
-        for sgn: CGFloat in [-1, 1] {
-            let vy = sgn * W * 0.66
-            var c = Path()
-            c.move(to: pt(farU * 0.20, vy))
-            c.addQuadCurve(to: pt(farU * 0.84, vy + sgn * 4), control: pt(farU * 0.52, vy + sgn * 22))
-            c.addQuadCurve(to: pt(farU * 0.20, vy), control: pt(farU * 0.52, vy + sgn * 9))
-            c.closeSubpath()
-            holes.append(c)
-        }
-        return holes
-    }
-
-    private static func makeSazLeafFHoles(pt: (CGFloat, CGFloat) -> CGPoint, farU: CGFloat, W: CGFloat) -> [Path] {
-        var holes: [Path] = []
-        for sgn: CGFloat in [-1, 1] {
-            let vy = sgn * W * 0.64
-            var leaf = Path()
-            leaf.move(to: pt(farU * 0.16, vy - sgn * 4))
-            leaf.addCurve(to: pt(farU * 0.88, vy + sgn * 8), control1: pt(farU * 0.42, vy - sgn * 18), control2: pt(farU * 0.68, vy + sgn * 22))
-            leaf.addCurve(to: pt(farU * 0.16, vy - sgn * 4), control1: pt(farU * 0.64, vy + sgn * 6), control2: pt(farU * 0.38, vy - sgn * 6))
-            leaf.closeSubpath()
-            holes.append(leaf)
-        }
-        return holes
-    }
-
-    private static func drawGuitarPickupsAndControls(
-        ctx: inout GraphicsContext,
-        style: GuitarPickupStyle,
-        pt: (CGFloat, CGFloat) -> CGPoint,
-        farU: CGFloat,
-        hE: CGFloat,
-        W: CGFloat,
-        rosetteU: CGFloat,
-        palette p: SayrPalette,
-        pulseEnergy: Double
-    ) {
-        let accent = p.luthier.rosetteRing
-        let pickupH = hE * 1.56
-        let puXs: [CGFloat]
-        switch style {
-        case .floatingJazz:
-            puXs = [farU * 0.26]
-        case .dualHumbucker, .dualRail, .slantedModern:
-            puXs = [farU * 0.26, farU * 0.66]
-        }
-
-        for (idx, u) in puXs.enumerated() {
-            let slant: CGFloat = (style == .slantedModern && idx == 1) ? 8.0 : 0.0
-            let w: CGFloat = (style == .dualRail) ? 16.0 : 22.0
-            var box = Path()
-            box.move(to: pt(u - w * 0.5 + slant, -pickupH * 0.5))
-            box.addLine(to: pt(u + w * 0.5 + slant, -pickupH * 0.5))
-            box.addLine(to: pt(u + w * 0.5 - slant, pickupH * 0.5))
-            box.addLine(to: pt(u - w * 0.5 - slant, pickupH * 0.5))
-            box.closeSubpath()
-
-            ctx.fill(box, with: .color(Color(hex: 0x0A0807, alpha: 0.88)))
-            ctx.stroke(box, with: .color(accent.opacity(0.72 + pulseEnergy * 0.20)), lineWidth: 1.25)
-
-            if style == .dualRail {
-                for off: CGFloat in [-3.5, 3.5] {
-                    var rail = Path()
-                    rail.move(to: pt(u + off, -pickupH * 0.42))
-                    rail.addLine(to: pt(u + off, pickupH * 0.42))
-                    ctx.stroke(rail, with: .color(p.luthier.sadaf.opacity(0.82)), lineWidth: 1.8)
+        // 1. Cantilevered translucent dream-matter outer wings
+        for (wIdx, (wing, rimColor)) in etherealWings.enumerated() {
+            let phase = time * 0.52 + Double(wIdx) * 1.85
+            let floatDx = CGFloat(cos(phase * 0.72)) * 1.4
+            let floatDy = CGFloat(sin(phase)) * 2.2
+            let wingShimmer = 0.5 + 0.5 * sin(phase * 1.35)
+            ctx.drawLayer { wingLayer in
+                wingLayer.translateBy(x: floatDx, y: floatDy)
+                wingLayer.drawLayer { wShadow in
+                    wShadow.translateBy(x: 2.5, y: 6.5 - floatDy * 0.35)
+                    wShadow.fill(wing, with: .color(Color.black.opacity(0.17)))
                 }
-            } else {
-                // 6 magnetic pole-pieces
-                for k in 0..<6 {
-                    let frac = CGFloat(k) / 5.0 - 0.5
-                    let v = frac * pickupH * 0.78
-                    let uOff = slant * (-frac * 2.0)
-                    let pole = pt(u + uOff, v)
-                    ctx.fill(Path(ellipseIn: CGRect(x: pole.x - 2.3, y: pole.y - 2.3, width: 4.6, height: 4.6)), with: .color(accent.opacity(0.88)))
+                wingLayer.fill(wing, with: .linearGradient(nebulaWingGrad, startPoint: pt(0, -W * 1.1), endPoint: pt(farU, W * 1.1)))
+                wingLayer.stroke(wing, with: .color(rimColor.opacity(0.62 + wingShimmer * 0.14 + pulseEnergy * 0.24)), lineWidth: 1.1)
+                wingLayer.stroke(wing, with: .color(Color.white.opacity(0.22 + wingShimmer * 0.12)), lineWidth: 0.55)
+            }
+        }
+
+        // 2. Grounded contact shadow beneath primary dream-matter plane
+        let bodyFloatY = CGFloat(slowDrift) * 0.9
+        ctx.drawLayer { shadowLayer in
+            shadowLayer.translateBy(x: 2.2, y: 6.0 - bodyFloatY * 0.3)
+            shadowLayer.fill(primaryD, with: .color(Color.black.opacity(0.36)))
+        }
+
+        // 3. Primary sculptural body in dream-matter nebular silk lacquer + harmonic currents
+        ctx.drawLayer { primaryLayer in
+            primaryLayer.translateBy(x: 0, y: bodyFloatY)
+            primaryLayer.fill(primaryD, with: .linearGradient(sbGrad, startPoint: pt(-20, -W), endPoint: pt(farU, W)))
+            primaryLayer.drawLayer { dreamLayer in
+                dreamLayer.clip(to: primaryD)
+                let auraR = max(farU, W) * (1.18 + CGFloat(breath) * 0.06)
+                dreamLayer.fill(
+                    Path(ellipseIn: CGRect(x: portalCenter.x - auraR, y: portalCenter.y - auraR, width: auraR * 2, height: auraR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            accent.opacity(0.25 + breath * 0.06 + pulseEnergy * 0.26),
+                            inlay.opacity(0.13 + breath * 0.04 + pulseEnergy * 0.12),
+                            p.accentBlue.opacity(0.11),
+                            Color.clear
+                        ]),
+                        center: portalCenter,
+                        startRadius: 8,
+                        endRadius: auraR
+                    )
+                )
+                for idx in stride(from: -8, through: 8, by: 2) {
+                    let frac = CGFloat(idx) / 9.0
+                    let vPos = frac * W * 0.98 + CGFloat(sin(time * 0.48 + Double(idx) * 0.6)) * 1.8
+                    let wave = CGFloat(sin(Double(idx) * 0.95 + time * 0.62)) * 12.5
+                    var silk = Path()
+                    silk.move(to: pt(-36, vPos))
+                    silk.addCurve(
+                        to: pt(farU + 10, vPos - wave * 0.35),
+                        control1: pt(farU * 0.34, vPos + wave),
+                        control2: pt(farU * 0.72, vPos - wave * 0.85)
+                    )
+                    let isLuminous = (idx % 4 == 0)
+                    let silkPulse = 0.5 + 0.5 * sin(time * 0.85 + Double(idx) * 0.7)
+                    dreamLayer.stroke(
+                        silk,
+                        with: .color((isLuminous ? inlay : Color.white).opacity(isLuminous ? (0.17 + silkPulse * 0.08 + pulseEnergy * 0.18) : (0.07 + silkPulse * 0.03))),
+                        lineWidth: isLuminous ? 1.45 : 0.75
+                    )
+                }
+                dreamLayer.fill(
+                    primaryD,
+                    with: .linearGradient(
+                        Gradient(colors: [Color.white.opacity(0.22 + breath * 0.05), inlay.opacity(0.10), Color.clear, Color.black.opacity(0.22)]),
+                        startPoint: pt(-20, -W),
+                        endPoint: pt(farU * 0.95, W)
+                    )
+                )
+            }
+            primaryLayer.stroke(primaryD, with: .color(accent.opacity((0.88 + breath * 0.08) * primaryOpacity)), lineWidth: 1.55)
+            primaryLayer.stroke(primaryD, with: .color(Color.white.opacity(0.26 + breath * 0.08)), lineWidth: 0.7)
+        }
+
+        // 4. Floating counter-planes with counter-phase levitation
+        for (pIdx, (pl, useSB, strokeColor)) in planes.enumerated() {
+            let pPhase = time * 0.46 + Double(pIdx + 1) * 2.15
+            let plDy = CGFloat(sin(pPhase)) * 1.45
+            let plDx = CGFloat(cos(pPhase * 0.7)) * 0.8
+            ctx.drawLayer { plLayer in
+                plLayer.translateBy(x: plDx, y: plDy)
+                plLayer.drawLayer { plShadow in
+                    plShadow.translateBy(x: 1.8, y: 4.5 - plDy * 0.35)
+                    plShadow.fill(pl, with: .color(Color.black.opacity(0.25)))
+                }
+                if useSB {
+                    plLayer.fill(pl, with: .linearGradient(sbGrad, startPoint: pt(-20, -W), endPoint: pt(farU, W)))
+                    plLayer.drawLayer { plGrain in
+                        plGrain.clip(to: pl)
+                        plGrain.fill(
+                            pl,
+                            with: .linearGradient(
+                                Gradient(colors: [Color.white.opacity(0.18), inlay.opacity(0.06), Color.clear, Color.black.opacity(0.16)]),
+                                startPoint: pt(-20, -W),
+                                endPoint: pt(farU, W)
+                            )
+                        )
+                    }
+                } else {
+                    plLayer.fill(pl, with: .linearGradient(glassBGrad, startPoint: pt(farU, -W), endPoint: pt(0, W)))
+                }
+                if let strokeColor {
+                    plLayer.stroke(pl, with: .color(strokeColor.opacity(0.82 + breath * 0.10)), lineWidth: 1.2)
                 }
             }
         }
 
-        // Knurled Volume & Tone Brass Control Knobs on lower bout
-        let knobs: [CGPoint] = [
-            pt(farU * 0.54, W * 0.64),
-            pt(farU * 0.74, W * 0.56)
-        ]
-        for kPt in knobs {
-            let r: CGFloat = 9.0
-            ctx.fill(Path(ellipseIn: CGRect(x: kPt.x - r, y: kPt.y - r, width: r * 2, height: r * 2)), with: .radialGradient(Gradient(colors: [p.luthier.ebonyLight, p.luthier.ebonyDark]), center: kPt, startRadius: 1, endRadius: r))
-            ctx.stroke(Path(ellipseIn: CGRect(x: kPt.x - r, y: kPt.y - r, width: r * 2, height: r * 2)), with: .color(accent.opacity(0.78)), lineWidth: 1.2)
-            ctx.fill(Path(ellipseIn: CGRect(x: kPt.x - 2.4, y: kPt.y - 2.4, width: 4.8, height: 4.8)), with: .color(accent.opacity(0.85)))
+        // 4b. Suspended dark-crystal negative-space voids
+        for (vIdx, (vPath, rimCol)) in voidCutouts.enumerated() {
+            let vPulse = 0.5 + 0.5 * sin(time * 0.9 + Double(vIdx) * 1.7)
+            ctx.fill(
+                vPath,
+                with: .radialGradient(
+                    Gradient(colors: [Color(hex: 0x050304, alpha: 0.78), luth.ebonyDark.opacity(0.52), Color.clear]),
+                    center: portalCenter,
+                    startRadius: 2,
+                    endRadius: W * 0.9
+                )
+            )
+            ctx.stroke(vPath, with: .color(rimCol.opacity(0.58 + vPulse * 0.18 + pulseEnergy * 0.22)), lineWidth: 1.0)
         }
 
-        // Clickable Acoustic Resonance Focal Core at rosetteU
-        let focalPt = pt(rosetteU, 0)
-        let coreR: CGFloat = 4.2 + CGFloat(pulseEnergy) * 2.4
-        ctx.fill(
-            Path(ellipseIn: CGRect(x: focalPt.x - coreR, y: focalPt.y - coreR, width: coreR * 2, height: coreR * 2)),
-            with: .radialGradient(Gradient(colors: [Color(hex: 0xFFFDF8), accent, Color.clear]), center: focalPt, startRadius: 0.4, endRadius: coreR)
-        )
+        // 4c. Glowing hyperbolic tension ribbons (3-layer glow)
+        for (rIdx, (rPath, rCol, rWidth)) in energyRibbons.enumerated() {
+            let shimmer = 0.5 + 0.5 * sin(time * 1.25 + Double(rIdx) * 1.9)
+            ctx.stroke(
+                rPath,
+                with: .color(rCol.opacity(0.20 + shimmer * 0.14 + pulseEnergy * 0.28)),
+                style: StrokeStyle(lineWidth: rWidth * (3.1 + shimmer * 0.6), lineCap: .round)
+            )
+            ctx.stroke(
+                rPath,
+                with: .color(rCol.opacity(0.76 + shimmer * 0.14 + pulseEnergy * 0.12)),
+                style: StrokeStyle(lineWidth: rWidth, lineCap: .round)
+            )
+            ctx.stroke(
+                rPath,
+                with: .color(Color.white.opacity(0.36 + shimmer * 0.18)),
+                style: StrokeStyle(lineWidth: max(0.5, rWidth * 0.4), lineCap: .round)
+            )
+        }
+
+        // 5. Filigree lines, orbital rings & twinkling constellation nodes
+        for (lp, lc, lw, dashed) in lines {
+            if dashed {
+                ctx.stroke(lp, with: .color(lc), style: StrokeStyle(lineWidth: lw, dash: [5, 4]))
+            } else {
+                ctx.stroke(lp, with: .color(lc), lineWidth: lw)
+            }
+        }
+
+        for (cIdx, (cc, cr, cs, lw, dashed)) in extraCircles.enumerated() {
+            let rScale = 1.0 + CGFloat(sin(time * 0.55 + Double(cIdx) * 1.4)) * 0.015
+            let rad = cr * rScale
+            let rect = CGRect(x: cc.x - rad, y: cc.y - rad, width: rad * 2, height: rad * 2)
+            if dashed {
+                ctx.stroke(Path(ellipseIn: rect), with: .color(cs), style: StrokeStyle(lineWidth: lw, dash: [5, 4], dashPhase: CGFloat(time * 6.0)))
+            } else {
+                ctx.stroke(Path(ellipseIn: rect), with: .color(cs), lineWidth: lw)
+            }
+        }
+
+        for (nIdx, (nc, nr, ncol)) in constellationNodes.enumerated() {
+            let twinkle = 0.5 + 0.5 * sin(time * 1.8 + Double(nIdx) * 2.35)
+            let nodeDy = CGFloat(sin(time * 0.68 + Double(nIdx) * 1.9)) * 1.5
+            let ptNode = CGPoint(x: nc.x, y: nc.y + nodeDy)
+            let glowR = nr * (2.4 + CGFloat(twinkle) * 0.9 + CGFloat(pulseEnergy) * 1.2)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: ptNode.x - glowR, y: ptNode.y - glowR, width: glowR * 2, height: glowR * 2)),
+                with: .radialGradient(Gradient(colors: [ncol.opacity(0.38 + twinkle * 0.26), Color.clear]), center: ptNode, startRadius: 0.5, endRadius: glowR)
+            )
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: ptNode.x - nr, y: ptNode.y - nr, width: nr * 2, height: nr * 2)),
+                with: .color(Color(hex: 0xFFFDF8).opacity(0.84 + twinkle * 0.16))
+            )
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: ptNode.x - nr, y: ptNode.y - nr, width: nr * 2, height: nr * 2)),
+                with: .color(ncol),
+                lineWidth: 1.0
+            )
+        }
     }
 }
