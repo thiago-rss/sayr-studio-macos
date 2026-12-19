@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Sayr Studio Parity Closure Views
 // 1. FretLab / Oud: Tension Engine + Modal Diff + Technical Etude Generator
@@ -489,13 +490,17 @@ struct SayrTaqsimAndPedalView: View {
         <table><thead><tr><th>Grau</th><th>Nota</th><th>24-TET</th><th>Cents</th></tr></thead><tbody>\(rows)</tbody></table>
         </body></html>
         """
-        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        let url = desktop.appendingPathComponent("Sayr_Prancha_\(safeTitle).html")
+        let panel = NSSavePanel()
+        panel.title = "Exportar Prancha / Caderno"
+        panel.nameFieldStringValue = "Sayr_Prancha_\(safeTitle).html"
+        panel.allowedContentTypes = [.html]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try html.write(to: url, atomically: true, encoding: .utf8)
-            ui.lastExportMessage = "Salvo em Desktop/\(url.lastPathComponent)"
+            ui.lastExportMessage = "Salvo: \(url.lastPathComponent)"
             NSWorkspace.shared.open(url)
-            state.whisper("Prancha imprimível exportada para a Mesa")
+            state.whisper("Prancha imprimível exportada: \(url.lastPathComponent)")
         } catch {
             ui.lastExportMessage = "Erro ao salvar"
         }
@@ -647,14 +652,18 @@ struct MicroLabBeatsAndScalaExportView: View {
         \(String(format: "%.2f", state.a4Hz))
         \(steps.count + 1)
         """
-        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        let sclUrl = desktop.appendingPathComponent("Sayr_\(safe).scl")
-        let kbmUrl = desktop.appendingPathComponent("Sayr_\(safe).kbm")
+        let panel = NSSavePanel()
+        panel.title = "Exportar Pacote Scala (.scl + .kbm)"
+        panel.prompt = "Exportar"
+        panel.nameFieldStringValue = "Sayr_\(safe).scl"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let sclUrl = panel.url else { return }
+        let kbmUrl = sclUrl.deletingPathExtension().appendingPathExtension("kbm")
         do {
             try sclLines.joined(separator: "\n").write(to: sclUrl, atomically: true, encoding: .utf8)
             try kbm.write(to: kbmUrl, atomically: true, encoding: .utf8)
-            ui.exportStatus = "Exportado para Desktop: \(sclUrl.lastPathComponent) + \(kbmUrl.lastPathComponent)"
-            state.whisper("Pacote Scala .scl/.kbm salvo na Mesa")
+            ui.exportStatus = "Exportado: \(sclUrl.lastPathComponent) + \(kbmUrl.lastPathComponent)"
+            state.whisper("Pacote Scala .scl/.kbm exportado")
         } catch {
             ui.exportStatus = "Erro ao exportar pacote Scala"
         }

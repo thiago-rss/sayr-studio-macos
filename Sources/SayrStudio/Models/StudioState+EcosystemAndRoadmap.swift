@@ -1,0 +1,578 @@
+import Foundation
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+extension StudioState {
+    // MARK: - MicroLab Sustain, QWERTY Profiles & Custom Key-Rebinding
+
+    var microLabQwertyCustomKey: String { "labs.sayraudio.microlab.qwerty.custom.v1" }
+    var microLabQwertyProfileKey: String { "labs.sayraudio.microlab.qwerty.profile.v1" }
+
+    public func setMicroLabSustain(_ enabled: Bool) {
+        microLabSustainEnabled = enabled
+        audio.setSustain(enabled)
+        whisper(enabled ? "Sustain ativado (Pedal DSP)" : "Sustain liberado")
+    }
+
+    // MARK: - v42.0 Roadmap Pillars 1–6 Pro Actions
+
+    public func noteOff(frequencyHz: Double) {
+        audio.noteOff(frequencyHz: frequencyHz)
+    }
+
+    public func syncFXRack() {
+        audio.setFXRack(
+            delayMix: fxRack.delayMix,
+            delayTimeMs: fxRack.delayTimeMs,
+            delayFeedback: fxRack.delayFeedback,
+            chorusMix: fxRack.chorusMix,
+            saturationDrive: fxRack.saturationDrive,
+            shimmerMix: fxRack.shimmerMix
+        )
+    }
+
+    public func triggerBendir(velocity: Double = 0.88) {
+        lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+        lastDrumHitKind = .dum
+        audio.triggerBendir(velocity: velocity)
+    }
+
+    public func triggerDarbukaSlap(velocity: Double = 0.90) {
+        lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+        lastDrumHitKind = .tak
+        audio.triggerDarbukaSlap(velocity: velocity)
+    }
+
+    public func triggerDaf(velocity: Double = 0.85) {
+        lastDrumHitAt = Date().timeIntervalSinceReferenceDate
+        lastDrumHitKind = .ka
+        audio.triggerDaf(velocity: velocity)
+    }
+
+    public func setSoundBodyAtmosphere(_ atm: SoundBodyAtmosphere) {
+        soundBodyAtmosphere = atm
+        whisper("Atmosfera do Corpo: \(atm.rawValue)")
+    }
+
+    public func setRegionalIntonationSchool(_ school: RegionalIntonationSchool) {
+        regionalIntonationSchool = school
+        realtimeMaqamDetector.school = school
+        realtimeMaqamMatches = realtimeMaqamDetector.topMatches(catalog: allMaqamat, rootQ: rootQ, limit: 3)
+        whisper("Escola de Entonação: \(school.rawValue)")
+    }
+
+    public func resetRealtimeMaqamDetector() {
+        realtimeMaqamDetector.reset()
+        realtimeMaqamMatches = []
+        whisper("Detector de Maqam reiniciado")
+    }
+
+    public func currentIntiqalBridges() -> [IntiqalBridge] {
+        IntiqalModulationGraph.bridges(from: currentMaqam, rootQ: rootQ, catalog: allMaqamat, limit: 5)
+    }
+
+    public func playIntiqalBridge(_ bridge: IntiqalBridge) {
+        previewTask?.cancel()
+        whisper("Ponte Intiqal → \(bridge.targetName) (\(bridge.pivotLabel))")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, q) in bridge.bridgeSequenceQ.enumerated() {
+                if Task.isCancelled { return }
+                self.playNote(quarterTone: q, velocity: idx == 2 ? 0.94 : 0.78, recordToMotif: false)
+                try? await Task.sleep(nanoseconds: 240_000_000)
+            }
+        }
+    }
+
+    public func startProEarDrill(category: EarDrillCategory) {
+        proEarFeedback = nil
+        _ = proEarTrainer.nextQuestion(category: category, rootQ: rootQ)
+        replayProEarDrill()
+    }
+
+    public func replayProEarDrill() {
+        guard let q = proEarTrainer.currentQuestion else { return }
+        previewTask?.cancel()
+        if q.category == .iqa, let targetIqa = q.iqaId,
+           let pat = MicrotonalTheory.iqaPatterns.first(where: { $0.id == targetIqa }) {
+            previewTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                for beat in pat.beats {
+                    if Task.isCancelled { return }
+                    if beat != .rest { self.audio.triggerDrum(beat, velocity: 0.88) }
+                    try? await Task.sleep(nanoseconds: 240_000_000)
+                }
+            }
+            return
+        }
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, noteQ) in q.notesQ.enumerated() {
+                if Task.isCancelled { return }
+                let baseHz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(noteQ), rootQ: self.rootQ, temperament: self.temperament, a4Hz: self.a4Hz)
+                let shiftedHz = (idx == 1 && abs(q.centsShift) > 0.1) ? baseHz * pow(2.0, q.centsShift / 1200.0) : baseHz
+                self.audio.playPluck(frequencyHz: shiftedHz, velocity: 0.86)
+                try? await Task.sleep(nanoseconds: q.category == .fineCents ? 460_000_000 : 240_000_000)
+            }
+        }
+    }
+
+    public func answerProEarDrill(optionIndex: Int) {
+        guard let q = proEarTrainer.currentQuestion else { return }
+        let ok = proEarTrainer.submitAnswer(optionIndex: optionIndex)
+        let ans = q.options[min(q.correctIndex, max(0, q.options.count - 1))]
+        proEarFeedback = ok ? "Correto! \(ans) · Sequência: \(proEarTrainer.streak)" : "Quase — era \(ans)."
+    }
+
+    public func exportIqaSmfMidiPanel() {
+        let data = IqaMidiExporter.exportStandardMidiFile(
+            name: "Sayr Iqa - \(currentIqa.name)",
+            beats: activeIqaBeats,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            cycles: 4,
+            includeRiqq: iqaPolyrhythmLayer > 0
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-iqa-\(currentIqa.id)-\(bpm)bpm.mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("MIDI Padrão SMF (.mid) salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportArrangerIqaMidiPanel() {
+        let data = IqaMidiExporter.exportArrangerStandardMidiFile(
+            arranger: iqaArranger,
+            catalog: MicrotonalTheory.iqaPatterns,
+            baseBpm: bpm,
+            swingAmount: iqaSwingAmount,
+            includeRiqq: iqaPolyrhythmLayer > 0
+        )
+        let panel = NSSavePanel()
+        panel.title = "Exportar Arranjo Multi-Seção Iqa' (.mid)"
+        panel.nameFieldStringValue = "sayr-arranjo-\(iqaId)-\(bpm)bpm.mid"
+        panel.allowedContentTypes = [.midi]
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Arranjo SMF (.mid) salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func exportSayrProjectPanel() {
+        let stringBindings = Dictionary(uniqueKeysWithValues: microLabCustomQwertyBindings.map { (String($0.key), $0.value) })
+        let doc = SayrProjectDocument(
+            schemaVersion: "sayrproj/2.0",
+            title: "Sayr \(currentMaqam.name) · \(currentRoot.label)",
+            maqamId: maqamId,
+            rootQuarterTone: rootQ,
+            a4Hz: a4Hz,
+            temperament: temperament.rawValue,
+            timbre: acousticTimbre.rawValue,
+            customEDO: customEdoDivisions,
+            iqaId: iqaId,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            fxRack: fxRack,
+            atmosphere: soundBodyAtmosphere.rawValue,
+            scalaSclContent: useCustomCentsMode ? ScalaCodec.exportCustomCentsToScl(name: "Sayr \(customEdoDivisions)-EDO", cents: customCentsTable) : nil,
+            arranger: iqaArranger,
+            customCentsTable: customCentsTable,
+            qwertyProfileRaw: microLabQwertyProfile.rawValue,
+            customQwertyBindings: stringBindings,
+            culturalSwingRaw: iqaCulturalSwing.rawValue,
+            looperTracks: looper.tracks
+        )
+        guard let data = try? SayrProjectCodec.encode(doc) else {
+            whisper("Falha ao serializar projeto .sayrproj")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = "Salvar Projeto Unificado (.sayrproj v2.0)"
+        panel.nameFieldStringValue = "sayr-\(maqamId)-\(iqaId).sayrproj"
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Projeto .sayrproj v2.0 salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    public func importSayrProjectPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Abrir Projeto Unificado (.sayrproj)"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? Int, size <= 10_485_760,
+           let data = try? Data(contentsOf: url),
+           let doc = try? SayrProjectCodec.decode(data) {
+            maqamId = doc.maqamId
+            rootQ = doc.rootQuarterTone
+            a4Hz = doc.a4Hz
+            if let t = TemperamentProfile(rawValue: doc.temperament) { temperament = t }
+            if let tm = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tm }
+            customEdoDivisions = doc.customEDO
+            if !doc.customCentsTable.isEmpty {
+                customCentsTable = doc.customCentsTable
+                useCustomCentsMode = true
+            }
+            iqaId = doc.iqaId
+            bpm = doc.bpm
+            iqaSwingAmount = doc.swingAmount
+            fxRack = doc.fxRack
+            if let atm = SoundBodyAtmosphere(rawValue: doc.atmosphere) { soundBodyAtmosphere = atm }
+            if let sw = IqaCulturalSwingPreset(rawValue: doc.culturalSwingRaw) { iqaCulturalSwing = sw }
+            if let qp = MicroLabQwertyProfile(rawValue: doc.qwertyProfileRaw) { microLabQwertyProfile = qp }
+            if !doc.customQwertyBindings.isEmpty {
+                var parsed: [Int: String] = [:]
+                for (k, v) in doc.customQwertyBindings {
+                    if let ik = Int(k) { parsed[ik] = v }
+                }
+                microLabCustomQwertyBindings = parsed
+            }
+            if !doc.looperTracks.isEmpty {
+                looper.tracks = doc.looperTracks
+            }
+            iqaArranger = doc.arranger
+            syncAcousticModel()
+            syncFXRack()
+            syncDrone()
+            whisper("Projeto .sayrproj carregado: \(doc.title)")
+        }
+    }
+
+    public func toggleMicroLabSustain() {
+        setMicroLabSustain(!microLabSustainEnabled)
+    }
+
+    public func setMicroLabQwertyProfile(_ profile: MicroLabQwertyProfile) {
+        microLabQwertyProfile = profile
+        UserDefaults.standard.set(profile.rawValue, forKey: microLabQwertyProfileKey)
+        whisper("Layout QWERTY: \(profile.shortLabel)")
+    }
+
+    public func setCustomQwertyBinding(step: Int, key: String) {
+        let clean = key.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ch = clean.first else { return }
+        let keyStr = String(ch)
+        // Remove any previous step bound to the same physical key
+        for (existingStep, existingKey) in microLabCustomQwertyBindings where existingKey == keyStr {
+            microLabCustomQwertyBindings.removeValue(forKey: existingStep)
+        }
+        microLabCustomQwertyBindings[step] = keyStr
+        if microLabQwertyProfile != .custom {
+            microLabQwertyProfile = .custom
+            UserDefaults.standard.set(MicroLabQwertyProfile.custom.rawValue, forKey: microLabQwertyProfileKey)
+        }
+        persistMicroLabQwertyCustomBindings()
+        whisper("Tecla '\(keyStr.uppercased())' atribuída ao passo \(step + 1)")
+    }
+
+    public func clearCustomQwertyBinding(step: Int) {
+        microLabCustomQwertyBindings.removeValue(forKey: step)
+        persistMicroLabQwertyCustomBindings()
+    }
+
+    public func clonePresetToCustomQwertyBindings(_ map: [Int: String]) {
+        microLabCustomQwertyBindings = map
+        microLabQwertyProfile = .custom
+        UserDefaults.standard.set(MicroLabQwertyProfile.custom.rawValue, forKey: microLabQwertyProfileKey)
+        persistMicroLabQwertyCustomBindings()
+        whisper("Preset clonado para mapa personalizado (\(map.count) teclas)")
+    }
+
+    public func resetCustomQwertyBindings() {
+        microLabCustomQwertyBindings.removeAll()
+        persistMicroLabQwertyCustomBindings()
+        whisper("Mapa QWERTY personalizado restaurado")
+    }
+
+    func persistMicroLabQwertyCustomBindings() {
+        var encoded: [String: String] = [:]
+        for (k, v) in microLabCustomQwertyBindings {
+            encoded[String(k)] = v
+        }
+        if let data = try? JSONEncoder().encode(encoded) {
+            UserDefaults.standard.set(data, forKey: microLabQwertyCustomKey)
+        }
+    }
+
+    func loadMicroLabQwertyCustomBindings() {
+        if let raw = UserDefaults.standard.string(forKey: microLabQwertyProfileKey),
+           let prof = MicroLabQwertyProfile(rawValue: raw) {
+            microLabQwertyProfile = prof
+        }
+        if let data = UserDefaults.standard.data(forKey: microLabQwertyCustomKey),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            var map: [Int: String] = [:]
+            for (k, v) in decoded {
+                if let idx = Int(k), !v.isEmpty { map[idx] = v }
+            }
+            microLabCustomQwertyBindings = map
+        }
+    }
+
+    public func applyMicroLabListenSeeLesson(_ lesson: MicroLabListenSeeLesson) {
+        if let temp = TemperamentProfile(rawValue: lesson.temperamentRaw) {
+            selectTemperament(temp)
+        }
+        rootQ = (lesson.rootPc * 2) % 24
+        if let edo = lesson.edo {
+            customEdoDivisions = edo
+        }
+        syncDrone()
+        previewTask?.cancel()
+        let midis = lesson.demoMidis
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, m) in midis.enumerated() {
+                if Task.isCancelled { return }
+                let q = (m - 60) * 2 + 120
+                self.playNote(quarterTone: q, velocity: idx == 0 ? 0.90 : 0.80, recordToMotif: false)
+                try? await Task.sleep(nanoseconds: 240_000_000)
+            }
+        }
+        whisper("Lição Ouvir & Ver: \(lesson.title)")
+    }
+
+    // MARK: - v35.0 Paridade & Incrementos Nativos macOS
+
+    public func openIqaStudioFromOverlay() {
+        enterPortal(.iqa)
+        whisper("Iqa' Studio aberto · \(currentIqa.name) · \(bpm) BPM")
+    }
+
+    public func playZahfaSlideDrill() {
+        let baseQ = 120 + rootQ
+        let steps = activeEntity.steps24
+        let targetOffset = steps.first(where: { $0 % 2 != 0 }) ?? (steps.count > 2 ? steps[2] : 3)
+        let startQ = baseQ + max(0, targetOffset - 1)
+        let endQ = baseQ + targetOffset
+        playNote(quarterTone: startQ, velocity: 0.78, recordToMotif: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+            self?.playNote(quarterTone: endQ, velocity: 0.92, recordToMotif: false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+            self?.playNote(quarterTone: baseQ, velocity: 0.84, recordToMotif: false)
+        }
+        whisper("Exercício Zahfa: deslizamento microtonal → grau característico")
+    }
+
+    public func playRecordedRiff() {
+        guard !riffRecorderNotes.isEmpty else {
+            whisper("Nenhum riff gravado ainda — ative Gravar Riff e toque no braço")
+            return
+        }
+        let stepSec = 60.0 / Double(max(40, bpm)) * 0.5
+        for (i, note) in riffRecorderNotes.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * stepSec) { [weak self] in
+                guard let self else { return }
+                self.playNote(quarterTone: 120 + self.rootQ + note.offsetQ, velocity: note.velocity, recordToMotif: false)
+            }
+        }
+        whisper("Reproduzindo riff gravado (\(riffRecorderNotes.count) notas)")
+    }
+
+    public func clearRecordedRiff() {
+        riffRecorderNotes.removeAll()
+        whisper("Riff gravado limpo")
+    }
+
+    public func importDroppedTuningFile(url: URL) {
+        let ext = url.pathExtension.lowercased()
+        guard ext == "scl" || ext == "tun" else {
+            whisper("Formato não suportado: arraste arquivos .scl (Scala) ou .tun (AnaMark)")
+            return
+        }
+        guard let raw = Self.readBoundedString(from: url, maxBytes: 512 * 1024) else {
+            whisper("Não foi possível ler o arquivo de afinação")
+            return
+        }
+        let name = url.deletingPathExtension().lastPathComponent
+        if ext == "scl" {
+            applyImportedScala(raw: raw, filename: name)
+            enterPortal(.microlab)
+            return
+        }
+        var cents: [Double] = []
+        for lineRaw in raw.components(separatedBy: .newlines) {
+            let line = lineRaw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("note ") && line.contains("=") {
+                let rhs = line.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespaces) ?? ""
+                if let c = Double(rhs), c.isFinite, c >= 0.0, c <= 12000.0 { cents.append(c) }
+            }
+        }
+        guard !cents.isEmpty else {
+            whisper("Nenhuma altura válida encontrada em \(url.lastPathComponent)")
+            return
+        }
+        var steps: [Int] = [0]
+        for c in cents.prefix(24) {
+            let q = ((Int((c / 50.0).rounded()) % 24) + 24) % 24
+            if q > 0 && !steps.contains(q) { steps.append(q) }
+        }
+        steps.sort()
+        let custom = MaqamDefinition(
+            id: "custom_scala",
+            name: "TUN: \(name)",
+            arabicName: "سلم",
+            ajnas: "\(steps.count) graus (.tun)",
+            character: "Importado via Drag & Drop (.tun)",
+            steps24: steps,
+            emphasisSteps: Set(steps.filter { $0 % 2 != 0 })
+        )
+        customScalaMaqam = custom
+        maqamId = custom.id
+        customCentsTable = [0.0] + cents
+        enterPortal(.microlab)
+        whisper("Afinação .tun carregada: \(name) (\(steps.count) graus)")
+    }
+
+    public func makeDraggableIqaMidiURL() -> URL? {
+        let data = IqaMidiExporter.exportStandardMidiFile(
+            name: "Sayr Iqa - \(currentIqa.name)",
+            beats: activeIqaBeats,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            cycles: 4,
+            includeRiqq: iqaPolyrhythmLayer > 0
+        )
+        let safeName = Self.safeFilenameSlug(currentIqa.id, fallback: "iqa")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sayr_\(safeName)_\(bpm)bpm.mid")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public func makeDraggableRiffMidiURL() -> URL? {
+        guard !riffRecorderNotes.isEmpty else { return nil }
+        let data = MotifExporter.exportMIDI(
+            steps: riffRecorderNotes,
+            rootQ: rootQ,
+            bpm: bpm,
+            temperament: temperament,
+            title: "Sayr Riff - \(currentMaqam.name)"
+        )
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sayr_Riff_\(bpm)bpm.mid")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public func syncSharedPresetVault() {
+        let fm = FileManager.default
+        guard let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let dir = appSupport.appendingPathComponent("SayrStudio", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let vaultURL = dir.appendingPathComponent("SharedVault.json")
+        struct SharedVaultSnapshot: Codable {
+            let updatedAt: Double
+            let maqamId: String
+            let rootQ: Int
+            let bpm: Int
+            let a4Hz: Double
+            let iqaId: String
+            let percussionKitId: String
+            let drumLabCoupled: Bool
+            let temperamentId: String
+        }
+        let snap = SharedVaultSnapshot(
+            updatedAt: Date().timeIntervalSince1970,
+            maqamId: maqamId,
+            rootQ: rootQ,
+            bpm: bpm,
+            a4Hz: a4Hz,
+            iqaId: iqaId,
+            percussionKitId: percussionKit.rawValue,
+            drumLabCoupled: drumLabCoupled,
+            temperamentId: temperament.rawValue
+        )
+        if let data = try? JSONEncoder().encode(snap) {
+            try? data.write(to: vaultURL, options: .atomic)
+            whisper("Preset Vault sincronizado (Standalone ↔ AUv3)")
+        }
+    }
+
+    public func setIqaDrumMixMode(_ mode: IqaDrumMixMode) {
+        iqaDrumMixMode = mode
+        drumLabCoupled = (mode == .both || mode == .drumLabOnly)
+        persistPrefs()
+    }
+
+    // MARK: - Cancelamento Atômico de Ornamentos & Arpejos
+
+    public func scheduleAudioWork(after delay: TimeInterval, _ action: @escaping () -> Void) {
+        let item = DispatchWorkItem(block: action)
+        pendingAudioWorkItems.append(item)
+        if pendingAudioWorkItems.count > 64 {
+            pendingAudioWorkItems.removeFirst(pendingAudioWorkItems.count - 64)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.0, delay), execute: item)
+    }
+
+    public func cancelPendingAudioWork() {
+        for item in pendingAudioWorkItems { item.cancel() }
+        pendingAudioWorkItems.removeAll()
+    }
+
+    // MARK: - Undo / Redo Melódico (Oud, FretLab, MicroLab, Melograph)
+
+    func currentMelodicSnapshot() -> MelodicEditSnapshot {
+        MelodicEditSnapshot(
+            maqamId: maqamId,
+            rootQ: rootQ,
+            temperament: temperament,
+            oudTuningId: oudTuningId,
+            fretTuningId: guitarTuningId,
+            customCentsTable: customCentsTable
+        )
+    }
+
+    public func pushMelodicUndoSnapshot() {
+        let snap = currentMelodicSnapshot()
+        if melodicUndoStack.last == snap { return }
+        melodicUndoStack.append(snap)
+        if melodicUndoStack.count > 40 { melodicUndoStack.removeFirst() }
+        melodicRedoStack.removeAll()
+        canUndoMelodic = !melodicUndoStack.isEmpty
+        canRedoMelodic = false
+    }
+
+    public func undoMelodicEdit() {
+        guard let prev = melodicUndoStack.popLast() else { return }
+        melodicRedoStack.append(currentMelodicSnapshot())
+        applyMelodicSnapshot(prev)
+        canUndoMelodic = !melodicUndoStack.isEmpty
+        canRedoMelodic = !melodicRedoStack.isEmpty
+        whisper("Alteração melódica desfeita")
+    }
+
+    public func redoMelodicEdit() {
+        guard let next = melodicRedoStack.popLast() else { return }
+        melodicUndoStack.append(currentMelodicSnapshot())
+        applyMelodicSnapshot(next)
+        canUndoMelodic = !melodicUndoStack.isEmpty
+        canRedoMelodic = !melodicRedoStack.isEmpty
+        whisper("Alteração melódica refeita")
+    }
+
+    func applyMelodicSnapshot(_ snap: MelodicEditSnapshot) {
+        maqamId = snap.maqamId
+        rootQ = snap.rootQ
+        temperament = snap.temperament
+        oudTuningId = snap.oudTuningId
+        guitarTuningId = snap.fretTuningId
+        customCentsTable = snap.customCentsTable
+        persistPrefs()
+    }
+
+}

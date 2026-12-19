@@ -138,9 +138,9 @@ struct MelographPortalView: View {
                         architecture: arch,
                         segments: [
                             SayrCommandSegment(id: 0, icon: "music.note.list", kicker: entity.mode.label, value: "\(entity.shortName) · \(state.currentRoot.label)"),
-                            SayrCommandSegment(id: 1, icon: "tuningfork", kicker: "Sistema & A4", value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz"),
-                            SayrCommandSegment(id: 2, icon: "mic", kicker: "Captura & Análise", value: isOffline ? "Áudio Offline" : (state.micListening ? "Microfone Ativo" : "Em Espera")),
-                            SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: "Drone & Exportar", value: state.droneEnabled ? "Drone Ativo" : "PDF / PNG / WAV")
+                            SayrCommandSegment(id: 1, icon: "tuningfork", kicker: SayrStrings.t("capsule.melo.system", lang: state.appLanguage), value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz"),
+                            SayrCommandSegment(id: 2, icon: "mic", kicker: SayrStrings.t("capsule.melo.capture", lang: state.appLanguage), value: isOffline ? SayrStrings.t("melo.status.offline", lang: state.appLanguage) : (state.micListening ? SayrStrings.t("melo.status.mic_on", lang: state.appLanguage) : SayrStrings.t("melo.status.standby", lang: state.appLanguage))),
+                            SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: SayrStrings.t("capsule.melo.export", lang: state.appLanguage), value: state.droneEnabled ? SayrStrings.t("melo.status.drone_on", lang: state.appLanguage) : "PDF / PNG / WAV")
                         ],
                         controller: capsule
                     ) { idx in

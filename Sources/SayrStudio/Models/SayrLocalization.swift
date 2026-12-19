@@ -96,7 +96,31 @@ public enum SayrStrings {
         "workbench.guide": [.ptBR: "Guia de Estudos", .en: "Study Guide", .es: "Guía de Estudio", .fr: "Guide d'Étude", .ar: "دليل الدراسة", .tr: "Çalışma Rehberi"],
         "workbench.repertoire": [.ptBR: "Repertório", .en: "Repertoire", .es: "Repertorio", .fr: "Répertoire", .ar: "المرجع الموسيقي", .tr: "Repertuvar"],
         "workbench.tools": [.ptBR: "Ferramentas", .en: "Tools", .es: "Herramientas", .fr: "Outils", .ar: "الأدوات", .tr: "Araçlar"],
-        "tuner.title": [.ptBR: "Afinador de Instrumento", .en: "Instrument Tuner", .es: "Afinador de Instrumento", .fr: "Accordeur d'Instrument", .ar: "مضبط الآلة", .tr: "Enstrüman Akort Cihazı"]
+        "tuner.title": [.ptBR: "Afinador de Instrumento", .en: "Instrument Tuner", .es: "Afinador de Instrumento", .fr: "Accordeur d'Instrument", .ar: "مضبط الآلة", .tr: "Enstrüman Akort Cihazı"],
+        "capsule.oud.tuning": [.ptBR: "Afinação & Diapasão", .en: "Tuning & Pitch", .es: "Afinación y Diapasón", .fr: "Accordage & Diapason", .ar: "الدوزان والدرجة", .tr: "Akort & Referans"],
+        "capsule.oud.mirror": [.ptBR: "Espelho & Posição", .en: "Fingerboard & Position", .es: "Diapasón y Posición", .fr: "Touche & Position", .ar: "الزند والوضعية", .tr: "Klavye & Pozisyon"],
+        "capsule.fretlab.tuning": [.ptBR: "Cordas & Afinação", .en: "Strings & Tuning", .es: "Cuerdas y Afinación", .fr: "Cordes & Accordage", .ar: "الأوتار والدوزان", .tr: "Teller & Akort"],
+        "capsule.fretlab.neck": [.ptBR: "Braço & Forma", .en: "Fretboard & Shape", .es: "Mástil y Forma", .fr: "Manche & Forme", .ar: "الرقبة والشكل", .tr: "Sap & Şekil"],
+        "capsule.microlab.system": [.ptBR: "Sistema & EDO", .en: "System & EDO", .es: "Sistema y EDO", .fr: "Système & EDO", .ar: "النظام و EDO", .tr: "Sistem & EDO"],
+        "capsule.microlab.keyboard": [.ptBR: "Teclado, QWERTY & Scala", .en: "Keyboard, QWERTY & Scala", .es: "Teclado, QWERTY y Scala", .fr: "Clavier, QWERTY & Scala", .ar: "لوحة المفاتيح و Scala", .tr: "Klavye, QWERTY & Scala"],
+        "capsule.iqa.rhythm": [.ptBR: "Ritmo & Estilo", .en: "Rhythm & Style", .es: "Ritmo y Estilo", .fr: "Rythme & Style", .ar: "الإيقاع والأسلوب", .tr: "Usul & Stil"],
+        "capsule.iqa.tempo": [.ptBR: "Tempo & Groove", .en: "Tempo & Groove", .es: "Tempo y Groove", .fr: "Tempo & Groove", .ar: "السرعة والإحساس", .tr: "Tempo & Groove"],
+        "capsule.iqa.kits": [.ptBR: "Timbres & Kits", .en: "Timbres & Kits", .es: "Timbres y Kits", .fr: "Timbres & Kits", .ar: "الأصوات والآلات", .tr: "Tınılar & Kitler"],
+        "capsule.iqa.drone": [.ptBR: "Drone & Improviso", .en: "Drone & Improv", .es: "Bordón e Improvisación", .fr: "Bourdon & Impro", .ar: "الدرون والارتجال", .tr: "Dem & Doğaçlama"],
+        "capsule.melo.system": [.ptBR: "Sistema & A4", .en: "System & A4", .es: "Sistema y A4", .fr: "Système & A4", .ar: "النظام و A4", .tr: "Sistem & A4"],
+        "capsule.melo.capture": [.ptBR: "Captura & Análise", .en: "Capture & Analysis", .es: "Captura y Análisis", .fr: "Capture & Analyse", .ar: "الالتقاط والتحليل", .tr: "Yakalama & Analiz"],
+        "capsule.melo.export": [.ptBR: "Drone & Exportar", .en: "Drone & Export", .es: "Bordón y Exportar", .fr: "Bourdon & Export", .ar: "الدرون والتصدير", .tr: "Dem & Dışa Aktar"],
+        "capsule.timbre_fx": [.ptBR: "Timbre & Efeitos", .en: "Timbre & FX", .es: "Timbre y Efectos", .fr: "Timbre & Effets", .ar: "الطابع والمؤثرات", .tr: "Tını & Efektler"],
+        "melo.status.offline": [.ptBR: "Áudio Offline", .en: "Offline Audio", .es: "Audio Offline", .fr: "Audio Hors-Ligne", .ar: "صوت مسجّل", .tr: "Çevrimdışı Ses"],
+        "melo.status.mic_on": [.ptBR: "Microfone Ativo", .en: "Mic Active", .es: "Micrófono Activo", .fr: "Micro Actif", .ar: "الميكروفون نشط", .tr: "Mikrofon Aktif"],
+        "melo.status.standby": [.ptBR: "Em Espera", .en: "Standby", .es: "En Espera", .fr: "En Veille", .ar: "في الانتظار", .tr: "Beklemede"],
+        "melo.status.drone_on": [.ptBR: "Drone Ativo", .en: "Drone Active", .es: "Bordón Activo", .fr: "Bourdon Actif", .ar: "الدرون نشط", .tr: "Dem Aktif"],
+        "legend.root": [.ptBR: "Tônica", .en: "Root", .es: "Tónica", .fr: "Tonique", .ar: "القرار", .tr: "Karar"],
+        "legend.dominant": [.ptBR: "Dominante (5ª)", .en: "Dominant (5th)", .es: "Dominante (5ª)", .fr: "Dominante (5e)", .ar: "الغمّاز", .tr: "Güçlü (5'li)"],
+        "legend.quartertone": [.ptBR: "Quarto de Tom (-50¢)", .en: "Quarter-Tone (-50¢)", .es: "Cuarto de Tono (-50¢)", .fr: "Quart de Ton (-50¢)", .ar: "ربع تون (-50¢)", .tr: "Çeyrek Ses (-50¢)"],
+        "legend.scale": [.ptBR: "Escala", .en: "Scale", .es: "Escala", .fr: "Gamme", .ar: "السلم", .tr: "Dizi"],
+        "legend.pivot": [.ptBR: "Nota Pivô", .en: "Pivot Note", .es: "Nota Pivote", .fr: "Note Pivot", .ar: "نغمة محورية", .tr: "Eksen Perde"],
+        "legend.chord": [.ptBR: "Acorde", .en: "Chord", .es: "Acorde", .fr: "Accord", .ar: "تآلف", .tr: "Akor"]
     ]
 
     public static func t(_ key: String, lang: SayrLanguage) -> String {

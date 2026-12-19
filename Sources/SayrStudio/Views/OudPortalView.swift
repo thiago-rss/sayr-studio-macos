@@ -57,10 +57,10 @@ struct OudPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: "Afinação & Diapasão", value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & Tônica", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: "Espelho & Posição", value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)"),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: "Timbre & Efeitos", value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.oud.tuning", lang: state.appLanguage), value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.oud.mirror", lang: state.appLanguage), value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)"),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
                 ],
                 controller: capsule
             ) { idx in
@@ -394,16 +394,16 @@ struct OudPortalView: View {
                         let cb = state.colorblindMode.isEnabled
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
-                                SayrLegendBadge(color: p.luthier.rootGem, label: "Tônica", glyph: .root, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.ghammazGem, label: "Dominante (5ª)", glyph: .ghammaz, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", glyph: .micro, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.sadaf, label: "Escala", glyph: .standard, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.rootGem, label: SayrStrings.t("legend.root", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.ghammazGem, label: SayrStrings.t("legend.dominant", lang: state.appLanguage), glyph: .ghammaz, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.microGem, label: SayrStrings.t("legend.quartertone", lang: state.appLanguage), glyph: .micro, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.sadaf, label: SayrStrings.t("legend.scale", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
                                 if state.showIntiqalOverlay && entity.mode == .maqam {
-                                    SayrLegendBadge(color: p.statusOk, label: "Nota Pivô", glyph: .standard, colorblindActive: cb, palette: p)
-                                    SayrLegendBadge(color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", glyph: .modulation, colorblindActive: cb, palette: p)
+                                    SayrLegendBadge(color: p.statusOk, label: SayrStrings.t("legend.pivot", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
+                                    SayrLegendBadge(color: p.accentBlue, label: "→ \(state.intiqalTargetMaqam.name)", glyph: .modulation, colorblindActive: cb, palette: p)
                                 }
                                 if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                                    SayrLegendBadge(color: p.accentBlue, label: "Acorde", glyph: .root, colorblindActive: cb, palette: p)
+                                    SayrLegendBadge(color: p.accentBlue, label: SayrStrings.t("legend.chord", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
                                 }
                             }
                             .opacity(0.78)
