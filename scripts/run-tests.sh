@@ -881,7 +881,25 @@ expect(f2Xml.contains("<alter>-0.5</alter>"), "Exported MusicXML must contain qu
 let f2Midi = MotifExporter.exportMIDI(steps: f2Steps, rootQ: 0, bpm: 100, temperament: .tet24, title: "RefTest")
 expect(f2Midi.count > 40 && String(data: f2Midi.prefix(4), encoding: .ascii) == "MThd", "Exported microtonal MIDI must have valid MThd header")
 
-print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+// 20. Frente 3: AUv3 MIDI FX Microtonal Retuner (MPE 14-bit Pitch Bend + Channel Rotation + .aupreset XML round-trip)
+let retuner = SayrRetunerEngine()
+let ch1 = retuner.allocateChannel(forNote: 60, mpeEnabled: true, inputChannel: 0)
+let ch2 = retuner.allocateChannel(forNote: 64, mpeEnabled: true, inputChannel: 0)
+expect(ch1 == 1 && ch2 == 2, "MPE voice allocator must rotate member channels 1..14")
+// Rast on C (maqamIndex=1, root=0): MIDI 64 (E4) must snap to E half-flat (-50c)
+let rastE = SayrRetunerEngine.computeRetune(midiNote: 64, outputChannel: ch2, maqamIndex: 1, rootPitchClass: 0, temperamentId: 0, bendRangeSemitones: 2.0)
+expect(abs(rastE.centsOffset - (-50.0)) < 0.1, "Rast E4 must bend -50c to E half-flat, got \(rastE.centsOffset)")
+expect(rastE.pitchBend14 < 8192 && abs(Int(rastE.pitchBend14) - 6144) <= 2, "14-bit Pitch Bend for -50c @ ±2st must be ~6144, got \(rastE.pitchBend14)")
+// 53-TET Turkish elevation (+14c on neutral degree): -50 + 14 = -36c
+let rastETurkish = SayrRetunerEngine.computeRetune(midiNote: 64, outputChannel: ch2, maqamIndex: 1, rootPitchClass: 0, temperamentId: 1, bendRangeSemitones: 2.0)
+expect(abs(rastETurkish.centsOffset - (-36.0)) < 0.1, "53-TET Turkish Rast E4 must be -36c, got \(rastETurkish.centsOffset)")
+// .aupreset XML plist round-trip
+let presetXml = SayrRetunerEngine.encodeAUPresetXML(name: "Rast Cairo", maqamIndex: 1, rootPitchClass: 0, temperamentId: 0, mpeEnabled: true, bendRangeSemitones: 48.0)
+expect(presetXml != nil, "Retuner .aupreset XML serialization failed")
+let decodedPreset = SayrRetunerEngine.decodeAUPresetXML(presetXml!)
+expect((decodedPreset?["maqamIndex"] as? Int) == 1 && (decodedPreset?["bendRangeSemitones"] as? Double) == 48.0, "Retuner .aupreset XML round-trip mismatch")
+
+print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \
@@ -924,13 +942,20 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrReferenceAudioEngine.swift" \
+  "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 
 "$TEST_BUILD/theory_tests"
 
-echo "▸ [QA] Verificando símbolos de Ecossistema (Presets 1-Clique, Viewport Containment, AUv3 Host-Sync + Audition)..."
+echo "▸ [QA] Verificando símbolos de Ecossistema & Frente 3 AUv3 (Automação completa, .aupreset, MIDI FX aumi/sret)..."
 grep -q "iqaSyncEnabled = 26" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "stereoMicPosition = 28" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "eqLowDb = 29" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "exportAUPresetData" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "supportsUserPresets" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "<string>aumi</string>" "$MACOS_DIR/Sources/SayrRetunerAUv3/Info.plist"
+grep -q "<string>sret</string>" "$MACOS_DIR/Sources/SayrRetunerAUv3/Info.plist"
 grep -q "triggerPreviewQuarterTone" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
 grep -q "triggerPreviewQuarterTone" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3ViewController.swift"
 grep -q "ToneFXPreset" "$MACOS_DIR/Sources/SayrStudio/Views/SayrToneAndEffectsPopoverView.swift"

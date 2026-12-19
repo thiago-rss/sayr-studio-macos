@@ -192,7 +192,7 @@ public struct PitchClass24: Identifiable, Hashable {
     public var id: Int { q }
 }
 
-public struct SayrPhraseStep: Hashable {
+public struct SayrPhraseStep: Hashable, Sendable {
     public let intervalQ: Int
     public let durMs: Int
     public let accent: Bool
@@ -204,7 +204,7 @@ public struct SayrPhraseStep: Hashable {
     }
 }
 
-public struct SayrPhrase: Identifiable, Hashable {
+public struct SayrPhrase: Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let summary: String
