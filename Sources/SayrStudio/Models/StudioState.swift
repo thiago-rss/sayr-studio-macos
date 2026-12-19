@@ -2618,7 +2618,7 @@ public final class StudioState: ObservableObject {
             }
         }
         if recordToMotif {
-            looper.recordNoteIfArmed(quarterTone: q, velocity: velocity, step: currentIqaStep, cycleSteps: max(4, activeIqaBeats.count))
+            looper.recordNoteIfArmed(quarterTone: q, velocity: velocity, step: currentIqaStep, cycleSteps: max(4, activeIqaBeats.count), globalCycle: iqaCycleCounter)
         }
         let sample = PitchSample(
             timestamp: Date().timeIntervalSince1970,
@@ -3510,6 +3510,62 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    /// Frente 5: Exporta sessão completa multi-pista (Tempo + Iqa' Ch 10 + Pistas Microtonais do Looper) em SMF Format 1.
+    public func exportStudioSessionMidiPanel() {
+        let data = MotifExporter.exportStudioSessionMIDI(
+            looperTracks: looper.tracks,
+            beats: activeIqaBeats,
+            polyrhythmLayer: iqaPolyrhythmLayer,
+            rootQ: rootQ,
+            bpm: bpm,
+            temperament: temperament,
+            cycles: 4,
+            title: "Sayr Session - \(currentMaqam.name) + \(currentIqa.name)"
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-sessao-\(currentMaqam.id)-\(currentIqa.id)-\(bpm)bpm.mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
+            whisper("Sessão MIDI Multi-Pista (SMF-1) salva: \(url.lastPathComponent)")
+        }
+    }
+
+    public func makeDraggableSessionMidiURL() -> URL? {
+        let data = MotifExporter.exportStudioSessionMIDI(
+            looperTracks: looper.tracks,
+            beats: activeIqaBeats,
+            polyrhythmLayer: iqaPolyrhythmLayer,
+            rootQ: rootQ,
+            bpm: bpm,
+            temperament: temperament,
+            cycles: 4,
+            title: "Sayr Session - \(currentMaqam.name) + \(currentIqa.name)"
+        )
+        let safeMaqam = Self.safeFilenameSlug(currentMaqam.id, fallback: "maqam")
+        let safeIqa = Self.safeFilenameSlug(currentIqa.id, fallback: "iqa")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sayr_Session_\(safeMaqam)_\(safeIqa)_\(bpm)bpm.mid")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public func seedLooperModalOstinato(trackId: Int) {
+        let steps = activeEntity.steps24.isEmpty ? currentMaqam.steps24 : activeEntity.steps24
+        let ghammaz = activeEntity.ghammazQ > 0 ? activeEntity.ghammazQ : currentMaqam.ghammazQ
+        looper.seedModalOstinato(
+            trackId: trackId,
+            steps24: steps,
+            rootQ: rootQ,
+            ghammazQ: ghammaz,
+            cycleSteps: max(4, activeIqaBeats.count)
+        )
+        whisper("Ostinato modal 24-TET gerado na Pista \(trackId + 1) (\(currentMaqam.name))")
+    }
+
     public func refreshAudioHardware() {
         audioHardware = CoreAudioHAL.queryHardwareStatus()
     }
@@ -4161,8 +4217,8 @@ public final class StudioState: ObservableObject {
                 self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                 self.audio.triggerRiqq(velocity: idx == 0 || isFillStep ? 0.85 : 0.62)
             }
-            // v30.0 Multitrack Looper 4x playback synced to Iqa' clock
-            let looperHits = self.looper.eventsToTrigger(atStep: idx, cycleSteps: max(4, self.activeIqaBeats.count))
+            // v30.0 + Frente 5 Multitrack Looper 4x playback synced to Iqa' clock & multi-cycle counter
+            let looperHits = self.looper.eventsToTrigger(atStep: idx, cycleSteps: max(4, self.activeIqaBeats.count), globalCycle: self.iqaCycleCounter)
             for hit in looperHits {
                 let vel = max(0.15, min(1.0, hit.event.velocity * hit.track.volume))
                 self.playNote(quarterTone: hit.event.quarterTone, velocity: vel, recordToMotif: false)

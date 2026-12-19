@@ -316,4 +316,206 @@ public enum MotifExporter {
         file.append(track)
         return file
     }
+
+    // MARK: - Frente 5: Multi-Track Standard MIDI File (SMF Format 1) Session Export (Tempo + Iqa' Ch10 + Microtonal Looper Tracks)
+
+    public static func exportStudioSessionMIDI(
+        looperTracks: [LooperTrack],
+        beats: [IqaBeatKind],
+        polyrhythmLayer: Int,
+        rootQ: Int,
+        bpm: Int,
+        temperament: TemperamentProfile,
+        cycles: Int = 4,
+        title: String
+    ) -> Data {
+        let ppq: UInt16 = 480
+        let stepTicks: UInt32 = 240
+        let gate: UInt32 = 120
+        let totalCycles = max(1, cycles)
+        let cycleSteps = max(4, beats.count)
+
+        func appendVLQ(_ value: UInt32, to data: inout Data) {
+            var v = value
+            var bytes: [UInt8] = [UInt8(v & 0x7F)]
+            v >>= 7
+            while v > 0 {
+                bytes.insert(UInt8((v & 0x7F) | 0x80), at: 0)
+                v >>= 7
+            }
+            data.append(contentsOf: bytes)
+        }
+
+        func wrapMTrk(_ body: Data) -> Data {
+            var out = Data()
+            out.append(contentsOf: "MTrk".utf8)
+            let len = UInt32(body.count)
+            out.append(contentsOf: [
+                UInt8((len >> 24) & 0xFF),
+                UInt8((len >> 16) & 0xFF),
+                UInt8((len >> 8) & 0xFF),
+                UInt8(len & 0xFF)
+            ])
+            out.append(body)
+            return out
+        }
+
+        var tracks: [Data] = []
+
+        // Track 0: Conductor (Title + Tempo)
+        var conductor = Data()
+        let titleBytes = Array(title.utf8)
+        appendVLQ(0, to: &conductor)
+        conductor.append(contentsOf: [0xFF, 0x03])
+        appendVLQ(UInt32(titleBytes.count), to: &conductor)
+        conductor.append(contentsOf: titleBytes)
+        let usPerBeat = UInt32(60_000_000 / max(40, min(220, bpm)))
+        appendVLQ(0, to: &conductor)
+        conductor.append(contentsOf: [
+            0xFF, 0x51, 0x03,
+            UInt8((usPerBeat >> 16) & 0xFF),
+            UInt8((usPerBeat >> 8) & 0xFF),
+            UInt8(usPerBeat & 0xFF)
+        ])
+        appendVLQ(0, to: &conductor)
+        conductor.append(contentsOf: [0xFF, 0x2F, 0x00])
+        tracks.append(wrapMTrk(conductor))
+
+        // Track 1: Iqa' Percussion on Channel 10 (0x99 / 0x89)
+        var perc = Data()
+        let percName = Array("Iqa' Percussion".utf8)
+        appendVLQ(0, to: &perc)
+        perc.append(contentsOf: [0xFF, 0x03])
+        appendVLQ(UInt32(percName.count), to: &perc)
+        perc.append(contentsOf: percName)
+
+        var pendingDelta: UInt32 = 0
+        for _ in 0..<totalCycles {
+            for (idx, kind) in beats.enumerated() {
+                let note: UInt8?
+                let vel: UInt8
+                switch kind {
+                case .dum: note = 64; vel = 112
+                case .tak: note = 60; vel = 96
+                case .ka: note = 76; vel = 82
+                case .rest: note = nil; vel = 0
+                }
+                let playRiqq = (polyrhythmLayer == 1)
+                    || (polyrhythmLayer == 2 && idx % 2 == 1)
+                    || (polyrhythmLayer == 3 && idx % 3 == 0)
+
+                if let n = note {
+                    appendVLQ(pendingDelta, to: &perc)
+                    perc.append(contentsOf: [0x99, n, vel])
+                    pendingDelta = 0
+                }
+                if playRiqq {
+                    appendVLQ(pendingDelta, to: &perc)
+                    perc.append(contentsOf: [0x99, 54, 74])
+                    pendingDelta = 0
+                }
+
+                if let n = note {
+                    appendVLQ(gate, to: &perc)
+                    perc.append(contentsOf: [0x89, n, 0])
+                    if playRiqq {
+                        appendVLQ(0, to: &perc)
+                        perc.append(contentsOf: [0x89, 54, 0])
+                    }
+                    pendingDelta = stepTicks - gate
+                } else if playRiqq {
+                    appendVLQ(gate, to: &perc)
+                    perc.append(contentsOf: [0x89, 54, 0])
+                    pendingDelta = stepTicks - gate
+                } else {
+                    pendingDelta += stepTicks
+                }
+            }
+        }
+        appendVLQ(pendingDelta, to: &perc)
+        perc.append(contentsOf: [0xFF, 0x2F, 0x00])
+        tracks.append(wrapMTrk(perc))
+
+        // Tracks 2..N: Microtonal Looper Tracks (14-bit ±2st pitch bend per note, Ch 0..3)
+        let anySolo = looperTracks.contains { $0.isSolo }
+        let activeTracks = looperTracks.filter { !$0.events.isEmpty && !$0.isMuted && (!anySolo || $0.isSolo) }
+        for (chIdx, tr) in activeTracks.enumerated() {
+            let ch = UInt8(min(3, chIdx))
+            var tData = Data()
+            let tName = Array(tr.name.utf8)
+            appendVLQ(0, to: &tData)
+            tData.append(contentsOf: [0xFF, 0x03])
+            appendVLQ(UInt32(tName.count), to: &tData)
+            tData.append(contentsOf: tName)
+
+            let gmProg: UInt8
+            switch tr.timbreId.lowercased() {
+            case "qanun": gmProg = 15
+            case "ney": gmProg = 73
+            case "sarod", "bass", "acoustic_bass": gmProg = 32
+            default: gmProg = 24
+            }
+            appendVLQ(0, to: &tData)
+            tData.append(contentsOf: [0xC0 | ch, gmProg])
+
+            struct TimedMidiEvent {
+                let tick: UInt32
+                let order: Int
+                let bytes: [UInt8]
+            }
+            var timedEvents: [TimedMidiEvent] = []
+            let mult = max(1, tr.cycleMultiplier)
+            let totalTrackSteps = cycleSteps * mult
+
+            for c in 0..<totalCycles {
+                for step in 0..<cycleSteps {
+                    let trackStep = (c % mult) * cycleSteps + step
+                    let tick = UInt32(c * cycleSteps + step) * stepTicks
+                    for ev in tr.events where (ev.stepIndex % totalTrackSteps) == trackStep {
+                        let relQ = ev.quarterTone - (120 + rootQ)
+                        let extraCents = temperament.centsOffset(forRelativeQ: relQ)
+                        let totalSemitones = (Double(ev.quarterTone) / 2.0) + (extraCents / 100.0)
+                        let midiNote = UInt8(max(24, min(108, Int(round(totalSemitones)))))
+                        let bendSemitones = totalSemitones - Double(midiNote)
+                        let bendVal = max(0, min(16383, Int(round(8192.0 + (bendSemitones / 2.0) * 8192.0))))
+                        let lsb = UInt8(bendVal & 0x7F)
+                        let msb = UInt8((bendVal >> 7) & 0x7F)
+                        let vel = UInt8(max(20, min(127, Int(round(ev.velocity * tr.volume * 118.0)))))
+                        let durTicks = UInt32(max(90, Int(round(ev.durationBeats * Double(ppq)))))
+
+                        timedEvents.append(TimedMidiEvent(tick: tick, order: 0, bytes: [0xE0 | ch, lsb, msb]))
+                        timedEvents.append(TimedMidiEvent(tick: tick, order: 1, bytes: [0x90 | ch, midiNote, vel]))
+                        timedEvents.append(TimedMidiEvent(tick: tick + durTicks, order: 0, bytes: [0x80 | ch, midiNote, 0]))
+                    }
+                }
+            }
+
+            timedEvents.sort { ($0.tick, $0.order) < ($1.tick, $1.order) }
+            var lastTick: UInt32 = 0
+            for item in timedEvents {
+                let delta = item.tick >= lastTick ? (item.tick - lastTick) : 0
+                appendVLQ(delta, to: &tData)
+                tData.append(contentsOf: item.bytes)
+                lastTick = item.tick
+            }
+            appendVLQ(0, to: &tData)
+            tData.append(contentsOf: [0xFF, 0x2F, 0x00])
+            tracks.append(wrapMTrk(tData))
+        }
+
+        // Assemble SMF Format 1 Header + all MTrk chunks
+        let trackCount = UInt16(tracks.count)
+        var file = Data()
+        file.append(contentsOf: "MThd".utf8)
+        file.append(contentsOf: [
+            0x00, 0x00, 0x00, 0x06,
+            0x00, 0x01, // SMF Format 1
+            UInt8((trackCount >> 8) & 0xFF), UInt8(trackCount & 0xFF),
+            UInt8((ppq >> 8) & 0xFF), UInt8(ppq & 0xFF)
+        ])
+        for trk in tracks {
+            file.append(trk)
+        }
+        return file
+    }
 }

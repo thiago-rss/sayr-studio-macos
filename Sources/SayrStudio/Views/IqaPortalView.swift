@@ -1218,6 +1218,19 @@ struct IqaPortalView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                state.exportStudioSessionMidiPanel()
+            } label: {
+                Label("Sessão MIDI (SMF-1)", systemImage: "music.note.list")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(p.micro.opacity(0.20)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.micro.opacity(0.55), lineWidth: 1))
+                    .foregroundStyle(p.ink)
+            }
+            .buttonStyle(.plain)
+
             // Drag-and-drop nativo macOS direto para DAW (Logic, Ableton, Reaper)
             if let midiURL = state.makeDraggableIqaMidiURL() {
                 Label("Arrastar MIDI → DAW", systemImage: "hand.draw")
@@ -1987,6 +2000,32 @@ struct MultitrackLooperDeckView: View {
                 }
                 .buttonStyle(.plain)
 
+                Button {
+                    state.exportStudioSessionMidiPanel()
+                } label: {
+                    Label("Sessão MIDI", systemImage: "music.note.list")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.micro.opacity(0.20)))
+                        .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.8))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+                .help("Exportar sessão completa multi-pista (Iqa' + Looper 24-TET) em SMF Format 1")
+
+                if let sessionURL = state.makeDraggableSessionMidiURL() {
+                    Label("Sessão → DAW", systemImage: "hand.draw")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.50), lineWidth: 0.8))
+                        .foregroundStyle(p.brass)
+                        .draggable(sessionURL)
+                        .help("Arraste para sua DAW (Logic, Ableton, Reaper) para importar a sessão completa SMF-1")
+                }
+
                 Button("Limpar Tudo") { looper.clearAll() }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -1994,7 +2033,7 @@ struct MultitrackLooperDeckView: View {
 
             VStack(spacing: 6) {
                 ForEach(Array(looper.tracks.enumerated()), id: \.element.id) { idx, track in
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         Button {
                             looper.toggleArm(trackId: track.id)
                         } label: {
@@ -2009,7 +2048,7 @@ struct MultitrackLooperDeckView: View {
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(track.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(p.ink)
-                            Text("\(track.events.count) notas · \(track.roleBadge)")
+                            Text("\(track.events.count) notas · \(track.cycleMultiplier)× · \(track.roleBadge)")
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(p.muted)
                         }
@@ -2028,6 +2067,52 @@ struct MultitrackLooperDeckView: View {
                         .padding(.horizontal, 6)
                         .background(RoundedRectangle(cornerRadius: 6).fill(p.ground.opacity(0.45)))
 
+                        Button("\(track.cycleMultiplier)×") { looper.cycleTrackLength(trackId: track.id) }
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .frame(width: 26, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(track.cycleMultiplier > 1 ? p.accentBlue.opacity(0.24) : p.elevated))
+                            .foregroundStyle(track.cycleMultiplier > 1 ? p.accentBlue : p.muted)
+                            .buttonStyle(.plain)
+                            .help("Alternar duração da pista entre 1×, 2× e 4× ciclos de Iqa'")
+
+                        Button {
+                            state.seedLooperModalOstinato(trackId: track.id)
+                        } label: {
+                            Image(systemName: "wand.and.stars").font(.system(size: 10)).foregroundStyle(p.brass)
+                        }
+                        .frame(width: 22, height: 22)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(p.brass.opacity(0.16)))
+                        .buttonStyle(.plain)
+                        .help("Gerar ostinato modal 24-TET sincronizado ao Maqam e Iqa' ativos")
+
+                        Button("-8") { looper.transposeTrack(trackId: track.id, deltaQ: -24) }
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .frame(width: 22, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(p.elevated))
+                            .foregroundStyle(p.muted)
+                            .buttonStyle(.plain)
+                            .help("Transpor pista 1 oitava abaixo")
+
+                        Button("+8") { looper.transposeTrack(trackId: track.id, deltaQ: 24) }
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .frame(width: 22, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(p.elevated))
+                            .foregroundStyle(p.muted)
+                            .buttonStyle(.plain)
+                            .help("Transpor pista 1 oitava acima")
+
+                        Button {
+                            looper.undoLastOverdub(trackId: track.id)
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward").font(.system(size: 10))
+                                .foregroundStyle(looper.canUndo(trackId: track.id) ? p.ink : p.muted.opacity(0.35))
+                        }
+                        .frame(width: 22, height: 22)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(p.elevated))
+                        .disabled(!looper.canUndo(trackId: track.id))
+                        .buttonStyle(.plain)
+                        .help("Desfazer último overdub ou edição nesta pista")
+
                         Button("M") { looper.toggleMute(trackId: track.id) }
                             .font(.system(size: 9.5, weight: .bold))
                             .frame(width: 22, height: 22)
@@ -2044,7 +2129,7 @@ struct MultitrackLooperDeckView: View {
 
                         Slider(value: $looper.tracks[idx].volume, in: 0...1.2)
                             .tint(p.brass)
-                            .frame(width: 68)
+                            .frame(width: 60)
 
                         Button {
                             looper.clearTrack(trackId: track.id)

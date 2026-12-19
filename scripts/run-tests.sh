@@ -944,7 +944,65 @@ let adaptiveRec = AdaptivePracticeEngine.recommendDrill(
 )
 expect(adaptiveRec.isFromHistory && adaptiveRec.maqamId == "hijaz" && adaptiveRec.etudeKind == .zahfaOrnament && adaptiveRec.targetBpm == 76, "Adaptive engine should target Hijaz with zahfaOrnament at 76 BPM")
 
-print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+// 22. Frente 5: Multi-Cycle Looper (1x/2x/4x), Per-Track Undo, Transposition, Modal Ostinato & SMF Format 1 Session Export
+let f5Looper = MultitrackLooperEngine()
+f5Looper.isLooping = true
+f5Looper.quantizeToBarStart = false
+expect(f5Looper.tracks[0].cycleMultiplier == 1, "Default cycleMultiplier must be 1")
+f5Looper.cycleTrackLength(trackId: 0)
+expect(f5Looper.tracks[0].cycleMultiplier == 2, "cycleTrackLength must advance 1 -> 2")
+f5Looper.cycleTrackLength(trackId: 0)
+expect(f5Looper.tracks[0].cycleMultiplier == 4, "cycleTrackLength must advance 2 -> 4")
+f5Looper.cycleTrackLength(trackId: 0)
+expect(f5Looper.tracks[0].cycleMultiplier == 1, "cycleTrackLength must wrap 4 -> 1")
+
+// Multi-cycle recording & playback isolation (2x cycle: note recorded in globalCycle 1 triggers only in globalCycle 1, not 0)
+f5Looper.cycleTrackLength(trackId: 0) // now 2x
+f5Looper.toggleArm(trackId: 0)
+f5Looper.recordNoteIfArmed(quarterTone: 120, velocity: 0.9, step: 0, cycleSteps: 8, globalCycle: 0)
+f5Looper.recordNoteIfArmed(quarterTone: 127, velocity: 0.85, step: 2, cycleSteps: 8, globalCycle: 1)
+let hitsC0 = f5Looper.eventsToTrigger(atStep: 2, cycleSteps: 8, globalCycle: 0)
+let hitsC1 = f5Looper.eventsToTrigger(atStep: 2, cycleSteps: 8, globalCycle: 1)
+expect(hitsC0.isEmpty && hitsC1.count == 1 && hitsC1[0].event.quarterTone == 127, "2x Looper note in cycle 1 must trigger only on globalCycle 1")
+
+// Per-track undo & octave transposition
+expect(f5Looper.canUndo(trackId: 0), "Looper track 0 should have undo snapshot")
+f5Looper.transposeTrack(trackId: 0, deltaQ: 24)
+expect(f5Looper.tracks[0].events.last?.quarterTone == 151, "transposeTrack(+24) must shift quarterTone by +1 octave")
+f5Looper.undoLastOverdub(trackId: 0)
+expect(f5Looper.tracks[0].events.last?.quarterTone == 127, "undoLastOverdub must restore pre-transpose quarterTone")
+
+// Modal Ostinato Seeder synced to Rast 24-TET
+f5Looper.seedModalOstinato(trackId: 1, steps24: rast.steps24, rootQ: 0, ghammazQ: rast.ghammazQ, cycleSteps: 8)
+expect(f5Looper.tracks[1].events.count >= 4, "seedModalOstinato must populate rhythmic-modal events")
+expect(f5Looper.tracks[1].events.contains { $0.quarterTone == 127 }, "Rast ostinato must include neutral third Ehb (127)")
+
+// Backward-compatible LooperTrack Codable decoding (legacy JSON missing cycleMultiplier)
+let legacyTrackJson = """
+{"id":0,"name":"Legacy Track","roleBadge":"OUD","isArmed":false,"isMuted":false,"isSolo":false,"volume":0.9,"pan":0.0,"timbreId":"oud","events":[],"waveformBins":[0.1]}
+""".data(using: .utf8)!
+let decodedLegacyTrack = try JSONDecoder().decode(LooperTrack.self, from: legacyTrackJson)
+expect(decodedLegacyTrack.cycleMultiplier == 1, "Legacy LooperTrack JSON without cycleMultiplier must default to 1")
+
+// SMF Format 1 Multi-Track Session MIDI Export (Tempo + Iqa' Ch 10 + Microtonal Looper Tracks)
+let sessionMidi = MotifExporter.exportStudioSessionMIDI(
+    looperTracks: f5Looper.tracks,
+    beats: MicrotonalTheory.iqaPatterns[0].beats,
+    polyrhythmLayer: 1,
+    rootQ: 0,
+    bpm: 108,
+    temperament: .tet24,
+    cycles: 2,
+    title: "Frente5 Session"
+)
+expect(sessionMidi.count > 100 && String(data: sessionMidi.prefix(4), encoding: .ascii) == "MThd", "SMF-1 session must start with MThd")
+let smfFormat = (UInt16(sessionMidi[8]) << 8) | UInt16(sessionMidi[9])
+let smfTrackCount = (UInt16(sessionMidi[10]) << 8) | UInt16(sessionMidi[11])
+expect(smfFormat == 1, "Studio session MIDI must be SMF Format 1, got \(smfFormat)")
+expect(smfTrackCount >= 4, "Expected >= 4 tracks (Tempo + Iqa + 2 active Looper tracks), got \(smfTrackCount)")
+expect(sessionMidi.contains(0xE0) && sessionMidi.contains(0xE1), "SMF-1 session must contain 14-bit pitch bend on channels 0 and 1")
+
+print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, Frente 4 Follow-Along & Adaptive Practice, Frente 5 Multi-Cycle Looper/Ostinato/SMF-1 Session Export, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \

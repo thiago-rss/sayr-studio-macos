@@ -55,21 +55,43 @@ public struct LooperTrack: Identifiable, Codable, Hashable, Sendable {
     public var volume: Double = 0.90
     public var pan: Double = 0.0 // -1.0 L .. +1.0 R
     public var timbreId: String = "oud"
+    public var cycleMultiplier: Int = 1 // 1x, 2x, or 4x Iqa' cycles
     public var events: [LooperNoteEvent] = []
     public var waveformBins: [Double] = Array(repeating: 0.08, count: 24)
 
-    public init(id: Int, name: String, roleBadge: String, timbreId: String = "oud", pan: Double = 0.0) {
+    enum CodingKeys: String, CodingKey {
+        case id, name, roleBadge, isArmed, isMuted, isSolo, volume, pan, timbreId, cycleMultiplier, events, waveformBins
+    }
+
+    public init(id: Int, name: String, roleBadge: String, timbreId: String = "oud", pan: Double = 0.0, cycleMultiplier: Int = 1) {
         self.id = id
         self.name = name
         self.roleBadge = roleBadge
         self.timbreId = timbreId
         self.pan = pan
+        self.cycleMultiplier = max(1, min(4, cycleMultiplier))
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        roleBadge = try c.decode(String.self, forKey: .roleBadge)
+        isArmed = try c.decodeIfPresent(Bool.self, forKey: .isArmed) ?? false
+        isMuted = try c.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        isSolo = try c.decodeIfPresent(Bool.self, forKey: .isSolo) ?? false
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 0.90
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0.0
+        timbreId = try c.decodeIfPresent(String.self, forKey: .timbreId) ?? "oud"
+        cycleMultiplier = max(1, min(4, try c.decodeIfPresent(Int.self, forKey: .cycleMultiplier) ?? 1))
+        events = try c.decodeIfPresent([LooperNoteEvent].self, forKey: .events) ?? []
+        waveformBins = try c.decodeIfPresent([Double].self, forKey: .waveformBins) ?? Array(repeating: 0.08, count: 24)
     }
 
     public mutating func rebuildWaveform(cycleSteps: Int) {
         let binsCount = 24
         var bins = Array(repeating: 0.06, count: binsCount)
-        let denom = max(1, cycleSteps)
+        let denom = max(1, cycleSteps * max(1, cycleMultiplier))
         for ev in events {
             let idx = min(binsCount - 1, max(0, Int(Double(ev.stepIndex % denom) / Double(denom) * Double(binsCount))))
             bins[idx] = min(1.0, max(bins[idx], ev.velocity))
@@ -91,7 +113,82 @@ public final class MultitrackLooperEngine: ObservableObject {
     @Published public var activeCycleSteps: Int = 8
     @Published public var activeStep: Int = 0
 
+    private var overdubHistory: [Int: [[LooperNoteEvent]]] = [:]
+
     public init() {}
+
+    private func snapshotHistory(trackId: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        var stack = overdubHistory[trackId] ?? []
+        stack.append(tracks[idx].events)
+        if stack.count > 12 { stack.removeFirst() }
+        overdubHistory[trackId] = stack
+    }
+
+    public func canUndo(trackId: Int) -> Bool {
+        !(overdubHistory[trackId]?.isEmpty ?? true)
+    }
+
+    public func undoLastOverdub(trackId: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }),
+              var stack = overdubHistory[trackId],
+              let prev = stack.popLast() else { return }
+        overdubHistory[trackId] = stack
+        tracks[idx].events = prev
+        tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
+    }
+
+    public func cycleTrackLength(trackId: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        let cur = tracks[idx].cycleMultiplier
+        tracks[idx].cycleMultiplier = (cur == 1) ? 2 : (cur == 2 ? 4 : 1)
+        tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
+    }
+
+    public func transposeTrack(trackId: Int, deltaQ: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }),
+              !tracks[idx].events.isEmpty else { return }
+        snapshotHistory(trackId: trackId)
+        for eIdx in tracks[idx].events.indices {
+            tracks[idx].events[eIdx].quarterTone = max(48, min(192, tracks[idx].events[eIdx].quarterTone + deltaQ))
+        }
+    }
+
+    /// Generates a 24-TET rhythmic-modal ostinato synced to the active Iqa' cycle (Qarar, Ghammaz & characteristic degree).
+    public func seedModalOstinato(trackId: Int, steps24: [Int], rootQ: Int, ghammazQ: Int, cycleSteps: Int) {
+        guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        activeCycleSteps = max(4, cycleSteps)
+        snapshotHistory(trackId: trackId)
+        let mult = max(1, tracks[idx].cycleMultiplier)
+        let totalSteps = activeCycleSteps * mult
+        let baseOctave = (trackId == 2) ? 96 : 120
+        let safeGhammaz = ghammazQ > 0 ? ghammazQ : (steps24.count > 4 ? steps24[4] : 14)
+        let charDeg = steps24.first(where: { $0 % 2 != 0 }) ?? (steps24.count > 2 ? steps24[2] : 7)
+        let secondDeg = steps24.count > 1 ? steps24[1] : 4
+        let patternOffsets: [Int] = (trackId == 2)
+            ? [0, 0, safeGhammaz, 0]
+            : [0, charDeg, safeGhammaz, secondDeg, 0, safeGhammaz, charDeg, 0]
+
+        var generated: [LooperNoteEvent] = []
+        let stride = max(1, activeCycleSteps / 4)
+        var stepCursor = 0
+        var pIdx = 0
+        while stepCursor < totalSteps && generated.count < 128 {
+            let relQ = patternOffsets[pIdx % patternOffsets.count]
+            let isDownbeat = (stepCursor % activeCycleSteps) == 0
+            let vel = isDownbeat ? 0.90 : 0.74
+            generated.append(LooperNoteEvent(
+                stepIndex: stepCursor,
+                quarterTone: baseOctave + rootQ + relQ,
+                velocity: vel,
+                durationBeats: isDownbeat ? 0.75 : 0.5
+            ))
+            stepCursor += stride
+            pIdx += 1
+        }
+        tracks[idx].events = generated
+        tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
+    }
 
     public func toggleArm(trackId: Int) {
         for i in tracks.indices {
@@ -120,18 +217,24 @@ public final class MultitrackLooperEngine: ObservableObject {
 
     public func clearTrack(trackId: Int) {
         guard let idx = tracks.firstIndex(where: { $0.id == trackId }) else { return }
+        if !tracks[idx].events.isEmpty {
+            snapshotHistory(trackId: trackId)
+        }
         tracks[idx].events.removeAll()
         tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
     }
 
     public func clearAll() {
         for i in tracks.indices {
+            if !tracks[i].events.isEmpty {
+                snapshotHistory(trackId: tracks[i].id)
+            }
             tracks[i].events.removeAll()
             tracks[i].rebuildWaveform(cycleSteps: activeCycleSteps)
         }
     }
 
-    public func recordNoteIfArmed(quarterTone: Int, velocity: Double, step: Int, cycleSteps: Int) {
+    public func recordNoteIfArmed(quarterTone: Int, velocity: Double, step: Int, cycleSteps: Int, globalCycle: Int = 0) {
         activeCycleSteps = max(4, cycleSteps)
         guard let idx = tracks.firstIndex(where: { $0.isArmed }) else { return }
         if quantizeToBarStart && pendingRecordArmTrackId == tracks[idx].id && step != 0 {
@@ -140,15 +243,19 @@ public final class MultitrackLooperEngine: ObservableObject {
         if pendingRecordArmTrackId == tracks[idx].id && step == 0 {
             pendingRecordArmTrackId = nil
         }
-        let normStep = ((step % activeCycleSteps) + activeCycleSteps) % activeCycleSteps
+        snapshotHistory(trackId: tracks[idx].id)
+        let mult = max(1, tracks[idx].cycleMultiplier)
+        let cycleOffset = ((globalCycle % mult) + mult) % mult
+        let localStep = ((step % activeCycleSteps) + activeCycleSteps) % activeCycleSteps
+        let normStep = cycleOffset * activeCycleSteps + localStep
         tracks[idx].events.append(LooperNoteEvent(stepIndex: normStep, quarterTone: quarterTone, velocity: velocity, durationBeats: 0.5))
-        if tracks[idx].events.count > 64 {
+        if tracks[idx].events.count > 128 {
             tracks[idx].events.removeFirst()
         }
         tracks[idx].rebuildWaveform(cycleSteps: activeCycleSteps)
     }
 
-    public func eventsToTrigger(atStep step: Int, cycleSteps: Int) -> [(track: LooperTrack, event: LooperNoteEvent)] {
+    public func eventsToTrigger(atStep step: Int, cycleSteps: Int, globalCycle: Int = 0) -> [(track: LooperTrack, event: LooperNoteEvent)] {
         guard isLooping else { return [] }
         activeCycleSteps = max(4, cycleSteps)
         activeStep = ((step % activeCycleSteps) + activeCycleSteps) % activeCycleSteps
@@ -160,7 +267,11 @@ public final class MultitrackLooperEngine: ObservableObject {
         for tr in tracks {
             if tr.isMuted { continue }
             if anySolo && !tr.isSolo { continue }
-            for ev in tr.events where (ev.stepIndex % activeCycleSteps) == activeStep {
+            let mult = max(1, tr.cycleMultiplier)
+            let totalSteps = activeCycleSteps * mult
+            let cycleOffset = ((globalCycle % mult) + mult) % mult
+            let trackStep = cycleOffset * activeCycleSteps + activeStep
+            for ev in tr.events where (ev.stepIndex % totalSteps) == trackStep {
                 out.append((tr, ev))
             }
         }
