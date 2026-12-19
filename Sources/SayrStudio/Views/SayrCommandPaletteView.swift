@@ -81,6 +81,13 @@ struct SayrCommandPaletteView: View {
             execute: { state.smartCompanionEnabled.toggle(); state.whisper(state.smartCompanionEnabled ? "Acompanhador Inteligente ativado" : "Acompanhador Inteligente desativado") }
         ))
         items.append(PaletteActionItem(
+            id: "act_system_tap", category: "Ação",
+            title: state.systemAudioTap.isCapturing ? "Parar Loopback Nativo do Sistema" : "Capturar Áudio do Sistema (Loopback Nativo)",
+            subtitle: "Core Audio Process Tap macOS 14.2+ (sem driver virtual)",
+            icon: "dot.radiowaves.left.and.right",
+            execute: { state.toggleSystemAudioTap() }
+        ))
+        items.append(PaletteActionItem(
             id: "act_wav", category: "Exportar",
             title: "Exportar Escala/Maqam em WAV Offline",
             subtitle: "Renderização estéreo 48 kHz pelo SayrDSPKernel",
@@ -244,5 +251,118 @@ struct SayrCommandPaletteView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.brass.opacity(0.45), lineWidth: 1.1))
         .shadow(color: Color.black.opacity(0.35), radius: 24, y: 10)
+    }
+}
+
+// MARK: - Isolated Native Core Audio Process Tap Control Row (macOS 14.2+)
+
+struct SayrSystemAudioTapControlRow: View {
+    @ObservedObject var state: StudioState
+    @ObservedObject var tap: SayrSystemAudioTapEngine
+    let palette: SayrPalette
+
+    var body: some View {
+        let p = palette
+        HStack(spacing: 10) {
+            // Start / Stop Native Loopback Capture
+            Button {
+                state.toggleSystemAudioTap()
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(tap.isCapturing ? p.statusOk : p.muted.opacity(0.5))
+                        .frame(width: 7, height: 7)
+                    Text(tap.isCapturing ? "Parar Loopback Nativo" : "Capturar Áudio do Sistema")
+                        .font(.system(size: 10.5, weight: .bold))
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(tap.isCapturing ? p.statusOk.opacity(0.20) : p.brass.opacity(0.18)))
+                .overlay(Capsule().stroke(tap.isCapturing ? p.statusOk.opacity(0.65) : p.brass.opacity(0.55), lineWidth: 0.9))
+                .foregroundStyle(tap.isCapturing ? p.statusOk : p.brass)
+            }
+            .buttonStyle(.plain)
+            .disabled(!SayrSystemAudioTapEngine.isSupported)
+            .accessibilityLabel("Capturar áudio de outros aplicativos do macOS no Melograph")
+
+            // Target Application Selector Menu
+            Menu {
+                Button {
+                    state.selectSystemAudioTapTarget(nil)
+                } label: {
+                    if tap.selectedTarget == nil {
+                        Label("Todo o Sistema (exceto Sayr Studio)", systemImage: "checkmark")
+                    } else {
+                        Text("Todo o Sistema (exceto Sayr Studio)")
+                    }
+                }
+                Divider()
+                if tap.availableApps.isEmpty {
+                    Text("Nenhum app de áudio ativo detectado")
+                } else {
+                    ForEach(tap.availableApps) { app in
+                        Button {
+                            state.selectSystemAudioTapTarget(app)
+                        } label: {
+                            let label = app.isRunningOutput ? "\(app.name) (tocando)" : app.name
+                            if tap.selectedTarget?.pid == app.pid {
+                                Label(label, systemImage: "checkmark")
+                            } else {
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "app.badge.checkmark")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text(tap.selectedTarget?.name ?? "Todo o Sistema (sem Sayr)")
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4.5)
+                .background(Capsule().fill(p.ink.opacity(0.06)))
+                .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                .foregroundStyle(p.ink)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Escolher aplicativo-alvo (Spotify, Safari, Apple Music, DAW) ou todo o sistema sem realimentação do Sayr Studio")
+
+            Button {
+                tap.refreshAudioApps()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(p.muted)
+            }
+            .buttonStyle(.plain)
+            .help("Atualizar lista de aplicativos de áudio em execução")
+
+            // Mini live input level bar when capturing
+            if tap.isCapturing {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(p.ink.opacity(0.10))
+                        Capsule()
+                            .fill(tap.liveLevel > 0.82 ? p.statusDanger : p.statusOk)
+                            .frame(width: max(3, geo.size.width * CGFloat(min(1.0, tap.liveLevel * 1.4))))
+                    }
+                }
+                .frame(width: 56, height: 5)
+            }
+
+            Spacer()
+
+            Text(tap.statusMessage)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(tap.lastErrorMessage != nil ? p.statusDanger : p.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
     }
 }

@@ -273,6 +273,11 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("a", modifiers: [.command, .option])
 
+                Button(state.systemAudioTap.isCapturing ? "Parar Loopback Nativo do Sistema" : "Capturar Áudio do Sistema (Melograph)") {
+                    state.toggleSystemAudioTap()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+
                 Button("Sincronizar Sessão com iCloud") {
                     state.syncToiCloud()
                 }

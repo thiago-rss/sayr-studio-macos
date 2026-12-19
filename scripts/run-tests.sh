@@ -721,14 +721,16 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrReferenceAudioEngine.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrSystemAudioTapEngine.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
 
 "$TEST_BUILD/theory_tests"
 
-echo "▸ [QA] Verificando símbolos de Ecossistema (iCloud, ReferenceAudio, AUv3 Host-Sync)..."
+echo "▸ [QA] Verificando símbolos de Ecossistema (iCloud, ReferenceAudio, SystemAudioTap, AUv3 Host-Sync)..."
 grep -q "iqaSyncEnabled = 26" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
 grep -q "NSAudioCaptureUsageDescription" "$MACOS_DIR/scripts/build-app.sh"
+grep -q "AudioHardwareCreateProcessTap" "$MACOS_DIR/Sources/SayrStudio/Audio/SayrSystemAudioTapEngine.swift"
 grep -q "SayrTelemetryMeterPill" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 grep -q "SayrCommandPaletteView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 

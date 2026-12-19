@@ -74,7 +74,7 @@ struct MelographPortalView: View {
             if sigma >= 28.0 { return "Glissando" }
             return nil
         }()
-        let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !isOffline && ui.dockMode == 0
+        let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !state.systemAudioTap.isCapturing && !isOffline && ui.dockMode == 0
 
         let targetAbsQ = 96 + state.rootQ + ui.targetStepQ
         let targetNoteLabel = MicrotonalTheory.noteLabel(forQuarterTone: targetAbsQ)
@@ -513,39 +513,28 @@ struct MelographPortalView: View {
 
                 Spacer()
 
-                // System Audio Loopback Detector
-                HStack(spacing: 6) {
-                    if let firstLoopback = ref.detectedLoopbackDevices.first {
-                        Button {
-                            state.selectLoopbackDevice(firstLoopback)
-                        } label: {
-                            Label("Loopback: \(firstLoopback.name)", systemImage: "arrow.triangle.2.circlepath.circle.fill")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(p.statusOk.opacity(0.18)))
-                                .overlay(Capsule().stroke(p.statusOk.opacity(0.55), lineWidth: 0.8))
-                                .foregroundStyle(p.statusOk)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Usar driver de loopback virtual detectado como entrada do Melograph")
-                    } else {
-                        Label(SayrReferenceAudioEngine.supportsNativeProcessTap ? "Process Tap macOS 14.2+ pronto" : "BlackHole/Loopback não detectado", systemImage: "cable.connector")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(p.muted)
-                            .help("Instale BlackHole 2ch ou ative captura de áudio do sistema (macOS 14.2+)")
-                    }
+                // Virtual Driver Fallback (BlackHole / Loopback)
+                if let firstLoopback = ref.detectedLoopbackDevices.first {
                     Button {
-                        ref.refreshLoopbackDevices()
+                        state.selectLoopbackDevice(firstLoopback)
                     } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .semibold))
+                        Label("Driver: \(firstLoopback.name)", systemImage: "cable.connector")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(p.ink.opacity(0.06)))
+                            .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
                             .foregroundStyle(p.muted)
                     }
                     .buttonStyle(.plain)
-                    .help("Reescanear dispositivos de loopback CoreAudio")
+                    .help("Usar driver virtual de loopback detectado como entrada do Melograph")
                 }
             }
+
+            Divider().opacity(0.22)
+
+            // Native Core Audio Process Tap Row (macOS 14.2+ — Zero Virtual Driver)
+            SayrSystemAudioTapControlRow(state: state, tap: state.systemAudioTap, palette: p)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
