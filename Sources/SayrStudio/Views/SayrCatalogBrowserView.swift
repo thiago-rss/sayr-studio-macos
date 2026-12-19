@@ -1720,7 +1720,7 @@ struct FullEntityCatalogSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 820, height: 600)
+        .frame(minWidth: 640, idealWidth: 820, maxWidth: 960, minHeight: 480, idealHeight: 600, maxHeight: 740)
         .background(p.ground)
         .preferredColorScheme(p.isLight ? .light : .dark)
     }
@@ -1897,7 +1897,7 @@ struct FullRhythmCatalogSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 820, height: 600)
+        .frame(minWidth: 640, idealWidth: 820, maxWidth: 960, minHeight: 480, idealHeight: 600, maxHeight: 740)
         .background(p.ground)
         .preferredColorScheme(p.isLight ? .light : .dark)
     }

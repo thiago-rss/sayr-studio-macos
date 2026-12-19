@@ -76,6 +76,21 @@ struct SanctuaryHomeView: View {
             enableDrone: true,
             enableTransport: false,
             icon: "sparkles"
+        ),
+        GuidedTrainingTrack(
+            id: "vocal-companion-24tet",
+            badge: "TREINO 04 · COMPANION VOCAL",
+            title: "Afinação Vocal Microtonal 24-TET",
+            description: "Melograph + Drone 3:2 para praticar registros vocais e intervalos neutros sem depender do piano.",
+            maqamId: "bayati",
+            rootQ: 4,
+            iqaId: "maqsum",
+            bpm: 84,
+            primary: .melograph,
+            secondary: .oud,
+            enableDrone: true,
+            enableTransport: false,
+            icon: "mic.and.signal.meter"
         )
     ]
 
@@ -88,7 +103,7 @@ struct SanctuaryHomeView: View {
             let w = geo.size.width
             let colCount = w >= 1080 ? 5 : (w >= 760 ? 3 : 2)
             let cols = Array(repeating: GridItem(.flexible(), spacing: 14), count: colCount)
-            let trainCols = Array(repeating: GridItem(.flexible(), spacing: 14), count: w >= 860 ? 3 : 1)
+            let trainCols = Array(repeating: GridItem(.flexible(), spacing: 14), count: w >= 860 ? 2 : 1)
 
             ScrollView {
                 VStack(spacing: 24) {
@@ -150,6 +165,9 @@ struct SanctuaryHomeView: View {
 
                     // Academia Sayr Continuity Banner (26 Modules · 78 Lessons · Spaced Review Ring)
                     academyContinuityBanner(palette: p, arch: arch)
+
+                    // Cenas & Snapshots da Sessão + Cofre .sayrpack (Paridade Portal Web)
+                    scenesQuickHubStrip(palette: p, arch: arch)
 
                     // Interactive Guided Training Section ("Treinamento Guiado")
                     VStack(alignment: .leading, spacing: 11) {
@@ -332,6 +350,93 @@ struct SanctuaryHomeView: View {
             borderAccent: (due.isEmpty ? p.brass : p.micro).opacity(0.32),
             shadowRadius: 14
         )
+    }
+
+    private func scenesQuickHubStrip(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let r: CGFloat = arch == .monolith ? 10 : 20
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("CENAS & SNAPSHOTS DA SESSÃO · ACESSO RÁPIDO")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.6)
+                    .foregroundStyle(p.brass)
+                Spacer()
+                Button {
+                    let title = "\(state.activeEntity.shortName) · \(state.currentRoot.label) · \(state.bpm) BPM"
+                    let scene = StudyScene(
+                        id: UUID(),
+                        name: title,
+                        maqamId: state.maqamId,
+                        rootQ: state.rootQ,
+                        bpm: state.bpm,
+                        a4Hz: state.a4Hz,
+                        iqaId: state.iqaId,
+                        primaryPortal: state.activePortal,
+                        mirrorPortal: state.mirrorOpen ? state.mirrorPortal : nil
+                    )
+                    state.scenes.insert(scene, at: 0)
+                    state.persistPrefs()
+                    state.whisper("Cena salva: \(title)")
+                } label: {
+                    Label("Salvar Cena Atual", systemImage: "bookmark.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5.5)
+                        .background(Capsule().fill(p.brass.opacity(0.20)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.85))
+                        .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.openSayrPackPanel()
+                } label: {
+                    Label("Abrir .sayrpack", systemImage: "shippingbox")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5.5)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.85))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(state.scenes.prefix(8)) { scene in
+                        Button {
+                            state.applyScene(scene)
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: scene.primaryPortal.sfSymbol)
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(p.brass)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(scene.name)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(p.ink)
+                                        .lineLimit(1)
+                                    Text("\(scene.primaryPortal.shortTitle) · \(scene.bpm) BPM · A4 \(Int(scene.a4Hz))Hz")
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(p.muted)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7.5)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.045 : 0.07)))
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(p.brass.opacity(0.28), lineWidth: 0.85))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sayrSmokeGlass(palette: p, cornerRadius: r, material: .hudWindow, tintOpacity: p.isLight ? 0.54 : 0.48, shadowRadius: 12)
     }
 
     private func launchTraining(_ track: GuidedTrainingTrack) {

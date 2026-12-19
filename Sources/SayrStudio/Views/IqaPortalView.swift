@@ -160,6 +160,24 @@ struct IqaPortalView: View {
                         stageModePill("Tap", icon: "hand.tap", active: false, palette: p) {
                             state.tapTempo()
                         }
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.up.forward.app")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Arrastar MIDI")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.accentBlue.opacity(0.16)))
+                        .overlay(Capsule().stroke(p.accentBlue.opacity(0.45), lineWidth: 0.85))
+                        .foregroundStyle(p.accentBlue)
+                        .help("Arraste diretamente para uma pista MIDI no Logic Pro, Ableton Live ou Reaper")
+                        .onDrag {
+                            if let url = state.makeDraggableSessionMidiURL() {
+                                return NSItemProvider(contentsOf: url) ?? NSItemProvider()
+                            }
+                            return NSItemProvider()
+                        }
                         if state.iqaCountInRemaining > 0 {
                             Text("COUNT-IN \(state.iqaCountInRemaining)")
                                 .font(.system(size: 10.5, weight: .bold, design: .monospaced))

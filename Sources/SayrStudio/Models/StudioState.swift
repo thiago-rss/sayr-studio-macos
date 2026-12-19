@@ -1217,29 +1217,25 @@ public final class StudioState: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let t = self.audio.dspTelemetry()
-                // Atualiza telemetria isolada em alta frequência
+                // Atualiza telemetria isolada em alta frequência (sem invalidar as 47 views do StudioState)
                 self.telemetry.peakLevel = t.peakLevel
                 self.telemetry.rmsLevel = t.rmsLevel
                 self.telemetry.activeVoices = Int(t.activeVoices)
                 self.telemetry.cpuLoad = t.cpuLoadEstimate
                 self.telemetry.lufsMomentary = t.lufsMomentary
-                // Só notifica @Published do StudioState global quando há delta perceptível ou mixer aberto
-                let significantDelta = abs(self.dspPeakLevel - t.peakLevel) > 0.015
-                    || abs(self.dspRmsLevel - t.rmsLevel) > 0.015
-                    || self.dspActiveVoices != Int(t.activeVoices)
-                    || self.customIRTaps != Int(t.irLengthTaps)
-                if self.mixerSheetOpen || significantDelta {
+                if self.customIRTaps != Int(t.irLengthTaps) {
+                    self.customIRTaps = Int(t.irLengthTaps)
+                }
+                // Espelha @Published globais de medidor/osciloscópio apenas quando o Mixer está aberto
+                if self.mixerSheetOpen {
                     self.dspPeakLevel = t.peakLevel
                     self.dspRmsLevel = t.rmsLevel
                     self.dspActiveVoices = Int(t.activeVoices)
                     self.dspCpuLoad = t.cpuLoadEstimate
                     self.dspGainReductionDb = t.gainReductionDb
                     self.dspLufsMomentary = t.lufsMomentary
-                    self.customIRTaps = Int(t.irLengthTaps)
-                }
-                if self.mixerSheetOpen || t.peakLevel > 0.004 {
                     self.dspWaveform = self.audio.copyWaveform(count: 128)
-                    if self.mixerSheetOpen && self.visualizerShowSpectrum {
+                    if self.visualizerShowSpectrum {
                         let spec = self.audio.copySpectrum(bins: 32)
                         self.dspSpectrum = spec
                         self.dspSpectrumHistory.append(spec)
