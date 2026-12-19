@@ -298,3 +298,317 @@ public enum TakeLabEngine {
         return lines.joined(separator: "\n") + "\n"
     }
 }
+
+// MARK: - Frente 2: Reference Audio Acoustic Analyzer (Waveform + Auto-A4 + Temporal Maqam/Intiqal Timeline)
+
+public struct MaqamTimelineSegment: Identifiable, Hashable, Codable, Sendable {
+    public let id: UUID
+    public let startSec: Double
+    public let endSec: Double
+    public let maqamId: String
+    public let maqamName: String
+    public let rootQ: Int
+    public let rootLabel: String
+    public let confidence: Double
+    public let isModulation: Bool
+
+    public init(
+        id: UUID = UUID(),
+        startSec: Double,
+        endSec: Double,
+        maqamId: String,
+        maqamName: String,
+        rootQ: Int,
+        rootLabel: String,
+        confidence: Double,
+        isModulation: Bool
+    ) {
+        self.id = id
+        self.startSec = startSec
+        self.endSec = endSec
+        self.maqamId = maqamId
+        self.maqamName = maqamName
+        self.rootQ = rootQ
+        self.rootLabel = rootLabel
+        self.confidence = confidence
+        self.isModulation = isModulation
+    }
+}
+
+public struct TranscribedMicrotonalNote: Identifiable, Hashable, Codable, Sendable {
+    public let id: UUID
+    public let startSec: Double
+    public let durationSec: Double
+    public let quarterTone: Int
+    public let medianCentsError: Double
+    public let noteLabel: String
+    public let velocity: Double
+
+    public init(
+        id: UUID = UUID(),
+        startSec: Double,
+        durationSec: Double,
+        quarterTone: Int,
+        medianCentsError: Double,
+        noteLabel: String,
+        velocity: Double = 0.85
+    ) {
+        self.id = id
+        self.startSec = startSec
+        self.durationSec = durationSec
+        self.quarterTone = quarterTone
+        self.medianCentsError = medianCentsError
+        self.noteLabel = noteLabel
+        self.velocity = velocity
+    }
+}
+
+public enum ReferenceAcousticAnalyzer {
+    /// Downsamples a mono PCM track into a normalized [0, 1] amplitude envelope for fast Canvas rendering.
+    public static func computeWaveformEnvelope(mono: [Float], bins: Int = 240) -> [Float] {
+        guard !mono.isEmpty, bins > 0 else { return [] }
+        let count = mono.count
+        var env = [Float](repeating: 0.0, count: bins)
+        var globalMax: Float = 1e-6
+        let step = Double(count) / Double(bins)
+        for b in 0..<bins {
+            let sIdx = min(count - 1, Int(Double(b) * step))
+            let eIdx = max(sIdx + 1, min(count, Int(Double(b + 1) * step)))
+            var sumSq: Float = 0.0
+            var peak: Float = 0.0
+            for i in sIdx..<eIdx {
+                let v = abs(mono[i])
+                if v > peak { peak = v }
+                sumSq += v * v
+            }
+            let rms = sqrt(sumSq / Float(max(1, eIdx - sIdx)))
+            let blended = rms * 0.65 + peak * 0.35
+            env[b] = blended
+            if blended > globalMax { globalMax = blended }
+        }
+        let inv = 1.0 / globalMax
+        for b in 0..<bins {
+            env[b] = min(1.0, max(0.0, env[b] * inv))
+        }
+        return env
+    }
+
+    /// Estimates the true A4 reference frequency of a recording from its voiced pitch frames.
+    public static func estimateReferenceA4(samples: [PitchSample], currentA4Hz: Double = 440.0) -> Double {
+        guard samples.count >= 6 else { return currentA4Hz }
+        let sorted = samples.map(\.centsDeviation).sorted()
+        let medianCents = sorted[sorted.count / 2]
+        let proposed = currentA4Hz * pow(2.0, medianCents / 1200.0)
+        return max(415.0, min(446.0, (proposed * 10.0).rounded() / 10.0))
+    }
+
+    /// Segments a full-track F0 curve into temporal Maqam / Sayr / Intiqal (modulation) regions.
+    public static func segmentMaqamTimeline(
+        samples: [PitchSample],
+        durationSec: Double,
+        catalog: [MaqamDefinition],
+        defaultRootQ: Int = 0,
+        windowSec: Double = 6.0,
+        hopSec: Double = 3.0
+    ) -> [MaqamTimelineSegment] {
+        guard !samples.isEmpty, !catalog.isEmpty else { return [] }
+        let totalDur = max(durationSec, (samples.last?.timestamp ?? 0.0) + 0.1)
+        let win = max(2.0, min(windowSec, totalDur))
+        let hop = max(1.0, min(hopSec, win))
+
+        struct RawWindow {
+            let startSec: Double
+            let endSec: Double
+            let maqam: MaqamDefinition
+            let rootQ: Int
+            let confidence: Double
+        }
+
+        var windows: [RawWindow] = []
+        var cursor = 0.0
+        while cursor < totalDur {
+            let endT = min(totalDur, cursor + win)
+            let slice = samples.filter { $0.timestamp >= cursor && $0.timestamp <= endT }
+            if slice.count >= 5 {
+                // Build 24-TET pitch-class histogram for this window
+                var hist = [Int](repeating: 0, count: 24)
+                for s in slice {
+                    let q = ((Int(s.quarterTone.rounded()) % 24) + 24) % 24
+                    hist[q] += 1
+                }
+                let totalVotes = Double(slice.count)
+
+                // Candidate tonics: defaultRootQ plus top 2 most frequent pitch classes in the window
+                var candidateRoots: [Int] = [((defaultRootQ % 24) + 24) % 24]
+                let topPCs = hist.enumerated().sorted { $0.element > $1.element }.prefix(2).map(\.offset)
+                for pc in topPCs where !candidateRoots.contains(pc) {
+                    candidateRoots.append(pc)
+                }
+
+                var bestMaqam = catalog[0]
+                var bestRoot = candidateRoots[0]
+                var bestScore = -1.0
+
+                for rQ in candidateRoots {
+                    for m in catalog {
+                        let scalePCs = Set(m.steps24.map { ((rQ + $0) % 24 + 24) % 24 })
+                        var inScaleVotes = 0
+                        var distinctMatched = 0
+                        for pc in scalePCs {
+                            if hist[pc] > 0 {
+                                inScaleVotes += hist[pc]
+                                distinctMatched += 1
+                            }
+                        }
+                        let adherence = Double(inScaleVotes) / max(1.0, totalVotes)
+                        let coverage = Double(distinctMatched) / Double(max(1, scalePCs.count))
+                        let tonicBonus = Double(hist[rQ]) / max(1.0, totalVotes) * 0.12
+                        let score = adherence * 0.72 + coverage * 0.28 + tonicBonus
+                        if score > bestScore {
+                            bestScore = score
+                            bestMaqam = m
+                            bestRoot = rQ
+                        }
+                    }
+                }
+                windows.append(RawWindow(
+                    startSec: cursor,
+                    endSec: endT,
+                    maqam: bestMaqam,
+                    rootQ: bestRoot,
+                    confidence: min(1.0, max(0.0, bestScore))
+                ))
+            }
+            if endT >= totalDur { break }
+            cursor += hop
+        }
+
+        guard !windows.isEmpty else { return [] }
+
+        // Merge contiguous windows sharing the same Maqam + Root
+        var merged: [MaqamTimelineSegment] = []
+        var curStart = windows[0].startSec
+        var curEnd = windows[0].endSec
+        var curMaqam = windows[0].maqam
+        var curRoot = windows[0].rootQ
+        var confSum = windows[0].confidence
+        var confCount = 1
+
+        func flushCurrent() {
+            let avgConf = confSum / Double(max(1, confCount))
+            let isMod = !merged.isEmpty
+            merged.append(MaqamTimelineSegment(
+                startSec: curStart,
+                endSec: curEnd,
+                maqamId: curMaqam.id,
+                maqamName: curMaqam.name,
+                rootQ: curRoot,
+                rootLabel: MicrotonalTheory.pitchClassLabel(forQuarterTone: curRoot),
+                confidence: avgConf,
+                isModulation: isMod
+            ))
+        }
+
+        for w in windows.dropFirst() {
+            if w.maqam.id == curMaqam.id && w.rootQ == curRoot {
+                curEnd = max(curEnd, w.endSec)
+                confSum += w.confidence
+                confCount += 1
+            } else {
+                flushCurrent()
+                curStart = w.startSec
+                curEnd = w.endSec
+                curMaqam = w.maqam
+                curRoot = w.rootQ
+                confSum = w.confidence
+                confCount = 1
+            }
+        }
+        flushCurrent()
+        return merged
+    }
+}
+
+// MARK: - Frente 2: Assisted Microtonal Transcription Engine (F0 -> Discrete 24-TET Notes -> MusicXML / MIDI)
+
+public enum MicrotonalTranscriptionEngine {
+    /// Segments a continuous F0 contour into clean discrete 24-TET microtonal note events.
+    public static func transcribe(
+        samples: [PitchSample],
+        minNoteDurationSec: Double = 0.09,
+        pitchJumpThresholdQ: Double = 0.75,
+        silenceGapSec: Double = 0.14
+    ) -> [TranscribedMicrotonalNote] {
+        guard samples.count >= 2 else { return [] }
+        let ordered = samples.sorted { $0.timestamp < $1.timestamp }
+
+        // 3-frame median smoothing of quarter-tone pitch to suppress transient vibrato/octave glitches
+        var smoothedQ = [Double](repeating: 0.0, count: ordered.count)
+        for i in 0..<ordered.count {
+            let a = ordered[max(0, i - 1)].quarterTone
+            let b = ordered[i].quarterTone
+            let c = ordered[min(ordered.count - 1, i + 1)].quarterTone
+            let sorted3 = [a, b, c].sorted()
+            smoothedQ[i] = sorted3[1]
+        }
+
+        var notes: [TranscribedMicrotonalNote] = []
+        var segStartIdx = 0
+        var anchorQ = smoothedQ[0]
+
+        func emitSegment(from sIdx: Int, to eIdx: Int) {
+            guard eIdx >= sIdx else { return }
+            let t0 = ordered[sIdx].timestamp
+            let t1 = ordered[eIdx].timestamp
+            let dur = max(0.032, (t1 - t0) + 0.032)
+            guard dur >= minNoteDurationSec else { return }
+
+            let qVals = (sIdx...eIdx).map { smoothedQ[$0] }.sorted()
+            let medQ = qVals[qVals.count / 2]
+            let quantQ = Int(medQ.rounded())
+            let cVals = (sIdx...eIdx).map { ordered[$0].centsDeviation }.sorted()
+            let medCents = cVals[cVals.count / 2]
+            let label = MicrotonalTheory.noteLabel(forQuarterTone: quantQ)
+            notes.append(TranscribedMicrotonalNote(
+                startSec: t0,
+                durationSec: dur,
+                quarterTone: quantQ,
+                medianCentsError: medCents,
+                noteLabel: label,
+                velocity: 0.84
+            ))
+        }
+
+        for i in 1..<ordered.count {
+            let dt = ordered[i].timestamp - ordered[i - 1].timestamp
+            let dq = abs(smoothedQ[i] - anchorQ)
+            if dt > silenceGapSec || dq >= pitchJumpThresholdQ {
+                emitSegment(from: segStartIdx, to: i - 1)
+                segStartIdx = i
+                anchorQ = smoothedQ[i]
+            } else {
+                // Gently track slight pitch drift within sustained note
+                anchorQ = anchorQ * 0.85 + smoothedQ[i] * 0.15
+            }
+        }
+        emitSegment(from: segStartIdx, to: ordered.count - 1)
+        return notes
+    }
+
+    /// Quantizes transcribed microtonal notes into musical MotifSteps for MusicXML 4.0 and Microtonal MIDI export.
+    public static func toMotifSteps(notes: [TranscribedMicrotonalNote], rootQ: Int, bpm: Int) -> [MotifStep] {
+        guard !notes.isEmpty else { return [] }
+        let beatSec = 60.0 / Double(max(40, min(220, bpm)))
+        let baseQ = 120 + rootQ
+        let allowedBeats: [Double] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0]
+        return notes.map { n in
+            let rawBeats = max(0.20, n.durationSec / beatSec)
+            let snapped = allowedBeats.min(by: { abs($0 - rawBeats) < abs($1 - rawBeats) }) ?? 1.0
+            return MotifStep(
+                offsetQ: n.quarterTone - baseQ,
+                beats: snapped,
+                velocity: n.velocity
+            )
+        }
+    }
+}

@@ -838,7 +838,50 @@ let encodedTake = try JSONEncoder().encode(f1Take)
 let decodedTake = try JSONDecoder().decode(TakeLabTake.self, from: encodedTake)
 expect(decodedTake.audioFilePath == "/tmp/test-take.wav", "TakeLabTake.audioFilePath must round-trip in Codable")
 
-print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+// 19. Frente 2: Reference Audio Waveform Envelope, Auto-A4 Calibration, Temporal Maqam/Intiqal Segmentation & Microtonal Transcription (MusicXML + MIDI)
+var f2Wave = [Float](repeating: 0.0, count: 4800)
+for i in 0..<4800 { f2Wave[i] = sin(Float(i) * 0.05) * (i < 2400 ? 0.4 : 0.9) }
+let f2Env = ReferenceAcousticAnalyzer.computeWaveformEnvelope(mono: f2Wave, bins: 60)
+expect(f2Env.count == 60 && f2Env.max()! >= 0.99 && f2Env[50] > f2Env[10], "Waveform envelope must normalize to [0,1] and reflect dynamics")
+
+// Synthetic 2-section recording: 0..7s in Rast (C, D, Ehb, F, G), 7..14s modulating (Intiqal) to Hijaz (C, Db, E, F, G), tuned slightly flat (-20 cents -> A4 ~ 434.9 Hz)
+let rastQ: [Double] = [120, 124, 127, 130, 134, 130, 127, 124]
+let hijazQ: [Double] = [120, 122, 128, 130, 134, 130, 128, 122]
+var f2Samples: [PitchSample] = []
+for idx in 0..<8 {
+    let q = rastQ[idx]
+    for sub in 0..<12 {
+        let t = Double(idx) * 0.8 + Double(sub) * 0.05
+        let hz = 434.9 * pow(2.0, (q - 138.0) / 24.0)
+        f2Samples.append(PitchSample(timestamp: t, frequencyHz: hz, quarterTone: q - 0.4, centsDeviation: -20.0, noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(q))))
+    }
+}
+for idx in 0..<8 {
+    let q = hijazQ[idx]
+    for sub in 0..<12 {
+        let t = 7.0 + Double(idx) * 0.8 + Double(sub) * 0.05
+        let hz = 434.9 * pow(2.0, (q - 138.0) / 24.0)
+        f2Samples.append(PitchSample(timestamp: t, frequencyHz: hz, quarterTone: q - 0.4, centsDeviation: -20.0, noteLabel: MicrotonalTheory.noteLabel(forQuarterTone: Int(q))))
+    }
+}
+let estA4 = ReferenceAcousticAnalyzer.estimateReferenceA4(samples: f2Samples, currentA4Hz: 440.0)
+expect(abs(estA4 - 434.9) < 0.5, "Auto-A4 estimation must detect -20c flat tuning (~434.9 Hz), got \(estA4)")
+
+let f2Catalog = MicrotonalTheory.maqamat.filter { $0.id == "rast" || $0.id == "hijaz" }
+let f2Segs = ReferenceAcousticAnalyzer.segmentMaqamTimeline(samples: f2Samples, durationSec: 14.0, catalog: f2Catalog, defaultRootQ: 0, windowSec: 5.0, hopSec: 2.5)
+expect(f2Segs.count >= 2, "Temporal Maqam timeline must detect Rast -> Hijaz modulation (Intiqal)")
+expect(f2Segs.first?.maqamId == "rast" && f2Segs.last?.maqamId == "hijaz" && (f2Segs.last?.isModulation == true), "Timeline must flag Hijaz section as modulation (Intiqal)")
+
+let f2Notes = MicrotonalTranscriptionEngine.transcribe(samples: f2Samples, minNoteDurationSec: 0.09, pitchJumpThresholdQ: 0.75)
+expect(f2Notes.count >= 12, "Microtonal transcription must segment discrete 24-TET notes, got \(f2Notes.count)")
+expect(f2Notes.contains { $0.quarterTone == 127 }, "Transcription must preserve Rast half-flat Ehb (q=127)")
+let f2Steps = MicrotonalTranscriptionEngine.toMotifSteps(notes: f2Notes, rootQ: 0, bpm: 100)
+let f2Xml = MotifExporter.exportMusicXML(steps: f2Steps, rootQ: 0, bpm: 100, title: "RefTest", maqamName: "Rast")
+expect(f2Xml.contains("<alter>-0.5</alter>"), "Exported MusicXML must contain quarter-tone <alter>-0.5</alter>")
+let f2Midi = MotifExporter.exportMIDI(steps: f2Steps, rootQ: 0, bpm: 100, temperament: .tet24, title: "RefTest")
+expect(f2Midi.count > 40 && String(data: f2Midi.prefix(4), encoding: .ascii) == "MThd", "Exported microtonal MIDI must have valid MThd header")
+
+print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \
@@ -865,6 +908,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/StudyAnalyticsStore.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/RepertoireAndIqaPro.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ProStudioModules.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/MotifExporter.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ExtendedRepertoireCatalog.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/FretLabPedagogyEngines.swift" \

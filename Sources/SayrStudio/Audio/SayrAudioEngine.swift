@@ -17,6 +17,28 @@ public struct OfflinePitchAnalysis: Sendable {
     public let fileName: String
     public let durationSec: Double
     public let samples: [PitchSample]
+    public let waveformEnvelope: [Float]
+    public let estimatedA4Hz: Double
+    public let detectedModulations: [MaqamTimelineSegment]
+    public let transcribedNotes: [TranscribedMicrotonalNote]
+
+    public init(
+        fileName: String,
+        durationSec: Double,
+        samples: [PitchSample],
+        waveformEnvelope: [Float] = [],
+        estimatedA4Hz: Double = 440.0,
+        detectedModulations: [MaqamTimelineSegment] = [],
+        transcribedNotes: [TranscribedMicrotonalNote] = []
+    ) {
+        self.fileName = fileName
+        self.durationSec = durationSec
+        self.samples = samples
+        self.waveformEnvelope = waveformEnvelope
+        self.estimatedA4Hz = estimatedA4Hz
+        self.detectedModulations = detectedModulations
+        self.transcribedNotes = transcribedNotes
+    }
 }
 
 /// Full studio snapshot for Frente 1 offline 24-bit Stereo Master Mix + Stems renderer
@@ -561,11 +583,16 @@ public final class SayrAudioEngine {
 
     // MARK: - Offline Audio File Pitch Analysis (Melograph: .wav / .mp3 / .m4a)
 
-    public static func analyzeAudioFile(url: URL, a4Hz: Double) -> OfflinePitchAnalysis? {
+    public static func analyzeAudioFile(
+        url: URL,
+        a4Hz: Double,
+        catalog: [MaqamDefinition] = MicrotonalTheory.maqamat,
+        defaultRootQ: Int = 0
+    ) -> OfflinePitchAnalysis? {
         do {
             let file = try AVAudioFile(forReading: url)
             let sr = file.processingFormat.sampleRate
-            let maxFrames = min(Int(file.length), Int(sr * 120.0)) // up to 2 minutes
+            let maxFrames = min(Int(file.length), Int(sr * 180.0)) // up to 3 minutes
             guard maxFrames >= 2048,
                   let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(maxFrames)) else {
                 return nil
@@ -581,18 +608,37 @@ public final class SayrAudioEngine {
                 for i in 0..<total { mono[i] = ch0[i] }
             }
 
+            let dur = Double(total) / max(1.0, sr)
+            let envelope = ReferenceAcousticAnalyzer.computeWaveformEnvelope(mono: mono, bins: 240)
             let samples = extractYinTrack(mono: mono, sampleRate: sr, a4Hz: a4Hz)
+            let estA4 = ReferenceAcousticAnalyzer.estimateReferenceA4(samples: samples, currentA4Hz: a4Hz)
+            let mods = ReferenceAcousticAnalyzer.segmentMaqamTimeline(
+                samples: samples,
+                durationSec: dur,
+                catalog: catalog,
+                defaultRootQ: defaultRootQ
+            )
+            let notes = MicrotonalTranscriptionEngine.transcribe(samples: samples)
             return OfflinePitchAnalysis(
                 fileName: url.lastPathComponent,
-                durationSec: Double(total) / max(1.0, sr),
-                samples: samples
+                durationSec: dur,
+                samples: samples,
+                waveformEnvelope: envelope,
+                estimatedA4Hz: estA4,
+                detectedModulations: mods,
+                transcribedNotes: notes
             )
         } catch {
             return nil
         }
     }
 
-    public static func analyzeRecordedTake(_ take: RecordedTake, a4Hz: Double) -> OfflinePitchAnalysis? {
+    public static func analyzeRecordedTake(
+        _ take: RecordedTake,
+        a4Hz: Double,
+        catalog: [MaqamDefinition] = MicrotonalTheory.maqamat,
+        defaultRootQ: Int = 0
+    ) -> OfflinePitchAnalysis? {
         guard take.wavData.count > 44 else { return nil }
         let pcmData = take.wavData.dropFirst(44)
         let count = pcmData.count / 2
@@ -604,11 +650,24 @@ public final class SayrAudioEngine {
                 mono[i] = Float(ptr[i]) / 32768.0
             }
         }
+        let envelope = ReferenceAcousticAnalyzer.computeWaveformEnvelope(mono: mono, bins: 240)
         let samples = extractYinTrack(mono: mono, sampleRate: Double(take.sampleRate), a4Hz: a4Hz)
+        let estA4 = ReferenceAcousticAnalyzer.estimateReferenceA4(samples: samples, currentA4Hz: a4Hz)
+        let mods = ReferenceAcousticAnalyzer.segmentMaqamTimeline(
+            samples: samples,
+            durationSec: take.durationSec,
+            catalog: catalog,
+            defaultRootQ: defaultRootQ
+        )
+        let notes = MicrotonalTranscriptionEngine.transcribe(samples: samples)
         return OfflinePitchAnalysis(
             fileName: "Take Gravado (\(String(format: "%.1fs", take.durationSec)))",
             durationSec: take.durationSec,
-            samples: samples
+            samples: samples,
+            waveformEnvelope: envelope,
+            estimatedA4Hz: estA4,
+            detectedModulations: mods,
+            transcribedNotes: notes
         )
     }
 

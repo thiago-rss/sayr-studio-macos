@@ -15,6 +15,8 @@ public struct LoopbackInputDevice: Identifiable, Hashable {
 @MainActor
 public final class SayrReferenceAudioEngine: ObservableObject {
     @Published public var loadedFileName: String? = nil
+    @Published public var loadedFileURL: URL? = nil
+    @Published public var isPrecomputingAnalysis: Bool = false
     @Published public var isPlaying: Bool = false
     @Published public var playbackRate: Double = 1.0 // 0.50 ... 1.00
     @Published public var durationSec: Double = 0.0
@@ -114,6 +116,7 @@ public final class SayrReferenceAudioEngine: ObservableObject {
             let sr = file.processingFormat.sampleRate
             guard sr > 0 else { return }
             audioFile = file
+            loadedFileURL = url
             durationSec = Double(file.length) / sr
             currentTimeSec = 0.0
             loopStartFrac = 0.0
@@ -136,6 +139,17 @@ public final class SayrReferenceAudioEngine: ObservableObject {
         let b = max(a + 0.05, min(1.0, endFrac))
         loopStartFrac = a
         loopEndFrac = b
+    }
+
+    /// Frente 2: Direct interactive timeline seek (seamless restart if playing).
+    public func seek(toSec sec: Double) {
+        guard durationSec > 0 else { return }
+        let clamped = max(0.0, min(max(0.0, durationSec - 0.05), sec))
+        if isPlaying {
+            play(fromSec: clamped)
+        } else {
+            currentTimeSec = clamped
+        }
     }
 
     public func togglePlay() {

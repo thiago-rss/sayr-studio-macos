@@ -3266,7 +3266,22 @@ public final class StudioState: ObservableObject {
             let label = MicrotonalTheory.noteLabel(forQuarterTone: Int(nearest))
             return PitchSample(timestamp: s.timestamp, frequencyHz: s.frequencyHz, quarterTone: q, centsDeviation: cents, noteLabel: label)
         }
-        offlineAnalysis = OfflinePitchAnalysis(fileName: off.fileName, durationSec: off.durationSec, samples: recalculated)
+        let mods = ReferenceAcousticAnalyzer.segmentMaqamTimeline(
+            samples: recalculated,
+            durationSec: off.durationSec,
+            catalog: allMaqamat,
+            defaultRootQ: rootQ
+        )
+        let notes = MicrotonalTranscriptionEngine.transcribe(samples: recalculated)
+        offlineAnalysis = OfflinePitchAnalysis(
+            fileName: off.fileName,
+            durationSec: off.durationSec,
+            samples: recalculated,
+            waveformEnvelope: off.waveformEnvelope,
+            estimatedA4Hz: newA4,
+            detectedModulations: mods,
+            transcribedNotes: notes
+        )
         syncDrone()
         whisper("A4 auto-calibrado para \(String(format: "%.1f Hz", newA4)) (desvio mediano \(String(format: "%+.1f¢", medianCents)))")
     }
@@ -5339,7 +5354,103 @@ public final class StudioState: ObservableObject {
                 }
             }
             referenceAudio.loadAudioFile(url: url)
-            whisper("Referência carregada: \(url.lastPathComponent)")
+            referenceAudio.isPrecomputingAnalysis = true
+            let catalogSnap = allMaqamat
+            let rootSnap = rootQ
+            whisper("Carregado \(url.lastPathComponent) — pré-computando forma de onda, F0 e linha de Maqam/Intiqal...")
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let analysis = SayrAudioEngine.analyzeAudioFile(
+                    url: url,
+                    a4Hz: currentA4,
+                    catalog: catalogSnap,
+                    defaultRootQ: rootSnap
+                )
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.referenceAudio.isPrecomputingAnalysis = false
+                    if let analysis {
+                        self.offlineAnalysis = analysis
+                        self.melographZoom = 1.0
+                        self.melographScroll = 0.0
+                        self.melographCursorSec = 0.0
+                        let segCount = analysis.detectedModulations.count
+                        let noteCount = analysis.transcribedNotes.count
+                        self.whisper("Análise pronta: \(segCount) seção(ões) modal(is) · \(noteCount) notas · A4 est. \(String(format: "%.1f Hz", analysis.estimatedA4Hz))")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Frente 2: Seek reference audio playback and sync Melograph cursor.
+    public func seekReferenceAudio(toSec sec: Double) {
+        referenceAudio.seek(toSec: sec)
+        melographCursorSec = sec
+    }
+
+    /// Frente 2: Export assisted microtonal transcription (MusicXML 4.0 with quarter-tone <alter>).
+    public func exportOfflineTranscriptionMusicXMLPanel() {
+        let notes: [TranscribedMicrotonalNote]
+        let title: String
+        if let off = offlineAnalysis, !off.transcribedNotes.isEmpty {
+            notes = off.transcribedNotes
+            title = off.fileName
+        } else {
+            let liveNotes = MicrotonalTranscriptionEngine.transcribe(samples: pitchHistory)
+            guard !liveNotes.isEmpty else {
+                whisper("Analise um áudio ou grave uma frase no Melograph antes de transcrever para MusicXML")
+                return
+            }
+            notes = liveNotes
+            title = "Transcricao-\(currentMaqam.name)"
+        }
+        let steps = MicrotonalTranscriptionEngine.toMotifSteps(notes: notes, rootQ: rootQ, bpm: bpm)
+        let xml = MotifExporter.exportMusicXML(
+            steps: steps,
+            rootQ: rootQ,
+            bpm: bpm,
+            title: title,
+            maqamName: currentMaqam.name
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-transcricao-\(StudioState.safeFilenameSlug(title, fallback: "melograph")).musicxml"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? xml.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Transcrição MusicXML 4.0 (\(steps.count) notas 24-TET) salva: \(url.lastPathComponent)")
+        }
+    }
+
+    /// Frente 2: Export assisted microtonal transcription as Standard MIDI (.mid) with ±2st Pitch Bend.
+    public func exportOfflineTranscriptionMidiPanel() {
+        let notes: [TranscribedMicrotonalNote]
+        let title: String
+        if let off = offlineAnalysis, !off.transcribedNotes.isEmpty {
+            notes = off.transcribedNotes
+            title = off.fileName
+        } else {
+            let liveNotes = MicrotonalTranscriptionEngine.transcribe(samples: pitchHistory)
+            guard !liveNotes.isEmpty else {
+                whisper("Analise um áudio ou grave uma frase no Melograph antes de transcrever para MIDI")
+                return
+            }
+            notes = liveNotes
+            title = "Transcricao-\(currentMaqam.name)"
+        }
+        let steps = MicrotonalTranscriptionEngine.toMotifSteps(notes: notes, rootQ: rootQ, bpm: bpm)
+        let midi = MotifExporter.exportMIDI(
+            steps: steps,
+            rootQ: rootQ,
+            bpm: bpm,
+            temperament: temperament,
+            title: title
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-transcricao-\(StudioState.safeFilenameSlug(title, fallback: "melograph")).mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? midi.write(to: url, options: .atomic)
+            whisper("Transcrição MIDI Microtonal (\(steps.count) notas) salva: \(url.lastPathComponent)")
         }
     }
 

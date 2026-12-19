@@ -218,7 +218,7 @@ public struct SayrPhrase: Identifiable, Hashable {
     }
 }
 
-public struct MaqamDefinition: Identifiable, Hashable {
+public struct MaqamDefinition: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
     public let arabicName: String

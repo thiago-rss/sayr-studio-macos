@@ -373,6 +373,226 @@ struct SayrReferenceAudioDeckView: View {
                         }
                     }
 
+                    // Frente 2: Zoom 1x..8x + Auto-A4 + Transcrição Assistida (MusicXML / MIDI)
+                    if let off = state.offlineAnalysis, !off.waveformEnvelope.isEmpty {
+                        HStack(spacing: 3) {
+                            ForEach([1.0, 2.0, 4.0, 8.0], id: \.self) { z in
+                                let active = abs(state.melographZoom - z) < 0.1
+                                Button("\(Int(z))x") {
+                                    state.melographZoom = z
+                                    if z <= 1.01 { state.melographScroll = 0.0 }
+                                }
+                                .font(.system(size: 9, weight: active ? .bold : .medium, design: .monospaced))
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 2.5)
+                                .background(Capsule().fill(active ? p.brass.opacity(0.24) : p.ink.opacity(0.05)))
+                                .foregroundStyle(active ? p.brass : p.muted)
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Button {
+                            state.autoCalibrateA4FromOffline()
+                        } label: {
+                            Label(String(format: "Auto-A4 %.1fHz", off.estimatedA4Hz), systemImage: "tuningfork")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .lineLimit(1)
+                                .padding(.horizontal, 7.5)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(p.statusOk.opacity(0.18)))
+                                .overlay(Capsule().stroke(p.statusOk.opacity(0.5), lineWidth: 0.8))
+                                .foregroundStyle(p.statusOk)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Aplicar calibração automática de A4 detectada na gravação")
+
+                        Button {
+                            state.exportOfflineTranscriptionMusicXMLPanel()
+                        } label: {
+                            Label("MusicXML (\(off.transcribedNotes.count))", systemImage: "music.note.list")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 7.5)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(p.brass.opacity(0.16)))
+                                .overlay(Capsule().stroke(p.brass.opacity(0.45), lineWidth: 0.8))
+                                .foregroundStyle(p.brass)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Exportar transcrição microtonal assistida em MusicXML 4.0")
+
+                        Button {
+                            state.exportOfflineTranscriptionMidiPanel()
+                        } label: {
+                            Label("MIDI", systemImage: "pianokeys")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 7.5)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(p.accentBlue.opacity(0.16)))
+                                .overlay(Capsule().stroke(p.accentBlue.opacity(0.45), lineWidth: 0.8))
+                                .foregroundStyle(p.accentBlue)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Exportar transcrição microtonal assistida em MIDI (.mid com Pitch Bend)")
+                    }
+                }
+            }
+
+            // Frente 2: Interactive Full-Track Waveform + F0 Sparkline + Intiqal Timeline Strip
+            if ref.isPrecomputingAnalysis {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Pré-computando forma de onda, curva F0, A4 e linha temporal de Maqam/Intiqal...")
+                        .font(.system(size: 10))
+                        .foregroundStyle(p.muted)
+                }
+            } else if let off = state.offlineAnalysis, !off.waveformEnvelope.isEmpty {
+                let dur = max(0.1, off.durationSec)
+                let zoom = max(1.0, state.melographZoom)
+                let winDur = dur / zoom
+                let maxStart = max(0.0, dur - winDur)
+                let winStart = max(0.0, min(maxStart, state.melographScroll * maxStart))
+                let winEnd = winStart + winDur
+
+                VStack(alignment: .leading, spacing: 5) {
+                    GeometryReader { geo in
+                        let w = max(1.0, geo.size.width)
+                        let h = max(1.0, geo.size.height)
+                        Canvas { ctx, sz in
+                            // 1. Maqam / Intiqal background bands
+                            let bandColors: [Color] = [p.brass, p.micro, p.accentBlue, p.statusOk]
+                            for (idx, seg) in off.detectedModulations.enumerated() {
+                                let x0 = CGFloat((seg.startSec - winStart) / winDur) * sz.width
+                                let x1 = CGFloat((seg.endSec - winStart) / winDur) * sz.width
+                                guard x1 > 0 && x0 < sz.width else { continue }
+                                let rect = CGRect(x: max(0, x0), y: 0, width: max(1, min(sz.width, x1) - max(0, x0)), height: sz.height)
+                                ctx.fill(Path(rect), with: .color(bandColors[idx % bandColors.count].opacity(0.11)))
+                                if seg.isModulation && x0 > 1 && x0 < sz.width - 1 {
+                                    var div = Path()
+                                    div.move(to: CGPoint(x: x0, y: 0))
+                                    div.addLine(to: CGPoint(x: x0, y: sz.height))
+                                    ctx.stroke(div, with: .color(p.micro.opacity(0.65)), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                                }
+                            }
+
+                            // 2. Loop A–B shaded region
+                            if ref.loopEnabled {
+                                let lx0 = CGFloat((ref.loopStartFrac * dur - winStart) / winDur) * sz.width
+                                let lx1 = CGFloat((ref.loopEndFrac * dur - winStart) / winDur) * sz.width
+                                if lx1 > 0 && lx0 < sz.width {
+                                    let lRect = CGRect(x: max(0, lx0), y: 0, width: max(1, min(sz.width, lx1) - max(0, lx0)), height: sz.height)
+                                    ctx.fill(Path(lRect), with: .color(p.accentBlue.opacity(0.16)))
+                                }
+                            }
+
+                            // 3. Waveform envelope bars
+                            let bins = off.waveformEnvelope.count
+                            let midY = sz.height * 0.54
+                            for b in 0..<bins {
+                                let tSec = (Double(b) / Double(max(1, bins - 1))) * dur
+                                guard tSec >= winStart && tSec <= winEnd else { continue }
+                                let x = CGFloat((tSec - winStart) / winDur) * sz.width
+                                let amp = CGFloat(off.waveformEnvelope[b]) * (sz.height * 0.42)
+                                var bar = Path()
+                                bar.move(to: CGPoint(x: x, y: midY - amp))
+                                bar.addLine(to: CGPoint(x: x, y: midY + amp))
+                                ctx.stroke(bar, with: .color(p.ink.opacity(0.32)), lineWidth: max(1.2, (sz.width / CGFloat(bins)) * CGFloat(zoom) * 0.65))
+                            }
+
+                            // 4. F0 Contour Sparkline
+                            let visSamples = off.samples.filter { $0.timestamp >= winStart && $0.timestamp <= winEnd }
+                            if visSamples.count >= 2 {
+                                let minQ = (visSamples.map(\.quarterTone).min() ?? 96.0) - 2.0
+                                let maxQ = (visSamples.map(\.quarterTone).max() ?? 144.0) + 2.0
+                                let spanQ = max(8.0, maxQ - minQ)
+                                var f0Path = Path()
+                                var penDown = false
+                                var prevT = -1.0
+                                for s in visSamples {
+                                    let x = CGFloat((s.timestamp - winStart) / winDur) * sz.width
+                                    let normY = (s.quarterTone - minQ) / spanQ
+                                    let y = sz.height - 4 - CGFloat(normY) * (sz.height - 8)
+                                    if !penDown || (s.timestamp - prevT) > 0.20 {
+                                        f0Path.move(to: CGPoint(x: x, y: y))
+                                        penDown = true
+                                    } else {
+                                        f0Path.addLine(to: CGPoint(x: x, y: y))
+                                    }
+                                    prevT = s.timestamp
+                                }
+                                ctx.stroke(f0Path, with: .color(p.brass), lineWidth: 1.5)
+                            }
+
+                            // 5. Playhead cursor
+                            let playSec = ref.loadedFileName != nil ? ref.currentTimeSec : state.melographCursorSec
+                            if playSec >= winStart && playSec <= winEnd {
+                                let px = CGFloat((playSec - winStart) / winDur) * sz.width
+                                var line = Path()
+                                line.move(to: CGPoint(x: px, y: 0))
+                                line.addLine(to: CGPoint(x: px, y: sz.height))
+                                ctx.stroke(line, with: .color(p.statusWarn), lineWidth: 1.8)
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: 8).fill(p.ground.opacity(0.55)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line.opacity(0.45), lineWidth: 0.8))
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { val in
+                                    let frac = max(0.0, min(1.0, Double(val.location.x / w)))
+                                    let targetSec = winStart + frac * winDur
+                                    state.seekReferenceAudio(toSec: targetSec)
+                                }
+                        )
+                        .frame(width: w, height: h)
+                    }
+                    .frame(height: 54)
+
+                    if zoom > 1.05 {
+                        Slider(value: $state.melographScroll, in: 0.0...1.0)
+                            .tint(p.brass)
+                            .controlSize(.mini)
+                    }
+
+                    // Clickable Temporal Maqam / Sayr / Intiqal Pills
+                    if !off.detectedModulations.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5) {
+                                ForEach(off.detectedModulations) { seg in
+                                    let mins = Int(seg.startSec) / 60
+                                    let secs = Int(seg.startSec) % 60
+                                    let ts = String(format: "%d:%02d", mins, secs)
+                                    Button {
+                                        state.seekReferenceAudio(toSec: seg.startSec)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Text(ts)
+                                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(p.muted)
+                                            Text("\(seg.maqamName) (\(seg.rootLabel))")
+                                                .font(.system(size: 9.5, weight: .semibold))
+                                                .foregroundStyle(seg.isModulation ? p.micro : p.ink)
+                                            if seg.isModulation {
+                                                Text("Intiqal")
+                                                    .font(.system(size: 8, weight: .bold))
+                                                    .padding(.horizontal, 4)
+                                                    .padding(.vertical, 1)
+                                                    .background(Capsule().fill(p.micro.opacity(0.22)))
+                                                    .foregroundStyle(p.micro)
+                                            }
+                                        }
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(p.elevated.opacity(0.85)))
+                                        .overlay(Capsule().stroke((seg.isModulation ? p.micro : p.brass).opacity(0.45), lineWidth: 0.7))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(String(format: "Ir para %@ · Confiança %.0f%%", ts, seg.confidence * 100))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
