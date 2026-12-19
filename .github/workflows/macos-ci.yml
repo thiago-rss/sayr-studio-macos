@@ -1,0 +1,28 @@
+name: Sayr Studio macOS & AUv3 CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build, Test & Smoke (macOS arm64)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Run C++20 DSP & Swift Test Suite
+        run: bash scripts/run-tests.sh
+
+      - name: Build Sayr Studio.app
+        run: bash scripts/build-app.sh
+
+      - name: Build & Embed AUv3 Extensions (Instrument + MIDI FX Retuner)
+        run: bash scripts/build-auv3.sh
+
+      - name: Run Distribution Smoke Test
+        run: bash scripts/smoke-test.sh
