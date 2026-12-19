@@ -1923,6 +1923,48 @@ struct SayrDSPKernel {
                         if (t > 0.50) d.active = false;
                         break;
                     }
+                    case SAYR_DRUM_DRUMLAB_KICK: {
+                        // DrumLab Kick: sub-sine pitch drop (148 Hz -> 45 Hz) + crisp beater click
+                        const double fKick = (45.0 + 103.0 * std::exp(-t * 36.0)) * d.pitchJitter;
+                        d.phase += kTwoPi * fKick * invSr;
+                        const double click = std::sin(t * kTwoPi * 1650.0) * std::exp(-t * 240.0) * 0.28;
+                        const double sub = std::sin(d.phase) * std::exp(-t * 6.8);
+                        const double s = std::tanh((sub * 0.88 + click) * 1.25) * 0.68 * d.vel * dumGain;
+                        percL += s;
+                        percR += s;
+                        if (t > 0.42) d.active = false;
+                        break;
+                    }
+                    case SAYR_DRUM_DRUMLAB_SNARE: {
+                        // DrumLab Snare: 192 Hz shell resonance + tight snare-wire filtered noise
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        const double fShell = (192.0 + 62.0 * std::exp(-t * 48.0)) * d.pitchJitter;
+                        d.phase += kTwoPi * fShell * invSr;
+                        d.phase2 += kTwoPi * (fShell * 1.73) * invSr;
+                        const double body = (0.58 * std::sin(d.phase) + 0.22 * std::sin(d.phase2)) * std::exp(-t * 22.0);
+                        const double wires = noise * std::exp(-t * 17.5) * 0.62;
+                        const double s = (body + wires) * 0.52 * d.vel * takGain;
+                        percL += s * 0.96;
+                        percR += s * 1.04;
+                        if (t > 0.26) d.active = false;
+                        break;
+                    }
+                    case SAYR_DRUM_DRUMLAB_HAT: {
+                        // DrumLab Hi-Hat: 4-oscillator metallic cluster + crispy high-frequency noise
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double noise = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        d.phase += kTwoPi * (4180.0 * d.pitchJitter) * invSr;
+                        d.phase2 += kTwoPi * (5630.0 * d.pitchJitter) * invSr;
+                        d.phase3 += kTwoPi * (7390.0 * d.pitchJitter) * invSr;
+                        d.phase4 += kTwoPi * (9410.0 * d.pitchJitter) * invSr;
+                        const double metal = 0.25 * (std::sin(d.phase) + std::sin(d.phase2) + std::sin(d.phase3) + std::sin(d.phase4));
+                        const double s = (metal * 0.55 + noise * 0.45) * std::exp(-t * 44.0) * 0.34 * d.vel * riqqGain;
+                        percL += s * 1.08;
+                        percR += s * 0.92;
+                        if (t > 0.11) d.active = false;
+                        break;
+                    }
                     default:
                         d.active = false;
                         break;

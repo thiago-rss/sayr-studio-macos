@@ -1593,6 +1593,15 @@ struct OudPortalView: View {
                     ctx.fill(Path(ellipseIn: badgeRect), with: .color(p.brass))
                     drawUnflippedText(ctx: &ctx, text: "\(f)", font: .system(size: 9.0, weight: .heavy, design: .monospaced), color: p.ground, at: badgeCenter)
                 }
+
+                // Atlas de Uníssonos & Equivalências (=4ª / ⇄P2) diretamente no espelho
+                if state.oudStringAtlasEnabled && (q == 4 || q == 8 || q == 10) {
+                    let tag = (q == 10) ? "=4ª" : (q == 4 ? "⇄P2" : "=2ª")
+                    let aCenter = CGPoint(x: center.x - 13.5, y: center.y - 13.0)
+                    let aRect = CGRect(x: aCenter.x - 12.0, y: aCenter.y - 5.5, width: 24.0, height: 11.0)
+                    ctx.fill(Path(roundedRect: aRect, cornerRadius: 4.0), with: .color(p.accentBlue.opacity(0.92)))
+                    drawUnflippedText(ctx: &ctx, text: tag, font: .system(size: 7.5, weight: .heavy, design: .monospaced), color: Color.white, at: aCenter)
+                }
             }
         }
     }

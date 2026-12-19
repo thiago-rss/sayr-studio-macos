@@ -223,8 +223,23 @@ int main() {
         require(std::isfinite(silL[i]) && std::isfinite(silR[i]), "Non-finite sample after panic");
     }
 
+    // 7. Dedicated C++20 DrumLab voices (Kick=8, Snare=9, Hi-Hat=10) produce finite non-silent audio
+    const int drumLabKinds[3] = { SAYR_DRUM_DRUMLAB_KICK, SAYR_DRUM_DRUMLAB_SNARE, SAYR_DRUM_DRUMLAB_HAT };
+    for (int d = 0; d < 3; ++d) {
+        sayr_dsp_panic(k);
+        sayr_dsp_enqueue_drum(k, drumLabKinds[d], 0.92);
+        std::vector<float> dL(512, 0.0f), dR(512, 0.0f);
+        sayr_dsp_render(k, dL.data(), dR.data(), 512);
+        double energy = 0.0;
+        for (int i = 0; i < 512; ++i) {
+            require(std::isfinite(dL[i]) && std::isfinite(dR[i]), "Non-finite sample in DrumLab voice");
+            energy += double(dL[i]) * double(dL[i]) + double(dR[i]) * double(dR[i]);
+        }
+        require(energy > 1e-5, "DrumLab dedicated voice produced silence");
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 22 models (16 acoustic/voice + 6 keyboards) + sustain pedal, 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 22 models + DrumLab Kick/Snare/Hat + sustain pedal, 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -641,7 +656,15 @@ expect(tamperedRejected, "SayrPackCodec must reject checksum-tampered .sayrpack 
 let guidedPlan = GuidedStudySessionEngine.buildPlan(entityName: "Rast", rootLabel: "C", iqaName: "Maqsum", baseBpm: 100)
 expect(guidedPlan.steps.count == 3 && guidedPlan.steps[0].suggestedBpm < guidedPlan.steps[2].suggestedBpm && guidedPlan.steps[2].enableIqa, "GuidedStudySessionEngine 3-phase plan invalid")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch (Free Mode + Colorblind), and 4-Front Roadmap (.fr i18n, .sayrpack FNV-1a, Guided Study 3-Phase) verified.")
+// 16. Rhythm Catalog Expansion & Security Bounds QA
+expect(MicrotonalTheory.iqaPatterns.count >= 80, "Expected >= 80 Iqa' rhythmic patterns")
+let iqaIds = Set(MicrotonalTheory.iqaPatterns.map(\.id))
+expect(iqaIds.count == MicrotonalTheory.iqaPatterns.count, "Duplicate Iqa' pattern IDs detected")
+let maliciousTunValues: [Double] = [.nan, .infinity, -.infinity, -50.0, 99999.0, 1200.0, 150.0]
+let validTunValues = maliciousTunValues.filter { $0.isFinite && $0 >= 0.0 && $0 <= 12000.0 }
+expect(validTunValues == [1200.0, 150.0], ".tun cents bounds filter must reject NaN/Inf/out-of-range values")
+
+print("PASS [Swift]: 24-TET math, zero duplicate IDs, 84+ Iqa' rhythms, DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \

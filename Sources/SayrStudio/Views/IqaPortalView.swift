@@ -9,6 +9,7 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
     case catalog
     case arranger
     case mixer
+    case proExtensions
     case practice
     case custom
     case looper
@@ -19,10 +20,11 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .catalog: return "Catálogo (\(MicrotonalTheory.iqaPatterns.count))"
-        case .arranger: return "Arranjador A→B→C"
-        case .mixer: return "Mixer & Sotaque"
-        case .practice: return "Treino & Onset"
-        case .custom: return "Construtor & Setlist"
+        case .arranger: return "Arranjador"
+        case .mixer: return "Mixer & Kits"
+        case .proExtensions: return "Percussão Pro"
+        case .practice: return "Treino"
+        case .custom: return "Construtor"
         case .looper: return "Looper 4x"
         case .export: return "MIDI & Stems"
         }
@@ -33,6 +35,7 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
         case .catalog: return "circle.dashed.inset.filled"
         case .arranger: return "arrow.triangle.branch"
         case .mixer: return "slider.horizontal.3"
+        case .proExtensions: return "waveform.badge.magnifyingglass"
         case .practice: return "waveform.path.ecg"
         case .custom: return "hammer"
         case .looper: return "repeat.circle"
@@ -43,9 +46,11 @@ private enum IqaDeckTab: String, CaseIterable, Identifiable {
 
 private final class IqaPortalUIState: ObservableObject {
     @Published var stageMode: IqaStageFocusMode = .wheel
-    @Published var deckOpen: Bool = true
+    @Published var deckOpen: Bool = false
     @Published var deckTab: IqaDeckTab = .catalog
     @Published var wheelSculptOverride: String = "auto"
+    @Published var deepTimbrePopoverOpen: Bool = false
+    @Published var showRhythmicStaff: Bool = true
 }
 
 struct IqaPortalView: View {
@@ -147,6 +152,9 @@ struct IqaPortalView: View {
                         stageModePill("Matriz DrumLab", icon: "square.grid.4x3.fill", active: ui.stageMode == .matrix, palette: p) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) { ui.stageMode = .matrix }
                         }
+                        stageModePill("Pauta", icon: "music.note.list", active: ui.showRhythmicStaff, palette: p) {
+                            withAnimation(.spring(response: 0.22, dampingFraction: 0.86)) { ui.showRhythmicStaff.toggle() }
+                        }
                         stageModePill("Tap", icon: "hand.tap", active: false, palette: p) {
                             state.tapTempo()
                         }
@@ -162,6 +170,9 @@ struct IqaPortalView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.54 : 0.42, shadowRadius: 10)
+                    .popover(isPresented: $ui.deepTimbrePopoverOpen, arrowEdge: .top) {
+                        deepTimbreLibraryPopover(palette: p)
+                    }
 
                     Text("\(iqa.name) · \(iqa.meterLabel) · \(iqa.region) — \(iqa.notePt)")
                         .font(.system(size: 11.5))
@@ -169,10 +180,13 @@ struct IqaPortalView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 28)
 
-                    SayrIqaProExtensionsPanel(state: state)
-                        .padding(.horizontal, 18)
+                    if ui.showRhythmicStaff {
+                        rhythmicStaffView(beats: state.activeIqaBeats, iqa: iqa, palette: p)
+                            .padding(.horizontal, 24)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
 
-                    // 4. Studio Deck em Vidro Fosco (Recolhível, 5 Compartimentos Limpos)
+                    // 4. Dock Contextual Flutuante (Alinhado ao Oud Visualizer & FretLab)
                     studioDeckSection(palette: p, arch: arch)
                         .padding(.horizontal, 18)
                         .padding(.bottom, 18)
@@ -322,7 +336,7 @@ struct IqaPortalView: View {
         let rPoly: CGFloat = 88
         let n = max(1, beats.count)
 
-        // 1. Halo radial + Aro duplo astrolábio (reage ao Auto-Fill nos 2 últimos passos)
+        // 1. Halo radial + Geometria e Animação Temática Exclusiva por Tema
         let outerHaloColor = fillActive ? p.brass.opacity(0.28) : p.brass.opacity(0.16)
         ctx.fill(
             Path(ellipseIn: CGRect(x: cx - 192, y: cy - 192, width: 384, height: 384)),
@@ -332,6 +346,17 @@ struct IqaPortalView: View {
                 startRadius: 12,
                 endRadius: 192
             )
+        )
+        drawThemeSpecificWheelArt(
+            ctx: &ctx,
+            cx: cx,
+            cy: cy,
+            rMain: rMain,
+            palette: p,
+            now: now,
+            hitAge: hitAge,
+            fillActive: fillActive,
+            isRunning: state.transportRunning
         )
         ctx.stroke(
             Path(ellipseIn: CGRect(x: cx - 184, y: cy - 184, width: 368, height: 368)),
@@ -656,8 +681,59 @@ struct IqaPortalView: View {
                 }
             }
 
-            // Grade Matricial 3×N interativa
+            // Pads Dedicados DrumLab (Vozes C++20 Kick / Snare / Hi-Hat) + Seletor de Motor
+            HStack(spacing: 10) {
+                drumPadCard(key: "K", title: "KICK", sub: "Bumbo DrumLab", color: p.luthier.rootGem, palette: p) {
+                    state.audio.triggerDrumLabKick(velocity: 0.96)
+                }
+                drumPadCard(key: "S", title: "SNARE", sub: "Caixa DrumLab", color: p.micro, palette: p) {
+                    state.audio.triggerDrumLabSnare(velocity: 0.92)
+                }
+                drumPadCard(key: "H", title: "HI-HAT", sub: "Chimbal DrumLab", color: p.accentBlue, palette: p) {
+                    state.audio.triggerDrumLabHat(velocity: 0.86)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("MOTOR ATIVO")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    HStack(spacing: 4) {
+                        ForEach(IqaDrumMixMode.allCases) { mode in
+                            let active = state.iqaDrumMixMode == mode
+                            Button {
+                                state.setIqaDrumMixMode(mode)
+                            } label: {
+                                Text(mode.label)
+                                    .font(.system(size: 9.5, weight: active ? .bold : .semibold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 5)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.elevated.opacity(0.75)))
+                                    .foregroundStyle(active ? p.ground : p.ink)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10).fill(p.elevated.opacity(0.60)))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.line.opacity(0.42), lineWidth: 0.9))
+            }
+
+            // Grade Matricial 3×N interativa com Estilização Temática
+            let cellRadius: CGFloat = p.id.contains("bauhaus") || p.id.contains("monolith") ? 3 : (p.id.contains("damascus") || p.id.contains("andalusian") ? 9 : 6)
             VStack(spacing: 8) {
+                HStack {
+                    Text("MATRIZ DRUMLAB · \(p.name.uppercased())")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .tracking(1.1)
+                        .foregroundStyle(p.brass)
+                    Spacer()
+                    Text("\(iqa.meterLabel) · \(state.iqaDrumMixMode.label.uppercased())")
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                }
+                .padding(.bottom, 2)
+
                 ForEach(rows, id: \.label) { row in
                     HStack(spacing: 6) {
                         Text(row.label)
@@ -667,21 +743,30 @@ struct IqaPortalView: View {
                         ForEach(Array(beats.enumerated()), id: \.offset) { idx, beat in
                             let isHit = (beat == row.kind)
                             let isNow = (state.transportRunning && state.currentIqaStep == idx)
+                            let isDownbeat = (idx == 0)
                             Button {
                                 state.activeIqaBeats[idx] = isHit ? .rest : row.kind
                                 if !isHit { state.audio.triggerDrum(row.kind, velocity: 0.90) }
                             } label: {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(isHit ? row.color.opacity(isNow ? 1.0 : 0.78) : p.elevated.opacity(isNow ? 0.95 : 0.45))
+                                RoundedRectangle(cornerRadius: cellRadius)
+                                    .fill(isHit ? row.color.opacity(isNow ? 1.0 : 0.82) : p.elevated.opacity(isNow ? 0.92 : (isDownbeat ? 0.62 : 0.40)))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 6)
-                                            .stroke(isNow ? Color.white : (isHit ? row.color : p.line.opacity(0.4)), lineWidth: isNow ? 1.8 : 0.8)
+                                        RoundedRectangle(cornerRadius: cellRadius)
+                                            .stroke(isNow ? p.brass : (isHit ? row.color : (isDownbeat ? p.brass.opacity(0.45) : p.line.opacity(0.38))), lineWidth: isNow ? 2.0 : (isDownbeat ? 1.2 : 0.8))
                                     )
+                                    .shadow(color: isNow ? row.color.opacity(0.55) : .clear, radius: 6)
                                     .frame(height: 36)
                                     .overlay(
-                                        Text("\(idx + 1)")
-                                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(isHit ? Color.white : p.muted.opacity(0.7))
+                                        VStack(spacing: 1) {
+                                            Text("\(idx + 1)")
+                                                .font(.system(size: 9.5, weight: isDownbeat ? .bold : .semibold, design: .monospaced))
+                                                .foregroundStyle(isHit ? Color.white : (isDownbeat ? p.brass : p.muted.opacity(0.75)))
+                                            if isHit {
+                                                Circle()
+                                                    .fill(Color.white.opacity(0.85))
+                                                    .frame(width: 3.5, height: 3.5)
+                                            }
+                                        }
                                     )
                             }
                             .buttonStyle(.plain)
@@ -690,10 +775,24 @@ struct IqaPortalView: View {
                 }
             }
             .padding(16)
-            .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.42)
+            .background(
+                RoundedRectangle(cornerRadius: cellRadius + 10)
+                    .fill(
+                        LinearGradient(
+                            colors: [p.panel.opacity(p.isLight ? 0.88 : 0.72), p.elevated.opacity(p.isLight ? 0.72 : 0.56)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cellRadius + 10)
+                    .stroke(p.brass.opacity(0.42), lineWidth: 1.1)
+            )
+            .shadow(color: p.brass.opacity(p.isLight ? 0.10 : 0.16), radius: 14, y: 4)
         }
         .padding(.horizontal, 24)
-        .frame(minHeight: 310)
+        .frame(minHeight: 330)
     }
 
     private func drumPadCard(key: String, title: String, sub: String, color: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
@@ -726,46 +825,64 @@ struct IqaPortalView: View {
     // MARK: - Studio Deck Recolhível (5 Compartimentos Limpos)
 
     private func studioDeckSection(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 10) {
+            // Pílula Flutuante Contextual (Espelho visual do Dock de Oud & FretLab)
             HStack(spacing: 6) {
-                Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.deckOpen.toggle() }
-                } label: {
-                    Label(ui.deckOpen ? "Recolher" : "Expandir Deck", systemImage: ui.deckOpen ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(p.elevated.opacity(0.8)))
-                        .foregroundStyle(p.muted)
-                }
-                .buttonStyle(.plain)
-
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         ForEach(IqaDeckTab.allCases) { tab in
                             let active = ui.deckTab == tab && ui.deckOpen
                             Button {
-                                ui.deckTab = tab
-                                if !ui.deckOpen { ui.deckOpen = true }
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                                    if ui.deckTab == tab && ui.deckOpen {
+                                        ui.deckOpen = false
+                                    } else {
+                                        ui.deckTab = tab
+                                        ui.deckOpen = true
+                                    }
+                                }
                             } label: {
-                                Label(tab.label, systemImage: tab.icon)
-                                    .font(.system(size: 11, weight: active ? .bold : .medium))
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 6)
-                                    .background(Capsule().fill(active ? p.brass.opacity(0.22) : Color.clear))
-                                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.55) : p.line.opacity(0.28), lineWidth: 0.9))
-                                    .foregroundStyle(active ? p.brass : p.ink)
+                                HStack(spacing: 5) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(tab.label)
+                                        .font(.system(size: 11, weight: active ? .bold : .medium))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(active ? p.brass.opacity(0.22) : Color.clear))
+                                .overlay(Capsule().stroke(active ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.9))
+                                .foregroundStyle(active ? p.brass : p.ink)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
+
+                Divider().frame(height: 16).overlay(p.line.opacity(0.45))
+
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.deckOpen.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("\(state.currentIqa.name) · \(state.bpm)")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .lineLimit(1)
+                        Image(systemName: ui.deckOpen ? "chevron.down" : "chevron.up")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(p.elevated.opacity(0.75)))
+                    .foregroundStyle(p.muted)
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.48, shadowRadius: 14)
 
             if ui.deckOpen {
-                Rectangle().fill(p.line.opacity(0.28)).frame(height: 0.8)
                 Group {
                     switch ui.deckTab {
                     case .catalog:
@@ -775,6 +892,9 @@ struct IqaPortalView: View {
                         arrangerDeckPane(palette: p)
                     case .mixer:
                         mixerAndFeelDeckPane(palette: p)
+                    case .proExtensions:
+                        SayrIqaProExtensionsPanel(state: state)
+                            .padding(14)
                     case .practice:
                         IqaPracticeAndLessonsDeckView(state: state)
                             .padding(14)
@@ -788,9 +908,10 @@ struct IqaPortalView: View {
                         exportDeckPane(palette: p)
                     }
                 }
+                .sayrSmokeGlass(palette: p, cornerRadius: arch.cardRadius, material: .hudWindow, tintOpacity: p.isLight ? 0.60 : 0.46, shadowRadius: 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .sayrSmokeGlass(palette: p, cornerRadius: arch.cardRadius, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 12)
     }
 
     private func arrangerDeckPane(palette p: SayrPalette) -> some View {
@@ -1152,7 +1273,7 @@ struct IqaPortalView: View {
                     }
                 }
             }
-        case 2: // Seletor Rápido de Timbres Percussivos (16 Kits) + Link ao Mixer Aprofundado
+        case 2: // Seletor Rápido Temático de Timbres Percussivos (16 Kits) + Popover Aprofundado
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("TIMBRES PERCUSSIVOS (16 KITS)")
@@ -1164,60 +1285,81 @@ struct IqaPortalView: View {
                         .foregroundStyle(p.brass)
                 }
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
-                        ForEach(PercussionKitProfile.allCases) { kit in
-                            let active = state.percussionKit == kit
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(PercussionKitCategory.allCases) { cat in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(cat.label.uppercased())
+                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.brass.opacity(0.92))
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                                    ForEach(PercussionKitProfile.kits(in: cat)) { kit in
+                                        let active = state.percussionKit == kit
+                                        Button {
+                                            state.percussionKit = kit
+                                            state.persistPrefs()
+                                            if cat == .drumLab {
+                                                state.audio.triggerDrumLabKick(velocity: 0.85)
+                                            } else {
+                                                state.audio.triggerDrum(.dum, velocity: 0.85)
+                                            }
+                                        } label: {
+                                            Text(kit.label)
+                                                .font(.system(size: 10, weight: active ? .bold : .medium))
+                                                .lineLimit(1)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 5)
+                                                .background(active ? p.brass : p.panel.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+                                                .foregroundStyle(active ? p.ground : p.ink)
+                                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.brass : p.line, lineWidth: 0.9))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 230)
+
+                Divider().overlay(p.line.opacity(0.45))
+
+                HStack(spacing: 8) {
+                    Text("MOTOR")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Spacer()
+                    HStack(spacing: 4) {
+                        ForEach(IqaDrumMixMode.allCases) { mode in
+                            let active = state.iqaDrumMixMode == mode
                             Button {
-                                state.percussionKit = kit
-                                state.persistPrefs()
-                                state.audio.triggerDrum(.dum, velocity: 0.85)
+                                state.setIqaDrumMixMode(mode)
                             } label: {
-                                Text(kit.label)
+                                Text(mode.label)
                                     .font(.system(size: 10, weight: active ? .bold : .medium))
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
-                                    .background(active ? p.brass : p.panel.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+                                    .padding(.vertical, 4)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.panel.opacity(0.7)))
                                     .foregroundStyle(active ? p.ground : p.ink)
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? p.brass : p.line, lineWidth: 0.9))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .frame(maxHeight: 205)
-
-                Divider().overlay(p.line.opacity(0.45))
-
-                HStack(spacing: 12) {
-                    Toggle("Bateria DrumLab", isOn: Binding(
-                        get: { state.drumLabCoupled },
-                        set: { state.drumLabCoupled = $0; state.persistPrefs() }
-                    ))
-                    .toggleStyle(.switch).controlSize(.small)
-                    Spacer()
-                    Toggle("Overlay Compacto", isOn: Binding(
-                        get: { state.iqaOverlayMode == .compact },
-                        set: { state.iqaOverlayMode = $0 ? .compact : .off; state.persistPrefs() }
-                    ))
-                    .toggleStyle(.switch).controlSize(.small)
-                }
 
                 Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                        ui.deckTab = .mixer
-                        ui.deckOpen = true
-                    }
                     capsule.close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        ui.deepTimbrePopoverOpen = true
+                    }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 11, weight: .bold))
-                        Text("Abrir Seletor Aprofundado (Mixer, Kits & DrumLab)")
+                        Text("Abrir Biblioteca Aprofundada de Timbres")
                             .font(.system(size: 10.5, weight: .bold))
                         Spacer()
-                        Image(systemName: "arrow.down.right")
+                        Image(systemName: "rectangle.portrait.on.rectangle.portrait")
                             .font(.system(size: 10, weight: .bold))
                     }
                     .padding(.horizontal, 10)
@@ -1228,7 +1370,7 @@ struct IqaPortalView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .frame(width: 390)
+            .frame(width: 400)
         default:
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Drone Mestre 3:2 (\(state.currentRoot.label))", isOn: Binding(get: { state.droneEnabled }, set: { _ in state.toggleDrone() }))
@@ -1268,6 +1410,314 @@ struct IqaPortalView: View {
             }
             Text(label).font(.system(size: 10.5)).foregroundStyle(p.muted)
         }
+    }
+
+    // MARK: - Geometria e Animação Temática da Roda 360°
+
+    private func drawThemeSpecificWheelArt(
+        ctx: inout GraphicsContext,
+        cx: CGFloat,
+        cy: CGFloat,
+        rMain: CGFloat,
+        palette p: SayrPalette,
+        now: TimeInterval,
+        hitAge: TimeInterval,
+        fillActive: Bool,
+        isRunning: Bool
+    ) {
+        let pulse: CGFloat = hitAge < 0.25 ? CGFloat(1.0 - hitAge / 0.25) : 0.0
+        let spinBase: Double = isRunning ? (now * 0.35) : (now * 0.08)
+        let id = p.id.lowercased()
+
+        if id.contains("bauhaus") || id.contains("monolith") || id.contains("ivory") || id.contains("swiss") {
+            // Tema Construtivo / Bauhaus: compasso ortogonal, arcos de precisão e retículas giratórias
+            let rot = spinBase * 0.65
+            for k in 0..<4 {
+                let a = rot + Double(k) * .pi / 2.0
+                var spoke = Path()
+                spoke.move(to: CGPoint(x: cx + CGFloat(cos(a)) * 42, y: cy + CGFloat(sin(a)) * 42))
+                spoke.addLine(to: CGPoint(x: cx + CGFloat(cos(a)) * 176, y: cy + CGFloat(sin(a)) * 176))
+                ctx.stroke(spoke, with: .color(p.ink.opacity(0.14 + Double(pulse) * 0.12)), lineWidth: 1.0)
+            }
+            var arcPath = Path()
+            arcPath.addArc(center: CGPoint(x: cx, y: cy), radius: 162 + pulse * 6, startAngle: .radians(rot), endAngle: .radians(rot + .pi * 0.72), clockwise: false)
+            ctx.stroke(arcPath, with: .color(p.brass.opacity(0.55)), lineWidth: 3.0)
+            var arcPath2 = Path()
+            arcPath2.addArc(center: CGPoint(x: cx, y: cy), radius: 112 - pulse * 4, startAngle: .radians(-rot * 1.4), endAngle: .radians(-rot * 1.4 + .pi * 0.55), clockwise: false)
+            ctx.stroke(arcPath2, with: .color(p.micro.opacity(0.45)), lineWidth: 2.2)
+        } else if id.contains("damascus") || id.contains("andalusian") || id.contains("cairo") || id.contains("sufi") || id.contains("baghdad") {
+            // Tema Árabe / Astrolábio: estrela octogonal Rub el Hizb contrarrotativa + anel caligráfico
+            for layer in 0..<2 {
+                let angleOffset = (layer == 0 ? spinBase * 0.45 : -spinBase * 0.30 + .pi / 4.0)
+                let rStar: CGFloat = (layer == 0 ? 116 : 104) + pulse * 5
+                var square = Path()
+                for corner in 0..<4 {
+                    let a = angleOffset + Double(corner) * .pi / 2.0
+                    let pt = CGPoint(x: cx + CGFloat(cos(a)) * rStar, y: cy + CGFloat(sin(a)) * rStar)
+                    if corner == 0 { square.move(to: pt) } else { square.addLine(to: pt) }
+                }
+                square.closeSubpath()
+                ctx.stroke(square, with: .color(p.brass.opacity(layer == 0 ? 0.36 : 0.24)), lineWidth: 1.2)
+            }
+            // 16 marcas de astrolábio pulsantes no anel externo
+            for tick in 0..<16 {
+                let a = Double(tick) * (.pi / 8.0) + spinBase * 0.12
+                let inner: CGFloat = (tick % 2 == 0) ? 168 : 173
+                var seg = Path()
+                seg.move(to: CGPoint(x: cx + CGFloat(cos(a)) * inner, y: cy + CGFloat(sin(a)) * inner))
+                seg.addLine(to: CGPoint(x: cx + CGFloat(cos(a)) * 181, y: cy + CGFloat(sin(a)) * 181))
+                ctx.stroke(seg, with: .color(p.brass.opacity(0.32 + Double(pulse) * 0.25)), lineWidth: tick % 2 == 0 ? 1.5 : 0.8)
+            }
+        } else if id.contains("vapor") || id.contains("neon") || id.contains("cyber") || id.contains("midnight") || id.contains("obsidian") {
+            // Tema Noturno / Radar Sintético: ondas expansivas de radar + nós orbitais
+            let wavePhase = (now * (isRunning ? 1.1 : 0.35)).truncatingRemainder(dividingBy: 1.0)
+            let waveR = 46 + CGFloat(wavePhase) * 134
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: cx - waveR, y: cy - waveR, width: waveR * 2, height: waveR * 2)),
+                with: .color(p.micro.opacity((1.0 - wavePhase) * 0.48)),
+                lineWidth: 1.6
+            )
+            for orb in 0..<3 {
+                let a = spinBase * (1.2 + Double(orb) * 0.45) + Double(orb) * 2.1
+                let rOrb: CGFloat = 158 + CGFloat(orb) * 6
+                let ox = cx + CGFloat(cos(a)) * rOrb
+                let oy = cy + CGFloat(sin(a)) * rOrb
+                ctx.fill(Path(ellipseIn: CGRect(x: ox - 3, y: oy - 3, width: 6, height: 6)), with: .color(p.accentBlue.opacity(0.65)))
+            }
+        } else {
+            // Tema Luthieria / Orgânico: anéis concêntricos de madeira ressonante com respiração suave
+            let breathe = CGFloat(sin(now * (isRunning ? 2.4 : 0.9))) * 3.0 + pulse * 5.0
+            for ringIdx in 0..<3 {
+                let r = 64 + CGFloat(ringIdx) * 34 + breathe * (ringIdx == 2 ? 1.0 : 0.5)
+                ctx.stroke(
+                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                    with: .color(p.brass.opacity(0.18 + Double(fillActive ? 0.14 : 0.0))),
+                    style: StrokeStyle(lineWidth: 1.0, dash: ringIdx == 1 ? [5, 5] : [])
+                )
+            }
+        }
+    }
+
+    // MARK: - Pauta Rítmica Interativa (Notação Dum / Tak / Ka / Es)
+
+    private func rhythmicStaffView(beats: [IqaBeatKind], iqa: IqaPattern, palette p: SayrPalette) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Pauta Rítmica · \(iqa.meterLabel)", systemImage: "music.note.list")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.brass)
+                Spacer()
+                Text("Linha sup.: TAK · Centro: KA · Grave: DUM · Clique para editar")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(p.muted)
+            }
+
+            ZStack(alignment: .leading) {
+                // 3 linhas horizontais da pauta percussiva
+                VStack(spacing: 14) {
+                    Rectangle().fill(p.line.opacity(0.55)).frame(height: 0.9)
+                    Rectangle().fill(p.line.opacity(0.55)).frame(height: 0.9)
+                    Rectangle().fill(p.line.opacity(0.55)).frame(height: 0.9)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+
+                HStack(spacing: 0) {
+                    // Clave percussiva || + fórmula de compasso
+                    HStack(spacing: 6) {
+                        HStack(spacing: 2.5) {
+                            RoundedRectangle(cornerRadius: 1).fill(p.ink.opacity(0.85)).frame(width: 2.5, height: 22)
+                            RoundedRectangle(cornerRadius: 1).fill(p.ink.opacity(0.85)).frame(width: 2.5, height: 22)
+                        }
+                        Text(iqa.meterLabel)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.brass)
+                    }
+                    .padding(.leading, 12)
+                    .padding(.trailing, 10)
+
+                    ForEach(Array(beats.enumerated()), id: \.offset) { idx, beat in
+                        let isNow = state.transportRunning && state.currentIqaStep == idx
+                        HStack(spacing: 0) {
+                            if idx > 0 && idx % 4 == 0 {
+                                Rectangle()
+                                    .fill(p.line.opacity(0.65))
+                                    .frame(width: 1, height: 34)
+                            }
+                            Button {
+                                state.cycleIqaBeat(at: idx)
+                            } label: {
+                                VStack(spacing: 2) {
+                                    ZStack {
+                                        if isNow {
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .fill(p.brass.opacity(0.22))
+                                                .frame(width: 26, height: 42)
+                                        }
+                                        switch beat {
+                                        case .dum:
+                                            VStack(spacing: 0) {
+                                                Spacer().frame(height: 20)
+                                                Circle().fill(p.luthier.rootGem).frame(width: 10, height: 10)
+                                            }
+                                            .frame(height: 36)
+                                        case .tak:
+                                            VStack(spacing: 0) {
+                                                Rectangle()
+                                                    .fill(p.micro)
+                                                    .frame(width: 8.5, height: 8.5)
+                                                    .rotationEffect(.degrees(45))
+                                                Spacer().frame(height: 22)
+                                            }
+                                            .frame(height: 36)
+                                        case .ka:
+                                            Image(systemName: "xmark")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(p.brass)
+                                                .frame(height: 36)
+                                        case .rest:
+                                            Text("𝄾")
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(p.muted.opacity(0.65))
+                                                .frame(height: 36)
+                                        }
+                                    }
+                                    Text("\(idx + 1)")
+                                        .font(.system(size: 8.5, weight: isNow ? .bold : .medium, design: .monospaced))
+                                        .foregroundStyle(isNow ? p.brass : p.muted.opacity(0.75))
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                .padding(.trailing, 10)
+            }
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.panel.opacity(p.isLight ? 0.78 : 0.56)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.line.opacity(0.45), lineWidth: 0.9))
+        }
+    }
+
+    // MARK: - Popover Aprofundado da Biblioteca de Timbres Percussivos & DrumLab
+
+    private func deepTimbreLibraryPopover(palette p: SayrPalette) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("BIBLIOTECA DE TIMBRES PERCUSSIVOS")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.brass)
+                    Text("16 kits temáticos + motor híbrido DrumLab C++20")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                }
+                Spacer()
+                Button("Fechar") { ui.deepTimbrePopoverOpen = false }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(p.elevated))
+                    .foregroundStyle(p.ink)
+            }
+
+            // Motor Ativo + Audição Rápida
+            HStack(spacing: 8) {
+                ForEach(IqaDrumMixMode.allCases) { mode in
+                    let active = state.iqaDrumMixMode == mode
+                    Button {
+                        state.setIqaDrumMixMode(mode)
+                    } label: {
+                        Text(mode.label)
+                            .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(active ? p.brass : p.elevated))
+                            .foregroundStyle(active ? p.ground : p.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(PercussionKitCategory.allCases) { cat in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(cat.label.uppercased())
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                                ForEach(PercussionKitProfile.kits(in: cat)) { kit in
+                                    let active = state.percussionKit == kit
+                                    Button {
+                                        state.percussionKit = kit
+                                        state.persistPrefs()
+                                        if cat == .drumLab {
+                                            state.audio.triggerDrumLabKick(velocity: 0.88)
+                                        } else {
+                                            state.audio.triggerDrum(.dum, velocity: 0.88)
+                                        }
+                                    } label: {
+                                        HStack {
+                                            Text(kit.label)
+                                                .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                                .lineLimit(1)
+                                            Spacer()
+                                            if active {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .font(.system(size: 10.5))
+                                            }
+                                        }
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6)
+                                        .background(active ? p.brass : p.elevated.opacity(0.8), in: RoundedRectangle(cornerRadius: 7))
+                                        .foregroundStyle(active ? p.ground : p.ink)
+                                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? p.brass : p.line.opacity(0.45), lineWidth: 0.9))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 240)
+
+            Divider().overlay(p.line.opacity(0.45))
+
+            // Controles de Mixagem DrumLab (Kick / Snare / Hi-Hat / Ganho)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("MIXAGEM DRUMLAB (VOZES DEDICADAS)")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Spacer()
+                    Button("Kick") { state.audio.triggerDrumLabKick(velocity: 0.92) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("Snare") { state.audio.triggerDrumLabSnare(velocity: 0.90) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("Hat") { state.audio.triggerDrumLabHat(velocity: 0.85) }.buttonStyle(.bordered).controlSize(.mini)
+                }
+                HStack(spacing: 10) {
+                    Text("Geral").font(.system(size: 10)).foregroundStyle(p.muted).frame(width: 38, alignment: .leading)
+                    Slider(value: $state.drumLabGain, in: 0...1).tint(p.brass)
+                    Text("\(Int(state.drumLabGain * 100))%").font(.system(size: 10, design: .monospaced)).foregroundStyle(p.muted).frame(width: 34)
+                }
+                HStack(spacing: 10) {
+                    Text("Kick").font(.system(size: 10)).foregroundStyle(p.muted).frame(width: 38, alignment: .leading)
+                    Slider(value: $state.drumLabKickGain, in: 0...1).tint(p.luthier.rootGem)
+                    Text("Snare").font(.system(size: 10)).foregroundStyle(p.muted).frame(width: 38, alignment: .leading)
+                    Slider(value: $state.drumLabSnareGain, in: 0...1).tint(p.micro)
+                }
+                HStack(spacing: 10) {
+                    Text("Hat").font(.system(size: 10)).foregroundStyle(p.muted).frame(width: 38, alignment: .leading)
+                    Slider(value: $state.drumLabHatGain, in: 0...1).tint(p.accentBlue)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 440)
+        .background(p.panel)
     }
 }
 

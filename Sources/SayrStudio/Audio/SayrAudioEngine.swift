@@ -388,6 +388,24 @@ public final class SayrAudioEngine {
         sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DAF.rawValue), velocity)
     }
 
+    public func triggerDrumLabKick(velocity: Double = 0.92) {
+        guard let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DRUMLAB_KICK.rawValue), velocity)
+    }
+
+    public func triggerDrumLabSnare(velocity: Double = 0.88) {
+        guard let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DRUMLAB_SNARE.rawValue), velocity)
+    }
+
+    public func triggerDrumLabHat(velocity: Double = 0.72) {
+        guard let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DRUMLAB_HAT.rawValue), velocity)
+    }
+
     public func setDrone(enabled: Bool, rootQ: Int, a4Hz: Double, volume: Double) {
         if enabled { ensureStarted() }
         guard let k = dspKernel else { return }
@@ -1075,7 +1093,8 @@ public final class SayrAudioEngine {
                 }
                 outL.withUnsafeMutableBufferPointer { lBuf in
                     outR.withUnsafeMutableBufferPointer { rBuf in
-                        sayr_dsp_render(kernel, lBuf.baseAddress!.advanced(by: frame), rBuf.baseAddress!.advanced(by: frame), Int32(count))
+                        guard let lPtr = lBuf.baseAddress, let rPtr = rBuf.baseAddress else { return }
+                        sayr_dsp_render(kernel, lPtr.advanced(by: frame), rPtr.advanced(by: frame), Int32(count))
                     }
                 }
                 frame += count
@@ -1169,7 +1188,8 @@ public final class SayrAudioEngine {
                 }
                 outL.withUnsafeMutableBufferPointer { lBuf in
                     outR.withUnsafeMutableBufferPointer { rBuf in
-                        sayr_dsp_render(kernel, lBuf.baseAddress!.advanced(by: frame), rBuf.baseAddress!.advanced(by: frame), Int32(count))
+                        guard let lPtr = lBuf.baseAddress, let rPtr = rBuf.baseAddress else { return }
+                        sayr_dsp_render(kernel, lPtr.advanced(by: frame), rPtr.advanced(by: frame), Int32(count))
                     }
                 }
                 frame += count
@@ -1356,7 +1376,8 @@ public final class SayrAudioEngine {
             }
             outL.withUnsafeMutableBufferPointer { lBuf in
                 outR.withUnsafeMutableBufferPointer { rBuf in
-                    sayr_dsp_render(kernel, lBuf.baseAddress!.advanced(by: frame), rBuf.baseAddress!.advanced(by: frame), Int32(count))
+                    guard let lPtr = lBuf.baseAddress, let rPtr = rBuf.baseAddress else { return }
+                    sayr_dsp_render(kernel, lPtr.advanced(by: frame), rPtr.advanced(by: frame), Int32(count))
                 }
             }
             frame += count

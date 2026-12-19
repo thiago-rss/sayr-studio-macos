@@ -157,6 +157,40 @@ public enum IqaOverlayMode: String, CaseIterable, Identifiable, Codable, Sendabl
     }
 }
 
+public enum IqaDrumMixMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case iqaOnly
+    case drumLabOnly
+    case both
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .iqaOnly: return "Iqa'"
+        case .drumLabOnly: return "DrumLab"
+        case .both: return "Ambos"
+        }
+    }
+}
+
+public enum PercussionKitCategory: String, CaseIterable, Identifiable, Codable, Sendable {
+    case arabicLevant
+    case persianOttomanIndia
+    case brazilianAfroLatin
+    case drumLab
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .arabicLevant: return "Árabe & Levante"
+        case .persianOttomanIndia: return "Pérsia, Turquia & Índia"
+        case .brazilianAfroLatin: return "Brasil & Afro-Latino"
+        case .drumLab: return "Bateria DrumLab"
+        }
+    }
+}
+
 public enum PercussionKitProfile: String, CaseIterable, Identifiable, Codable, Sendable {
     case egyptianDarbuka
     case turkishDarbuka
@@ -217,6 +251,23 @@ public enum PercussionKitProfile: String, CaseIterable, Identifiable, Codable, S
         case .drumLabFunkDry: return "DrumLab Funk"
         case .drumLabElectronic: return "DrumLab 808"
         }
+    }
+
+    public var category: PercussionKitCategory {
+        switch self {
+        case .egyptianDarbuka, .turkishDarbuka, .clayDoholla, .classicRiqq, .sufiBendirDaf:
+            return .arabicLevant
+        case .persianTombak, .tablaBaya, .mridangam:
+            return .persianOttomanIndia
+        case .cajonPalmas, .pandeiroZabumba, .atabaqueAgogo, .congaClave:
+            return .brazilianAfroLatin
+        case .drumLabAcoustic, .drumLabJazzBrush, .drumLabFunkDry, .drumLabElectronic:
+            return .drumLab
+        }
+    }
+
+    public static func kits(in category: PercussionKitCategory) -> [PercussionKitProfile] {
+        allCases.filter { $0.category == category }
     }
 }
 
@@ -412,6 +463,7 @@ private struct PersistedPrefs: Codable {
     var showOudQuarterToneGuides: Bool?
     var fretInlayStyleId: String?
     var iqaOverlayModeId: String?
+    var iqaDrumMixModeId: String?
     var percussionKitId: String?
     var drumLabCoupled: Bool?
     var drumLabGain: Double?
@@ -672,6 +724,7 @@ public final class StudioState: ObservableObject {
     @Published public var fretMicroMode: FretMicroMode = .frets12
     @Published public var fretInlayStyle: FretInlayStyle = .crownTrapezoids
     @Published public var iqaOverlayMode: IqaOverlayMode = .off
+    @Published public var iqaDrumMixMode: IqaDrumMixMode = .iqaOnly
     @Published public var percussionKit: PercussionKitProfile = .egyptianDarbuka
     @Published public var drumLabCoupled: Bool = false
     @Published public var drumLabGain: Double = 0.78
@@ -982,7 +1035,8 @@ public final class StudioState: ObservableObject {
     internal var vampTask: Task<Void, Never>?
 
     private let realtimeMaqamDetector = RealtimeMaqamDetector()
-    private var transportTimer: Timer?
+    private var transportTimer: DispatchSourceTimer?
+    private let transportQueue = DispatchQueue(label: "labs.sayraudio.transport.clock", qos: .userInteractive)
     private var recordingTimer: Timer?
     private var meterTimer: Timer?
     private var keyMonitor: Any?
@@ -1638,6 +1692,7 @@ public final class StudioState: ObservableObject {
             showOudQuarterToneGuides: showOudQuarterToneGuides,
             fretInlayStyleId: fretInlayStyle.rawValue,
             iqaOverlayModeId: iqaOverlayMode.rawValue,
+            iqaDrumMixModeId: iqaDrumMixMode.rawValue,
             percussionKitId: percussionKit.rawValue,
             drumLabCoupled: drumLabCoupled,
             drumLabGain: drumLabGain
@@ -1707,6 +1762,7 @@ public final class StudioState: ObservableObject {
         if let v = prefs.showOudQuarterToneGuides { showOudQuarterToneGuides = v }
         if let id = prefs.fretInlayStyleId { fretInlayStyle = FretInlayStyle.fromPersisted(id) }
         if let id = prefs.iqaOverlayModeId, let mode = IqaOverlayMode(rawValue: id) { iqaOverlayMode = mode }
+        if let id = prefs.iqaDrumMixModeId, let mix = IqaDrumMixMode(rawValue: id) { iqaDrumMixMode = mix }
         if let id = prefs.percussionKitId, let kit = PercussionKitProfile(rawValue: id) { percussionKit = kit }
         if let v = prefs.drumLabCoupled { drumLabCoupled = v }
         if let v = prefs.drumLabGain { drumLabGain = max(0.0, min(1.0, v)) }
@@ -3555,7 +3611,7 @@ public final class StudioState: ObservableObject {
     }
 
     public func stopTransport() {
-        transportTimer?.invalidate()
+        transportTimer?.cancel()
         transportTimer = nil
         transportRunning = false
         iqaCountInRemaining = 0
@@ -3565,7 +3621,8 @@ public final class StudioState: ObservableObject {
     public func rescheduleTransportIfRunning() {
         persistPrefs()
         guard transportRunning else { return }
-        transportTimer?.invalidate()
+        transportTimer?.cancel()
+        transportTimer = nil
         if midiClockOutEnabled { midi.updateMidiClock(bpm: bpm) }
         scheduleTransportTimer()
     }
@@ -3573,7 +3630,9 @@ public final class StudioState: ObservableObject {
     private func scheduleTransportTimer() {
         let effectiveBpm = max(40, min(220, bpm + (iqaArrangerEnabled ? activeArrangerBpmOffset : 0)))
         let interval = max(0.08, 60.0 / Double(effectiveBpm) / 2.0)
-        transportTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: transportQueue)
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.transportRunning else { return }
                 if self.iqaCountInRemaining > 0 {
@@ -3656,6 +3715,8 @@ public final class StudioState: ObservableObject {
                 self.triggerCurrentBeat()
             }
         }
+        timer.resume()
+        transportTimer = timer
     }
 
     private func triggerCurrentBeat() {
@@ -3684,8 +3745,10 @@ public final class StudioState: ObservableObject {
         let velMult = max(0.55, min(1.12, iqaRegionalFeel.velocityMultiplier(step: idx, kind: kind) + humanizeVelDelta))
         let ornament = iqaSubdivisionOrnament
         let kit = self.percussionKit
-        let coupledDrum = self.drumLabCoupled
-        let dlGain = self.drumLabGain
+        let mixMode = self.iqaDrumMixMode
+        let playIqaLayer = (mixMode == .iqaOnly || mixMode == .both)
+        let playDrumLabLayer = (mixMode == .drumLabOnly || mixMode == .both || self.drumLabCoupled)
+        let dlGain = (mixMode == .drumLabOnly) ? max(0.75, self.drumLabGain) : self.drumLabGain
         let dlKick = self.drumLabKickGain
         let dlSnare = self.drumLabSnareGain
         let dlHat = self.drumLabHatGain
@@ -3693,6 +3756,8 @@ public final class StudioState: ObservableObject {
             if kind != .rest {
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                 self.lastDrumHitKind = kind
+            }
+            if playIqaLayer && kind != .rest {
                 let baseVel = min(1.0, 0.90 * velMult)
                 switch kit {
                 case .egyptianDarbuka:
@@ -3730,13 +3795,13 @@ public final class StudioState: ObservableObject {
                     else if kind == .tak { self.audio.triggerDrum(.tak, velocity: baseVel * 0.95) }
                     else { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.62) }
                 case .cajonPalmas:
-                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.90) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.95) }
+                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.86) }
+                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.88) }
                     else { self.audio.triggerRiqq(velocity: baseVel * 0.48) }
                 case .pandeiroZabumba:
-                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel); self.audio.triggerRiqq(velocity: baseVel * 0.25) }
+                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.92); self.audio.triggerRiqq(velocity: baseVel * 0.25) }
                     else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.82); self.audio.triggerRiqq(velocity: baseVel * 0.52) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * 0.72) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.68) }
                 case .atabaqueAgogo:
                     if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.98) }
                     else if kind == .tak { self.audio.triggerDrum(.tak, velocity: baseVel * 0.96) }
@@ -3746,31 +3811,32 @@ public final class StudioState: ObservableObject {
                     else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.94) }
                     else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.70) }
                 case .drumLabAcoustic:
-                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.98) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.92) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * 0.60) }
+                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.98) }
+                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.92) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.74) }
                 case .drumLabJazzBrush:
-                    if kind == .dum { self.audio.triggerDaf(velocity: baseVel * 0.72) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * (kind == .tak ? 0.78 : 0.50)) }
+                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.68) }
+                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.64); self.audio.triggerDrumLabHat(velocity: baseVel * 0.52) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.58) }
                 case .drumLabFunkDry:
-                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel); self.audio.triggerBendir(velocity: baseVel * 0.42) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * 0.44) }
+                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel) }
+                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.98) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.66) }
                 case .drumLabElectronic:
-                    if kind == .dum { self.audio.triggerDrum(.dum, velocity: baseVel) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * 0.68) }
+                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel); self.audio.triggerDrum(.dum, velocity: baseVel * 0.35) }
+                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel); self.audio.triggerDarbukaSlap(velocity: baseVel * 0.42) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.85) }
                 }
             }
-            if coupledDrum && dlGain > 0.02 {
+            if playDrumLabLayer && dlGain > 0.02 {
                 if kind == .dum && dlKick > 0.02 {
-                    self.audio.triggerBendir(velocity: min(1.0, 0.88 * velMult * dlGain * dlKick))
+                    self.audio.triggerDrumLabKick(velocity: min(1.0, 0.94 * velMult * dlGain * dlKick))
                 } else if kind == .tak && dlSnare > 0.02 {
-                    self.audio.triggerDarbukaSlap(velocity: min(1.0, 0.82 * velMult * dlGain * dlSnare))
+                    self.audio.triggerDrumLabSnare(velocity: min(1.0, 0.88 * velMult * dlGain * dlSnare))
                 }
                 if dlHat > 0.02 {
-                    let hatAccent = (idx % 2 == 0) ? 0.62 : 0.36
-                    self.audio.triggerRiqq(velocity: min(1.0, hatAccent * dlGain * dlHat))
+                    let hatAccent = (idx % 2 == 0) ? 0.68 : 0.38
+                    self.audio.triggerDrumLabHat(velocity: min(1.0, hatAccent * dlGain * dlHat))
                 }
             }
             // v25.0 Subdivision Ornaments
@@ -4763,7 +4829,7 @@ public final class StudioState: ObservableObject {
             let line = lineRaw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("note ") && line.contains("=") {
                 let rhs = line.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespaces) ?? ""
-                if let c = Double(rhs) { cents.append(c) }
+                if let c = Double(rhs), c.isFinite, c >= 0.0, c <= 12000.0 { cents.append(c) }
             }
         }
         guard !cents.isEmpty else {
@@ -4861,5 +4927,11 @@ public final class StudioState: ObservableObject {
             try? data.write(to: vaultURL, options: .atomic)
             whisper("Preset Vault sincronizado (Standalone ↔ AUv3)")
         }
+    }
+
+    public func setIqaDrumMixMode(_ mode: IqaDrumMixMode) {
+        iqaDrumMixMode = mode
+        drumLabCoupled = (mode == .both || mode == .drumLabOnly)
+        persistPrefs()
     }
 }

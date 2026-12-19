@@ -3,8 +3,7 @@ import SwiftUI
 /// Menu unificado "Timbre & Efeitos" para Oud, FretLab e MicroLab.
 /// Concentra seleção de timbre (filtrada por estúdio), Drone 3:2, EQ de 3 bandas,
 /// Rack de Efeitos (Saturação, Chorus, Delay, Shimmer), Ambiência/IR, articulação
-/// Risha/Tremolo e controles embutidos do Iqa' Studio (Play/Stop sempre visível,
-/// seletor On/Off da bateria, Overlay Compacto On/Off, Kit Percussivo e DrumLab On/Off).
+/// Risha/Tremolo e controles enxutos do Iqa' (Play/Stop + seletor Overlay + atalho).
 public struct SayrToneAndEffectsPopoverView: View {
     @ObservedObject var state: StudioState
     public let portal: PortalKind
@@ -58,7 +57,7 @@ public struct SayrToneAndEffectsPopoverView: View {
 
                 Divider().overlay(p.line.opacity(0.5))
 
-                // 2. Drone, Articulação & Palheta
+                // 2. Drone & Articulação
                 HStack(spacing: 6) {
                     Button {
                         state.toggleDrone()
@@ -171,7 +170,7 @@ public struct SayrToneAndEffectsPopoverView: View {
 
                 Divider().overlay(p.line.opacity(0.5))
 
-                // 5. Iqa' Studio embutido: Play/Stop sempre visível + Seletores On/Off + Kit + Link
+                // 5. Bateria / Iqa' enxuto: apenas Play/Stop + seletor Overlay + link ao estúdio
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Button {
@@ -183,8 +182,8 @@ public struct SayrToneAndEffectsPopoverView: View {
                                 Text(state.transportRunning ? "Parar" : "Tocar")
                                     .font(.system(size: 10.5, weight: .bold))
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
                             .background(state.transportRunning ? p.brass : p.panel, in: Capsule())
                             .foregroundStyle(state.transportRunning ? p.ground : p.ink)
                             .overlay(Capsule().stroke(state.transportRunning ? p.brass : p.line, lineWidth: 1))
@@ -192,35 +191,16 @@ public struct SayrToneAndEffectsPopoverView: View {
                         .buttonStyle(.plain)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("IQA' STUDIO · RITMOS & METRÔNOMO")
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            Text("BATERIA · IQA'")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
                                 .foregroundStyle(p.muted)
                             Text("\(state.currentIqa.name) · \(state.bpm) BPM")
                                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(p.brass)
                                 .lineLimit(1)
                         }
-                        Spacer()
-                    }
 
-                    // Seletores On/Off claros (sem ocultar controles quando desligado)
-                    VStack(spacing: 6) {
-                        Toggle(isOn: Binding(
-                            get: { state.transportRunning },
-                            set: { on in
-                                if on {
-                                    if !state.transportRunning { state.startTransport() }
-                                } else {
-                                    state.stopTransport()
-                                }
-                            }
-                        )) {
-                            Text("Bateria Eletrônica / Iqa'")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(p.ink)
-                        }
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
+                        Spacer()
 
                         Toggle(isOn: Binding(
                             get: { state.iqaOverlayMode == .compact },
@@ -229,48 +209,12 @@ public struct SayrToneAndEffectsPopoverView: View {
                                 state.persistPrefs()
                             }
                         )) {
-                            Text("Overlay Compacto no Palco")
-                                .font(.system(size: 11, weight: .medium))
+                            Text("Overlay")
+                                .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(p.ink)
                         }
                         .toggleStyle(.switch)
                         .controlSize(.mini)
-
-                        Toggle(isOn: Binding(
-                            get: { state.drumLabCoupled },
-                            set: {
-                                state.drumLabCoupled = $0
-                                state.persistPrefs()
-                            }
-                        )) {
-                            Text("Bateria DrumLab Acoplada")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(p.ink)
-                        }
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                    }
-                    .padding(8)
-                    .background(p.panel.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.line.opacity(0.5), lineWidth: 0.8))
-
-                    // Seletor rápido de Kit Percussivo (16 timbres)
-                    HStack(spacing: 8) {
-                        Text("Kit Percussivo")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(p.muted)
-                        Spacer()
-                        Picker("Kit", selection: Binding(
-                            get: { state.percussionKit },
-                            set: { state.percussionKit = $0; state.persistPrefs() }
-                        )) {
-                            ForEach(PercussionKitProfile.allCases) { kit in
-                                Text(kit.label).tag(kit)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(maxWidth: 210)
                     }
 
                     Button {
@@ -279,14 +223,14 @@ public struct SayrToneAndEffectsPopoverView: View {
                     } label: {
                         HStack(spacing: 8) {
                             SayrIcon(.iqa, size: 14, palette: p, active: true)
-                            Text("Abrir Iqa' Studio (Biblioteca Rítmica & Metrônomo)")
+                            Text("Abrir Iqa' Studio")
                                 .font(.system(size: 11, weight: .bold))
                             Spacer()
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 10, weight: .bold))
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 7)
                         .background(p.brass.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(p.brass)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.brass.opacity(0.55), lineWidth: 1))
@@ -296,7 +240,7 @@ public struct SayrToneAndEffectsPopoverView: View {
             }
             .padding(14)
         }
-        .frame(width: 405, height: 500)
+        .frame(width: 395, height: 435)
         .background(p.elevated)
     }
 

@@ -2,8 +2,7 @@ import SwiftUI
 
 /// Overlay flutuante compacto do Iqa' Studio exibido sobre outros estúdios
 /// (Oud, FretLab, MicroLab, Melograph) quando `state.iqaOverlayMode == .compact`.
-/// Quando desativado (`.off`), os controles e o botão Play/Stop ficam contidos
-/// dentro da caixa "Timbre & Efeitos" de cada estúdio.
+/// Permite escolher o motor rítmico: somente Iqa', somente DrumLab ou Ambos.
 public struct SayrFloatingIqaOverlayView: View {
     @ObservedObject var state: StudioState
 
@@ -21,7 +20,7 @@ public struct SayrFloatingIqaOverlayView: View {
     }
 
     private func compactBar(p: SayrPalette) -> some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             // Play / Stop real da bateria eletrônica / Iqa'
             Button {
                 state.toggleTransport()
@@ -73,7 +72,7 @@ public struct SayrFloatingIqaOverlayView: View {
 
             // Mini LEDs de pulso sincronizados
             HStack(spacing: 2.5) {
-                ForEach(0..<min(state.activeIqaBeats.count, 12), id: \.self) { idx in
+                ForEach(0..<min(state.activeIqaBeats.count, 10), id: \.self) { idx in
                     let beat = state.activeIqaBeats[idx]
                     let isNow = state.transportRunning && (state.currentIqaStep % max(1, state.activeIqaBeats.count) == idx)
                     Circle()
@@ -101,10 +100,10 @@ public struct SayrFloatingIqaOverlayView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("\(state.bpm) BPM")
+                Text("\(state.bpm)")
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(p.brass)
-                    .frame(minWidth: 52)
+                    .frame(minWidth: 28)
 
                 Button {
                     state.bpm = min(220, state.bpm + 4)
@@ -119,14 +118,41 @@ public struct SayrFloatingIqaOverlayView: View {
                 .buttonStyle(.plain)
             }
 
-            // Kit Percussivo rápido (16 kits)
-            Menu {
-                ForEach(PercussionKitProfile.allCases) { kit in
+            // Seletor de Motor: Somente Iqa' | Somente DrumLab | Ambos
+            HStack(spacing: 2) {
+                ForEach(IqaDrumMixMode.allCases) { mode in
+                    let active = state.iqaDrumMixMode == mode
+                    let activeBg: Color = active ? (mode == .drumLabOnly ? p.accentBlue : p.brass) : .clear
                     Button {
-                        state.percussionKit = kit
-                        state.persistPrefs()
+                        state.setIqaDrumMixMode(mode)
                     } label: {
-                        Text(kit.label)
+                        Text(mode.label)
+                            .font(.system(size: 9.5, weight: active ? .bold : .medium, design: .monospaced))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(Capsule().fill(activeBg))
+                            .foregroundStyle(active ? p.ground : p.muted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(Capsule().fill(p.panel.opacity(0.75)))
+            .overlay(Capsule().stroke(p.line.opacity(0.65), lineWidth: 0.9))
+            .help("Escolher motor ativo: somente Iqa', somente DrumLab ou Ambos simultâneos")
+
+            // Kit Percussivo rápido por categoria
+            Menu {
+                ForEach(PercussionKitCategory.allCases) { cat in
+                    Menu(cat.label) {
+                        ForEach(PercussionKitProfile.kits(in: cat)) { kit in
+                            Button {
+                                state.percussionKit = kit
+                                state.persistPrefs()
+                            } label: {
+                                Text(kit.label)
+                            }
+                        }
                     }
                 }
             } label: {
@@ -141,22 +167,6 @@ public struct SayrFloatingIqaOverlayView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
-            // Seletor On/Off da DrumLab acoplada
-            Toggle(isOn: Binding(
-                get: { state.drumLabCoupled },
-                set: {
-                    state.drumLabCoupled = $0
-                    state.persistPrefs()
-                }
-            )) {
-                Text("DrumLab")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(state.drumLabCoupled ? p.accentBlue : p.muted)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .help("Ligar ou desligar a bateria DrumLab acoplada")
-
             // Abrir Iqa' Studio completo
             Button {
                 state.openIqaStudioFromOverlay()
@@ -168,7 +178,7 @@ public struct SayrFloatingIqaOverlayView: View {
             .buttonStyle(.plain)
             .help("Abrir Iqa' Studio completo")
 
-            // Recolher overlay para dentro de Timbre & Efeitos
+            // Fechar overlay (mantendo controle em Timbre & Efeitos)
             Button {
                 state.iqaOverlayMode = .off
                 state.persistPrefs()
@@ -178,10 +188,10 @@ public struct SayrFloatingIqaOverlayView: View {
                     .foregroundStyle(p.muted)
             }
             .buttonStyle(.plain)
-            .help("Recolher barra compacta para Timbre & Efeitos")
+            .help("Fechar overlay")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6.5)
         .background(p.elevated.opacity(0.96), in: Capsule())
         .overlay(Capsule().stroke(state.transportRunning ? p.brass.opacity(0.65) : p.line, lineWidth: 1.2))
         .shadow(color: .black.opacity(0.24), radius: 12, y: 4)

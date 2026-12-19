@@ -2,6 +2,7 @@ import SwiftUI
 
 private final class SidebarSectionUIState: ObservableObject {
     @Published var studiosExpanded: Bool = true
+    @Published var splitScreenExpanded: Bool = false
     @Published var studyExpanded: Bool = true
     @Published var stageExpanded: Bool = true
     @Published var toolsExpanded: Bool = false
@@ -423,43 +424,83 @@ struct SanctuaryShellView: View {
                             state.mixerSheetOpen = true
                         }
 
-                        SayrSidebarNavRow(
-                            icon: "rectangle.split.2x1",
-                            title: state.mirrorOpen ? "Fechar Divisão" : "Tela Dividida",
-                            isActive: state.mirrorOpen,
-                            accent: p.micro,
-                            isExpandedRail: expanded,
-                            palette: p,
-                            arch: arch
-                        ) {
-                            state.toggleMirror()
+                        HStack(spacing: 2) {
+                            SayrSidebarNavRow(
+                                icon: "rectangle.split.2x1",
+                                title: state.mirrorOpen ? "Fechar Divisão" : "Tela Dividida",
+                                isActive: state.mirrorOpen,
+                                accent: p.micro,
+                                isExpandedRail: expanded,
+                                palette: p,
+                                arch: arch
+                            ) {
+                                if expanded {
+                                    withAnimation(.easeOut(duration: 0.16)) { sidebarUI.splitScreenExpanded.toggle() }
+                                } else {
+                                    state.toggleMirror()
+                                }
+                            }
+                            if expanded {
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.16)) { sidebarUI.splitScreenExpanded.toggle() }
+                                } label: {
+                                    Image(systemName: sidebarUI.splitScreenExpanded ? "chevron.down" : "chevron.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(p.muted)
+                                        .frame(width: 20, height: 24)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(sidebarUI.splitScreenExpanded ? "Recolher presets de Tela Dividida" : "Expandir presets de Tela Dividida")
+                            }
                         }
 
-                        if expanded {
-                            ForEach(MirrorRitual.presets) { preset in
+                        if expanded && sidebarUI.splitScreenExpanded {
+                            VStack(spacing: 2) {
                                 Button {
-                                    state.launchRitual(preset)
+                                    state.toggleMirror()
                                 } label: {
                                     HStack(spacing: 7) {
-                                        Text(preset.code)
-                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        Image(systemName: state.mirrorOpen ? "xmark.circle" : "rectangle.split.2x1")
+                                            .font(.system(size: 10))
                                             .foregroundStyle(p.micro)
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1.5)
-                                            .background(Capsule().stroke(p.micro.opacity(0.40), lineWidth: 0.8))
-                                        Text(preset.title)
-                                            .font(.system(size: 10.5, weight: .medium))
-                                            .foregroundStyle(p.muted)
-                                            .lineLimit(1)
+                                        Text(state.mirrorOpen ? "Fechar Tela Dividida" : "Alternar Divisão Atual")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(p.ink)
                                         Spacer(minLength: 0)
                                     }
-                                    .padding(.horizontal, 10)
+                                    .padding(.horizontal, 12)
                                     .padding(.vertical, 4)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .help("Tela dividida: \(preset.title)")
+
+                                ForEach(MirrorRitual.presets) { preset in
+                                    Button {
+                                        state.launchRitual(preset)
+                                    } label: {
+                                        HStack(spacing: 7) {
+                                            Text(preset.code)
+                                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(p.micro)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1.5)
+                                                .background(Capsule().stroke(p.micro.opacity(0.40), lineWidth: 0.8))
+                                            Text(preset.title)
+                                                .font(.system(size: 10.5, weight: .medium))
+                                                .foregroundStyle(p.muted)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 3.5)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Tela dividida: \(preset.title)")
+                                }
                             }
+                            .padding(.leading, 4)
                         }
                     }
 

@@ -1487,6 +1487,17 @@ struct FretLabPortalView: View {
             return
         }
 
+        // Mapa de Tensão Harmônica (halo radial térmico por grau)
+        if state.fretTensionHeatEnabled {
+            let pal = state.palette
+            let heatColor: Color = isRoot ? pal.statusOk : (isBend ? pal.statusDanger : (isGhammaz ? pal.brass : pal.accentBlue))
+            let heatR: CGFloat = 21.5 * scale
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: center.x - heatR, y: center.y - heatR, width: heatR * 2, height: heatR * 2)),
+                with: .radialGradient(Gradient(colors: [heatColor.opacity(0.46), heatColor.opacity(0.0)]), center: center, startRadius: 3.0 * scale, endRadius: heatR)
+            )
+        }
+
         if isRoot {
             let r: CGFloat = 14.2 * scale
             let path = polygonPath(center: center, radius: r, sides: shape == .bauhaus || shape == .hanko ? 4 : (shape == .hex ? 6 : 8), rotation: .pi / 8.0)

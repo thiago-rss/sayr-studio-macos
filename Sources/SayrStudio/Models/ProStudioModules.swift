@@ -228,8 +228,11 @@ public enum MaqamIntiqalAnalyzer {
             return IntiqalAnalysisReport(segments: [], jinsDwell: [], modulationCount: 0, totalDurationSec: 0)
         }
 
-        let t0 = samples.first!.timestamp
-        let tEnd = max(t0 + 0.5, samples.last!.timestamp)
+        guard let firstSample = samples.first, let lastSample = samples.last else {
+            return IntiqalAnalysisReport(segments: [], jinsDwell: [], modulationCount: 0, totalDurationSec: 0)
+        }
+        let t0 = firstSample.timestamp
+        let tEnd = max(t0 + 0.5, lastSample.timestamp)
         let totalDur = tEnd - t0
         let win = max(1.0, min(windowSec, max(1.2, totalDur / 2.0)))
 

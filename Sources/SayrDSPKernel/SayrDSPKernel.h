@@ -48,7 +48,10 @@ typedef enum {
     SAYR_DRUM_RIQQ = 4,
     SAYR_DRUM_BENDIR = 5,
     SAYR_DRUM_DARBUKA_SLAP = 6,
-    SAYR_DRUM_DAF = 7
+    SAYR_DRUM_DAF = 7,
+    SAYR_DRUM_DRUMLAB_KICK = 8,
+    SAYR_DRUM_DRUMLAB_SNARE = 9,
+    SAYR_DRUM_DRUMLAB_HAT = 10
 } SayrDrumKind;
 
 typedef struct {
