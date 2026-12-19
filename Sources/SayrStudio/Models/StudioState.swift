@@ -59,7 +59,7 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         case .microlab: return "Teclado 24-TET, editor EDO/Cents ao vivo, diagrama polar 360° e Scala (.scl / .kbm)."
         case .melograph: return "Análise YIN em tempo real e offline (.wav/.mp3/.m4a) com zoom, rolagem e cursor interativo."
         case .iqa: return "Roda rítmica 360° com mixer por peça, modo Base/Ornamentado, sequenciador A→B e MIDI GM."
-        case .takht: return "Arranjador de câmara 24-TET em 5 vozes (Oud, Ney, BassLab, Arco e Percussão) com modulação por compasso."
+        case .takht: return "Arranjador de câmara 24-TET com instrumentação livre, modulação por compasso e partitura escultórica."
         }
     }
 
