@@ -111,18 +111,18 @@ public struct TakhtArrangementPreset: Identifiable, Sendable {
         TakhtArrangementPreset(
             id: "samai_bayati_d",
             title: "Sama'i Bayati em D",
-            subtitle: "Takht tradicional · Intiqal para Hijaz no comp. 5 e retorno a Bayati",
+            subtitle: "Conjunto modal · Modulação para Hijaz no comp. 5 e retorno a Bayati",
             bpm: 94,
             iqaId: "samai",
             bars: [
                 .init(id: 0, maqamId: "bayati", rootQ: 4, label: "Bayati D"),
                 .init(id: 1, maqamId: "bayati", rootQ: 4, label: "Bayati D"),
-                .init(id: 2, maqamId: "bayati", rootQ: 4, label: "Ghammaz G"),
+                .init(id: 2, maqamId: "bayati", rootQ: 4, label: "Dominante G"),
                 .init(id: 3, maqamId: "bayati", rootQ: 4, label: "Bayati D"),
-                .init(id: 4, maqamId: "hijaz", rootQ: 4, label: "Intiqal Hijaz"),
-                .init(id: 5, maqamId: "hijaz", rootQ: 4, label: "Intiqal Hijaz"),
+                .init(id: 4, maqamId: "hijaz", rootQ: 4, label: "Mod. Hijaz"),
+                .init(id: 5, maqamId: "hijaz", rootQ: 4, label: "Mod. Hijaz"),
                 .init(id: 6, maqamId: "bayati", rootQ: 4, label: "Retorno"),
-                .init(id: 7, maqamId: "bayati", rootQ: 4, label: "Qafla D")
+                .init(id: 7, maqamId: "bayati", rootQ: 4, label: "Cadência D")
             ],
             tracks: [
                 TakhtTrack(id: "t_oud", role: .oud, timbre: .oud, volume: 0.88, pan: -0.18, stepDegrees: [
@@ -149,8 +149,8 @@ public struct TakhtArrangementPreset: Identifiable, Sendable {
         ),
         TakhtArrangementPreset(
             id: "oud_bass_jazz_maqam",
-            title: "Oud & BassLab Jazz-Maqam Trio",
-            subtitle: "Nahawand em C ↔ Kurd em G com Walking Bass & Darbuka Swing",
+            title: "Oud & BassLab Jazz-Modal",
+            subtitle: "Nahawand em C ↔ Kurd em C com Walking Bass & Darbuka Swing",
             bpm: 112,
             iqaId: "maqsum",
             bars: [
@@ -183,6 +183,45 @@ public struct TakhtArrangementPreset: Identifiable, Sendable {
                 TakhtTrack(id: "t_iqa", role: .iqa, timbre: .oud, volume: 0.76, pan: 0.16, stepDegrees: [
                     0, 1, 1, 0,  1, 2, 1, 0,  0, 1, 1, 0,  1, 2, 1, 0,
                     0, 1, 1, 0,  1, 2, 1, 0,  0, 1, 1, 0,  1, 2, 0, 0
+                ])
+            ]
+        ),
+        TakhtArrangementPreset(
+            id: "rast_mediterranean_chamber",
+            title: "Rast Mediterrâneo · Câmara",
+            subtitle: "Rast em C → Suznak (Hijaz em G) com contraponto de Arco e Contrabaixo",
+            bpm: 98,
+            iqaId: "wahda",
+            bars: [
+                .init(id: 0, maqamId: "rast", rootQ: 0, label: "Rast C"),
+                .init(id: 1, maqamId: "rast", rootQ: 0, label: "Rast C"),
+                .init(id: 2, maqamId: "rast", rootQ: 0, label: "Rast C"),
+                .init(id: 3, maqamId: "rast", rootQ: 0, label: "Dominante G"),
+                .init(id: 4, maqamId: "hijaz", rootQ: 14, label: "Suznak G"),
+                .init(id: 5, maqamId: "hijaz", rootQ: 14, label: "Suznak G"),
+                .init(id: 6, maqamId: "rast", rootQ: 0, label: "Retorno C"),
+                .init(id: 7, maqamId: "rast", rootQ: 0, label: "Cadência C")
+            ],
+            tracks: [
+                TakhtTrack(id: "t_oud", role: .oud, timbre: .oud, volume: 0.88, pan: -0.20, stepDegrees: [
+                    0, 1, 2, 3,  4, 5, 4, 3,  2, 3, 4, 2,  4, nil, 3, 2,
+                    0, 1, 2, 3,  2, 1, 0, nil, 4, 3, 2, 1,  2, 1, 0, nil
+                ]),
+                TakhtTrack(id: "t_ney", role: .ney, timbre: .ney, volume: 0.74, pan: 0.24, stepDegrees: [
+                    nil, nil, 4, nil,  5, nil, 4, nil,  nil, 2, nil, 4,  nil, nil, 4, nil,
+                    nil, 2, nil, 3,  nil, 1, nil, nil,  nil, 4, nil, 2,  nil, nil, 0, nil
+                ]),
+                TakhtTrack(id: "t_bass", role: .bass, timbre: .acousticBass, volume: 0.84, pan: 0.0, stepDegrees: [
+                    0, nil, nil, 4,  0, nil, 2, nil,  4, nil, 2, nil,  4, nil, 0, nil,
+                    0, nil, 3, nil,  2, nil, 0, nil,  4, nil, 1, nil,  0, nil, 0, nil
+                ]),
+                TakhtTrack(id: "t_bowed", role: .bowed, timbre: .kamancheh, volume: 0.70, pan: -0.26, stepDegrees: [
+                    0, nil, nil, nil,  4, nil, nil, nil,  2, nil, nil, nil,  4, nil, nil, nil,
+                    0, nil, nil, nil,  3, nil, nil, nil,  2, nil, nil, nil,  0, nil, nil, nil
+                ]),
+                TakhtTrack(id: "t_iqa", role: .iqa, timbre: .oud, volume: 0.72, pan: 0.15, stepDegrees: [
+                    0, nil, 2, 1,  0, nil, 1, 2,  0, nil, 2, 1,  0, 1, 2, 1,
+                    0, nil, 2, 1,  0, nil, 1, 2,  0, nil, 2, 1,  0, 1, 0, nil
                 ])
             ]
         )

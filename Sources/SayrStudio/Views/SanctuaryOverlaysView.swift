@@ -317,7 +317,7 @@ extension SanctuaryShellView {
                             state.syncAcousticModel()
                         }
                         VStack(alignment: .leading, spacing: 6) {
-                            Toggle("Ensemble Takht", isOn: $state.takhtEnsembleEnabled)
+                            Toggle("Sayr Ensemble", isOn: $state.takhtEnsembleEnabled)
                                 .toggleStyle(.switch)
                                 .controlSize(.small)
                                 .font(.system(size: 10.5, weight: .semibold))

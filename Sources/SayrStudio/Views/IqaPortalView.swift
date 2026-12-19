@@ -1017,7 +1017,7 @@ struct IqaPortalView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Drone Mestre 3:2 (\(state.currentRoot.label))", isOn: Binding(get: { state.droneEnabled }, set: { _ in state.toggleDrone() }))
                     .toggleStyle(.switch).controlSize(.small)
-                Toggle("Ensemble Takht (Acompanhamento)", isOn: $state.takhtEnsembleEnabled)
+                Toggle("Sayr Ensemble (Acompanhamento)", isOn: $state.takhtEnsembleEnabled)
                     .toggleStyle(.switch).controlSize(.small)
                 SayrPopoverField("Tônica do Drone", palette: p) {
                     Picker("Tônica", selection: Binding(get: { state.rootQ }, set: { state.rootQ = $0; state.syncDrone() })) {
