@@ -899,6 +899,51 @@ expect(presetXml != nil, "Retuner .aupreset XML serialization failed")
 let decodedPreset = SayrRetunerEngine.decodeAUPresetXML(presetXml!)
 expect((decodedPreset?["maqamIndex"] as? Int) == 1 && (decodedPreset?["bendRangeSemitones"] as? Double) == 48.0, "Retuner .aupreset XML round-trip mismatch")
 
+// 21. Frente 4: Active Follow-Along State Machine & AdaptivePracticeEngine
+let rastForEtude = MicrotonalTheory.maqamat.first(where: { $0.id == "rast" })!
+let testEtude = StudyEtudeGenerator.generate(kind: .jinsArpeggio, maqam: rastForEtude, rootQ: 0, bpm: 84)
+expect(testEtude.notes.count >= 4, "Test étude must have at least 4 notes")
+var fa = FollowAlongSession(etude: testEtude, toleranceCents: 28.0)
+let firstTargetQ = Double(120 + testEtude.rootQ + testEtude.notes[0].offsetQ)
+
+// Out-of-tune sample must be rejected without advancing
+let missEval = fa.ingest(quarterTone: firstTargetQ + 1.0, centsDeviation: 0.0)
+expect(!missEval.matched && !missEval.advanced && fa.currentNoteIndex == 0 && fa.currentStreak == 0, "Out-of-tune sample should not advance Follow-Along")
+
+// Octave-folded in-tune sample (+24 quarter-tones) must match and advance
+let hitEval = fa.ingest(quarterTone: firstTargetQ + 24.0, centsDeviation: 12.0)
+expect(hitEval.matched && hitEval.advanced && fa.currentNoteIndex == 1 && fa.currentStreak == 1, "Octave-folded in-tune sample should advance Follow-Along")
+
+// Complete remaining notes
+while let target = fa.currentTarget {
+    let q = Double(120 + testEtude.rootQ + target.offsetQ)
+    _ = fa.ingest(quarterTone: q, centsDeviation: -8.0)
+}
+expect(fa.completed && fa.progress == 1.0 && fa.bestStreak == testEtude.notes.count, "Follow-Along should complete with full progress and streak")
+
+// AdaptivePracticeEngine: empty history fallback
+let emptyRec = AdaptivePracticeEngine.recommendDrill(
+    history: [],
+    catalog: MicrotonalTheory.maqamat,
+    fallbackMaqamId: "bayati",
+    rootQ: 4
+)
+expect(!emptyRec.isFromHistory && emptyRec.maqamId == "bayati" && emptyRec.etudeKind == .jinsArpeggio && emptyRec.targetBpm == 84, "Empty history fallback mismatch")
+
+// AdaptivePracticeEngine: selects weakest maqam & zahfaOrnament for high cents deviation
+let sampleHistory: [IntonationSessionRecord] = [
+    IntonationSessionRecord(maqamId: "rast", maqamName: "Rast", rootLabel: "C", accuracyPct: 90, avgAbsCents: 8.5, sampleCount: 120),
+    IntonationSessionRecord(maqamId: "hijaz", maqamName: "Hijaz", rootLabel: "D", accuracyPct: 72, avgAbsCents: 21.0, sampleCount: 95),
+    IntonationSessionRecord(maqamId: "bayati", maqamName: "Bayati", rootLabel: "D", accuracyPct: 74, avgAbsCents: 12.0, sampleCount: 110)
+]
+let adaptiveRec = AdaptivePracticeEngine.recommendDrill(
+    history: sampleHistory,
+    catalog: MicrotonalTheory.maqamat,
+    fallbackMaqamId: "rast",
+    rootQ: 4
+)
+expect(adaptiveRec.isFromHistory && adaptiveRec.maqamId == "hijaz" && adaptiveRec.etudeKind == .zahfaOrnament && adaptiveRec.targetBpm == 76, "Adaptive engine should target Hijaz with zahfaOrnament at 76 BPM")
+
 print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 

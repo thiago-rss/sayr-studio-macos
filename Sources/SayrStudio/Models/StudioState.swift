@@ -816,6 +816,8 @@ public final class StudioState: ObservableObject {
     @Published public var colorblindMode: SayrColorblindMode = .off
     @Published public var studyPackNote: String = ""
     @Published public var activeEtude: StudyEtude? = nil
+    @Published public var followAlongSession: FollowAlongSession? = nil
+    @Published public var followAlongActive: Bool = false
     @Published public var customIRName: String? = nil
     @Published public var customIRTaps: Int = 192
     @Published public var instrumentGain: Double = 1.0
@@ -3100,6 +3102,121 @@ public final class StudioState: ObservableObject {
         }
     }
 
+    // MARK: - Frente 4: Active Follow-Along, Adaptive Drill & Dossier Audition
+
+    public func startEtudeFollowAlong(_ etude: StudyEtude) {
+        previewTask?.cancel()
+        activeEtude = etude
+        followAlongSession = FollowAlongSession(etude: etude)
+        followAlongActive = true
+        if let first = etude.notes.first {
+            activeStaffPitchQ = 120 + etude.rootQ + first.offsetQ
+        }
+        if !micListening {
+            toggleMic()
+        }
+        whisper("Follow-Along ativo: \(etude.title) — toque \(etude.notes.first?.noteLabel ?? "a tônica")")
+    }
+
+    public func stopEtudeFollowAlong() {
+        followAlongActive = false
+        whisper("Follow-Along pausado")
+    }
+
+    public func adaptiveDrillRecommendation() -> AdaptiveDrillRecommendation {
+        AdaptivePracticeEngine.recommendDrill(
+            history: analytics.intonationSessions,
+            catalog: allMaqamat,
+            fallbackMaqamId: maqamId,
+            rootQ: rootQ
+        )
+    }
+
+    public func launchAdaptiveDrill() {
+        let rec = adaptiveDrillRecommendation()
+        entityMode = .maqam
+        maqamId = rec.maqamId
+        rootQ = rec.rootQ
+        bpm = rec.targetBpm
+        syncDrone()
+        syncSympatheticScale()
+        rescheduleTransportIfRunning()
+        let maqam = allMaqamat.first(where: { $0.id == rec.maqamId }) ?? currentMaqam
+        let etude = StudyEtudeGenerator.generate(
+            kind: rec.etudeKind,
+            maqam: maqam,
+            rootQ: rec.rootQ,
+            bpm: rec.targetBpm
+        )
+        startEtudeFollowAlong(etude)
+    }
+
+    public func auditionDossierTonic(_ dossier: StudyDossier) {
+        previewTask?.cancel()
+        let baseQ = 120 + dossier.rootQ
+        whisper("Audição da Tônica (Qarar) · \(dossier.title)")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.activeStaffPitchQ = baseQ
+            self.playNote(quarterTone: baseQ, velocity: 0.90, recordToMotif: false)
+            try? await Task.sleep(nanoseconds: 520_000_000)
+            if Task.isCancelled { return }
+            self.activeStaffPitchQ = baseQ + 24
+            self.playNote(quarterTone: baseQ + 24, velocity: 0.72, recordToMotif: false)
+            try? await Task.sleep(nanoseconds: 520_000_000)
+            if Task.isCancelled { return }
+            self.activeStaffPitchQ = baseQ
+            self.playNote(quarterTone: baseQ, velocity: 0.86, recordToMotif: false)
+        }
+    }
+
+    public func auditionDossierLowerJins(_ dossier: StudyDossier) {
+        previewTask?.cancel()
+        let maqam = allMaqamat.first(where: { $0.id == dossier.maqamId }) ?? currentMaqam
+        let lowerSteps = Array(maqam.steps24.prefix(5))
+        let contour = lowerSteps + lowerSteps.dropLast().reversed()
+        let baseQ = 120 + dossier.rootQ
+        whisper("Audição do Jins Inferior · \(maqam.name)")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, stepQ) in contour.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + stepQ
+                self.activeStaffPitchQ = q
+                self.playNote(quarterTone: q, velocity: idx == 0 || idx == contour.count - 1 ? 0.90 : 0.78, recordToMotif: false)
+                try? await Task.sleep(nanoseconds: 340_000_000)
+            }
+        }
+    }
+
+    public func auditionDossierSayr(_ dossier: StudyDossier) {
+        previewTask?.cancel()
+        let maqam = allMaqamat.first(where: { $0.id == dossier.maqamId }) ?? currentMaqam
+        let steps = maqam.steps24
+        guard !steps.isEmpty else { return }
+        var contour: [Int] = []
+        let lower = Array(steps.prefix(4))
+        contour.append(contentsOf: lower)
+        if steps.count > 4 {
+            contour.append(contentsOf: steps.dropFirst(4))
+        }
+        contour.append(24)
+        contour.append(contentsOf: steps.reversed())
+        let baseQ = 120 + dossier.rootQ
+        let stepNs = UInt64(max(0.18, 60.0 / Double(max(60, dossier.bpm)) * 0.65) * 1_000_000_000)
+        whisper("Audição da Trajetória Sayr · \(maqam.name)")
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for (idx, stepQ) in contour.enumerated() {
+                if Task.isCancelled { return }
+                let q = baseQ + stepQ
+                self.activeStaffPitchQ = q
+                self.playNote(quarterTone: q, velocity: idx == 0 || idx == contour.count - 1 ? 0.92 : 0.78, recordToMotif: false)
+                try? await Task.sleep(nanoseconds: stepNs)
+            }
+        }
+    }
+
     public func loadEtudeIntoMotif(_ etude: StudyEtude) {
         activeEtude = etude
         motifSteps = etude.notes.map { note in
@@ -3490,6 +3607,16 @@ public final class StudioState: ObservableObject {
             let relQ = ((Int(round(sample.quarterTone)) - rootQ) % 24 + 24) % 24
             if activeEntity.steps24.contains(relQ) && abs(sample.centsDeviation) <= 22.0 {
                 lessonValidatedDegrees.insert(relQ)
+            }
+        }
+        if followAlongActive, var session = followAlongSession, !session.completed {
+            let eval = session.ingest(quarterTone: sample.quarterTone, centsDeviation: sample.centsDeviation)
+            followAlongSession = session
+            activeStaffPitchQ = Int(round(sample.quarterTone))
+            if eval.completed {
+                followAlongActive = false
+                analytics.recordLessonPractice(selectedDossierId, avgCents: abs(eval.deltaCents), addMinutes: 3)
+                whisper("Follow-Along concluído! Precisão \(eval.accuracyPct)% · Sequência \(session.bestStreak)")
             }
         }
         guard !melographFrozen else { return }

@@ -866,6 +866,80 @@ struct StudyDossiersView: View {
                 .buttonStyle(.plain)
             }
 
+            // Interactive Dossier Audition Strip (Frente 4C)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("AUDIÇÃO INTERATIVA DO DOSSIÊ")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(p.brass)
+                HStack(spacing: 8) {
+                    Button {
+                        state.auditionDossierTonic(active)
+                    } label: {
+                        Label("Tônica (Qarar)", systemImage: "tuningfork")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.10)))
+                            .overlay(Capsule().stroke(p.ink.opacity(0.16), lineWidth: 0.8))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.auditionDossierLowerJins(active)
+                    } label: {
+                        Label("Jins Inferior", systemImage: "music.note.list")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.10)))
+                            .overlay(Capsule().stroke(p.ink.opacity(0.16), lineWidth: 0.8))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.auditionDossierSayr(active)
+                    } label: {
+                        Label("Trajetória Sayr", systemImage: "waveform.path")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.brass.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.45), lineWidth: 0.85))
+                            .foregroundStyle(p.ink)
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        let maqam = state.allMaqamat.first(where: { $0.id == active.maqamId }) ?? state.currentMaqam
+                        let etude = StudyEtudeGenerator.generate(
+                            kind: coach.selectedEtudeKind,
+                            maqam: maqam,
+                            rootQ: active.rootQ,
+                            bpm: active.bpm
+                        )
+                        state.startEtudeFollowAlong(etude)
+                        coach.detailTab = .coach
+                    } label: {
+                        Label("Follow-Along no Étude", systemImage: "mic.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(p.micro.opacity(0.20)))
+                            .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.85))
+                            .foregroundStyle(p.micro)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(p.isLight ? 0.035 : 0.055)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.brass.opacity(0.22), lineWidth: 0.85))
+
             // Guided Task & Ear Tip (WEB Study Guide Core)
             if !active.task.isEmpty || !active.earTip.isEmpty {
                 HStack(alignment: .top, spacing: 10) {
@@ -1004,6 +1078,52 @@ struct StudyDossiersView: View {
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.micro.opacity(0.26), lineWidth: 0.9))
+
+            // Adaptive Practice Card (Frente 4B)
+            let adaptiveRec = state.adaptiveDrillRecommendation()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("PRÁTICA ADAPTATIVA (ANALYTICS)")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .tracking(1.1)
+                            .foregroundStyle(p.brass)
+                        Text("\(adaptiveRec.maqamName) · \(adaptiveRec.etudeKind.titlePt) · \(adaptiveRec.targetBpm) BPM")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                    }
+                    Spacer()
+                    Text(adaptiveRec.focusMetricLabel)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.brass.opacity(0.16)))
+                        .foregroundStyle(p.brass)
+                }
+                Text(adaptiveRec.rationalePt)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(p.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button {
+                        coach.selectedEtudeKind = adaptiveRec.etudeKind
+                        state.launchAdaptiveDrill()
+                    } label: {
+                        Label("Iniciar Treino Adaptativo", systemImage: "sparkles")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(p.micro.opacity(0.22)))
+                            .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.9))
+                            .foregroundStyle(p.micro)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.brass.opacity(0.28), lineWidth: 0.9))
 
             SayrAcademyProEarAndProjectPanel(state: state)
 
@@ -1341,6 +1461,26 @@ struct StudyDossiersView: View {
                     .buttonStyle(.plain)
 
                     Button {
+                        if state.followAlongActive {
+                            state.stopEtudeFollowAlong()
+                        } else {
+                            state.startEtudeFollowAlong(generatedEtude)
+                        }
+                    } label: {
+                        Label(
+                            state.followAlongActive ? "Pausar Follow-Along" : "Follow-Along (Mic)",
+                            systemImage: state.followAlongActive ? "stop.circle.fill" : "mic.fill"
+                        )
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(state.followAlongActive ? p.micro.opacity(0.30) : p.micro.opacity(0.16)))
+                            .overlay(Capsule().stroke(p.micro.opacity(0.60), lineWidth: 0.85))
+                            .foregroundStyle(p.micro)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
                         state.loadEtudeIntoMotif(generatedEtude)
                     } label: {
                         Label("Motif", systemImage: "square.and.arrow.down")
@@ -1387,21 +1527,59 @@ struct StudyDossiersView: View {
                     }
                 }
 
+                if let session = state.followAlongSession {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            Text(session.completed ? "ÉTUDE CONCLUÍDO" : "ALVO: \(session.currentTarget?.noteLabel ?? "—")")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(session.completed ? p.brass : p.micro)
+                            Text(String(format: "%+.0f¢", session.lastDeltaCents))
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(abs(session.lastDeltaCents) <= session.toleranceCents ? p.micro : p.muted)
+                            Spacer()
+                            Text("Precisão \(session.accuracyPct)% · Seq. \(session.bestStreak) · \(session.currentNoteIndex)/\(session.etude.notes.count)")
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(p.ink.opacity(0.10))
+                                Capsule()
+                                    .fill(session.completed ? p.brass : p.micro)
+                                    .frame(width: max(4, geo.size.width * CGFloat(session.progress)))
+                            }
+                        }
+                        .frame(height: 5)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(p.ground.opacity(p.isLight ? 0.65 : 0.50)))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(p.micro.opacity(0.35), lineWidth: 0.8))
+                }
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 5) {
+                        let faSession = state.followAlongSession
                         ForEach(Array(generatedEtude.notes.enumerated()), id: \.element.id) { idx, note in
+                            let isCompleted = faSession.map { idx < $0.currentNoteIndex } ?? false
+                            let isCurrent = faSession.map { idx == $0.currentNoteIndex && !$0.completed } ?? false
                             VStack(spacing: 1) {
                                 Text(note.noteLabel)
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(p.ink)
+                                    .foregroundStyle(isCurrent ? p.micro : (isCompleted ? p.brass : p.ink))
                                 Text("\(note.degreeLabel) · \(note.stroke)")
                                     .font(.system(size: 8, design: .monospaced))
-                                    .foregroundStyle(idx == 0 ? p.brass : p.muted)
+                                    .foregroundStyle(isCurrent ? p.micro : (idx == 0 || isCompleted ? p.brass : p.muted))
                             }
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(p.ground.opacity(p.isLight ? 0.55 : 0.45)))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.ink.opacity(0.10), lineWidth: 0.7))
+                            .background(
+                                RoundedRectangle(cornerRadius: 7)
+                                    .fill(isCurrent ? p.micro.opacity(0.18) : (isCompleted ? p.brass.opacity(0.14) : p.ground.opacity(p.isLight ? 0.55 : 0.45)))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7)
+                                    .stroke(isCurrent ? p.micro.opacity(0.75) : (isCompleted ? p.brass.opacity(0.45) : p.ink.opacity(0.10)), lineWidth: isCurrent ? 1.2 : 0.7)
+                            )
                         }
                     }
                 }
