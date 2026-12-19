@@ -26,21 +26,28 @@ public enum SayrBassFormRenderer {
         let availAxis = max(118.0, nutX - 24.0)
 
         if instrument.isAcousticUpright {
-            // Classical / Orchestral Open Pegbox (2+2 or 3+2 for 5c 4/4)
+            // Classical / Orchestral Open Pegbox (balanced 2+2 or 3+2 for 5c 4/4, strict top-to-bottom order, zero crossing)
             let topCount = (count + 1) / 2
+            let botCount = max(1, count - topCount)
             let spanScale: CGFloat = instrument.isFullConcert44 ? 1.07 : 1.0
             return (0..<count).map { idx in
                 let isTop = idx < topCount
-                let slot = isTop ? idx : (idx - topCount)
-                let stepU: CGFloat = (count >= 5 ? 30.0 : 38.0) * spanScale
-                let u = 38.0 + CGFloat(slot) * stepU
-                let flare: CGFloat = (opt.id == "artdeco" || opt.id == "egyptian" || opt.id == "khatam") ? 12.0 : 8.5
-                let v = (isTop ? (-44.0 - CGFloat(slot) * flare) : (44.0 + CGFloat(slot) * flare))
+                // Outer strings (1ª / lowest) stop closer to nut & wider; inner strings travel deeper along the pegbox
+                let depthIdx = isTop ? idx : (count - 1 - idx)
+                let sideCount = isTop ? topCount : botCount
+                let stepU: CGFloat = (count >= 5 ? 28.0 : 36.0) * spanScale
+                let u = 42.0 + CGFloat(depthIdx) * stepU
+                let openRel = stringNutYs[idx] - centerY
+                let spread: CGFloat = (opt.id == "artdeco" || opt.id == "egyptian" || opt.id == "khatam") ? 1.34 : 1.26
+                let minSideV: CGFloat = sideCount >= 3 ? 22.0 : 28.0
+                let rawV = openRel * spread
+                let v = isTop ? min(-minSideV, rawV) : max(minSideV, rawV)
                 return CGPoint(x: openAxis - u, y: centerY + v)
             }
         }
 
         // Electric & Fretless Bass Open-Headstock Topologies
+        // Every theme preserves strict top-to-bottom vertical monotonicity (zero string crossing, immediate 1-to-1 string legibility).
         let half = max(0.5, CGFloat(count - 1) / 2.0)
         return (0..<count).map { idx in
             let openRel = stringNutYs[idx] - centerY
@@ -48,21 +55,25 @@ public enum SayrBassFormRenderer {
 
             switch opt.id {
             case "vanguarda", "bauhaus", "ukiyoe", "kufic":
-                // Long-scale cantilevered 4-in-line / 4+1 / 4+2 diagonal cascade
-                let topCount = min(4, count)
-                let reverse = (opt.id == "vanguarda" || opt.id == "kufic")
-                if idx < topCount {
-                    let frac = CGFloat(idx) / CGFloat(max(1, topCount - 1))
-                    let t = reverse ? (1.0 - frac) : frac
-                    let u = availAxis * (0.24 + 0.68 * t)
-                    let v = -46.0 - t * 14.0
-                    return CGPoint(x: openAxis - u, y: centerY + v)
+                // Asymmetric cantilevered cascade: upper strings extend along the longer upper wing,
+                // lower strings step cleanly along the counter-balanced lower terrace — never all in one direction.
+                let topCount = (count + 1) / 2
+                let isTop = idx < topCount
+                let sideCount = max(1, isTop ? topCount : (count - topCount))
+                let localIdx = isTop ? idx : (idx - topCount)
+                let frac = sideCount > 1 ? CGFloat(localIdx) / CGFloat(sideCount - 1) : 0.5
+                let u: CGFloat
+                if isTop {
+                    // Upper cantilever sweeps farther left (outermost 1ª string farthest or staggered cleanly)
+                    let t = (opt.id == "bauhaus" || opt.id == "ukiyoe") ? (1.0 - frac) : frac
+                    u = availAxis * (0.42 + 0.48 * t)
                 } else {
-                    let bIdx = idx - topCount
-                    let u = availAxis * (0.34 + 0.34 * CGFloat(bIdx))
-                    let v = 50.0 + CGFloat(bIdx) * 12.0
-                    return CGPoint(x: openAxis - u, y: centerY + v)
+                    // Lower counter-terrace stays closer to the nut for unmistakable asymmetric balance
+                    let t = (opt.id == "bauhaus" || opt.id == "ukiyoe") ? frac : (1.0 - frac)
+                    u = availAxis * (0.28 + 0.38 * t)
                 }
+                let v = openRel * 1.24
+                return CGPoint(x: openAxis - u, y: centerY + v)
 
             case "arabesque", "artnouveau", "baroque":
                 // Swept orbital / whiplash open crescent
@@ -77,7 +88,7 @@ public enum SayrBassFormRenderer {
                 let rank = isTop ? idx : (count - 1 - idx)
                 let perSide = max(1, isTop ? topCount : (count - topCount))
                 let frac = perSide > 1 ? CGFloat(rank) / CGFloat(perSide - 1) : 0.5
-                let u = availAxis * (0.30 + 0.62 * frac)
+                let u = availAxis * (0.32 + 0.58 * frac)
                 let v = openRel * 1.28
                 return CGPoint(x: openAxis - u, y: centerY + v)
 
