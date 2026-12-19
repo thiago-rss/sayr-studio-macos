@@ -160,9 +160,16 @@ struct SanctuaryShellView: View {
                         .transition(.opacity)
                 }
 
-                // 8. Command Mirror Overlay (⌘K)
+                // 8. Global Command Palette Overlay (⌘K)
                 if state.commandMirrorOpen {
-                    commandMirrorOverlay(palette: p, arch: arch)
+                    ZStack {
+                        Color.black.opacity(p.isLight ? 0.30 : 0.58)
+                            .ignoresSafeArea()
+                            .onTapGesture { state.commandMirrorOpen = false }
+                        SayrCommandPaletteView(state: state, isPresented: $state.commandMirrorOpen)
+                    }
+                    .transition(.opacity)
+                    .zIndex(90)
                 }
 
                 // 9. v29.0 AUv3 DAW Integration Overlay
@@ -1079,7 +1086,7 @@ struct SanctuaryShellView: View {
             Button {
                 state.mixerSheetOpen = true
             } label: {
-                SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
+                SayrTelemetryMeterPill(telemetry: state.telemetry, palette: p)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
@@ -1147,7 +1154,7 @@ struct SanctuaryShellView: View {
                         }
                         .buttonStyle(.plain)
 
-                        SayrLiveLevelMeterView(peak: state.dspPeakLevel, rms: state.dspRmsLevel, palette: p)
+                        SayrTelemetryMeterPill(telemetry: state.telemetry, palette: p)
 
                         Button {
                             state.mixerSheetOpen = false

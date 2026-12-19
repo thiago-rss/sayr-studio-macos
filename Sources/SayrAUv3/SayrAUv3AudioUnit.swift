@@ -36,7 +36,20 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         case irPresetId = 23
         case stereoWidth = 24
         case droneTimbre = 25
+        // v44.0: Host-Synced Iqa' / DrumLab Sequencer
+        case iqaSyncEnabled = 26
+        case iqaPatternIndex = 27
     }
+
+    private static let iqaSyncLabels = ["Maqsum (4/4)", "Baladi (4/4)", "Saidi (4/4)", "Malfuf (2/4)", "Samai Thaqil (10/8)"]
+    // Drum kind: 0 = Dum, 1 = Tak, 2 = Ka, -1 = Rest
+    private static let iqaSyncPatterns: [[Int32]] = [
+        [0, 1, -1, 1, 0, -1, 1, -1],          // Maqsum
+        [0, 0, -1, 1, 0, -1, 1, -1],          // Baladi
+        [0, 1, -1, 0, 0, -1, 1, -1],          // Saidi
+        [0, -1, -1, 1, -1, -1, 1, -1],        // Malfuf
+        [0, -1, -1, 1, -1, 0, 0, 1, -1, 2]    // Samai Thaqil
+    ]
 
     private static let maqamLabels = [
         "Livre (12-TET)", "Rast", "Bayati", "Hijaz", "Saba",
@@ -77,6 +90,9 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private var cachedTemperamentId: Int = 0
     private var cachedDroneEnabled: Bool = false
     private var cachedDroneVolume: Double = 0.28
+    private var cachedIqaSyncEnabled: Bool = false
+    private var cachedIqaPatternIndex: Int = 0
+    private var lastHostStepIdx: Int = -1
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
     private var _currentPreset: AUAudioUnitPreset?
@@ -233,6 +249,8 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let pIrPreset = AUParameterTree.createParameter(withIdentifier: "irPresetId", name: "Acoustic Body IR Preset", address: ParameterAddress.irPresetId.rawValue, min: 0, max: Float(Self.irPresetLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.irPresetLabels, dependentParameters: nil)
         let pStereoW = AUParameterTree.createParameter(withIdentifier: "stereoWidth", name: "Stereo Width", address: ParameterAddress.stereoWidth.rawValue, min: 0, max: 1.5, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pDroneTimbre = AUParameterTree.createParameter(withIdentifier: "droneTimbre", name: "Drone Texture", address: ParameterAddress.droneTimbre.rawValue, min: 0, max: Float(Self.droneTimbreLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.droneTimbreLabels, dependentParameters: nil)
+        let pIqaSync = AUParameterTree.createParameter(withIdentifier: "iqaSyncEnabled", name: "Iqa Host Sync", address: ParameterAddress.iqaSyncEnabled.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pIqaPattern = AUParameterTree.createParameter(withIdentifier: "iqaPatternIndex", name: "Iqa Pattern", address: ParameterAddress.iqaPatternIndex.rawValue, min: 0, max: Float(Self.iqaSyncLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.iqaSyncLabels, dependentParameters: nil)
 
         pRisha.value = 0.42
         pRoom.value = 0.24
@@ -259,12 +277,14 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         pIrPreset.value = 0
         pStereoW.value = 1.0
         pDroneTimbre.value = 0
+        pIqaSync.value = 0
+        pIqaPattern.value = 0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate,
             pMaqam, pRoot, pTemp, pA4, pDroneOn, pDroneVol,
             pSustain, pFxDelay, pFxChorus, pFxSat, pFxShimmer,
-            pIrPreset, pStereoW, pDroneTimbre
+            pIrPreset, pStereoW, pDroneTimbre, pIqaSync, pIqaPattern
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] param, value in
@@ -329,6 +349,11 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                 if let k = self.kernel { sayr_dsp_set_stereo_stage(k, 0.35, Double(value)) }
             case .droneTimbre:
                 if let k = self.kernel { sayr_dsp_set_drone_timbre(k, Int32(round(value))) }
+            case .iqaSyncEnabled:
+                self.cachedIqaSyncEnabled = value >= 0.5
+                if !self.cachedIqaSyncEnabled { self.lastHostStepIdx = -1 }
+            case .iqaPatternIndex:
+                self.cachedIqaPatternIndex = max(0, min(Self.iqaSyncPatterns.count - 1, Int(round(value))))
             case .none:
                 break
             }
@@ -485,7 +510,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         return { [weak self] _, _, frameCount, _, outputData, realtimeEventListHead, _ in
             guard let self, let k = self.kernel else { return noErr }
 
-            // Sync DAW host tempo & beat position via AUHostMusicalContextBlock
+            // Sync DAW host tempo & beat position via AUHostMusicalContextBlock + Host-Synced Iqa' Sequencer
             if let ctxBlock = musicalContext {
                 var tempo: Double = 0.0
                 var beatPos: Double = 0.0
@@ -493,6 +518,20 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                     self.hostTempoBpm = tempo
                     self.hostBeatPosition = beatPos
                     self.hostSynced = true
+                    if self.cachedIqaSyncEnabled, beatPos.isFinite, beatPos >= 0.0 {
+                        let stepIdx = Int(floor(beatPos * 2.0))
+                        if stepIdx != self.lastHostStepIdx {
+                            self.lastHostStepIdx = stepIdx
+                            let patIdx = max(0, min(Self.iqaSyncPatterns.count - 1, self.cachedIqaPatternIndex))
+                            let pattern = Self.iqaSyncPatterns[patIdx]
+                            if !pattern.isEmpty {
+                                let beatKind = pattern[((stepIdx % pattern.count) + pattern.count) % pattern.count]
+                                if beatKind >= 0 {
+                                    sayr_dsp_enqueue_drum(k, beatKind, beatKind == 0 ? 0.90 : 0.78)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

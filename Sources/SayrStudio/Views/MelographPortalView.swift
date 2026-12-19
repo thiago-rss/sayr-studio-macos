@@ -13,6 +13,7 @@ private final class MelographPortalUI: ObservableObject {
     @Published var targetHits: Int = 0
     @Published var lastCountedTargetQ: Int? = nil
     @Published var lastLockBurstAt: TimeInterval = 0
+    @Published var refDeckOpen: Bool = false
 }
 
 struct MelographPortalView: View {
@@ -378,15 +379,177 @@ struct MelographPortalView: View {
                 .zIndex(40)
             }
 
-            // LAYER 4: Bottom Floating Liquid-Glass Dock (sayr-dock)
-            VStack {
+            // LAYER 4: Bottom Floating Liquid-Glass Dock (sayr-dock) + Reference Audio / Loopback Bar
+            VStack(spacing: 8) {
                 Spacer()
+                if ui.refDeckOpen {
+                    referenceAudioLoopbackDeck(palette: p, arch: arch)
+                        .padding(.horizontal, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 floatingGlassDock(isOffline: isOffline, entity: entity, palette: p, arch: arch)
                     .padding(.bottom, 14)
                     .padding(.horizontal, 16)
             }
             .zIndex(45)
         }
+    }
+
+    private func referenceAudioLoopbackDeck(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let ref = state.referenceAudio
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Label("ÁUDIO DE REFERÊNCIA & LOOPBACK", systemImage: "waveform.and.magnifyingglass")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundStyle(p.brass)
+
+                Spacer()
+
+                // Smart Taqsim Companion toggle
+                Button {
+                    state.smartCompanionEnabled.toggle()
+                    state.whisper(state.smartCompanionEnabled ? "Acompanhador Inteligente (Auto-Jins) ativado" : "Acompanhador Inteligente desativado")
+                } label: {
+                    Label(state.smartCompanionEnabled ? "Auto-Jins Ativo" : "Auto-Jins", systemImage: "sparkles")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(state.smartCompanionEnabled ? p.micro.opacity(0.22) : p.ink.opacity(0.06)))
+                        .overlay(Capsule().stroke(state.smartCompanionEnabled ? p.micro.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(state.smartCompanionEnabled ? p.micro : p.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Alternar Acompanhador Inteligente de Modulações")
+
+                if let sug = state.smartCompanionSuggestedMaqam {
+                    Text("Sugestão: \(sug)")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.statusOk)
+                }
+
+                Button {
+                    state.loadReferenceAudioPanel()
+                } label: {
+                    Label(ref.loadedFileName ?? "Carregar Áudio (.wav/.mp3/.m4a)", systemImage: "folder.badge.plus")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.brass.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                        .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Carregar áudio de referência para estudo lento")
+            }
+
+            HStack(spacing: 12) {
+                // Play/Stop Reference Audio
+                Button {
+                    ref.togglePlay()
+                } label: {
+                    Label(ref.isPlaying ? "Pausar" : "Tocar", systemImage: ref.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(ref.loadedFileName != nil ? p.brass : p.ink.opacity(0.10)))
+                        .foregroundStyle(ref.loadedFileName != nil ? p.ground : p.muted)
+                }
+                .buttonStyle(.plain)
+                .disabled(ref.loadedFileName == nil)
+                .accessibilityLabel("Reproduzir ou pausar áudio de referência")
+
+                // Pitch-Preserving Slowdown Presets (0.50x .. 1.00x)
+                HStack(spacing: 4) {
+                    Text("VELOCIDADE:")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(p.muted)
+                    ForEach([0.50, 0.75, 0.85, 1.0], id: \.self) { rate in
+                        let sel = abs(ref.playbackRate - rate) < 0.03
+                        Button {
+                            ref.setRate(rate)
+                        } label: {
+                            Text(String(format: "%.2gx", rate))
+                                .font(.system(size: 9.5, weight: sel ? .bold : .medium, design: .monospaced))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(sel ? p.micro.opacity(0.22) : p.ink.opacity(0.05)))
+                                .foregroundStyle(sel ? p.micro : p.ink)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Loop A-B Toggle
+                Button {
+                    ref.loopEnabled.toggle()
+                } label: {
+                    Label("Loop A–B", systemImage: "repeat")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(ref.loopEnabled ? p.accentBlue.opacity(0.22) : p.ink.opacity(0.05)))
+                        .overlay(Capsule().stroke(ref.loopEnabled ? p.accentBlue.opacity(0.6) : p.ink.opacity(0.12), lineWidth: 0.8))
+                        .foregroundStyle(ref.loopEnabled ? p.accentBlue : p.muted)
+                }
+                .buttonStyle(.plain)
+
+                if ref.loopEnabled {
+                    HStack(spacing: 6) {
+                        Text("A \(Int(ref.loopStartFrac * 100))%")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Slider(value: Binding(get: { ref.loopStartFrac }, set: { ref.setLoopBounds(startFrac: $0, endFrac: ref.loopEndFrac) }), in: 0.0...0.90)
+                            .frame(width: 65)
+                            .tint(p.accentBlue)
+                        Text("B \(Int(ref.loopEndFrac * 100))%")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Slider(value: Binding(get: { ref.loopEndFrac }, set: { ref.setLoopBounds(startFrac: ref.loopStartFrac, endFrac: $0) }), in: 0.10...1.0)
+                            .frame(width: 65)
+                            .tint(p.accentBlue)
+                    }
+                }
+
+                Spacer()
+
+                // System Audio Loopback Detector
+                HStack(spacing: 6) {
+                    if let firstLoopback = ref.detectedLoopbackDevices.first {
+                        Button {
+                            state.selectLoopbackDevice(firstLoopback)
+                        } label: {
+                            Label("Loopback: \(firstLoopback.name)", systemImage: "arrow.triangle.2.circlepath.circle.fill")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(p.statusOk.opacity(0.18)))
+                                .overlay(Capsule().stroke(p.statusOk.opacity(0.55), lineWidth: 0.8))
+                                .foregroundStyle(p.statusOk)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Usar driver de loopback virtual detectado como entrada do Melograph")
+                    } else {
+                        Label(SayrReferenceAudioEngine.supportsNativeProcessTap ? "Process Tap macOS 14.2+ pronto" : "BlackHole/Loopback não detectado", systemImage: "cable.connector")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(p.muted)
+                            .help("Instale BlackHole 2ch ou ative captura de áudio do sistema (macOS 14.2+)")
+                    }
+                    Button {
+                        ref.refreshLoopbackDevices()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(p.muted)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Reescanear dispositivos de loopback CoreAudio")
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.64 : 0.56, shadowRadius: 14)
     }
 
     // MARK: - Open-Air Sacred Astrolabe Idle Sanctuary (Zero Card Box)
@@ -1153,6 +1316,20 @@ struct MelographPortalView: View {
             }
             .buttonStyle(.plain)
             .help("Limpar traçado")
+
+            Button {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.refDeckOpen.toggle() }
+            } label: {
+                Label("Ref / Loopback", systemImage: "slowmo")
+                    .font(.system(size: 10, weight: ui.refDeckOpen ? .bold : .semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(ui.refDeckOpen ? p.accentBlue.opacity(0.20) : Color.clear))
+                    .overlay(Capsule().stroke(ui.refDeckOpen ? p.accentBlue.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
+                    .foregroundStyle(ui.refDeckOpen ? p.accentBlue : p.ink)
+            }
+            .buttonStyle(.plain)
+            .help("Player de referência com slowdown 0.5x–1.0x, Loop A–B, Auto-Jins e Loopback")
 
             Button {
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }

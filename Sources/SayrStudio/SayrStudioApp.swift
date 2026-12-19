@@ -259,6 +259,24 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
 
+                Divider()
+
+                Button(state.modalBackingTrackEnabled ? "Desativar Backing Track Modal 24-TET" : "Ativar Backing Track Modal 24-TET") {
+                    state.modalBackingTrackEnabled.toggle()
+                    state.whisper(state.modalBackingTrackEnabled ? "Backing Track Modal 24-TET ativado" : "Backing Track Modal desativado")
+                }
+                .keyboardShortcut("b", modifiers: [.command, .option])
+
+                Button(state.smartCompanionEnabled ? "Desativar Acompanhador Inteligente" : "Ativar Acompanhador Inteligente (Auto-Jins)") {
+                    state.smartCompanionEnabled.toggle()
+                    state.whisper(state.smartCompanionEnabled ? "Acompanhador Inteligente ativado" : "Acompanhador Inteligente desativado")
+                }
+                .keyboardShortcut("a", modifiers: [.command, .option])
+
+                Button("Sincronizar Sessão com iCloud") {
+                    state.syncToiCloud()
+                }
+
                 Button("Integração DAW / Audio Unit v3 (AUv3)...") {
                     state.auv3SheetOpen.toggle()
                 }

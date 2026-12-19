@@ -694,6 +694,12 @@ public final class StudioState: ObservableObject {
     public let telemetry = StudioTelemetry()
     @Published public var canUndoMelodic: Bool = false
     @Published public var canRedoMelodic: Bool = false
+    @Published public var modalBackingTrackEnabled: Bool = false
+    @Published public var smartCompanionEnabled: Bool = false
+    @Published public var smartCompanionSuggestedMaqam: String? = nil
+    @Published public var cloudSyncStatus: String = ""
+    public let referenceAudio = SayrReferenceAudioEngine()
+    private var lastCompanionAutoSwitchAt: TimeInterval = 0
     private var melodicUndoStack: [MelodicEditSnapshot] = []
     private var melodicRedoStack: [MelodicEditSnapshot] = []
     private var pendingAudioWorkItems: [DispatchWorkItem] = []
@@ -3410,6 +3416,16 @@ public final class StudioState: ObservableObject {
             lastIntonationStatsAt = now
             recomputeIntonationStats()
             realtimeMaqamMatches = realtimeMaqamDetector.topMatches(catalog: allMaqamat, rootQ: rootQ, limit: 3)
+            if smartCompanionEnabled, let top = realtimeMaqamMatches.first, top.confidence >= 0.72 {
+                smartCompanionSuggestedMaqam = "\(top.name) (\(Int(round(top.confidence * 100)))%)"
+                if top.confidence >= 0.86 && top.maqamId != maqamId && (now - lastCompanionAutoSwitchAt >= 3.5) {
+                    lastCompanionAutoSwitchAt = now
+                    pushMelodicUndoSnapshot()
+                    entityMode = .maqam
+                    maqamId = top.maqamId
+                    whisper("Auto-Jins: modulação detectada → \(top.name)")
+                }
+            }
         }
     }
 
@@ -3889,6 +3905,19 @@ public final class StudioState: ObservableObject {
                 if dlHat > 0.02 {
                     let hatAccent = (idx % 2 == 0) ? 0.68 : 0.38
                     self.audio.triggerDrumLabHat(velocity: min(1.0, hatAccent * dlGain * dlHat))
+                }
+            }
+            if self.modalBackingTrackEnabled {
+                let steps = self.activeEntity.steps24
+                let ghammazQ = steps.count >= 5 ? steps[3] : 14
+                if let bassOffsetQ = SayrModalBackingTrackEngine.bassQuarterToneOffset(
+                    cycleIndex: self.iqaCycleCounter,
+                    stepIndex: idx,
+                    totalSteps: self.activeIqaBeats.count,
+                    ghammazQ: ghammazQ
+                ) {
+                    let bassAbsQ = 96 + self.rootQ + bassOffsetQ
+                    self.playNote(quarterTone: bassAbsQ, velocity: 0.54, recordToMotif: false)
                 }
             }
             // v25.0 Subdivision Ornaments (canceláveis no Stop/Panic)
@@ -5185,5 +5214,68 @@ public final class StudioState: ObservableObject {
                 whisper("Erro ao salvar Relatório de Campo: \(error.localizedDescription)")
             }
         }
+    }
+
+    // MARK: - Ecossistema: iCloud Sync, Áudio de Referência & Loopback
+
+    public func syncToiCloud() {
+        let completed = analytics.lessonProgress.filter { $0.value.completed }.map { $0.key }.sorted()
+        let snap = SayrCloudSyncEngine.CloudSyncSnapshot(
+            updatedAt: Date().timeIntervalSince1970,
+            maqamId: maqamId,
+            rootQ: rootQ,
+            bpm: bpm,
+            iqaId: iqaId,
+            themeId: paletteId,
+            completedLessonIds: completed
+        )
+        let msg = SayrCloudSyncEngine.shared.pushSnapshot(snap)
+        cloudSyncStatus = msg
+        whisper(msg)
+    }
+
+    public func pullFromiCloud() {
+        guard let snap = SayrCloudSyncEngine.shared.pullSnapshot() else {
+            whisper("Nenhum snapshot iCloud encontrado")
+            return
+        }
+        pushMelodicUndoSnapshot()
+        maqamId = snap.maqamId
+        rootQ = snap.rootQ
+        bpm = snap.bpm
+        selectIqa(snap.iqaId)
+        paletteId = snap.themeId
+        persistPrefs()
+        whisper("Sessão restaurada do iCloud (\(snap.maqamId) · \(snap.bpm) BPM)")
+    }
+
+    public func loadReferenceAudioPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Abrir Áudio de Referência para Estudo Lento"
+        panel.allowedContentTypes = [.wav, .mp3, .mpeg4Audio, .aiff]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            let currentA4 = self.a4Hz
+            referenceAudio.onAnalysisFrame = { [weak self] monoSamples, sr in
+                let sample = monoSamples.withUnsafeBufferPointer { buf in
+                    SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4)
+                }
+                if let s = sample {
+                    Task { @MainActor [weak self] in
+                        self?.appendPitchSample(s)
+                    }
+                }
+            }
+            referenceAudio.loadAudioFile(url: url)
+            whisper("Referência carregada: \(url.lastPathComponent)")
+        }
+    }
+
+    public func selectLoopbackDevice(_ device: LoopbackInputDevice) {
+        selectInputDevice(device.id)
+        if !micListening {
+            toggleMic()
+        }
+        whisper("Entrada Loopback ativa: \(device.name)")
     }
 }
