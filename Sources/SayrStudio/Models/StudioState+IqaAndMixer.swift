@@ -45,6 +45,7 @@ extension StudioState {
             lastDrumHitAt = Date().timeIntervalSinceReferenceDate
             lastDrumHitKind = activeIqaBeats[index]
             audio.triggerDrum(activeIqaBeats[index])
+            ensemble.captureIncomingDrum(kind: activeIqaBeats[index], velocity: 0.90, state: self)
         }
     }
 
@@ -299,6 +300,12 @@ extension StudioState {
         }
         if recordToMotif {
             looper.recordNoteIfArmed(quarterTone: q, velocity: velocity, step: currentIqaStep, cycleSteps: max(4, activeIqaBeats.count), globalCycle: iqaCycleCounter)
+            ensemble.captureIncomingNote(
+                quarterTone: q,
+                velocity: velocity,
+                centsDeviation: temperament.centsOffset(forRelativeQ: q - rootQ),
+                state: self
+            )
         }
         let sample = PitchSample(
             timestamp: Date().timeIntervalSince1970,

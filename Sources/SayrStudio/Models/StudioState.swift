@@ -1037,6 +1037,7 @@ public final class StudioState: ObservableObject {
     public let midi = SayrMidiEngine()
     public let analytics = StudyAnalyticsStore()
     public let looper = MultitrackLooperEngine()
+    public let ensemble = EnsembleSessionController()
 
     // v29–v34 Pro Studio State
     @Published public var hybridPickAttack: Double = 0.32
@@ -1210,6 +1211,14 @@ public final class StudioState: ObservableObject {
                 self.audio.playPluck(frequencyHz: evt.frequencyHz, velocity: evt.velocity)
                 let bendStr = abs(evt.bendCents) >= 1.0 ? String(format: " (%+.0f¢)", evt.bendCents) : ""
                 self.midiLiveStatus = "MIDI Ch\(evt.channel): \(evt.noteLabel)\(bendStr)"
+                let qNearest = Int(round(evt.quarterTone))
+                let residualCents = (evt.quarterTone - Double(qNearest)) * 50.0 + evt.bendCents
+                self.ensemble.captureIncomingNote(
+                    quarterTone: qNearest,
+                    velocity: evt.velocity,
+                    centsDeviation: residualCents,
+                    state: self
+                )
                 let sample = PitchSample(
                     timestamp: Date().timeIntervalSince1970,
                     frequencyHz: evt.frequencyHz,
@@ -1450,20 +1459,24 @@ public final class StudioState: ObservableObject {
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                 self.lastDrumHitKind = .dum
                 self.audio.triggerDrum(.dum, velocity: 0.95)
+                self.ensemble.captureIncomingDrum(kind: .dum, velocity: 0.95, state: self)
                 return nil
             case "2":
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                 self.lastDrumHitKind = .tak
                 self.audio.triggerDrum(.tak, velocity: 0.90)
+                self.ensemble.captureIncomingDrum(kind: .tak, velocity: 0.90, state: self)
                 return nil
             case "3":
                 self.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
                 self.lastDrumHitKind = .ka
                 self.audio.triggerDrum(.ka, velocity: 0.85)
+                self.ensemble.captureIncomingDrum(kind: .ka, velocity: 0.85, state: self)
                 return nil
             case "4":
                 self.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
                 self.audio.triggerRiqq(velocity: 0.82)
+                self.ensemble.captureIncomingDrum(kind: .ka, velocity: 0.82, state: self)
                 return nil
             default:
                 return event
