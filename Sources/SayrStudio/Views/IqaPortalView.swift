@@ -52,7 +52,7 @@ final class IqaPortalUIState: ObservableObject {
     @Published var deckTab: IqaDeckTab = .catalog
     @Published var wheelSculptOverride: String = "auto"
     @Published var deepTimbrePopoverOpen: Bool = false
-    @Published var showRhythmicStaff: Bool = true
+    @Published var showRhythmicStaff: Bool = false
 }
 
 struct IqaPortalView: View {

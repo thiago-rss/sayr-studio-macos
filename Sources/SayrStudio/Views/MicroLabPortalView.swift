@@ -106,7 +106,9 @@ struct MicroLabPortalView: View {
 
             // Open-Air Protagonist Stage (Zero Square Boxes)
             GeometryReader { geo in
-                let labH = max(168, min(geo.size.height * (state.useCustomCentsMode ? 0.38 : 0.46), 244))
+                let labH = ui.visualLabTab == 0
+                    ? max(142, min(geo.size.height * (state.useCustomCentsMode ? 0.30 : 0.34), 182))
+                    : max(168, min(geo.size.height * (state.useCustomCentsMode ? 0.38 : 0.44), 232))
                 VStack(spacing: 10) {
                     if !ui.focusKeyboard {
                         VStack(spacing: 8) {

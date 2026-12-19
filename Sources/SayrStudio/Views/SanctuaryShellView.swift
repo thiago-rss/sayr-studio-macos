@@ -58,7 +58,7 @@ struct SanctuaryShellView: View {
                 HStack(spacing: 0) {
                     if !state.zenMode {
                         portalRail(palette: p, arch: arch, expanded: showRailLabels, isNarrow: isNarrow)
-                            .frame(width: showRailLabels ? 208 : (isNarrow ? 68 : 80))
+                            .frame(width: showRailLabels ? 208 : (isNarrow ? 72 : 84))
                     }
 
                     VStack(spacing: 0) {
@@ -654,13 +654,7 @@ struct SanctuaryShellView: View {
     }
 
     private func dockShortLabel(for portal: PortalKind) -> String {
-        switch portal {
-        case .oud: return "Oud"
-        case .fretlab: return "FretLab"
-        case .microlab: return "Teclado"
-        case .melograph: return "Voz"
-        case .iqa: return "Ritmo"
-        }
+        portal.shortTitle
     }
 
     private func dockUtilityTile(icon: String, label: String, isActive: Bool, accent: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {

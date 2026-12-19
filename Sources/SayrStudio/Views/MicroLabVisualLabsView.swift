@@ -6,42 +6,103 @@ extension MicroLabPortalView {
     // MARK: - Visual Lab 0: Open-Air Polar 360° + Active Entity Degrees
 
     func polarStructureLabView(height: CGFloat, palette p: SayrPalette, entity: ActiveEntitySnapshot) -> some View {
-        HStack(spacing: 18) {
-            polarDiagramView(size: max(136, height), palette: p, entity: entity)
+        HStack(alignment: .center, spacing: 22) {
+            polarDiagramView(size: max(124, min(height, 166)), palette: p, entity: entity)
 
-            VStack(alignment: .leading, spacing: 9) {
-                Text("\(entity.mode.label.uppercased()) · \(entity.title.uppercased())")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.3)
-                    .foregroundStyle(p.brass)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    Text("\(entity.mode.label.uppercased()) · \(entity.title.uppercased())")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.brass)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text("\(state.temperament.name) · A4 \(Int(state.a4Hz))Hz · \(state.customEdoDivisions)-EDO")
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                        .lineLimit(1)
+                }
+
                 Text(entity.subtitle)
                     .font(.system(size: 12))
                     .foregroundStyle(p.ink)
                     .lineLimit(2)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(entity.steps24, id: \.self) { step in
-                            let q = state.microOctaveBaseQ + state.rootQ + step
-                            let isRoot = step == entity.activeRootOffsetQ
-                            let isMicro = step % 2 != 0
-                            let adjCents = Double(step * 50) + state.temperament.centsOffset(forRelativeQ: step)
-                            Button {
-                                state.playNote(quarterTone: q)
-                            } label: {
-                                VStack(spacing: 2) {
-                                    Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
-                                        .font(.system(size: 12, weight: .bold))
-                                    Text(String(format: "%.0f¢", adjCents))
-                                        .font(.system(size: 9, design: .monospaced))
+                if entity.mode == .free {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("ATALHOS RÁPIDOS DE ESCALA")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(p.muted)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach([
+                                    ("Maqam Rast", "rast"),
+                                    ("Maqam Bayati", "bayati"),
+                                    ("Maqam Hijaz", "hijaz"),
+                                    ("Maqam Saba", "saba")
+                                ], id: \.1) { item in
+                                    Button {
+                                        if state.allMaqamat.contains(where: { $0.id == item.1 }) {
+                                            state.entityMode = .maqam
+                                            state.maqamId = item.1
+                                            state.syncDrone()
+                                        }
+                                    } label: {
+                                        Text(item.0)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(Capsule().fill(p.brass.opacity(0.14)))
+                                            .overlay(Capsule().stroke(p.brass.opacity(0.45), lineWidth: 0.85))
+                                            .foregroundStyle(p.ink)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : p.panel.opacity(0.62))))
-                                .overlay(Capsule().stroke(isRoot ? p.brass : (isMicro ? p.micro : p.line.opacity(0.55)), lineWidth: 0.9))
-                                .foregroundStyle((isRoot || isMicro) ? Color(hex: 0xFFFDF8) : p.ink)
+                                Button {
+                                    if let major = MicrotonalTheory.scalesCatalog.first(where: { $0.id == "scale_major" || $0.id == "major" || $0.name.lowercased().contains("maior") }) {
+                                        state.entityMode = .scale
+                                        state.selectedScaleId = major.id
+                                        state.syncDrone()
+                                    }
+                                } label: {
+                                    Text("Escala Maior")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(p.panel.opacity(0.60)))
+                                        .overlay(Capsule().stroke(p.line.opacity(0.50), lineWidth: 0.85))
+                                        .foregroundStyle(p.ink)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(entity.steps24, id: \.self) { step in
+                                let q = state.microOctaveBaseQ + state.rootQ + step
+                                let isRoot = step == entity.activeRootOffsetQ
+                                let isMicro = step % 2 != 0
+                                let adjCents = Double(step * 50) + state.temperament.centsOffset(forRelativeQ: step)
+                                Button {
+                                    state.playNote(quarterTone: q)
+                                } label: {
+                                    VStack(spacing: 2) {
+                                        Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
+                                            .font(.system(size: 12, weight: .bold))
+                                        Text(String(format: "%.0f¢", adjCents))
+                                            .font(.system(size: 9, design: .monospaced))
+                                    }
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(isRoot ? p.luthier.rootGem : (isMicro ? p.luthier.microGem : p.panel.opacity(0.62))))
+                                    .overlay(Capsule().stroke(isRoot ? p.brass : (isMicro ? p.micro : p.line.opacity(0.55)), lineWidth: 0.9))
+                                    .foregroundStyle((isRoot || isMicro) ? Color(hex: 0xFFFDF8) : p.ink)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
@@ -76,12 +137,11 @@ extension MicroLabPortalView {
                         .buttonStyle(.plain)
                     }
                 }
-
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 560, alignment: .leading)
         }
-        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 12)
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in

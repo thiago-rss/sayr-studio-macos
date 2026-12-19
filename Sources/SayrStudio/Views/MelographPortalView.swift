@@ -124,7 +124,7 @@ struct MelographPortalView: View {
 
             // LAYER 2: Top Floating Chrome (Command Capsule + Contextual Strobe HUD + Call & Lock)
             VStack(spacing: 8) {
-                let meloCapsuleBar = SayrCommandCapsuleBar(
+                SayrCommandCapsuleBar(
                     palette: p,
                     architecture: arch,
                     segments: [
@@ -137,22 +137,6 @@ struct MelographPortalView: View {
                 ) { idx in
                     melographPopoverContent(index: idx, isOffline: isOffline, palette: p)
                 }
-                .zIndex(60)
-
-                Group {
-                    if stageW < 920 {
-                        VStack(spacing: 8) {
-                            meloCapsuleBar
-                            melographStatusPod(isOffline: isOffline, palette: p)
-                        }
-                    } else {
-                        HStack(spacing: 10) {
-                            meloCapsuleBar
-                            melographStatusPod(isOffline: isOffline, palette: p)
-                        }
-                    }
-                }
-                .frame(maxWidth: max(280, stageW - 40))
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
                 .zIndex(60)
@@ -160,6 +144,7 @@ struct MelographPortalView: View {
                 // Contextual Floating Smoked-Mirror Strobe HUD + Compact Secondary Actions
                 if showIdleOverlay {
                     HStack(spacing: 8) {
+                        melographStatusPod(isOffline: isOffline, palette: p)
                         HStack(spacing: 7) {
                             Circle().fill(p.brass.opacity(0.82)).frame(width: 6, height: 6)
                             Text(entity.title)
@@ -221,17 +206,22 @@ struct MelographPortalView: View {
                     .frame(maxWidth: max(280, stageW - 24))
                     .zIndex(20)
                 } else {
-                    celestialStrobeHud(
-                        cursorSample: cursorSample,
-                        cents: cents,
-                        komas: komas,
-                        accuracyPct: accuracyPct,
-                        samplesCount: samplesCount,
-                        vibratoSigmaCents: vibratoSigmaCents,
-                        ornamentLabel: ornamentLabel,
-                        palette: p,
-                        arch: arch
-                    )
+                    HStack(spacing: 8) {
+                        if isOffline {
+                            melographStatusPod(isOffline: true, palette: p)
+                        }
+                        celestialStrobeHud(
+                            cursorSample: cursorSample,
+                            cents: cents,
+                            komas: komas,
+                            accuracyPct: accuracyPct,
+                            samplesCount: samplesCount,
+                            vibratoSigmaCents: vibratoSigmaCents,
+                            ornamentLabel: ornamentLabel,
+                            palette: p,
+                            arch: arch
+                        )
+                    }
                     .padding(.horizontal, 24)
                     .zIndex(20)
                 }
@@ -990,166 +980,190 @@ struct MelographPortalView: View {
     // MARK: - Bottom Floating Liquid-Glass Dock (Native NSVisualEffectView)
 
     private func floatingGlassDock(isOffline: Bool, entity: ActiveEntitySnapshot, maxWidth: CGFloat, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                HStack(spacing: 2) {
-                    lensPill("Linear", icon: "waveform.path.ecg", active: ui.lens == 0, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 0 } }
-                    lensPill("Polar 360°", icon: "circle.dashed", active: ui.lens == 1, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 1 } }
-                    lensPill("Microscópio", icon: "scope", active: ui.lens == 2, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 2 } }
-                }
+        let activeLayersCount = (ui.showLoupe ? 1 : 0) + (ui.showGhostSayr ? 1 : 0) + (ui.showHistogram ? 1 : 0) + (state.melographShowSpectrogram ? 1 : 0) + (ui.refDeckOpen ? 1 : 0)
 
-                Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
+        let dockPill = HStack(spacing: 8) {
+            // Grupo 1: Lente Óptica (3 modos)
+            HStack(spacing: 2) {
+                lensPill("Linear", icon: "waveform.path.ecg", active: ui.lens == 0, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 0 } }
+                lensPill("Polar", icon: "circle.dashed", active: ui.lens == 1, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 1 } }
+                lensPill("Microscópio", icon: "scope", active: ui.lens == 2, palette: p) { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { ui.lens = 2 } }
+            }
 
-                HStack(spacing: 2) {
-                    lensPill(SayrStrings.t("melo.flow.mirror", lang: state.appLanguage), icon: "waveform", active: ui.dockMode == 0, palette: p) {
-                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                            ui.dockMode = 0
-                        }
-                    }
-                    lensPill(SayrStrings.t("melo.flow.vocal", lang: state.appLanguage), icon: "waveform.and.mic", active: ui.dockMode == 1, palette: p) {
-                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                            ui.dockMode = 1
-                            ui.lens = 0
-                        }
-                    }
-                    lensPill(SayrStrings.t("melo.flow.study", lang: state.appLanguage), icon: "slowmo", active: ui.dockMode == 2, palette: p) {
-                        ui.dockMode = 2
-                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                            ui.refDeckOpen = true
-                            ui.drawerOpen = true
-                        }
+            Rectangle().fill(p.line.opacity(0.42)).frame(width: 1, height: 18)
+
+            // Grupo 2: Fluxo de Estúdio (3 modos)
+            HStack(spacing: 2) {
+                lensPill("Espelho", icon: "waveform", active: ui.dockMode == 0, palette: p) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        ui.dockMode = 0
                     }
                 }
+                lensPill("Vocal", icon: "waveform.and.mic", active: ui.dockMode == 1, palette: p) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        ui.dockMode = 1
+                        ui.lens = 0
+                    }
+                }
+                lensPill("Gravação", icon: "slowmo", active: ui.dockMode == 2, palette: p) {
+                    ui.dockMode = 2
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        ui.refDeckOpen = true
+                        ui.drawerOpen = true
+                    }
+                }
+            }
 
+            Rectangle().fill(p.line.opacity(0.42)).frame(width: 1, height: 18)
+
+            // Grupo 3: Camadas & Ferramentas agrupadas + Ações Diretas
+            Menu {
                 if ui.lens == 0 {
-                    Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
-                    HStack(spacing: 2) {
-                        lensPill("Lupa", icon: "magnifyingglass.circle", active: ui.showLoupe, palette: p) { ui.showLoupe.toggle() }
-                        lensPill("Ghost", icon: "sparkles", active: ui.showGhostSayr, palette: p) { ui.showGhostSayr.toggle() }
-                        lensPill("Hist.", icon: "chart.bar.xaxis", active: ui.showHistogram, palette: p) { ui.showHistogram.toggle() }
-                        lensPill("Espec.", icon: "waveform.path.ecg.rectangle", active: state.melographShowSpectrogram, palette: p) { state.melographShowSpectrogram.toggle() }
+                    Button {
+                        ui.showLoupe.toggle()
+                    } label: {
+                        Label(ui.showLoupe ? "Lupa ±55¢ ✓" : "Lupa ±55¢", systemImage: "magnifyingglass.circle")
                     }
+                    Button {
+                        ui.showGhostSayr.toggle()
+                    } label: {
+                        Label(ui.showGhostSayr ? "Ghost Sayr ✓" : "Ghost Sayr", systemImage: "sparkles")
+                    }
+                    Button {
+                        ui.showHistogram.toggle()
+                    } label: {
+                        Label(ui.showHistogram ? "Histograma ✓" : "Histograma", systemImage: "chart.bar.xaxis")
+                    }
+                    Button {
+                        state.melographShowSpectrogram.toggle()
+                    } label: {
+                        Label(state.melographShowSpectrogram ? "Espectrograma ✓" : "Espectrograma", systemImage: "waveform.path.ecg.rectangle")
+                    }
+                    Divider()
                 }
-
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.refDeckOpen.toggle() }
+                } label: {
+                    Label(ui.refDeckOpen ? "Áudio de Referência (Loop A–B) ✓" : "Áudio de Referência (Loop A–B)", systemImage: "slowmo")
+                }
                 Button {
                     state.runIntiqalTimelineAnalysis()
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen = true }
                 } label: {
-                    Label("Intiqal", systemImage: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 10, weight: .bold))
+                    Label("Analisar Modulações (Intiqal)", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "square.3.layers.3d")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text("Camadas (\(activeLayersCount))")
+                        .font(.system(size: 10.5, weight: .semibold))
                         .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(p.micro.opacity(0.18)))
-                        .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.8))
-                        .foregroundStyle(p.micro)
                 }
-                .buttonStyle(.plain)
-                .fixedSize()
-                .help("Segmentar contorno de pitch em janelas Sayr e detectar modulações Intiqal")
-
-                if ui.lens == 0 && (isOffline || state.melographFrozen) {
-                    Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
-                    HStack(spacing: 5) {
-                        Text(String(format: "%.1fx", state.melographZoom))
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(p.muted)
-                        Slider(value: $state.melographZoom, in: 1.0...6.0)
-                            .frame(width: 64)
-                            .tint(p.brass)
-                        if state.melographZoom > 1.05 {
-                            Slider(value: $state.melographScroll, in: 0.0...1.0)
-                                .frame(width: 56)
-                                .tint(p.micro)
-                        }
-                        Button {
-                            state.autoCalibrateA4FromOffline()
-                        } label: {
-                            Text("Auto-A4")
-                                .font(.system(size: 10, weight: .bold))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(p.brass.opacity(0.18)))
-                                .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
-                                .foregroundStyle(p.brass)
-                        }
-                        .buttonStyle(.plain)
-                        .fixedSize()
-                    }
-                }
-
-                Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
-
-                Button {
-                    state.melographFrozen.toggle()
-                } label: {
-                    Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "pause.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(state.melographFrozen ? p.accentBlue.opacity(0.20) : Color.clear))
-                        .overlay(Capsule().stroke(state.melographFrozen ? p.accentBlue.opacity(0.65) : Color.clear, lineWidth: 0.85))
-                        .foregroundStyle(state.melographFrozen ? p.accentBlue : p.ink)
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
-
-                Button {
-                    state.pitchHistory.removeAll()
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(p.muted)
-                        .frame(width: 26, height: 26)
-                }
-                .buttonStyle(.plain)
-                .help("Limpar traçado")
-
-                Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.refDeckOpen.toggle() }
-                } label: {
-                    Label("Referência", systemImage: "slowmo")
-                        .font(.system(size: 10, weight: ui.refDeckOpen ? .bold : .semibold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(ui.refDeckOpen ? p.accentBlue.opacity(0.20) : Color.clear))
-                        .overlay(Capsule().stroke(ui.refDeckOpen ? p.accentBlue.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
-                        .foregroundStyle(ui.refDeckOpen ? p.accentBlue : p.ink)
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
-                .help("Áudio de referência (0.5x–1.0x), Loop A–B e Auto-Jins")
-
-                Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }
-                } label: {
-                    Label("Diagnóstico", systemImage: "sidebar.right")
-                        .font(.system(size: 10, weight: ui.drawerOpen ? .bold : .semibold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(ui.drawerOpen ? p.brass.opacity(0.20) : Color.clear))
-                        .overlay(Capsule().stroke(ui.drawerOpen ? p.brass.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
-                        .foregroundStyle(ui.drawerOpen ? p.brass : p.ink)
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
+                .foregroundStyle(p.ink)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5.5)
+                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                .overlay(Capsule().stroke(p.line.opacity(0.40), lineWidth: 0.85))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Alternar Lupa, Ghost Sayr, Histograma, Espectrograma, Áudio de Referência e Intiqal")
+
+            Button {
+                state.melographFrozen.toggle()
+            } label: {
+                Label(state.melographFrozen ? "Retomar" : "Congelar", systemImage: state.melographFrozen ? "play.fill" : "pause.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 9.5)
+                    .padding(.vertical, 5.5)
+                    .background(Capsule().fill(state.melographFrozen ? p.accentBlue.opacity(0.20) : Color.clear))
+                    .overlay(Capsule().stroke(state.melographFrozen ? p.accentBlue.opacity(0.65) : p.line.opacity(0.32), lineWidth: 0.85))
+                    .foregroundStyle(state.melographFrozen ? p.accentBlue : p.ink)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+
+            Button {
+                state.pitchHistory.removeAll()
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(p.muted)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+            }
+            .buttonStyle(.plain)
+            .help("Limpar traçado")
+
+            Button {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }
+            } label: {
+                Label("Diagnóstico", systemImage: "chart.bar.doc.horizontal")
+                    .font(.system(size: 10.5, weight: ui.drawerOpen ? .bold : .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .background(Capsule().fill(ui.drawerOpen ? p.brass.opacity(0.20) : Color.clear))
+                    .overlay(Capsule().stroke(ui.drawerOpen ? p.brass.opacity(0.62) : p.line.opacity(0.35), lineWidth: 0.85))
+                    .foregroundStyle(ui.drawerOpen ? p.brass : p.ink)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: maxWidth)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
         .sayrSmokeGlass(
             palette: p,
             cornerRadius: 999,
             material: .hudWindow,
-            tintOpacity: p.isLight ? 0.64 : 0.54,
-            shadowRadius: 20
+            tintOpacity: p.isLight ? 0.66 : 0.56,
+            borderAccent: p.brass.opacity(0.38),
+            shadowRadius: 18
         )
+
+        return VStack(spacing: 6) {
+            if ui.lens == 0 && (isOffline || state.melographFrozen) {
+                HStack(spacing: 8) {
+                    Text("ZOOM \(String(format: "%.1fx", state.melographZoom))")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                    Slider(value: $state.melographZoom, in: 1.0...6.0)
+                        .frame(width: 90)
+                        .tint(p.brass)
+                    if state.melographZoom > 1.05 {
+                        Slider(value: $state.melographScroll, in: 0.0...1.0)
+                            .frame(width: 80)
+                            .tint(p.micro)
+                    }
+                    Button {
+                        state.autoCalibrateA4FromOffline()
+                    } label: {
+                        Text("Auto-A4")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(p.brass.opacity(0.18)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
+                            .foregroundStyle(p.brass)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.52, shadowRadius: 12)
+            }
+
+            ViewThatFits(in: .horizontal) {
+                dockPill
+                    .frame(maxWidth: .infinity, alignment: .center)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    dockPill
+                }
+                .frame(maxWidth: maxWidth)
+            }
+        }
     }
 
     private func pickNextCallAndLockTarget(entity: ActiveEntitySnapshot) {

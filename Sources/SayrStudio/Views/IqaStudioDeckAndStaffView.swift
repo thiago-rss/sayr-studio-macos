@@ -6,62 +6,66 @@ extension IqaPortalView {
     // MARK: - Studio Deck Recolhível (5 Compartimentos Limpos)
 
     func studioDeckSection(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        VStack(spacing: 10) {
-            // Pílula Flutuante Contextual (Espelho visual do Dock de Oud & FretLab)
-            HStack(spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(IqaDeckTab.allCases) { tab in
-                            let active = ui.deckTab == tab && ui.deckOpen
-                            Button {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                                    if ui.deckTab == tab && ui.deckOpen {
-                                        ui.deckOpen = false
-                                    } else {
-                                        ui.deckTab = tab
-                                        ui.deckOpen = true
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tab.icon)
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                    Text(tab.label)
-                                        .font(.system(size: 11, weight: active ? .bold : .medium))
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(active ? p.brass.opacity(0.22) : Color.clear))
-                                .overlay(Capsule().stroke(active ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.9))
-                                .foregroundStyle(active ? p.brass : p.ink)
-                            }
-                            .buttonStyle(.plain)
+        let deckPill = HStack(spacing: 5) {
+            ForEach(IqaDeckTab.allCases) { tab in
+                let active = ui.deckTab == tab && ui.deckOpen
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        if ui.deckTab == tab && ui.deckOpen {
+                            ui.deckOpen = false
+                        } else {
+                            ui.deckTab = tab
+                            ui.deckOpen = true
                         }
                     }
-                }
-
-                Divider().frame(height: 16).overlay(p.line.opacity(0.45))
-
-                Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.deckOpen.toggle() }
                 } label: {
-                    HStack(spacing: 4) {
-                        Text("\(state.currentIqa.name) · \(state.bpm)")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    HStack(spacing: 5) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(tab.label)
+                            .font(.system(size: 11, weight: active ? .bold : .medium))
                             .lineLimit(1)
-                        Image(systemName: ui.deckOpen ? "chevron.down" : "chevron.up")
-                            .font(.system(size: 9.5, weight: .bold))
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(p.elevated.opacity(0.75)))
-                    .foregroundStyle(p.muted)
+                    .padding(.horizontal, 9.5)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(active ? p.brass.opacity(0.22) : Color.clear))
+                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.9))
+                    .foregroundStyle(active ? p.brass : p.ink)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.48, shadowRadius: 14)
+
+            Divider().frame(height: 16).overlay(p.line.opacity(0.45)).padding(.horizontal, 2)
+
+            Button {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.deckOpen.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("\(state.currentIqa.name) · \(state.bpm)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .lineLimit(1)
+                    Image(systemName: ui.deckOpen ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 9.5, weight: .bold))
+                }
+                .padding(.horizontal, 9.5)
+                .padding(.vertical, 5.5)
+                .background(Capsule().fill(p.elevated.opacity(0.75)))
+                .foregroundStyle(p.muted)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.48, borderAccent: p.brass.opacity(0.38), shadowRadius: 14)
+
+        return VStack(spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                deckPill
+                    .frame(maxWidth: .infinity, alignment: .center)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    deckPill
+                }
+            }
 
             if ui.deckOpen {
                 Group {

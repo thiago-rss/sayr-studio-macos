@@ -64,168 +64,192 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
         palette.ink.opacity(palette.isLight ? 0.12 : 0.14)
     }
 
-    var body: some View {
-        let p = palette
-        let columns = [GridItem(.adaptive(minimum: 205, maximum: 480), spacing: 10)]
-
-        LazyVGrid(columns: columns, spacing: 10) {
-            ForEach(segments) { seg in
-                let isOpen = controller.openIndex == seg.id
-                let isPresentedBinding = Binding<Bool>(
-                    get: { controller.openIndex == seg.id },
-                    set: { newValue in
-                        if newValue {
-                            controller.openIndex = seg.id
-                        } else if controller.openIndex == seg.id {
-                            controller.openIndex = nil
-                        }
-                    }
-                )
-
-                Button {
-                    controller.toggle(seg.id)
-                } label: {
-                    HStack(spacing: 10) {
-                        Group {
-                            if let custom = SayrIconKind.fromLegacySymbol(seg.icon) {
-                                SayrIcon(
-                                    custom,
-                                    size: 16,
-                                    primary: isOpen ? p.brass : p.ink.opacity(0.90),
-                                    accent: isOpen ? p.luthier.sadaf : p.brass.opacity(0.88),
-                                    active: isOpen
-                                )
-                            } else {
-                                Image(systemName: seg.icon)
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(isOpen ? p.brass : p.brass.opacity(0.84))
-                            }
-                        }
-                        .frame(width: 32, height: 32)
-                        .background(
-                            Circle()
-                                .fill(isOpen ? p.brass.opacity(p.isLight ? 0.22 : 0.26) : p.ink.opacity(p.isLight ? 0.06 : 0.08))
-                        )
-                        .overlay(
-                            Circle()
-                                .stroke(isOpen ? p.brass.opacity(0.55) : p.brass.opacity(0.20), lineWidth: 0.9)
-                        )
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(seg.kicker.uppercased())
-                                .font(.system(size: 9, weight: .bold))
-                                .tracking(1.15)
-                                .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.92))
-                                .lineLimit(1)
-
-                            Text(seg.value)
-                                .font(.system(size: 13.5, weight: .semibold, design: .serif))
-                                .foregroundStyle(p.ink)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.75))
-                            .padding(.trailing, 2)
-                    }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 9)
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: isOpen
-                                        ? [p.brass.opacity(p.isLight ? 0.20 : 0.24), p.panel.opacity(p.isLight ? 0.88 : 0.72)]
-                                        : [p.panel.opacity(p.isLight ? 0.78 : 0.62), p.ground.opacity(p.isLight ? 0.66 : 0.56)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: isOpen
-                                        ? [p.brass.opacity(0.75), p.brass.opacity(0.32)]
-                                        : [p.brass.opacity(p.isLight ? 0.30 : 0.28), p.ink.opacity(p.isLight ? 0.10 : 0.12)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: isOpen ? 1.2 : 0.95
-                            )
-                    )
-                    .shadow(
-                        color: Color.black.opacity(p.isLight ? 0.06 : 0.26),
-                        radius: isOpen ? 14 : 9,
-                        y: isOpen ? 5 : 3
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: cardCorner, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: isPresentedBinding, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 9) {
-                            Image(systemName: seg.icon)
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(p.brass)
-
-                            Text(seg.kicker)
-                                .font(.system(size: 15.5, weight: .semibold, design: .serif))
-                                .foregroundStyle(p.ink)
-
-                            Spacer()
-
-                            Button {
-                                controller.close()
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(p.muted)
-                                    .frame(width: 28, height: 28)
-                                    .background(Circle().fill(p.ink.opacity(p.isLight ? 0.07 : 0.10)))
-                                    .overlay(Circle().stroke(hairlineColor, lineWidth: 0.85))
-                            }
-                            .buttonStyle(.plain)
-                            .help("Fechar painel")
-                        }
-                        .padding(.bottom, 8)
-                        .overlay(alignment: .bottom) {
-                            Rectangle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.clear, hairlineColor, Color.clear],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(height: 1)
-                        }
-
-                        ScrollView(.vertical, showsIndicators: true) {
-                            popoverContent(seg.id)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.trailing, 4)
-                        }
-                        .frame(maxHeight: seg.popoverMaxHeight)
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 15)
-                    .frame(
-                        minWidth: min(seg.popoverWidth, 340),
-                        idealWidth: seg.popoverWidth,
-                        maxWidth: max(seg.popoverWidth, 360)
-                    )
-                    .background(p.ground.opacity(p.isLight ? 0.96 : 0.94))
-                    .preferredColorScheme(p.isLight ? .light : .dark)
+    @ViewBuilder
+    private func capsuleItem(_ seg: SayrCommandSegment, palette p: SayrPalette) -> some View {
+        let isOpen = controller.openIndex == seg.id
+        let isPresentedBinding = Binding<Bool>(
+            get: { controller.openIndex == seg.id },
+            set: { newValue in
+                if newValue {
+                    controller.openIndex = seg.id
+                } else if controller.openIndex == seg.id {
+                    controller.openIndex = nil
                 }
             }
+        )
+
+        Button {
+            controller.toggle(seg.id)
+        } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if let custom = SayrIconKind.fromLegacySymbol(seg.icon) {
+                        SayrIcon(
+                            custom,
+                            size: 16,
+                            primary: isOpen ? p.brass : p.ink.opacity(0.90),
+                            accent: isOpen ? p.luthier.sadaf : p.brass.opacity(0.88),
+                            active: isOpen
+                        )
+                    } else {
+                        Image(systemName: seg.icon)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(isOpen ? p.brass : p.brass.opacity(0.84))
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .background(
+                    Circle()
+                        .fill(isOpen ? p.brass.opacity(p.isLight ? 0.22 : 0.26) : p.ink.opacity(p.isLight ? 0.06 : 0.08))
+                )
+                .overlay(
+                    Circle()
+                        .stroke(isOpen ? p.brass.opacity(0.55) : p.brass.opacity(0.20), lineWidth: 0.9)
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(seg.kicker.uppercased())
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.15)
+                        .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.92))
+                        .lineLimit(1)
+
+                    Text(seg.value)
+                        .font(.system(size: 13.5, weight: .semibold, design: .serif))
+                        .foregroundStyle(p.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.75))
+                    .padding(.trailing, 2)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isOpen
+                                ? [p.brass.opacity(p.isLight ? 0.20 : 0.24), p.panel.opacity(p.isLight ? 0.88 : 0.72)]
+                                : [p.panel.opacity(p.isLight ? 0.78 : 0.62), p.ground.opacity(p.isLight ? 0.66 : 0.56)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: isOpen
+                                ? [p.brass.opacity(0.75), p.brass.opacity(0.32)]
+                                : [p.brass.opacity(p.isLight ? 0.30 : 0.28), p.ink.opacity(p.isLight ? 0.10 : 0.12)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: isOpen ? 1.2 : 0.95
+                    )
+            )
+            .shadow(
+                color: Color.black.opacity(p.isLight ? 0.06 : 0.26),
+                radius: isOpen ? 14 : 9,
+                y: isOpen ? 5 : 3
+            )
+            .contentShape(RoundedRectangle(cornerRadius: cardCorner, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .popover(isPresented: isPresentedBinding, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 9) {
+                    Image(systemName: seg.icon)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(p.brass)
+
+                    Text(seg.kicker)
+                        .font(.system(size: 15.5, weight: .semibold, design: .serif))
+                        .foregroundStyle(p.ink)
+
+                    Spacer()
+
+                    Button {
+                        controller.close()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(p.ink.opacity(p.isLight ? 0.07 : 0.10)))
+                            .overlay(Circle().stroke(hairlineColor, lineWidth: 0.85))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Fechar painel")
+                }
+                .padding(.bottom, 8)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.clear, hairlineColor, Color.clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(height: 1)
+                }
+
+                ScrollView(.vertical, showsIndicators: true) {
+                    popoverContent(seg.id)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.trailing, 4)
+                }
+                .frame(maxHeight: seg.popoverMaxHeight)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 15)
+            .frame(
+                minWidth: min(seg.popoverWidth, 340),
+                idealWidth: seg.popoverWidth,
+                maxWidth: max(seg.popoverWidth, 360)
+            )
+            .background(p.ground.opacity(p.isLight ? 0.96 : 0.94))
+            .preferredColorScheme(p.isLight ? .light : .dark)
+        }
+    }
+
+    var body: some View {
+        let p = palette
+        let cols4 = Array(repeating: GridItem(.flexible(minimum: 165), spacing: 10), count: max(1, segments.count))
+        let cols2 = [GridItem(.flexible(minimum: 150), spacing: 10), GridItem(.flexible(minimum: 150), spacing: 10)]
+
+        ViewThatFits(in: .horizontal) {
+            LazyVGrid(columns: cols4, spacing: 10) {
+                ForEach(segments) { seg in
+                    capsuleItem(seg, palette: p)
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            LazyVGrid(columns: cols2, spacing: 10) {
+                ForEach(segments) { seg in
+                    capsuleItem(seg, palette: p)
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: 8) {
+                ForEach(segments) { seg in
+                    capsuleItem(seg, palette: p)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
