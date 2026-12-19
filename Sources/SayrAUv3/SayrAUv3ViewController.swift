@@ -357,29 +357,7 @@ private struct SayrAUv3DashboardView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(SayrAUv3ViewModel.auditionSteps24, id: \.q) { step in
-                            let isQuarter = (step.q % 2 != 0)
-                            let isAnchor = (step.q == 0 || step.q == 14 || step.q == 24)
-                            Button {
-                                vm.audioUnit?.triggerPreviewQuarterTone(quarterOffsetFromRoot: step.q, velocity: 0.86)
-                            } label: {
-                                Text(step.label)
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .frame(width: 31, height: 26)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 5).fill(
-                                            isAnchor ? gold.opacity(0.24) :
-                                                (isQuarter ? micro.opacity(0.24) : Color.white.opacity(0.08))
-                                        )
-                                    )
-                                    .foregroundStyle(isAnchor ? gold : (isQuarter ? micro : Color.white.opacity(0.90)))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 5).stroke(
-                                            isAnchor ? gold.opacity(0.65) : (isQuarter ? micro.opacity(0.60) : Color.white.opacity(0.14)),
-                                            lineWidth: 1
-                                        )
-                                    )
-                            }
-                            .buttonStyle(.plain)
+                            auditionStepButton(q: step.q, label: step.label)
                         }
                     }
                 }
@@ -417,6 +395,26 @@ private struct SayrAUv3DashboardView: View {
         .frame(minWidth: 620, minHeight: 480)
         .background(bg)
         .preferredColorScheme(.dark)
+    }
+
+    private func auditionStepButton(q: Int, label: String) -> some View {
+        let isQuarter = (q % 2 != 0)
+        let isAnchor = (q == 0 || q == 14 || q == 24)
+        let fillColor: Color = isAnchor ? gold.opacity(0.24) : (isQuarter ? micro.opacity(0.24) : Color.white.opacity(0.08))
+        let fgColor: Color = isAnchor ? gold : (isQuarter ? micro : Color.white.opacity(0.90))
+        let strokeColor: Color = isAnchor ? gold.opacity(0.65) : (isQuarter ? micro.opacity(0.60) : Color.white.opacity(0.14))
+
+        return Button {
+            vm.audioUnit?.triggerPreviewQuarterTone(quarterOffsetFromRoot: q, velocity: 0.86)
+        } label: {
+            Text(label)
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .frame(width: 31, height: 26)
+                .background(RoundedRectangle(cornerRadius: 5).fill(fillColor))
+                .foregroundStyle(fgColor)
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(strokeColor, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func fxSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double> = 0...1) -> some View {
