@@ -46,6 +46,54 @@ extension FretLabPortalView {
         // 2. Differentiated Sculptural Guitar Headstock + 6/7/8 Clickable Tuning Jewels
         let stringNutYs = (0..<count).map { vStringY(index: $0, total: count, atX: vNutX) }
         let stringLabels = (0..<count).map { MicrotonalTheory.pitchClassLabel(forQuarterTone: tuning.openQuarterTones[$0]) }
+        let openStates: [SayrOpenStringScaleState]
+        if entity.mode == .free {
+            openStates = []
+        } else {
+            let steps24 = Set(entity.steps24)
+            let targetSteps24 = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
+            let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
+            let openInFocus = fretInFocusRange(0)
+            openStates = (0..<count).map { i in
+                let absQ = tuning.openQuarterTones[i]
+                let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+                let exactInScale = steps24.contains(relQ)
+                let microBendMatch = !exactInScale && steps24.contains((relQ + 1) % 24)
+                let inCurrent = exactInScale || microBendMatch
+                let inTarget = targetSteps24.contains(relQ) || targetSteps24.contains((relQ + 1) % 24)
+                let pc12 = (((absQ / 2) % 12) + 12) % 12
+                let isRoot = (relQ == entity.activeRootOffsetQ)
+                let isGhammaz = (relQ == ghammazRel && !isRoot)
+                let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
+                let isSympathetic = (state.fretLastPluckedPitchClass == pc12)
+                let isChordTone = inCurrent && (state.highlightedChordSteps.contains(relQ) || entity.mode == .chord || entity.mode == .cadence)
+                let isVoicingMatch = state.activeGuitarVoicing.map { i < $0.fretsByString.count && $0.fretsByString[i] == 0 } ?? false
+                let clarity = FretLabFingeringEngine.clarityOpacity(
+                    mode: state.fretClarityMode,
+                    relativeQ: relQ,
+                    ghammazQ: ghammazRel,
+                    emphasisSteps: state.currentMaqam.emphasisSteps
+                )
+                let badge: String? = inCurrent
+                    ? (state.neckLabelMode == .notes ? (microBendMatch ? "↓" : nil) : formattedLabel(absQ: absQ, relQ: relQ, entity: entity, isBend: microBendMatch))
+                    : nil
+                return SayrOpenStringScaleState(
+                    scaleActive: true,
+                    inScale: inCurrent,
+                    inFocus: openInFocus,
+                    isRoot: isRoot,
+                    isGhammaz: isGhammaz,
+                    isMicro: microBendMatch,
+                    isIntiqalTarget: inTarget,
+                    isPivot: isPivot,
+                    isChordTone: isChordTone,
+                    isSympathetic: isSympathetic,
+                    isVoicingMatch: isVoicingMatch,
+                    badgeText: badge,
+                    clarityOpacity: clarity
+                )
+            }
+        }
         let head = SculpturalHeadFrame(
             nutAxis: vNutX,
             openAxis: vNutX - 8,
@@ -62,7 +110,10 @@ extension FretLabPortalView {
             stringNutYs: stringNutYs,
             stringLabels: stringLabels,
             activeIndex: recentVib > 0.15 ? state.fretLastPluckedString : -1,
-            nodeRadius: nodeR
+            nodeRadius: nodeR,
+            openStringStates: openStates,
+            colorblindActive: state.colorblindMode.isEnabled,
+            isLeftHanded: state.leftHandedMode
         )
 
         // 3. Detailed Tapered Liquid-Obsidian Silk Fingerboard
@@ -120,7 +171,7 @@ extension FretLabPortalView {
 
         // Active Position Highlight Window (when clarity == .position and no CAGED/3NPS box active)
         if entity.mode != .free && state.fretDisplayClarityMode == .position && state.activeFretBox == nil {
-            let x0 = state.fretWindowStart == 0 ? (vNutX - 30) : vFretX(state.fretWindowStart - 1)
+            let x0 = state.fretWindowStart == 0 ? (vNutX - 12) : vFretX(state.fretWindowStart - 1)
             let x1 = vFretX(min(fretCount, state.fretWindowStart + state.fretWindowSpan))
             let hhTop = max(vHalfH(atX: max(vNutX, x0), stringCount: count), vHalfH(atX: min(vNeckEndX, x1), stringCount: count))
             let winRect = CGRect(x: x0, y: vCenterY - hhTop - 6, width: max(36, x1 - x0), height: hhTop * 2 + 12)
@@ -355,6 +406,27 @@ extension FretLabPortalView {
             for i in 0..<count {
                 let openQ = tuning.openQuarterTones[i]
                 for f in 0...fretCount {
+                    if f == 0 {
+                        if i < openStates.count {
+                            let cyOpen = vStringY(index: i, total: count, atX: vNutX)
+                            var openRipple: CGFloat? = nil
+                            if let vib = state.guitarVibrations.first(where: { $0.stringIndex == i && $0.stepIndex == 0 }) {
+                                let dt = now - vib.startedAt
+                                if dt >= 0 && dt < 0.85 { openRipple = CGFloat(dt / 0.85) }
+                            }
+                            SayrFretboardCanvasHelpers.drawOpenStringNutJewel(
+                                ctx: &ctx,
+                                center: CGPoint(x: vNutX, y: cyOpen),
+                                state: openStates[i],
+                                colorblindActive: state.colorblindMode.isEnabled,
+                                luth: luth,
+                                palette: p,
+                                scale: mScale,
+                                rippleProgress: openRipple
+                            )
+                        }
+                        continue
+                    }
                     let absQ = openQ + f * 2
                     let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
                     let exactInScale = steps24.contains(relQ)

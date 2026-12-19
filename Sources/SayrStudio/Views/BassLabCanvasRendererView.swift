@@ -43,6 +43,58 @@ extension BassLabPortalView {
 
         // 2. 16 Themed Bass Headstock or Carved Upright Scroll (3/4 & 4/4)
         let stringNutYs = (0..<count).map { vStringY(index: $0, total: count, atX: vNutX) }
+        let openStates: [SayrOpenStringScaleState]
+        if entity.mode == .free {
+            openStates = []
+        } else {
+            let steps24 = Set(entity.steps24)
+            let targetSteps24 = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
+            let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
+            let openInFocus = semiInFocusRange(0)
+            openStates = (0..<count).map { i in
+                let absQ = strings[i].openQ
+                let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+                let exactInScale = steps24.contains(relQ)
+                let microBendMatch = !isFretless && !exactInScale && steps24.contains((relQ + 1) % 24)
+                let isMicroExact = isFretless && exactInScale && (relQ % 2 == 1)
+                let inCurrent = exactInScale || microBendMatch
+                let inTarget = targetSteps24.contains(relQ) || (!isFretless && targetSteps24.contains((relQ + 1) % 24))
+                let isRoot = (relQ == entity.activeRootOffsetQ)
+                let isGhammaz = (relQ == ghammazRel && !isRoot)
+                let isMicro = microBendMatch || isMicroExact
+                let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
+                let isSympathetic = (ui.lastPluckedPitchClassQ == ((absQ % 24 + 24) % 24))
+                let badge: String?
+                if !inCurrent {
+                    badge = nil
+                } else if ui.fingering != .none {
+                    let fLbl = ui.fingering.fingerLabel(forSemitone: 0)
+                    badge = (fLbl.isEmpty || fLbl == "0") ? nil : fLbl
+                } else {
+                    switch state.neckLabelMode {
+                    case .notes: badge = microBendMatch ? "↓" : nil
+                    case .degrees: badge = entity.degreeLabel(forRelativeQ: relQ) ?? "•"
+                    case .cents: badge = "\(relQ * 50)"
+                    case .intervals: badge = MicrotonalTheory.intervalShortLabel(forRelativeQ: relQ)
+                    }
+                }
+                return SayrOpenStringScaleState(
+                    scaleActive: true,
+                    inScale: inCurrent,
+                    inFocus: openInFocus,
+                    isRoot: isRoot,
+                    isGhammaz: isGhammaz,
+                    isMicro: isMicro,
+                    isIntiqalTarget: inTarget,
+                    isPivot: isPivot,
+                    isChordTone: false,
+                    isSympathetic: isSympathetic,
+                    isVoicingMatch: false,
+                    badgeText: badge,
+                    clarityOpacity: 1.0
+                )
+            }
+        }
         SayrBassFormRenderer.drawBassHeadstock(
             ctx: &ctx,
             formId: formId,
@@ -54,6 +106,9 @@ extension BassLabPortalView {
             stringNutYs: stringNutYs,
             palette: p,
             activeIndex: recentVib > 0.15 ? ui.lastPluckedStringIdx : -1,
+            openStringStates: openStates,
+            colorblindActive: state.colorblindMode.isEnabled,
+            isLeftHanded: state.leftHandedMode,
             drawLabel: { drawCtx, txt, fnt, col, pt in
                 drawUnflippedText(ctx: &drawCtx, text: txt, font: fnt, color: col, at: pt)
             }
@@ -135,7 +190,7 @@ extension BassLabPortalView {
 
         // Active Position Window Highlight
         if entity.mode != .free && ui.clarityMode == .position {
-            let x0 = ui.positionStartSemi == 0 ? (vNutX - 28) : vSemiX(Double(ui.positionStartSemi - 1))
+            let x0 = ui.positionStartSemi == 0 ? (vNutX - 12) : vSemiX(Double(ui.positionStartSemi - 1))
             let x1 = vSemiX(Double(min(maxSemitones, ui.positionStartSemi + ui.positionSpanSemi)))
             let hhTop = max(vHalfH(atX: max(vNutX, x0), stringCount: count), vHalfH(atX: min(vNeckEndX, x1), stringCount: count))
             let winRect = CGRect(x: x0, y: vCenterY - hhTop - 6, width: max(36, x1 - x0), height: hhTop * 2 + 12)
@@ -325,6 +380,28 @@ extension BassLabPortalView {
                 let openQ = strings[i].openQ
                 var qOff = 0
                 while qOff <= ui.instrument.maxQuarterTones {
+                    if qOff == 0 {
+                        if i < openStates.count {
+                            let cyOpen = vStringY(index: i, total: count, atX: vNutX)
+                            var openRipple: CGFloat? = nil
+                            if let vib = ui.vibrations.first(where: { $0.stringIndex == i && abs($0.quarterToneOffset) < 0.6 }) {
+                                let dt = now - vib.startedAt
+                                if dt >= 0 && dt < 0.85 { openRipple = CGFloat(dt / 0.85) }
+                            }
+                            SayrFretboardCanvasHelpers.drawOpenStringNutJewel(
+                                ctx: &ctx,
+                                center: CGPoint(x: vNutX, y: cyOpen),
+                                state: openStates[i],
+                                colorblindActive: state.colorblindMode.isEnabled,
+                                luth: luth,
+                                palette: p,
+                                scale: baseScale,
+                                rippleProgress: openRipple
+                            )
+                        }
+                        qOff += stepInc
+                        continue
+                    }
                     let absQ = openQ + qOff
                     let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
                     let exactInScale = steps24.contains(relQ)

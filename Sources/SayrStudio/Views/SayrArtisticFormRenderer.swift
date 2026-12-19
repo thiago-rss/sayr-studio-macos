@@ -206,7 +206,10 @@ public enum SayrArtisticFormRenderer {
         stringLabels: [String],
         isDoubleCourse: Bool,
         activeIndex: Int,
-        nodeRadius: CGFloat = 15.2
+        nodeRadius: CGFloat = 15.2,
+        openStringStates: [SayrOpenStringScaleState] = [],
+        colorblindActive: Bool = false,
+        isLeftHanded: Bool = false
     ) -> [SculpturalCourseNode] {
         let opt = SayrArtisticFormCatalog.option(for: formId)
         let luth = p.luthier
@@ -512,6 +515,7 @@ public enum SayrArtisticFormRenderer {
             let isBass = idx >= max(1, courses - 2)
             let sColor = isBass ? luth.bassString : luth.trebleString
             let isHot = idx == activeIndex
+            let openState = idx < openStringStates.count ? openStringStates[idx] : nil
             let offsets: [CGFloat] = isDoubleCourse ? [-1.5, 1.5] : [0.0]
 
             for off in offsets {
@@ -532,18 +536,35 @@ public enum SayrArtisticFormRenderer {
                     let c2Ax = axOpen + head.awayDir * (tuner.u * 0.72)
                     strPath.addCurve(to: CGPoint(x: axEnd, y: endP), control1: CGPoint(x: c1Ax, y: startP), control2: CGPoint(x: c2Ax, y: endP))
                 }
-                ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.86)), lineWidth: isBass ? 1.5 : 1.05)
+
+                if let st = openState, st.scaleActive {
+                    if st.isHarmonicallyActive && st.inFocus {
+                        let gemCol = st.accentColor(luth: luth, palette: p)
+                        ctx.stroke(strPath, with: .color(gemCol.opacity(0.28 * st.clarityOpacity)), lineWidth: isBass ? 4.4 : 3.6)
+                        ctx.stroke(strPath, with: .color(isHot ? accent : gemCol.opacity(0.92 * st.clarityOpacity)), lineWidth: isBass ? 1.7 : 1.25)
+                    } else if st.inScale && !st.inFocus {
+                        ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.55)), lineWidth: isBass ? 1.4 : 1.0)
+                    } else {
+                        ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.30)), lineWidth: isBass ? 1.3 : 0.9)
+                    }
+                } else {
+                    ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.86)), lineWidth: isBass ? 1.5 : 1.05)
+                }
             }
 
             // Metal spindle connector + anchor capstan
+            let spindleAlpha: Double = (openState?.scaleActive == true && openState?.isHarmonicallyActive == false) ? 0.36 : 0.80
             var conn = Path()
             conn.move(to: tuner.anchorPoint)
             conn.addLine(to: tuner.nodeCenter)
-            ctx.stroke(conn, with: .color(collar.opacity(0.78)), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+            ctx.stroke(conn, with: .color(collar.opacity(spindleAlpha)), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
             let capR: CGFloat = 3.1
             let capRect = CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)
             ctx.fill(Path(ellipseIn: capRect), with: .color(luth.ebonyDark))
-            ctx.stroke(Path(ellipseIn: capRect), with: .color(isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2)), lineWidth: 1.25)
+            let capStroke = (openState?.isHarmonicallyActive == true && openState?.inFocus == true)
+                ? openState!.accentColor(luth: luth, palette: p)
+                : (isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2))
+            ctx.stroke(Path(ellipseIn: capRect), with: .color(capStroke.opacity(spindleAlpha + 0.18)), lineWidth: 1.25)
 
             // Draw exact sculptural tuning jewel (r = 15.2 horizontal!)
             let ordLabel = "\(idx + 1)ª"
@@ -556,7 +577,10 @@ public enum SayrArtisticFormRenderer {
                 palette: p,
                 ordLabel: ordLabel,
                 noteLabel: noteLabel,
-                isHot: isHot
+                isHot: isHot,
+                openState: openState,
+                colorblindActive: colorblindActive,
+                isLeftHanded: isLeftHanded
             )
         }
 
@@ -573,144 +597,252 @@ public enum SayrArtisticFormRenderer {
         palette p: SayrPalette,
         ordLabel: String,
         noteLabel: String,
-        isHot: Bool
+        isHot: Bool,
+        openState: SayrOpenStringScaleState? = nil,
+        colorblindActive: Bool = false,
+        isLeftHanded: Bool = false
     ) {
         let luth = p.luthier
-        let accent = isHot ? Color(hex: 0xFFF3C8) : luth.rosetteRing
+        let scaleActive = openState?.scaleActive ?? false
+        let isScaleIlluminated = scaleActive && (openState?.isHarmonicallyActive == true) && (openState?.inFocus == true)
+        let isScaleDimmed = scaleActive && !(openState?.isHarmonicallyActive == true)
+        let isOutOfFocus = scaleActive && (openState?.isHarmonicallyActive == true) && (openState?.inFocus == false)
+        let isIntiqalOnly = isScaleIlluminated && (openState?.inScale == false) && (openState?.isIntiqalTarget == true)
+
+        let gemColor: Color = (isScaleIlluminated && openState != nil)
+            ? openState!.accentColor(luth: luth, palette: p)
+            : luth.rosetteRing
+        let gemDark: Color = (isScaleIlluminated && openState != nil)
+            ? openState!.accentDarkColor(luth: luth, palette: p)
+            : luth.ebonyDark
+        let hasColoredCore = isScaleIlluminated && (openState?.isRoot == true || openState?.isMicro == true || openState?.isGhammaz == true)
+
+        let accent = isHot ? Color(hex: 0xFFF3C8) : (isScaleIlluminated ? gemColor : luth.rosetteRing)
         let collar = luth.pegCollar
         let eye = luth.inlayStripe
+        let nodeAlpha: Double = isScaleDimmed ? 0.42 : (isOutOfFocus ? 0.64 : max(0.72, openState?.clarityOpacity ?? 1.0))
 
-        // Contact shadow beneath sculpted tuning jewel
-        let shadowRect = CGRect(x: center.x - r * 1.08 + 1.5, y: center.y - r * 1.08 + 3.0, width: r * 2.16, height: r * 2.16)
-        ctx.fill(Path(ellipseIn: shadowRect), with: .radialGradient(Gradient(colors: [Color.black.opacity(0.42), Color.clear]), center: CGPoint(x: center.x + 1.5, y: center.y + 3.0), startRadius: r * 0.3, endRadius: r * 1.15))
+        ctx.drawLayer { layer in
+            layer.opacity = nodeAlpha
 
-        if isHot {
-            let glow = CGRect(x: center.x - r * 1.55, y: center.y - r * 1.55, width: r * 3.1, height: r * 3.1)
-            ctx.fill(Path(ellipseIn: glow), with: .radialGradient(Gradient(colors: [p.brass.opacity(0.42), p.brass.opacity(0.10), Color.clear]), center: center, startRadius: r * 0.4, endRadius: r * 1.55))
+            // Contact shadow beneath sculpted tuning jewel
+            let shadowRect = CGRect(x: center.x - r * 1.08 + 1.5, y: center.y - r * 1.08 + 3.0, width: r * 2.16, height: r * 2.16)
+            layer.fill(Path(ellipseIn: shadowRect), with: .radialGradient(Gradient(colors: [Color.black.opacity(0.42), Color.clear]), center: CGPoint(x: center.x + 1.5, y: center.y + 3.0), startRadius: r * 0.3, endRadius: r * 1.15))
+
+            // Harmonic scale aura behind illuminated open-string jewel
+            if isScaleIlluminated {
+                let auraScale: CGFloat = (openState?.isRoot == true) ? 1.72 : 1.56
+                let auraRect = CGRect(x: center.x - r * auraScale, y: center.y - r * auraScale, width: r * auraScale * 2, height: r * auraScale * 2)
+                layer.fill(
+                    Path(ellipseIn: auraRect),
+                    with: .radialGradient(
+                        Gradient(colors: [gemColor.opacity(openState?.isRoot == true ? 0.46 : 0.32), gemColor.opacity(0.10), Color.clear]),
+                        center: center,
+                        startRadius: r * 0.35,
+                        endRadius: r * auraScale
+                    )
+                )
+            }
+
+            if isHot {
+                let glow = CGRect(x: center.x - r * 1.55, y: center.y - r * 1.55, width: r * 3.1, height: r * 3.1)
+                layer.fill(Path(ellipseIn: glow), with: .radialGradient(Gradient(colors: [p.brass.opacity(0.44), p.brass.opacity(0.12), Color.clear]), center: center, startRadius: r * 0.4, endRadius: r * 1.55))
+            }
+
+            // Optional outer rings for harmonic roles on illuminated open strings
+            if isScaleIlluminated, let st = openState {
+                if st.isSympathetic {
+                    let sr = r * 1.32
+                    layer.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - sr, y: center.y - sr, width: sr * 2, height: sr * 2)),
+                        with: .color(p.brass.opacity(0.84)),
+                        style: StrokeStyle(lineWidth: 1.3, dash: [4, 3])
+                    )
+                }
+                if st.isPivot || st.isVoicingMatch {
+                    let pr = r * 1.28
+                    layer.stroke(
+                        Path(ellipseIn: CGRect(x: center.x - pr, y: center.y - pr, width: pr * 2, height: pr * 2)),
+                        with: .color(p.statusOk.opacity(0.95)),
+                        lineWidth: 2.0
+                    )
+                }
+                if st.isChordTone {
+                    let cr = r * 1.24
+                    var dia = Path()
+                    dia.move(to: CGPoint(x: center.x, y: center.y - cr))
+                    dia.addLine(to: CGPoint(x: center.x + cr, y: center.y))
+                    dia.addLine(to: CGPoint(x: center.x, y: center.y + cr))
+                    dia.addLine(to: CGPoint(x: center.x - cr, y: center.y))
+                    dia.closeSubpath()
+                    layer.stroke(dia, with: .color(p.accentBlue.opacity(0.92)), lineWidth: 1.5)
+                }
+            }
+
+            let outerGrad = Gradient(colors: [luth.ebonyLight, luth.ebony, luth.ebonyDark])
+            let coreGrad = hasColoredCore
+                ? Gradient(colors: [gemColor, gemDark, luth.ebonyDark])
+                : Gradient(colors: [luth.ebonyLight.opacity(0.92), luth.ebony, luth.ebonyDark, Color(hex: 0x050302)])
+            let bezelWidth: CGFloat = isScaleIlluminated ? (openState?.isRoot == true ? 2.1 : 1.75) : 1.2
+
+            func strokeBezel(_ path: Path, color: Color, lw: CGFloat) {
+                if isIntiqalOnly {
+                    layer.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: max(lw, 1.7), dash: [4, 3]))
+                } else {
+                    layer.stroke(path, with: .color(color), lineWidth: lw)
+                }
+            }
+
+            func fillCoreCircle(_ cr: CGFloat, strokeColor: Color, lw: CGFloat = 0.65) {
+                let rect = CGRect(x: center.x - cr, y: center.y - cr, width: cr * 2, height: cr * 2)
+                layer.fill(Path(ellipseIn: rect), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - cr * 0.30, y: center.y - cr * 0.32), startRadius: 0.8, endRadius: cr * 1.28))
+                layer.stroke(Path(ellipseIn: rect), with: .color(isScaleIlluminated ? gemColor.opacity(0.90) : strokeColor), lineWidth: isScaleIlluminated ? max(lw, 1.15) : lw)
+                // Top-left cabochon specular crescent
+                var specArc = Path()
+                specArc.addArc(center: center, radius: cr * 0.78, startAngle: .degrees(205), endAngle: .degrees(315), clockwise: false)
+                layer.stroke(specArc, with: .color(Color.white.opacity(isHot || isScaleIlluminated ? 0.38 : 0.20)), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
+            }
+
+            switch formId {
+            case "arabesque":
+                let st = starPath(center: center, points: 8, outerR: r * 1.14, innerR: r * 0.88)
+                layer.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(st, color: accent, lw: bezelWidth)
+                fillCoreCircle(r * 0.78, strokeColor: eye.opacity(0.45))
+
+            case "artdeco":
+                let d = r * 1.06
+                let c = d * 0.48
+                var oct = Path()
+                oct.move(to: CGPoint(x: center.x - c, y: center.y - d))
+                oct.addLine(to: CGPoint(x: center.x + c, y: center.y - d))
+                oct.addLine(to: CGPoint(x: center.x + d, y: center.y - c))
+                oct.addLine(to: CGPoint(x: center.x + d, y: center.y + c))
+                oct.addLine(to: CGPoint(x: center.x + c, y: center.y + d))
+                oct.addLine(to: CGPoint(x: center.x - c, y: center.y + d))
+                oct.addLine(to: CGPoint(x: center.x - d, y: center.y + c))
+                oct.addLine(to: CGPoint(x: center.x - d, y: center.y - c))
+                oct.closeSubpath()
+                layer.fill(oct, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(oct, color: accent, lw: bezelWidth)
+                fillCoreCircle(r * 0.76, strokeColor: collar.opacity(0.55))
+
+            case "ukiyoe":
+                let s = r * 1.92
+                let rect = CGRect(x: center.x - s * 0.5, y: center.y - s * 0.5, width: s, height: s)
+                layer.fill(Path(roundedRect: rect, cornerRadius: 6.5), with: .linearGradient(outerGrad, startPoint: rect.origin, endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
+                strokeBezel(Path(roundedRect: rect, cornerRadius: 6.5), color: isScaleIlluminated ? accent : Color(hex: 0xEAB949), lw: bezelWidth)
+                let inner = rect.insetBy(dx: s * 0.10, dy: s * 0.10)
+                layer.fill(Path(roundedRect: inner, cornerRadius: 4.5), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25), startRadius: 0.8, endRadius: r * 1.1))
+                layer.stroke(Path(roundedRect: inner, cornerRadius: 4.5), with: .color(isScaleIlluminated ? gemColor.opacity(0.75) : eye.opacity(0.35)), lineWidth: 0.75)
+
+            case "vanguarda":
+                var arc = Path()
+                arc.addArc(center: center, radius: r * 1.18, startAngle: .degrees(192), endAngle: .degrees(-36), clockwise: false)
+                layer.stroke(arc, with: .color(accent), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
+                fillCoreCircle(r * 0.98, strokeColor: accent, lw: bezelWidth)
+
+            case "safavid":
+                let st = starPath(center: center, points: 6, outerR: r * 1.18, innerR: r * 0.88)
+                layer.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(st, color: accent, lw: bezelWidth)
+                fillCoreCircle(r * 0.74, strokeColor: eye.opacity(0.58))
+
+            case "khatam":
+                let st = starPath(center: center, points: 8, outerR: r * 1.16, innerR: r * 0.86, rotation: .pi / 8.0)
+                layer.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(st, color: isScaleIlluminated ? accent : eye, lw: bezelWidth)
+                fillCoreCircle(r * 0.72, strokeColor: accent, lw: 0.85)
+
+            case "baroque", "egyptian":
+                let outer = Path(ellipseIn: CGRect(x: center.x - r * 1.12, y: center.y - r * 0.95, width: r * 2.24, height: r * 1.90))
+                layer.fill(outer, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(outer, color: accent, lw: max(bezelWidth, 1.35))
+                let inner = Path(ellipseIn: CGRect(x: center.x - r * 0.84, y: center.y - r * 0.72, width: r * 1.68, height: r * 1.44))
+                layer.fill(inner, with: .radialGradient(coreGrad, center: CGPoint(x: center.x - r * 0.25, y: center.y - r * 0.25), startRadius: 0.8, endRadius: r * 1.05))
+                layer.stroke(inner, with: .color(isScaleIlluminated ? gemColor.opacity(0.82) : (formId == "baroque" ? collar : eye.opacity(0.45))), lineWidth: 0.85)
+
+            case "zellij":
+                let sq = r * 1.72
+                let sqPath1 = Path(roundedRect: CGRect(x: center.x - sq * 0.5, y: center.y - sq * 0.5, width: sq, height: sq), cornerRadius: 1.6)
+                let sqPath2 = rotatedRectPath(center: center, size: sq, angle: .pi / 4.0)
+                layer.fill(sqPath1, with: .color(luth.ebony))
+                strokeBezel(sqPath1, color: accent, lw: bezelWidth)
+                layer.fill(sqPath2, with: .radialGradient(coreGrad, center: CGPoint(x: center.x - r * 0.22, y: center.y - r * 0.22), startRadius: 0.8, endRadius: r * 1.05))
+                layer.stroke(sqPath2, with: .color(isScaleIlluminated ? gemColor : eye), lineWidth: 0.95)
+
+            case "tezhip":
+                var tulip = Path()
+                tulip.move(to: CGPoint(x: center.x, y: center.y - r * 1.18))
+                tulip.addCurve(to: CGPoint(x: center.x, y: center.y + r * 1.12), control1: CGPoint(x: center.x + r * 0.95, y: center.y - r * 0.75), control2: CGPoint(x: center.x + r * 1.05, y: center.y + r * 0.55))
+                tulip.addCurve(to: CGPoint(x: center.x, y: center.y - r * 1.18), control1: CGPoint(x: center.x - r * 1.05, y: center.y + r * 0.55), control2: CGPoint(x: center.x - r * 0.95, y: center.y - r * 0.75))
+                layer.fill(tulip, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(tulip, color: accent, lw: bezelWidth)
+                fillCoreCircle(r * 0.72, strokeColor: collar, lw: 0.75)
+
+            case "kufic":
+                let s = r * 1.92
+                let outer = CGRect(x: center.x - s * 0.5, y: center.y - s * 0.5, width: s, height: s)
+                layer.fill(Path(roundedRect: outer, cornerRadius: 2.2), with: .linearGradient(outerGrad, startPoint: outer.origin, endPoint: CGPoint(x: outer.maxX, y: outer.maxY)))
+                strokeBezel(Path(roundedRect: outer, cornerRadius: 2.2), color: accent, lw: bezelWidth)
+                let inner = outer.insetBy(dx: r * 0.22, dy: r * 0.22)
+                layer.fill(Path(roundedRect: inner, cornerRadius: 1.2), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - r * 0.22, y: center.y - r * 0.22), startRadius: 0.8, endRadius: r * 1.05))
+                layer.stroke(Path(roundedRect: inner, cornerRadius: 1.2), with: .color(isScaleIlluminated ? gemColor.opacity(0.80) : eye.opacity(0.65)), lineWidth: 0.85)
+
+            case "bauhaus":
+                let ringR = r * 1.06
+                strokeBezel(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), color: accent.opacity(0.82), lw: bezelWidth)
+                fillCoreCircle(r * 0.88, strokeColor: eye, lw: 0.95)
+                let dotC = CGPoint(x: center.x - r * 0.82, y: center.y - r * 0.62)
+                layer.fill(Path(ellipseIn: CGRect(x: dotC.x - 2.3, y: dotC.y - 2.3, width: 4.6, height: 4.6)), with: .color(accent))
+
+            default:
+                let ringR = r * 1.06
+                layer.fill(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
+                strokeBezel(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), color: accent, lw: bezelWidth)
+                fillCoreCircle(r * 0.80, strokeColor: eye.opacity(0.50))
+            }
+
+            // Colorblind secondary geometric badge on top-right corner when scale is active
+            if colorblindActive && isScaleIlluminated, let st = openState, (st.isRoot || st.isGhammaz || st.isMicro) {
+                let badgeC = CGPoint(x: center.x + r * 0.84, y: center.y - r * 0.84)
+                let cbGlyph = SayrFretboardCanvasHelpers.degreeMarkerPath(
+                    center: badgeC,
+                    radius: 4.2,
+                    isRoot: st.isRoot,
+                    isGhammaz: st.isGhammaz,
+                    isMicro: st.isMicro,
+                    colorblindActive: true
+                )
+                layer.fill(cbGlyph, with: .color(gemColor))
+                layer.stroke(cbGlyph, with: .color(luth.ebonyDark), lineWidth: 1.0)
+            }
+
+            // Crisp high-contrast course ordinal (+ optional degree/cents badge) & note label inside jewel
+            let topText: String
+            if isScaleIlluminated, let badge = openState?.badgeText, !badge.isEmpty, badge != noteLabel {
+                topText = badge
+            } else {
+                topText = ordLabel
+            }
+            let topColor: Color = hasColoredCore ? Color(hex: 0x160C04) : (isScaleIlluminated ? gemColor : collar)
+            let noteColor: Color = hasColoredCore ? Color(hex: 0x120A04) : Color(hex: 0xFBF6EC)
+
+            func drawTextUnflipped(_ str: String, font: Font, color: Color, at pt: CGPoint) {
+                if isLeftHanded {
+                    layer.drawLayer { tLayer in
+                        tLayer.translateBy(x: pt.x, y: pt.y)
+                        tLayer.scaleBy(x: -1, y: 1)
+                        tLayer.draw(Text(str).font(font).foregroundStyle(color), at: .zero)
+                    }
+                } else {
+                    layer.draw(Text(str).font(font).foregroundStyle(color), at: pt)
+                }
+            }
+
+            drawTextUnflipped(topText, font: .system(size: 7.2, weight: .bold), color: topColor, at: CGPoint(x: center.x, y: center.y - r * 0.30))
+            drawTextUnflipped(noteLabel, font: .system(size: 10.6, weight: .heavy), color: noteColor, at: CGPoint(x: center.x, y: center.y + r * 0.28))
         }
-
-        let outerGrad = Gradient(colors: [luth.ebonyLight, luth.ebony, luth.ebonyDark])
-        let coreGrad = Gradient(colors: [luth.ebonyLight.opacity(0.92), luth.ebony, luth.ebonyDark, Color(hex: 0x050302)])
-
-        func fillCoreCircle(_ cr: CGFloat, strokeColor: Color, lw: CGFloat = 0.65) {
-            let rect = CGRect(x: center.x - cr, y: center.y - cr, width: cr * 2, height: cr * 2)
-            ctx.fill(Path(ellipseIn: rect), with: .radialGradient(coreGrad, center: CGPoint(x: center.x - cr * 0.30, y: center.y - cr * 0.32), startRadius: 0.8, endRadius: cr * 1.28))
-            ctx.stroke(Path(ellipseIn: rect), with: .color(strokeColor), lineWidth: lw)
-            // Top-left cabochon specular crescent
-            var specArc = Path()
-            specArc.addArc(center: center, radius: cr * 0.78, startAngle: .degrees(205), endAngle: .degrees(315), clockwise: false)
-            ctx.stroke(specArc, with: .color(Color.white.opacity(isHot ? 0.36 : 0.20)), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
-        }
-
-        switch formId {
-        case "arabesque":
-            let st = starPath(center: center, points: 8, outerR: r * 1.14, innerR: r * 0.88)
-            ctx.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(st, with: .color(accent), lineWidth: 1.1)
-            fillCoreCircle(r * 0.78, strokeColor: eye.opacity(0.45))
-
-        case "artdeco":
-            let d = r * 1.06
-            let c = d * 0.48
-            var oct = Path()
-            oct.move(to: CGPoint(x: center.x - c, y: center.y - d))
-            oct.addLine(to: CGPoint(x: center.x + c, y: center.y - d))
-            oct.addLine(to: CGPoint(x: center.x + d, y: center.y - c))
-            oct.addLine(to: CGPoint(x: center.x + d, y: center.y + c))
-            oct.addLine(to: CGPoint(x: center.x + c, y: center.y + d))
-            oct.addLine(to: CGPoint(x: center.x - c, y: center.y + d))
-            oct.addLine(to: CGPoint(x: center.x - d, y: center.y + c))
-            oct.addLine(to: CGPoint(x: center.x - d, y: center.y - c))
-            oct.closeSubpath()
-            ctx.fill(oct, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(oct, with: .color(accent), lineWidth: 1.25)
-            fillCoreCircle(r * 0.76, strokeColor: collar.opacity(0.55))
-
-        case "ukiyoe":
-            let s = r * 1.92
-            let rect = CGRect(x: center.x - s * 0.5, y: center.y - s * 0.5, width: s, height: s)
-            ctx.fill(Path(roundedRect: rect, cornerRadius: 6.5), with: .linearGradient(outerGrad, startPoint: rect.origin, endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
-            ctx.stroke(Path(roundedRect: rect, cornerRadius: 6.5), with: .color(Color(hex: 0xEAB949)), lineWidth: 1.25)
-            let inner = rect.insetBy(dx: s * 0.10, dy: s * 0.10)
-            ctx.fill(Path(roundedRect: inner, cornerRadius: 4.5), with: .color(luth.ebonyDark))
-            ctx.stroke(Path(roundedRect: inner, cornerRadius: 4.5), with: .color(eye.opacity(0.35)), lineWidth: 0.55)
-
-        case "vanguarda":
-            var arc = Path()
-            arc.addArc(center: center, radius: r * 1.18, startAngle: .degrees(192), endAngle: .degrees(-36), clockwise: false)
-            ctx.stroke(arc, with: .color(accent), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
-            fillCoreCircle(r * 0.98, strokeColor: accent, lw: 1.2)
-
-        case "safavid":
-            let st = starPath(center: center, points: 6, outerR: r * 1.18, innerR: r * 0.88)
-            ctx.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(st, with: .color(accent), lineWidth: 1.2)
-            fillCoreCircle(r * 0.74, strokeColor: eye.opacity(0.58))
-
-        case "khatam":
-            let st = starPath(center: center, points: 8, outerR: r * 1.16, innerR: r * 0.86, rotation: .pi / 8.0)
-            ctx.fill(st, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(st, with: .color(eye), lineWidth: 1.15)
-            fillCoreCircle(r * 0.72, strokeColor: accent, lw: 0.75)
-
-        case "baroque", "egyptian":
-            let outer = Path(ellipseIn: CGRect(x: center.x - r * 1.12, y: center.y - r * 0.95, width: r * 2.24, height: r * 1.90))
-            ctx.fill(outer, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(outer, with: .color(accent), lineWidth: 1.35)
-            let inner = Path(ellipseIn: CGRect(x: center.x - r * 0.84, y: center.y - r * 0.72, width: r * 1.68, height: r * 1.44))
-            ctx.fill(inner, with: .color(luth.ebonyDark))
-            ctx.stroke(inner, with: .color(formId == "baroque" ? collar : eye.opacity(0.45)), lineWidth: 0.75)
-
-        case "zellij":
-            let sq = r * 1.72
-            let sqPath1 = Path(roundedRect: CGRect(x: center.x - sq * 0.5, y: center.y - sq * 0.5, width: sq, height: sq), cornerRadius: 1.6)
-            let sqPath2 = rotatedRectPath(center: center, size: sq, angle: .pi / 4.0)
-            ctx.fill(sqPath1, with: .color(luth.ebony))
-            ctx.stroke(sqPath1, with: .color(accent), lineWidth: 1.15)
-            ctx.fill(sqPath2, with: .color(luth.ebonyDark))
-            ctx.stroke(sqPath2, with: .color(eye), lineWidth: 0.95)
-
-        case "tezhip":
-            var tulip = Path()
-            tulip.move(to: CGPoint(x: center.x, y: center.y - r * 1.18))
-            tulip.addCurve(to: CGPoint(x: center.x, y: center.y + r * 1.12), control1: CGPoint(x: center.x + r * 0.95, y: center.y - r * 0.75), control2: CGPoint(x: center.x + r * 1.05, y: center.y + r * 0.55))
-            tulip.addCurve(to: CGPoint(x: center.x, y: center.y - r * 1.18), control1: CGPoint(x: center.x - r * 1.05, y: center.y + r * 0.55), control2: CGPoint(x: center.x - r * 0.95, y: center.y - r * 0.75))
-            ctx.fill(tulip, with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(tulip, with: .color(accent), lineWidth: 1.2)
-            fillCoreCircle(r * 0.72, strokeColor: collar, lw: 0.75)
-
-        case "kufic":
-            let s = r * 1.92
-            let outer = CGRect(x: center.x - s * 0.5, y: center.y - s * 0.5, width: s, height: s)
-            ctx.fill(Path(roundedRect: outer, cornerRadius: 2.2), with: .linearGradient(outerGrad, startPoint: outer.origin, endPoint: CGPoint(x: outer.maxX, y: outer.maxY)))
-            ctx.stroke(Path(roundedRect: outer, cornerRadius: 2.2), with: .color(accent), lineWidth: 1.25)
-            let inner = outer.insetBy(dx: r * 0.22, dy: r * 0.22)
-            ctx.fill(Path(roundedRect: inner, cornerRadius: 1.2), with: .color(luth.ebonyDark))
-            ctx.stroke(Path(roundedRect: inner, cornerRadius: 1.2), with: .color(eye.opacity(0.65)), lineWidth: 0.75)
-
-        case "bauhaus":
-            let ringR = r * 1.06
-            ctx.stroke(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(accent.opacity(0.75)), lineWidth: 1.1)
-            fillCoreCircle(r * 0.88, strokeColor: eye, lw: 0.95)
-            let dotC = CGPoint(x: center.x - r * 0.82, y: center.y - r * 0.62)
-            ctx.fill(Path(ellipseIn: CGRect(x: dotC.x - 2.3, y: dotC.y - 2.3, width: 4.6, height: 4.6)), with: .color(accent))
-
-        default:
-            let ringR = r * 1.06
-            ctx.fill(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .linearGradient(outerGrad, startPoint: CGPoint(x: center.x - r, y: center.y - r), endPoint: CGPoint(x: center.x + r, y: center.y + r)))
-            ctx.stroke(Path(ellipseIn: CGRect(x: center.x - ringR, y: center.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(accent), lineWidth: 1.2)
-            fillCoreCircle(r * 0.80, strokeColor: eye.opacity(0.50))
-        }
-
-        // Crisp high-contrast course ordinal + note label inside jewel
-        ctx.draw(
-            Text(ordLabel).font(.system(size: 7.2, weight: .bold)).foregroundStyle(collar),
-            at: CGPoint(x: center.x, y: center.y - r * 0.30)
-        )
-        ctx.draw(
-            Text(noteLabel).font(.system(size: 10.6, weight: .heavy)).foregroundStyle(Color(hex: 0xFBF6EC)),
-            at: CGPoint(x: center.x, y: center.y + r * 0.28)
-        )
     }
 
     // MARK: - 4. Abstract Dream-Matter Sculptural Soundboards (All 16 Elevated Forms)

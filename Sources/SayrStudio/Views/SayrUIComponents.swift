@@ -672,4 +672,222 @@ public enum SayrFretboardCanvasHelpers {
             )
         }
     }
+
+    /// Sculpted open-string nut-saddle jewel seated directly on the nut (`x = vNutX`).
+    /// Eliminates duplicate pitch labels beside the headstock by pairing illuminated headstock
+    /// tuning jewels with a refined hollow "O" resonance stone and harmonic tail at the nut.
+    public static func drawOpenStringNutJewel(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        state: SayrOpenStringScaleState,
+        colorblindActive: Bool,
+        luth: LuthierColors,
+        palette p: SayrPalette,
+        scale: CGFloat = 1.0,
+        rippleProgress: CGFloat? = nil
+    ) {
+        guard state.scaleActive else { return }
+
+        if !state.inFocus {
+            if state.inScale {
+                drawGhostDot(
+                    ctx: &ctx,
+                    center: center,
+                    isRoot: state.isRoot,
+                    isGhammaz: state.isGhammaz,
+                    isMicro: state.isMicro,
+                    luth: luth,
+                    scale: scale * 0.86
+                )
+            }
+            return
+        }
+
+        if !state.inScale && state.isIntiqalTarget {
+            let r: CGFloat = 5.8 * scale
+            let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+            ctx.fill(Path(ellipseIn: rect), with: .color(luth.ebonyDark.opacity(0.82)))
+            ctx.stroke(
+                Path(ellipseIn: rect),
+                with: .color(p.accentBlue.opacity(0.92)),
+                style: StrokeStyle(lineWidth: 1.7 * scale, dash: [3.2, 2.2])
+            )
+            return
+        }
+
+        guard state.inScale else { return }
+
+        let gemColor = state.accentColor(luth: luth, palette: p)
+        let alpha = max(0.32, min(1.0, state.clarityOpacity))
+
+        ctx.drawLayer { layer in
+            layer.opacity = alpha
+
+            // Rightward luminous resonance tail projecting from the nut into the open string
+            let tailLen: CGFloat = (state.isRoot ? 26.0 : 20.0) * scale
+            let tailHalfH: CGFloat = (state.isRoot ? 2.4 : 1.8) * scale
+            let tailRect = CGRect(x: center.x + 2.0 * scale, y: center.y - tailHalfH, width: tailLen, height: tailHalfH * 2)
+            layer.fill(
+                Path(roundedRect: tailRect, cornerRadius: tailHalfH),
+                with: .linearGradient(
+                    Gradient(colors: [gemColor.opacity(0.62), gemColor.opacity(0.18), Color.clear]),
+                    startPoint: CGPoint(x: tailRect.minX, y: center.y),
+                    endPoint: CGPoint(x: tailRect.maxX, y: center.y)
+                )
+            )
+
+            // Expanding pluck ripple ring
+            if let prog = rippleProgress, prog >= 0, prog < 1 {
+                let rr = (6.8 + prog * 15.0) * scale
+                let rRect = CGRect(x: center.x - rr, y: center.y - rr, width: rr * 2, height: rr * 2)
+                layer.stroke(
+                    Path(ellipseIn: rRect),
+                    with: .color(gemColor.opacity(Double(1.0 - prog) * 0.72)),
+                    lineWidth: max(0.8, (2.2 - prog * 1.4) * scale)
+                )
+            }
+
+            // Soft harmonic halo at the nut saddle
+            let haloR: CGFloat = (state.isRoot ? 11.5 : 9.5) * scale
+            layer.fill(
+                Path(ellipseIn: CGRect(x: center.x - haloR, y: center.y - haloR, width: haloR * 2, height: haloR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [gemColor.opacity(state.isRoot ? 0.42 : 0.28), Color.clear]),
+                    center: center,
+                    startRadius: 2.0,
+                    endRadius: haloR
+                )
+            )
+
+            // Optional harmonic role outer indicators
+            if state.isSympathetic {
+                let sr: CGFloat = 9.2 * scale
+                layer.stroke(
+                    Path(ellipseIn: CGRect(x: center.x - sr, y: center.y - sr, width: sr * 2, height: sr * 2)),
+                    with: .color(p.brass.opacity(0.85)),
+                    style: StrokeStyle(lineWidth: 1.2 * scale, dash: [3, 2.5])
+                )
+            }
+            if state.isPivot || state.isVoicingMatch {
+                let pr: CGFloat = 8.8 * scale
+                layer.stroke(
+                    Path(ellipseIn: CGRect(x: center.x - pr, y: center.y - pr, width: pr * 2, height: pr * 2)),
+                    with: .color(p.statusOk.opacity(0.95)),
+                    lineWidth: 1.8 * scale
+                )
+            }
+            if state.isChordTone {
+                let cr: CGFloat = 8.4 * scale
+                var dia = Path()
+                dia.move(to: CGPoint(x: center.x, y: center.y - cr))
+                dia.addLine(to: CGPoint(x: center.x + cr, y: center.y))
+                dia.addLine(to: CGPoint(x: center.x, y: center.y + cr))
+                dia.addLine(to: CGPoint(x: center.x - cr, y: center.y))
+                dia.closeSubpath()
+                layer.stroke(dia, with: .color(p.accentBlue.opacity(0.94)), lineWidth: 1.4 * scale)
+            }
+
+            // Sculpted hollow nut-saddle bezel ("O" open-string motif elevated to atelier jewelry)
+            let outerR: CGFloat = (state.isRoot ? 6.6 : (state.isMicro ? 6.4 : (state.isGhammaz ? 6.1 : 5.5))) * scale
+            let outerPath: Path
+            if colorblindActive {
+                outerPath = degreeMarkerPath(
+                    center: center,
+                    radius: outerR,
+                    isRoot: state.isRoot,
+                    isGhammaz: state.isGhammaz,
+                    isMicro: state.isMicro,
+                    colorblindActive: true
+                )
+            } else if state.isRoot {
+                outerPath = octagonPath(center: center, radius: outerR)
+            } else if state.isMicro {
+                outerPath = octagramPath(center: center, outerR: outerR * 1.08, innerR: outerR * 0.72)
+            } else {
+                outerPath = Path(ellipseIn: CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2))
+            }
+
+            layer.fill(outerPath, with: .color(gemColor.opacity(0.96)))
+            layer.stroke(
+                outerPath,
+                with: .color(state.isRoot || state.isGhammaz ? luth.rosetteRing : Color.white.opacity(0.65)),
+                lineWidth: 1.0 * scale
+            )
+
+            // Hollow dark ebony core so it reads unmistakably as an open string ("O") without text clutter
+            let holeR: CGFloat = outerR * 0.44
+            let holeRect = CGRect(x: center.x - holeR, y: center.y - holeR, width: holeR * 2, height: holeR * 2)
+            layer.fill(Path(ellipseIn: holeRect), with: .color(luth.ebonyDark.opacity(0.96)))
+            layer.stroke(Path(ellipseIn: holeRect), with: .color(Color.white.opacity(0.32)), lineWidth: 0.65 * scale)
+        }
+    }
+}
+
+/// Unified harmonic state for an open string across Oud Visualizer, Sayr FretLab, and Sayr BassLab.
+/// Drives synchronized illumination between the headstock tuning jewel, headstock string filament,
+/// and the sculpted hollow nut-saddle jewel.
+public struct SayrOpenStringScaleState {
+    public let scaleActive: Bool
+    public let inScale: Bool
+    public let inFocus: Bool
+    public let isRoot: Bool
+    public let isGhammaz: Bool
+    public let isMicro: Bool
+    public let isIntiqalTarget: Bool
+    public let isPivot: Bool
+    public let isChordTone: Bool
+    public let isSympathetic: Bool
+    public let isVoicingMatch: Bool
+    public let badgeText: String?
+    public let clarityOpacity: Double
+
+    public init(
+        scaleActive: Bool,
+        inScale: Bool = false,
+        inFocus: Bool = true,
+        isRoot: Bool = false,
+        isGhammaz: Bool = false,
+        isMicro: Bool = false,
+        isIntiqalTarget: Bool = false,
+        isPivot: Bool = false,
+        isChordTone: Bool = false,
+        isSympathetic: Bool = false,
+        isVoicingMatch: Bool = false,
+        badgeText: String? = nil,
+        clarityOpacity: Double = 1.0
+    ) {
+        self.scaleActive = scaleActive
+        self.inScale = inScale
+        self.inFocus = inFocus
+        self.isRoot = isRoot
+        self.isGhammaz = isGhammaz
+        self.isMicro = isMicro
+        self.isIntiqalTarget = isIntiqalTarget
+        self.isPivot = isPivot
+        self.isChordTone = isChordTone
+        self.isSympathetic = isSympathetic
+        self.isVoicingMatch = isVoicingMatch
+        self.badgeText = badgeText
+        self.clarityOpacity = clarityOpacity
+    }
+
+    public var isHarmonicallyActive: Bool {
+        scaleActive && (inScale || isIntiqalTarget)
+    }
+
+    public func accentColor(luth: LuthierColors, palette p: SayrPalette) -> Color {
+        if isRoot { return luth.rootGem }
+        if isMicro { return luth.microGem }
+        if isGhammaz { return luth.ghammazGem }
+        if !inScale && isIntiqalTarget { return p.accentBlue }
+        return luth.sadaf
+    }
+
+    public func accentDarkColor(luth: LuthierColors, palette p: SayrPalette) -> Color {
+        if isRoot { return luth.rootGemDark }
+        if isMicro { return luth.microGemDark }
+        if isGhammaz { return luth.ghammazGemDark }
+        if !inScale && isIntiqalTarget { return p.accentBlue.opacity(0.65) }
+        return luth.ebonyDark
+    }
 }

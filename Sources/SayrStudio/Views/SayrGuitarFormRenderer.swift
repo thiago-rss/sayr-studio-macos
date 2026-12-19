@@ -116,7 +116,10 @@ public enum SayrGuitarFormRenderer {
         stringNutYs: [CGFloat],
         stringLabels: [String],
         activeIndex: Int,
-        nodeRadius: CGFloat = 14.5
+        nodeRadius: CGFloat = 14.5,
+        openStringStates: [SayrOpenStringScaleState] = [],
+        colorblindActive: Bool = false,
+        isLeftHanded: Bool = false
     ) -> [SculpturalCourseNode] {
         let opt = SayrArtisticFormCatalog.option(for: formId)
         let luth = p.luthier
@@ -335,6 +338,7 @@ public enum SayrGuitarFormRenderer {
             let isBass = idx >= max(1, courses - 3)
             let sColor = isBass ? luth.bassString : luth.trebleString
             let isHot = idx == activeIndex
+            let openState = idx < openStringStates.count ? openStringStates[idx] : nil
             let startP = stringNutYs[idx]
             let endP = tuner.anchorPoint.y
 
@@ -349,15 +353,31 @@ public enum SayrGuitarFormRenderer {
                 let c2Ax = head.openAxis + head.awayDir * (tuner.u * 0.72)
                 strPath.addCurve(to: tuner.anchorPoint, control1: CGPoint(x: c1Ax, y: startP), control2: CGPoint(x: c2Ax, y: endP))
             }
-            ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.86)), lineWidth: isBass ? 1.45 : 1.0)
+            if let st = openState, st.scaleActive {
+                if st.isHarmonicallyActive && st.inFocus {
+                    let gemCol = st.accentColor(luth: luth, palette: p)
+                    ctx.stroke(strPath, with: .color(gemCol.opacity(0.28 * st.clarityOpacity)), lineWidth: isBass ? 4.4 : 3.4)
+                    ctx.stroke(strPath, with: .color(isHot ? accent : gemCol.opacity(0.92 * st.clarityOpacity)), lineWidth: isBass ? 1.65 : 1.2)
+                } else if st.inScale && !st.inFocus {
+                    ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.55)), lineWidth: isBass ? 1.35 : 0.95)
+                } else {
+                    ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.30)), lineWidth: isBass ? 1.25 : 0.85)
+                }
+            } else {
+                ctx.stroke(strPath, with: .color(isHot ? accent : sColor.opacity(0.86)), lineWidth: isBass ? 1.45 : 1.0)
+            }
 
+            let spindleAlpha: Double = (openState?.scaleActive == true && openState?.isHarmonicallyActive == false) ? 0.36 : 0.80
             var conn = Path()
             conn.move(to: tuner.anchorPoint); conn.addLine(to: tuner.nodeCenter)
-            ctx.stroke(conn, with: .color(collar.opacity(0.78)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            ctx.stroke(conn, with: .color(collar.opacity(spindleAlpha)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
             let capR: CGFloat = 2.8
             let capRect = CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)
             ctx.fill(Path(ellipseIn: capRect), with: .color(luth.ebonyDark))
-            ctx.stroke(Path(ellipseIn: capRect), with: .color(isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2)), lineWidth: 1.2)
+            let capStroke = (openState?.isHarmonicallyActive == true && openState?.inFocus == true)
+                ? openState!.accentColor(luth: luth, palette: p)
+                : (isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2))
+            ctx.stroke(Path(ellipseIn: capRect), with: .color(capStroke.opacity(spindleAlpha + 0.18)), lineWidth: 1.2)
 
             let ordLabel = "\(idx + 1)ª"
             let noteLabel = idx < stringLabels.count ? stringLabels[idx] : ""
@@ -369,7 +389,10 @@ public enum SayrGuitarFormRenderer {
                 palette: p,
                 ordLabel: ordLabel,
                 noteLabel: noteLabel,
-                isHot: isHot
+                isHot: isHot,
+                openState: openState,
+                colorblindActive: colorblindActive,
+                isLeftHanded: isLeftHanded
             )
         }
 

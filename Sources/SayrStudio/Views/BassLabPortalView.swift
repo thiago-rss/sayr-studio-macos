@@ -801,12 +801,12 @@ public struct BassLabPortalView: View {
     }
 
     func vSemiCenterX(_ semi: Int) -> CGFloat {
-        if semi <= 0 { return vNutX - 18 }
+        if semi <= 0 { return vNutX }
         return (vSemiX(Double(semi - 1)) + vSemiX(Double(semi))) * 0.5
     }
 
     func vQuarterToneX(_ qOffset: Int) -> CGFloat {
-        if qOffset <= 0 { return vNutX - 18 }
+        if qOffset <= 0 { return vNutX }
         if ui.instrument.isFretless {
             return vSemiX(Double(qOffset) * 0.5)
         }

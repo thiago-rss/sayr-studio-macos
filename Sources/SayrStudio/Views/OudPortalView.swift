@@ -469,7 +469,7 @@ struct OudPortalView: View {
     }
 
     private func vXForQuarterStep(_ q: Double) -> CGFloat {
-        if q <= 0 { return vNutX - 32.0 }
+        if q <= 0 { return vNutX }
         let clamped = min(Double(maxQuarterSteps), q)
         // Exact 1:1 Web App-Oud-Visualizer logarithmic string division along 16 quarter-tones (S1–S8)
         let ratio = (1.0 - pow(2.0, -clamped / 24.0)) / (1.0 - pow(2.0, -Double(maxQuarterSteps) / 24.0))
@@ -978,6 +978,7 @@ struct OudPortalView: View {
             centerPerp: vCenterY,
             nutHalfW: nutHH
         )
+        let openStates = buildOpenStringScaleStates(entity: entity, tuning: tuning)
         _ = SayrArtisticFormRenderer.drawArtisticPegbox(
             ctx: &ctx,
             formId: formId,
@@ -987,7 +988,10 @@ struct OudPortalView: View {
             stringLabels: stringLabels,
             isDoubleCourse: true,
             activeIndex: recentVib > 0.15 ? state.oudLastPluckedCourse : -1,
-            nodeRadius: vNodeRadius
+            nodeRadius: vNodeRadius,
+            openStringStates: openStates,
+            colorblindActive: state.colorblindMode.isEnabled,
+            isLeftHanded: state.leftHandedMode
         )
 
         // 3. Detailed Tapered Liquid-Obsidian Silk Fingerboard (1120 × 430 proportions)
@@ -1150,7 +1154,7 @@ struct OudPortalView: View {
         // 1. Active Position Dashed Highlight Window on Fingerboard (1:1 Web App-Oud-Visualizer)
         if isPositionFocused {
             let range = state.oudPositionMode.rangeQ(boxAnchorQ: state.oudBoxAnchorQ)
-            let boxX0 = (range.lowerBound == 0) ? (vNutX - 34.0) : (vXForQuarterStep(Double(range.lowerBound)) - 22.0)
+            let boxX0 = (range.lowerBound == 0) ? (vNutX - 14.0) : (vXForQuarterStep(Double(range.lowerBound)) - 22.0)
             let boxX1 = vXForQuarterStep(Double(range.upperBound)) + 22.0
             let hhLeft = vHalfHeightAt(x: max(vNutX, boxX0))
             let hhRight = vHalfHeightAt(x: min(vNeckEndX, boxX1))
@@ -1289,7 +1293,7 @@ struct OudPortalView: View {
             text: "SOLTA (0)",
             font: .system(size: 9.5, weight: .bold, design: .monospaced),
             color: p.ink.opacity(0.85),
-            at: CGPoint(x: vNutX - 32.0, y: 392.0)
+            at: CGPoint(x: vNutX, y: 392.0)
         )
 
         // 5. ▲ Polegar (Xq) Thumb Anchor Pill
@@ -1410,6 +1414,81 @@ struct OudPortalView: View {
         }
     }
 
+    private func buildOpenStringScaleStates(
+        entity: ActiveEntitySnapshot,
+        tuning: InstrumentTuning
+    ) -> [SayrOpenStringScaleState] {
+        guard entity.mode != .free, state.oudClarityMode != .free else { return [] }
+        let courses = tuning.openQuarterTones.count
+        let scaleSteps = Set(entity.steps24)
+        let targetSteps = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
+        let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
+        let posRange = state.oudPositionMode.rangeQ(boxAnchorQ: state.oudBoxAnchorQ)
+
+        var firstOctaveBaseQ: Int? = nil
+        if state.oudClarityMode == .firstOctave {
+            for c in (0..<courses).reversed() {
+                let openQ = tuning.openQuarterTones[c]
+                for q in 0...8 {
+                    let absQ = openQ + q
+                    let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+                    if relQ == entity.activeRootOffsetQ {
+                        if firstOctaveBaseQ == nil || absQ < firstOctaveBaseQ! {
+                            firstOctaveBaseQ = absQ
+                        }
+                    }
+                }
+            }
+        }
+
+        return (0..<courses).map { c in
+            let absQ = tuning.openQuarterTones[c]
+            let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+            let inCurrent = scaleSteps.contains(relQ)
+            let inTarget = targetSteps.contains(relQ)
+            let isRoot = (relQ == entity.activeRootOffsetQ)
+            let isGhammaz = (relQ == ghammazRel && !isRoot)
+            let isMicro = (relQ % 2 != 0)
+            let pcQ = ((absQ % 24) + 24) % 24
+
+            let inFocus: Bool
+            switch state.oudClarityMode {
+            case .free: inFocus = false
+            case .position: inFocus = posRange.contains(0)
+            case .firstOctave:
+                if let base = firstOctaveBaseQ {
+                    inFocus = (absQ >= base && absQ <= base + 24)
+                } else {
+                    inFocus = true
+                }
+            case .fullNeck: inFocus = true
+            }
+
+            let isPivot = state.showIntiqalOverlay && entity.mode == .maqam && inCurrent && inTarget
+            let isSympathetic = (state.oudLastPluckedPitchClassQ == pcQ)
+            let isChordTone = inCurrent && (state.highlightedChordSteps.contains(relQ) || entity.mode == .chord || entity.mode == .cadence)
+            let badge: String? = (inCurrent && state.neckLabelMode != .notes)
+                ? formattedMarkerLabel(absQ: absQ, relQ: relQ, entity: entity)
+                : nil
+
+            return SayrOpenStringScaleState(
+                scaleActive: true,
+                inScale: inCurrent,
+                inFocus: inFocus,
+                isRoot: isRoot,
+                isGhammaz: isGhammaz,
+                isMicro: isMicro,
+                isIntiqalTarget: inTarget,
+                isPivot: isPivot,
+                isChordTone: isChordTone,
+                isSympathetic: isSympathetic,
+                isVoicingMatch: false,
+                badgeText: badge,
+                clarityOpacity: 1.0
+            )
+        }
+    }
+
     private func drawVirtualInlays(
         ctx: inout GraphicsContext,
         now: TimeInterval,
@@ -1420,6 +1499,7 @@ struct OudPortalView: View {
     ) {
         guard entity.mode != .free, state.oudClarityMode != .free else { return }
         let courses = tuning.openQuarterTones.count
+        let openStates = buildOpenStringScaleStates(entity: entity, tuning: tuning)
         let scaleSteps = Set(entity.steps24)
         let targetSteps = (state.showIntiqalOverlay && entity.mode == .maqam) ? Set(state.intiqalTargetMaqam.steps24) : Set<Int>()
         let ghammazRel = entity.steps24.contains(entity.ghammazQ) ? entity.ghammazQ : (entity.steps24.contains(14) ? 14 : (entity.steps24.contains(10) ? 10 : -1))
@@ -1447,6 +1527,28 @@ struct OudPortalView: View {
             let unisonStepQ: Int? = (c > 0) ? (tuning.openQuarterTones[c - 1] - openQ) : nil
 
             for q in 0...maxQuarterSteps {
+                if q == 0 {
+                    if c < openStates.count {
+                        let yOpen = vStringY(courseIdx: c, totalCourses: courses, atX: vNutX)
+                        var openRipple: CGFloat? = nil
+                        if let vib = state.oudVibrations.first(where: { $0.stringIndex == c && $0.stepIndex == 0 }) {
+                            let dt = now - vib.startedAt
+                            if dt >= 0 && dt < 0.85 { openRipple = CGFloat(dt / 0.85) }
+                        }
+                        SayrFretboardCanvasHelpers.drawOpenStringNutJewel(
+                            ctx: &ctx,
+                            center: CGPoint(x: vNutX, y: yOpen),
+                            state: openStates[c],
+                            colorblindActive: state.colorblindMode.isEnabled,
+                            luth: luth,
+                            palette: p,
+                            scale: 1.0,
+                            rippleProgress: openRipple
+                        )
+                    }
+                    continue
+                }
+
                 let absQ = openQ + q
                 let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
                 let inCurrent = scaleSteps.contains(relQ)

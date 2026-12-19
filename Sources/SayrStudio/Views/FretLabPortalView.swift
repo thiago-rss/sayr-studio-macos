@@ -493,7 +493,7 @@ struct FretLabPortalView: View {
     }
 
     func vFretCenterX(_ fret: Int) -> CGFloat {
-        if fret <= 0 { return vNutX - 18 }
+        if fret <= 0 { return vNutX }
         return (vFretX(fret - 1) + vFretX(fret)) * 0.5
     }
 

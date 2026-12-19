@@ -114,6 +114,9 @@ public enum SayrBassFormRenderer {
         stringNutYs: [CGFloat],
         palette p: SayrPalette,
         activeIndex: Int,
+        openStringStates: [SayrOpenStringScaleState] = [],
+        colorblindActive: Bool = false,
+        isLeftHanded: Bool = false,
         drawLabel: (inout GraphicsContext, String, Font, Color, CGPoint) -> Void
     ) {
         let opt = SayrArtisticFormCatalog.option(for: formId)
@@ -328,6 +331,7 @@ public enum SayrBassFormRenderer {
             let yNut = stringNutYs[i]
             let peg = pegs[i]
             let isHot = (i == activeIndex)
+            let openState = i < openStringStates.count ? openStringStates[i] : nil
             let anchorPt = CGPoint(x: peg.x + nodeR * 0.72, y: yNut + (peg.y - yNut) * 0.84)
 
             var strPath = Path()
@@ -335,15 +339,33 @@ public enum SayrBassFormRenderer {
             strPath.addLine(to: CGPoint(x: openAxis, y: yNut))
             let midX = (openAxis + anchorPt.x) * 0.5
             strPath.addCurve(to: anchorPt, control1: CGPoint(x: midX, y: yNut), control2: CGPoint(x: midX, y: anchorPt.y))
-            ctx.stroke(strPath, with: .color(isHot ? accent : luth.bassString.opacity(0.84)), lineWidth: max(1.3, CGFloat(strings[i].gauge) * 0.68))
+
+            let baseLW = max(1.3, CGFloat(strings[i].gauge) * 0.68)
+            if let st = openState, st.scaleActive {
+                if st.isHarmonicallyActive && st.inFocus {
+                    let gemCol = st.accentColor(luth: luth, palette: p)
+                    ctx.stroke(strPath, with: .color(gemCol.opacity(0.28 * st.clarityOpacity)), lineWidth: baseLW + 2.8)
+                    ctx.stroke(strPath, with: .color(isHot ? accent : gemCol.opacity(0.92 * st.clarityOpacity)), lineWidth: baseLW + 0.35)
+                } else if st.inScale && !st.inFocus {
+                    ctx.stroke(strPath, with: .color(isHot ? accent : luth.bassString.opacity(0.52)), lineWidth: baseLW)
+                } else {
+                    ctx.stroke(strPath, with: .color(isHot ? accent : luth.bassString.opacity(0.28)), lineWidth: max(1.0, baseLW * 0.85))
+                }
+            } else {
+                ctx.stroke(strPath, with: .color(isHot ? accent : luth.bassString.opacity(0.84)), lineWidth: baseLW)
+            }
 
             // Metal spindle + capstan
+            let spindleAlpha: Double = (openState?.scaleActive == true && openState?.isHarmonicallyActive == false) ? 0.36 : 0.80
             var conn = Path()
             conn.move(to: anchorPt); conn.addLine(to: peg)
-            ctx.stroke(conn, with: .color(collar.opacity(0.80)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            ctx.stroke(conn, with: .color(collar.opacity(spindleAlpha)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
             let capR: CGFloat = 3.0
             ctx.fill(Path(ellipseIn: CGRect(x: anchorPt.x - capR, y: anchorPt.y - capR, width: capR * 2, height: capR * 2)), with: .color(luth.ebonyDark))
-            ctx.stroke(Path(ellipseIn: CGRect(x: anchorPt.x - capR, y: anchorPt.y - capR, width: capR * 2, height: capR * 2)), with: .color(Color(hex: 0xD89C46)), lineWidth: 1.2)
+            let capStroke = (openState?.isHarmonicallyActive == true && openState?.inFocus == true)
+                ? openState!.accentColor(luth: luth, palette: p)
+                : Color(hex: 0xD89C46)
+            ctx.stroke(Path(ellipseIn: CGRect(x: anchorPt.x - capR, y: anchorPt.y - capR, width: capR * 2, height: capR * 2)), with: .color(capStroke.opacity(spindleAlpha + 0.18)), lineWidth: 1.2)
 
             // Exact 16-theme sculpted tuning jewel from SayrArtisticFormRenderer
             SayrArtisticFormRenderer.drawArtisticTuningNode(
@@ -354,7 +376,10 @@ public enum SayrBassFormRenderer {
                 palette: p,
                 ordLabel: "\(i + 1)ª",
                 noteLabel: strings[i].label,
-                isHot: isHot
+                isHot: isHot,
+                openState: openState,
+                colorblindActive: colorblindActive,
+                isLeftHanded: isLeftHanded
             )
         }
     }
