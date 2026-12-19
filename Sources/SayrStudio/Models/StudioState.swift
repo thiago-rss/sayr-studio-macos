@@ -185,104 +185,6 @@ public enum IqaDrumMixMode: String, CaseIterable, Identifiable, Codable, Sendabl
     }
 }
 
-public enum PercussionKitCategory: String, CaseIterable, Identifiable, Codable, Sendable {
-    case arabicLevant
-    case persianOttomanIndia
-    case brazilianAfroLatin
-    case drumLab
-
-    public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .arabicLevant: return "Árabe & Levante"
-        case .persianOttomanIndia: return "Pérsia, Turquia & Índia"
-        case .brazilianAfroLatin: return "Brasil & Afro-Latino"
-        case .drumLab: return "Bateria DrumLab"
-        }
-    }
-}
-
-public enum PercussionKitProfile: String, CaseIterable, Identifiable, Codable, Sendable {
-    case egyptianDarbuka
-    case turkishDarbuka
-    case clayDoholla
-    case classicRiqq
-    case sufiBendirDaf
-    case persianTombak
-    case tablaBaya
-    case mridangam
-    case cajonPalmas
-    case pandeiroZabumba
-    case atabaqueAgogo
-    case congaClave
-    case drumLabAcoustic
-    case drumLabJazzBrush
-    case drumLabFunkDry
-    case drumLabElectronic
-
-    public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .egyptianDarbuka: return "Darbuka Egípcia (Alumínio)"
-        case .turkishDarbuka: return "Darbuka Turca (Cobre Seco)"
-        case .clayDoholla: return "Doholla de Barro (Grave)"
-        case .classicRiqq: return "Riq Clássico (Platinelas)"
-        case .sufiBendirDaf: return "Bendir & Daf Sufi"
-        case .persianTombak: return "Tombak Persa (Madeira)"
-        case .tablaBaya: return "Tabla & Baya (Hindustani)"
-        case .mridangam: return "Mridangam (Carnático)"
-        case .cajonPalmas: return "Cajón & Palmas (Flamenco)"
-        case .pandeiroZabumba: return "Pandeiro & Zabumba (Brasil)"
-        case .atabaqueAgogo: return "Atabaque & Agogô (Ijexá)"
-        case .congaClave: return "Conga & Clave (Afro-Cubano)"
-        case .drumLabAcoustic: return "DrumLab Acústica (Estúdio)"
-        case .drumLabJazzBrush: return "DrumLab Jazz (Vassourinhas)"
-        case .drumLabFunkDry: return "DrumLab Funk (Caixa Seca)"
-        case .drumLabElectronic: return "DrumLab Eletrônica (808/909)"
-        }
-    }
-
-    public var shortLabel: String {
-        switch self {
-        case .egyptianDarbuka: return "Darbuka Eg."
-        case .turkishDarbuka: return "Darbuka Tr."
-        case .clayDoholla: return "Doholla"
-        case .classicRiqq: return "Riq"
-        case .sufiBendirDaf: return "Bendir/Daf"
-        case .persianTombak: return "Tombak"
-        case .tablaBaya: return "Tabla"
-        case .mridangam: return "Mridangam"
-        case .cajonPalmas: return "Cajón"
-        case .pandeiroZabumba: return "Zabumba"
-        case .atabaqueAgogo: return "Atabaque"
-        case .congaClave: return "Conga"
-        case .drumLabAcoustic: return "DrumLab Ac."
-        case .drumLabJazzBrush: return "DrumLab Jazz"
-        case .drumLabFunkDry: return "DrumLab Funk"
-        case .drumLabElectronic: return "DrumLab 808"
-        }
-    }
-
-    public var category: PercussionKitCategory {
-        switch self {
-        case .egyptianDarbuka, .turkishDarbuka, .clayDoholla, .classicRiqq, .sufiBendirDaf:
-            return .arabicLevant
-        case .persianTombak, .tablaBaya, .mridangam:
-            return .persianOttomanIndia
-        case .cajonPalmas, .pandeiroZabumba, .atabaqueAgogo, .congaClave:
-            return .brazilianAfroLatin
-        case .drumLabAcoustic, .drumLabJazzBrush, .drumLabFunkDry, .drumLabElectronic:
-            return .drumLab
-        }
-    }
-
-    public static func kits(in category: PercussionKitCategory) -> [PercussionKitProfile] {
-        allCases.filter { $0.category == category }
-    }
-}
-
 public struct StudyScene: Identifiable, Codable, Hashable {
     public let id: UUID
     public var name: String
@@ -479,39 +381,6 @@ struct PersistedPrefs: Codable {
     var percussionKitId: String?
     var drumLabCoupled: Bool?
     var drumLabGain: Double?
-}
-
-public struct ActiveEntitySnapshot {
-    public let mode: EntityMode
-    public let title: String
-    public let shortName: String
-    public let subtitle: String
-    public let description: String
-    public let steps24: [Int]
-    public let orderedIntervalsQ: [Int]
-    public let degrees: [String]
-    public let ghammazQ: Int
-    public let traditionalRootQ: Int
-    public let centsDev: [Int: Double]
-    public let bridgeMaqamId: String?
-    public let bridgeText: String?
-    public let cadence: CadenceDefinition?
-    public let activeCadenceStep: CadenceStep?
-    public let activeRootOffsetQ: Int
-
-    public func contains(quarterToneFromRoot q: Int) -> Bool {
-        let mod = ((q % 24) + 24) % 24
-        return steps24.contains(mod)
-    }
-
-    public func degreeLabel(forRelativeQ relQ: Int) -> String? {
-        let mod = ((relQ % 24) + 24) % 24
-        if let idx = steps24.firstIndex(of: mod) {
-            if idx < degrees.count { return degrees[idx] }
-            return "\(idx + 1)" + (mod % 2 != 0 ? "-" : "")
-        }
-        return nil
-    }
 }
 
 public struct DetectedMaqamMatch: Identifiable, Hashable {
@@ -1108,7 +977,8 @@ public final class StudioState: ObservableObject {
     var transportTimer: DispatchSourceTimer?
     let transportQueue = DispatchQueue(label: "labs.sayraudio.transport.clock", qos: .userInteractive)
     var recordingTimer: Timer?
-    var meterTimer: Timer?
+    var meterTimer: DispatchSourceTimer?
+    let meterQueue = DispatchQueue(label: "labs.sayraudio.telemetry.meter", qos: .utility)
     var keyMonitor: Any?
     var keyUpMonitor: Any?
     var tapTimes: [Date] = []
@@ -1259,8 +1129,11 @@ public final class StudioState: ObservableObject {
     // MARK: - Live dBFS & Momentary LUFS Telemetry Timer (18 Hz)
 
     func startTelemetryMeterTimer() {
-        meterTimer?.invalidate()
-        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.055, repeats: true) { [weak self] _ in
+        meterTimer?.cancel()
+        meterTimer = nil
+        let timer = DispatchSource.makeTimerSource(queue: meterQueue)
+        timer.schedule(deadline: .now() + 0.055, repeating: 0.055, leeway: .milliseconds(5))
+        timer.setEventHandler { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let t = self.audio.dspTelemetry()
@@ -1293,6 +1166,8 @@ public final class StudioState: ObservableObject {
                 }
             }
         }
+        timer.resume()
+        meterTimer = timer
     }
 
     // MARK: - Musical QWERTY Keyboard Monitor (Onda A)

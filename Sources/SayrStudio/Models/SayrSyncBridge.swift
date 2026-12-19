@@ -11,6 +11,12 @@ public struct SayrSyncPayload: Codable, Equatable, Sendable {
     public let iqaId: String
     public let transportPlaying: Bool
     public let timestamp: TimeInterval
+    public let portalKind: String?
+    public let ensembleBarIndex: Int?
+    public let ensembleBarCount: Int?
+    public let ensembleTitle: String?
+    public let bassTuningId: String?
+    public let lastNoteQ: Int?
 
     public init(
         senderId: String,
@@ -19,7 +25,13 @@ public struct SayrSyncPayload: Codable, Equatable, Sendable {
         rootQ: Int,
         iqaId: String,
         transportPlaying: Bool,
-        timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate
+        timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate,
+        portalKind: String? = nil,
+        ensembleBarIndex: Int? = nil,
+        ensembleBarCount: Int? = nil,
+        ensembleTitle: String? = nil,
+        bassTuningId: String? = nil,
+        lastNoteQ: Int? = nil
     ) {
         self.senderId = senderId
         self.bpm = bpm
@@ -28,6 +40,12 @@ public struct SayrSyncPayload: Codable, Equatable, Sendable {
         self.iqaId = iqaId
         self.transportPlaying = transportPlaying
         self.timestamp = timestamp
+        self.portalKind = portalKind
+        self.ensembleBarIndex = ensembleBarIndex
+        self.ensembleBarCount = ensembleBarCount
+        self.ensembleTitle = ensembleTitle
+        self.bassTuningId = bassTuningId
+        self.lastNoteQ = lastNoteQ
     }
 }
 

@@ -39,10 +39,12 @@ final class BassLabUIState: ObservableObject {
     @Published var isPlayingGroove: Bool = false
     @Published var activeGrooveStep: Int = -1
     var dragOrigin: CGPoint? = nil
-    nonisolated(unsafe) var grooveTimer: Timer? = nil
+    let grooveClockQueue = DispatchQueue(label: "labs.sayraudio.basslab.clock", qos: .userInteractive)
+    nonisolated(unsafe) var grooveTimer: DispatchSourceTimer? = nil
 
     deinit {
-        grooveTimer?.invalidate()
+        grooveTimer?.cancel()
+        grooveTimer = nil
     }
 
     var currentTuning: BassTuningPreset {
@@ -50,7 +52,7 @@ final class BassLabUIState: ObservableObject {
     }
 
     func stopGroove() {
-        grooveTimer?.invalidate()
+        grooveTimer?.cancel()
         grooveTimer = nil
         isPlayingGroove = false
         activeGrooveStep = -1
@@ -102,7 +104,7 @@ public struct BassLabPortalView: View {
                     SayrCommandSegment(
                         id: 0,
                         icon: "tuningfork",
-                        kicker: "BAIXO & AFINAÇÃO",
+                        kicker: SayrStrings.t("capsule.bass.tuning", lang: state.appLanguage),
                         value: "\(ui.instrument.title) · \(tuning.shortName) · \(Int(state.a4Hz))Hz",
                         popoverWidth: 560,
                         popoverMaxHeight: 580
@@ -118,7 +120,7 @@ public struct BassLabPortalView: View {
                     SayrCommandSegment(
                         id: 2,
                         icon: "sparkles",
-                        kicker: "BRAÇO, FORMA & POSIÇÃO",
+                        kicker: SayrStrings.t("capsule.bass.neck", lang: state.appLanguage),
                         value: "\(formOption.label) · \(ui.fingering.label) · \(ui.clarityMode.label)",
                         popoverWidth: 540,
                         popoverMaxHeight: 500
@@ -126,7 +128,7 @@ public struct BassLabPortalView: View {
                     SayrCommandSegment(
                         id: 3,
                         icon: "slider.horizontal.3",
-                        kicker: "ARTICULAÇÃO & EFEITOS",
+                        kicker: SayrStrings.t("capsule.bass.articulation", lang: state.appLanguage),
                         value: "\(ui.technique.label)" + (state.droneEnabled ? " · Drone" : ""),
                         popoverWidth: 480,
                         popoverMaxHeight: 540
@@ -151,6 +153,7 @@ public struct BassLabPortalView: View {
                             activeQ: ui.lastPlayedQ,
                             activeNoteLabel: ui.lastPlayedNote,
                             activeHz: ui.lastPlayedHz,
+                            clefTitle: SayrStrings.t("bass.clef_f", lang: state.appLanguage),
                             palette: p,
                             arch: arch
                         ) { tappedQ in
@@ -360,12 +363,12 @@ public struct BassLabPortalView: View {
                         Divider().frame(height: 16).overlay(p.line)
 
                         // Staff & Quarter-tone guides
-                        SayrStageToolbarPill(title: "Pauta 𝄢", icon: "music.quarternote.3", isActive: ui.showBassStaff, palette: p, arch: arch) {
+                        SayrStageToolbarPill(title: SayrStrings.t("bass.staff", lang: state.appLanguage), icon: "music.quarternote.3", isActive: ui.showBassStaff, palette: p, arch: arch) {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.showBassStaff.toggle() }
                         }
 
                         if ui.instrument.isFretless {
-                            SayrStageToolbarPill(title: "Guias ¼", icon: "line.3.horizontal.decrease", isActive: ui.showQuarterToneGuides, accent: p.micro, palette: p, arch: arch) {
+                            SayrStageToolbarPill(title: SayrStrings.t("bass.quarter_guides", lang: state.appLanguage), icon: "line.3.horizontal.decrease", isActive: ui.showQuarterToneGuides, accent: p.micro, palette: p, arch: arch) {
                                 ui.showQuarterToneGuides.toggle()
                             }
                         }
@@ -431,7 +434,7 @@ public struct BassLabPortalView: View {
                         Button {
                             toggleGroovePlayback(entity: entity)
                         } label: {
-                            Label(ui.isPlayingGroove ? "Parar" : "Tocar Linha", systemImage: ui.isPlayingGroove ? "stop.fill" : "play.fill")
+                            Label(SayrStrings.t(ui.isPlayingGroove ? "bass.stop_line" : "bass.play_line", lang: state.appLanguage), systemImage: ui.isPlayingGroove ? "stop.fill" : "play.fill")
                                 .font(.system(size: 10.5, weight: .bold))
                                 .foregroundStyle(p.ground)
                                 .padding(.horizontal, 11)
@@ -1059,6 +1062,19 @@ public struct BassLabPortalView: View {
         state.audio.playPluck(frequencyHz: hz, velocity: velocity)
         state.lastPlayedLabel = label
         state.lastPlayedHz = hz
+        if state.sayrSyncEnabled {
+            state.syncBridge.broadcast(SayrSyncPayload(
+                senderId: state.syncBridge.peerId,
+                bpm: state.bpm,
+                maqamId: state.maqamId,
+                rootQ: state.rootQ,
+                iqaId: state.iqaId,
+                transportPlaying: ui.isPlayingGroove,
+                portalKind: PortalKind.basslab.rawValue,
+                bassTuningId: ui.tuningId,
+                lastNoteQ: qInt
+            ))
+        }
     }
 
     private func toggleGroovePlayback(entity: ActiveEntitySnapshot) {
@@ -1100,15 +1116,20 @@ public struct BassLabPortalView: View {
         }
 
         playCurrent()
-        ui.grooveTimer = Timer.scheduledTimer(withTimeInterval: beatSec, repeats: true) { [weak ui] timer in
-            Task { @MainActor in
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: ui.grooveClockQueue)
+        timer.schedule(deadline: .now() + beatSec, repeating: beatSec, leeway: .milliseconds(1))
+        timer.setEventHandler { [weak ui] in
+            Task { @MainActor [weak ui] in
                 guard let ui, ui.isPlayingGroove else {
-                    timer.invalidate()
+                    ui?.grooveTimer?.cancel()
+                    ui?.grooveTimer = nil
                     return
                 }
                 playCurrent()
             }
         }
+        timer.resume()
+        ui.grooveTimer = timer
     }
 }
 
@@ -1120,6 +1141,7 @@ struct BassClefStaffView: View {
     let activeQ: Int
     let activeNoteLabel: String
     let activeHz: Double
+    let clefTitle: String
     let palette: SayrPalette
     let arch: SayrArchitecture
     let onTapNote: (Int) -> Void
@@ -1140,7 +1162,7 @@ struct BassClefStaffView: View {
                     .font(.system(size: 24))
                     .foregroundStyle(p.brass)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("CLAVE DE FÁ")
+                    Text(clefTitle)
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .tracking(1.0)
                         .foregroundStyle(p.brass)

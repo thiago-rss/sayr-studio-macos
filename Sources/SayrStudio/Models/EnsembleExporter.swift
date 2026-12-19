@@ -623,6 +623,297 @@ public enum EnsembleExporter {
         return xml
     }
 
+    // MARK: - 3B. MusicXML 4.0 24-TET Importer for Sayr Ensemble (XXE-Safe, 10 MB Guard)
+
+    public static func importMusicXML(
+        _ xmlString: String,
+        defaultMaqamId: String = "bayati",
+        defaultRootQ: Int = 4,
+        allMaqamat: [MaqamDefinition] = MicrotonalTheory.maqamat
+    ) -> EnsembleProjectDocument? {
+        guard !xmlString.isEmpty, xmlString.utf8.count <= 10_000_000,
+              let data = xmlString.data(using: .utf8) else {
+            return nil
+        }
+
+        final class EnsembleMusicXMLDelegate: NSObject, XMLParserDelegate {
+            struct RawNote {
+                var isChord: Bool = false
+                var isRest: Bool = false
+                var isUnpitched: Bool = false
+                var isTieStop: Bool = false
+                var step: String = "C"
+                var alter: Double = 0.0
+                var octave: Int = 4
+                var displayStep: String = "F"
+                var duration: Int = 4
+            }
+            struct RawMeasure {
+                var notes: [RawNote] = []
+            }
+            struct RawPart {
+                var id: String
+                var name: String
+                var clefSign: String = "G"
+                var measures: [RawMeasure] = []
+            }
+
+            var workTitle: String = ""
+            var partNames: [String: String] = [:]
+            var parts: [RawPart] = []
+            var bpm: Int = 96
+            var divisions: Int = 4
+            var timeBeats: Int = 4
+            var timeBeatType: Int = 4
+
+            private var currentElement: String = ""
+            private var textBuf: String = ""
+            private var currentScorePartId: String? = nil
+            private var currentPartIdx: Int? = nil
+            private var currentMeasure: RawMeasure? = nil
+            private var currentNote: RawNote? = nil
+            private var inNote: Bool = false
+            private var inAttributes: Bool = false
+            private var inTime: Bool = false
+            private var inClef: Bool = false
+
+            func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+                currentElement = elementName
+                textBuf = ""
+                switch elementName {
+                case "score-part":
+                    currentScorePartId = attributeDict["id"]
+                case "part":
+                    let pid = attributeDict["id"] ?? "P\(parts.count + 1)"
+                    let name = partNames[pid] ?? "Voz \(parts.count + 1)"
+                    parts.append(RawPart(id: pid, name: name))
+                    currentPartIdx = parts.count - 1
+                case "measure":
+                    currentMeasure = RawMeasure()
+                case "attributes":
+                    inAttributes = true
+                case "time":
+                    if inAttributes { inTime = true }
+                case "clef":
+                    if inAttributes { inClef = true }
+                case "sound":
+                    if let tStr = attributeDict["tempo"], let tVal = Double(tStr), tVal.isFinite {
+                        bpm = max(48, min(180, Int(round(tVal))))
+                    }
+                case "note":
+                    inNote = true
+                    currentNote = RawNote(duration: max(1, divisions))
+                case "chord":
+                    if inNote { currentNote?.isChord = true }
+                case "rest":
+                    if inNote { currentNote?.isRest = true }
+                case "unpitched":
+                    if inNote { currentNote?.isUnpitched = true }
+                case "tie":
+                    if inNote, attributeDict["type"] == "stop" {
+                        currentNote?.isTieStop = true
+                    }
+                default:
+                    break
+                }
+            }
+
+            func parser(_ parser: XMLParser, foundCharacters string: String) {
+                textBuf += string
+            }
+
+            func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+                let trimmed = textBuf.trimmingCharacters(in: .whitespacesAndNewlines)
+                switch elementName {
+                case "work-title":
+                    if !trimmed.isEmpty { workTitle = trimmed }
+                case "part-name":
+                    if let spid = currentScorePartId, !trimmed.isEmpty {
+                        partNames[spid] = trimmed
+                    }
+                case "score-part":
+                    currentScorePartId = nil
+                case "divisions":
+                    if inAttributes, let d = Int(trimmed), d > 0 { divisions = min(64, d) }
+                case "beats":
+                    if inTime, let b = Int(trimmed), b > 0 { timeBeats = b }
+                case "beat-type":
+                    if inTime, let bt = Int(trimmed), bt > 0 { timeBeatType = bt }
+                case "sign":
+                    if inClef, let pIdx = currentPartIdx, !trimmed.isEmpty {
+                        parts[pIdx].clefSign = trimmed
+                    }
+                case "time":
+                    inTime = false
+                case "clef":
+                    inClef = false
+                case "attributes":
+                    inAttributes = false
+                case "step":
+                    if inNote, !trimmed.isEmpty { currentNote?.step = trimmed.uppercased() }
+                case "alter":
+                    if inNote, let a = Double(trimmed), a.isFinite { currentNote?.alter = a }
+                case "octave":
+                    if inNote, let o = Int(trimmed) { currentNote?.octave = max(1, min(7, o)) }
+                case "display-step":
+                    if inNote, !trimmed.isEmpty { currentNote?.displayStep = trimmed.uppercased() }
+                case "duration":
+                    if inNote, let d = Int(trimmed), d > 0 { currentNote?.duration = d }
+                case "note":
+                    if let n = currentNote {
+                        currentMeasure?.notes.append(n)
+                    }
+                    currentNote = nil
+                    inNote = false
+                case "measure":
+                    if let pIdx = currentPartIdx, let m = currentMeasure {
+                        parts[pIdx].measures.append(m)
+                    }
+                    currentMeasure = nil
+                case "part":
+                    currentPartIdx = nil
+                default:
+                    break
+                }
+                textBuf = ""
+            }
+        }
+
+        let delegate = EnsembleMusicXMLDelegate()
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = delegate
+        guard parser.parse(), !delegate.parts.isEmpty else {
+            return nil
+        }
+
+        let matchedMeter: EnsembleTimeSignature = {
+            if let exact = EnsembleTimeSignature.allCases.first(where: { $0.beatsPerBar == delegate.timeBeats && $0.beatUnit == delegate.timeBeatType }) {
+                return exact
+            }
+            return .fourFour
+        }()
+
+        let maxMeasures = delegate.parts.map { $0.measures.count }.max() ?? 4
+        let barCount = max(4, min(16, maxMeasures))
+        let subdivision: EnsembleSubdivision = .quarter
+        let spb = max(1, subdivision.stepsPerBar(for: matchedMeter))
+        let totalSteps = barCount * spb
+        let stepQuarter = subdivision.stepQuarterBeats(for: matchedMeter)
+        let stepDiv = max(1, Int(round(stepQuarter * Double(max(1, delegate.divisions)))))
+
+        let maqam = allMaqamat.first(where: { $0.id == defaultMaqamId }) ?? allMaqamat[0]
+        let steps24 = maqam.steps24.isEmpty ? [0, 4, 7, 10, 14, 18, 21] : maqam.steps24
+        let rootName = MicrotonalTheory.roots.first(where: { $0.id == defaultRootQ })?.label ?? "D"
+        let barLabel = "\(maqam.name) \(rootName)"
+        let bars: [TakhtBarIntiqal] = (0..<barCount).map {
+            TakhtBarIntiqal(id: $0, maqamId: maqam.id, rootQ: defaultRootQ, label: barLabel, section: $0 == 0 ? .a : .none)
+        }
+
+        let stepBasePC: [String: Int] = ["C": 0, "D": 4, "E": 8, "F": 10, "G": 14, "A": 18, "B": 22]
+        let panSlots: [Double] = [-0.42, 0.42, 0.0, -0.72, 0.72, -0.20, 0.20, 0.0]
+
+        var importedTracks: [TakhtTrack] = []
+        for (idx, part) in delegate.parts.prefix(8).enumerated() {
+            let lowerName = part.name.lowercased()
+            let hasUnpitched = part.measures.contains { m in m.notes.contains { $0.isUnpitched } }
+            let isPerc = part.clefSign.lowercased() == "percussion" || hasUnpitched || lowerName.contains("darbuka") || lowerName.contains("perc") || lowerName.contains("riq")
+            let isBass = !isPerc && (part.clefSign.uppercased() == "F" || lowerName.contains("bass") || lowerName.contains("baixo"))
+
+            let role: TakhtTrackRole = isPerc ? .iqa : (isBass ? .bass : (lowerName.contains("ney") ? .ney : (lowerName.contains("viol") || lowerName.contains("kaman") || lowerName.contains("arco") ? .bowed : .oud)))
+            let timbre: AcousticTimbre = isBass ? .fretlessBass : (lowerName.contains("ney") ? .ney : (lowerName.contains("qanun") ? .qanun : (lowerName.contains("viol") || lowerName.contains("kaman") ? .bowed : .oud)))
+            let pan = panSlots[idx % panSlots.count]
+
+            var stepNotes: [[EnsembleNoteEvent]] = Array(repeating: [], count: totalSteps)
+            for bIdx in 0..<min(barCount, part.measures.count) {
+                let measure = part.measures[bIdx]
+                var cursorDiv = 0
+                var lastNoteStep = bIdx * spb
+                for raw in measure.notes {
+                    let localStep = min(spb - 1, cursorDiv / stepDiv)
+                    let targetStep = raw.isChord ? lastNoteStep : (bIdx * spb + localStep)
+                    if !raw.isChord {
+                        lastNoteStep = targetStep
+                        cursorDiv += max(1, raw.duration)
+                    }
+                    guard !raw.isRest, targetStep >= 0, targetStep < totalSteps else { continue }
+
+                    let durSteps = max(1, min(spb, Int(round(Double(raw.duration) / Double(stepDiv)))))
+                    let art: EnsembleArticulation = raw.isTieStop ? .tied : .normal
+
+                    if isPerc {
+                        let deg = raw.displayStep == "F" ? 0 : (raw.displayStep == "C" ? 1 : 2)
+                        stepNotes[targetStep].append(EnsembleNoteEvent(degree: deg, durationSteps: 1, velocity: 0.85, articulation: art))
+                    } else {
+                        let basePC = stepBasePC[raw.step] ?? 0
+                        let alterQ = Int(round(raw.alter * 2.0))
+                        let absQ = (raw.octave + 1) * 24 + basePC + alterQ
+                        let relQ = ((absQ - defaultRootQ) % 24 + 24) % 24
+                        var bestDeg = 0
+                        var bestDeltaQ = 999
+                        for (degIdx, stepQ) in steps24.enumerated() {
+                            let rawDiff = relQ - stepQ
+                            let wrapped = rawDiff > 12 ? rawDiff - 24 : (rawDiff < -12 ? rawDiff + 24 : rawDiff)
+                            if abs(wrapped) < abs(bestDeltaQ) {
+                                bestDeltaQ = wrapped
+                                bestDeg = degIdx
+                            }
+                        }
+                        let residualCents = max(-100.0, min(100.0, Double(bestDeltaQ) * 50.0))
+                        let ev = EnsembleNoteEvent(
+                            degree: bestDeg,
+                            durationSteps: durSteps,
+                            velocity: 0.85,
+                            articulation: art,
+                            centsOffset: abs(residualCents) >= 1.5 ? residualCents : 0.0
+                        )
+                        if !stepNotes[targetStep].contains(where: { $0.degree == bestDeg }) {
+                            stepNotes[targetStep].append(ev)
+                        }
+                    }
+                }
+            }
+
+            let stepDegrees: [Int?] = stepNotes.map { $0.first?.degree }
+            let track = TakhtTrack(
+                id: "xml_\(idx)_\(UUID().uuidString.prefix(5))",
+                role: role,
+                timbre: timbre,
+                customName: part.name,
+                octaveOffset: 0,
+                volume: isPerc ? 0.84 : 0.86,
+                pan: pan,
+                depth: isPerc ? 0.50 : 0.35,
+                humanizeAmount: 0.16,
+                drumKitRaw: PercussionKitProfile.egyptianDarbuka.rawValue,
+                muted: false,
+                solo: false,
+                stepDegrees: stepDegrees,
+                stepNotes: stepNotes
+            )
+            importedTracks.append(track)
+        }
+
+        let cleanTitle = delegate.workTitle
+            .replacingOccurrences(of: "Sayr Ensemble — ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return EnsembleProjectDocument(
+            title: cleanTitle.isEmpty ? "Importado MusicXML" : cleanTitle,
+            selectedPresetId: "musicxml_import",
+            bpm: delegate.bpm,
+            timeSignature: matchedMeter,
+            subdivision: subdivision,
+            barCount: barCount,
+            loopEnabled: false,
+            loopStartBar: 0,
+            loopEndBar: max(0, barCount - 1),
+            globalHumanize: 0.16,
+            bars: bars,
+            tracks: importedTracks
+        )
+    }
+
     // MARK: - 4. Printable Vector PDF Traditional Microtonal Staff Score (Tier 4 #15)
 
     public static func renderMicrotonalStaffPDF(
@@ -645,6 +936,40 @@ public enum EnsembleExporter {
             return nil
         }
 
+        drawMicrotonalStaffPages(
+            into: ctx,
+            title: title,
+            bpm: bpm,
+            timeSignature: timeSignature,
+            subdivision: subdivision,
+            bars: bars,
+            tracks: tracks,
+            allMaqamat: allMaqamat
+        )
+
+        ctx.closePDF()
+        return pdfData as Data
+    }
+
+    /// Shared landscape A4 microtonal staff page renderer reused by both standalone PDF score and Unified Study Workbook PDF.
+    public static func drawMicrotonalStaffPages(
+        into ctx: CGContext,
+        title: String,
+        bpm: Int,
+        timeSignature: EnsembleTimeSignature,
+        subdivision: EnsembleSubdivision,
+        bars: [TakhtBarIntiqal],
+        tracks: [TakhtTrack],
+        allMaqamat: [MaqamDefinition]
+    ) {
+        guard !tracks.isEmpty, !bars.isEmpty else { return }
+        let pageW: CGFloat = 842.0 // A4 Landscape
+        let pageH: CGFloat = 595.0
+        let pageBox = CGRect(x: 0, y: 0, width: pageW, height: pageH)
+        let pageInfo: CFDictionary = [
+            kCGPDFContextMediaBox as String: NSValue(rect: NSRect(origin: pageBox.origin, size: pageBox.size))
+        ] as CFDictionary
+
         let spb = max(1, subdivision.stepsPerBar(for: timeSignature))
         let barsPerPage = 4
         let totalPages = max(1, Int(ceil(Double(bars.count) / Double(barsPerPage))))
@@ -658,7 +983,7 @@ public enum EnsembleExporter {
             let endBar = min(bars.count, startBar + barsPerPage)
             let visibleBars = endBar - startBar
 
-            ctx.beginPDFPage(nil)
+            ctx.beginPDFPage(pageInfo)
             let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: true)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = nsCtx
@@ -827,9 +1152,6 @@ public enum EnsembleExporter {
             NSGraphicsContext.restoreGraphicsState()
             ctx.endPDFPage()
         }
-
-        ctx.closePDF()
-        return pdfData as Data
     }
 
     /// Maps a 24-TET quarter-tone to diatonic staff steps relative to the middle line (B4 for treble, D3 for bass).

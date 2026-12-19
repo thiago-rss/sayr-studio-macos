@@ -175,20 +175,26 @@ public struct TakhtPortalView: View {
         case 0: // Câmara, Projeto (.sayr) & Repertório
             VStack(alignment: .leading, spacing: 12) {
                 SayrPopoverField("Projeto Sayr Ensemble (.sayr) & Histórico", palette: p) {
-                    HStack(spacing: 7) {
-                        SayrPopoverChip("Salvar .sayr", isActive: false, palette: p, accent: p.brass) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 7) {
+                            SayrPopoverChip(SayrStrings.t("ensemble.save", lang: state.appLanguage), isActive: false, palette: p, accent: p.brass) {
+                                capsule.close()
+                                ensemble.saveProjectPanel(state: state)
+                            }
+                            SayrPopoverChip(SayrStrings.t("ensemble.open", lang: state.appLanguage), isActive: false, palette: p, accent: p.accentBlue) {
+                                capsule.close()
+                                ensemble.openProjectPanel(state: state)
+                            }
+                            SayrPopoverChip(SayrStrings.t("ensemble.undo", lang: state.appLanguage), isActive: ensemble.canUndo, palette: p) {
+                                ensemble.undo()
+                            }
+                            SayrPopoverChip(SayrStrings.t("ensemble.redo", lang: state.appLanguage), isActive: ensemble.canRedo, palette: p) {
+                                ensemble.redo()
+                            }
+                        }
+                        SayrPopoverChip(SayrStrings.t("ensemble.import_xml", lang: state.appLanguage), isActive: false, palette: p, accent: p.micro) {
                             capsule.close()
-                            ensemble.saveProjectPanel(state: state)
-                        }
-                        SayrPopoverChip("Abrir .sayr", isActive: false, palette: p, accent: p.accentBlue) {
-                            capsule.close()
-                            ensemble.openProjectPanel(state: state)
-                        }
-                        SayrPopoverChip("Desfazer", isActive: ensemble.canUndo, palette: p) {
-                            ensemble.undo()
-                        }
-                        SayrPopoverChip("Refazer", isActive: ensemble.canRedo, palette: p) {
-                            ensemble.redo()
+                            ensemble.importMusicXMLPanel(state: state)
                         }
                     }
                 }
@@ -600,6 +606,10 @@ public struct TakhtPortalView: View {
                                 capsule.close()
                                 exportEnsemblePDF()
                             }
+                        }
+                        SayrPopoverChip(SayrStrings.t("ensemble.unified_pdf", lang: state.appLanguage), isActive: false, palette: p, accent: p.brass) {
+                            capsule.close()
+                            exportUnifiedWorkbookPDF()
                         }
                     }
                 }
@@ -1115,7 +1125,7 @@ public struct TakhtPortalView: View {
                 HStack(spacing: 5) {
                     Image(systemName: ensemble.isPlaying ? "stop.fill" : "play.fill")
                         .font(.system(size: 10, weight: .bold))
-                    Text(ensemble.isPlaying ? "Parar" : "Tocar")
+                    Text(SayrStrings.t(ensemble.isPlaying ? "ensemble.stop" : "ensemble.play", lang: state.appLanguage))
                         .font(.system(size: 10.8, weight: .bold))
                 }
                 .foregroundStyle(p.ground)
@@ -1272,18 +1282,20 @@ public struct TakhtPortalView: View {
 
             // Unified Export Menu
             Menu {
-                Button("Salvar Projeto (.sayr)") { ensemble.saveProjectPanel(state: state) }
-                Button("Abrir Projeto (.sayr)") { ensemble.openProjectPanel(state: state) }
+                Button(SayrStrings.t("ensemble.save", lang: state.appLanguage)) { ensemble.saveProjectPanel(state: state) }
+                Button(SayrStrings.t("ensemble.open", lang: state.appLanguage)) { ensemble.openProjectPanel(state: state) }
+                Button(SayrStrings.t("ensemble.import_xml", lang: state.appLanguage)) { ensemble.importMusicXMLPanel(state: state) }
                 Divider()
                 Button("Exportar MIDI 24-TET Multitrack (.mid)") { exportEnsembleMIDI() }
                 Button("Exportar WAV 24-bit Master + Stems") { exportEnsembleWAVStems() }
                 Button("Exportar MusicXML 4.0 (.musicxml)") { exportEnsembleMusicXML() }
                 Button("Exportar Partitura Vetorial PDF (.pdf)") { exportEnsemblePDF() }
+                Button(SayrStrings.t("ensemble.unified_pdf", lang: state.appLanguage)) { exportUnifiedWorkbookPDF() }
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 10, weight: .semibold))
-                    Text("Exportar")
+                    Text(SayrStrings.t("ensemble.export", lang: state.appLanguage))
                         .font(.system(size: 10.2, weight: .bold))
                 }
                 .foregroundStyle(p.ink)
@@ -2626,6 +2638,38 @@ public struct TakhtPortalView: View {
                 state.whisper("Partitura PDF 24-TET salva: \(url.lastPathComponent)")
             } catch {
                 state.whisper("Erro ao salvar PDF: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func exportUnifiedWorkbookPDF() {
+        guard let pdf = StudySheetExporter.renderUnifiedWorkbookPDF(
+            maqam: state.currentMaqam,
+            root: state.currentRoot,
+            a4Hz: state.a4Hz,
+            iqa: state.currentIqa,
+            temperament: state.temperament,
+            modulationTarget: state.showIntiqalOverlay ? state.intiqalTargetMaqam : nil,
+            ensembleTitle: ensemble.chamberTitle,
+            bpm: state.bpm,
+            timeSignature: ensemble.timeSignature,
+            subdivision: ensemble.subdivision,
+            bars: ensemble.bars,
+            tracks: ensemble.tracks,
+            allMaqamat: state.allMaqamat
+        ) else {
+            state.whisper("Não foi possível gerar o Caderno Unificado PDF")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-caderno-unificado-\(state.currentMaqam.id)-24tet.pdf"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try pdf.write(to: url, options: .atomic)
+                state.whisper("Caderno Unificado PDF salvo: \(url.lastPathComponent)")
+            } catch {
+                state.whisper("Erro ao salvar Caderno PDF: \(error.localizedDescription)")
             }
         }
     }

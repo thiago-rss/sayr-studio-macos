@@ -618,17 +618,6 @@ public struct TakhtTrack: Identifiable, Hashable, Codable, Sendable {
         return family.shortTitle
     }
 
-    /// Native suite portal best suited to study/edit this voice
-    public var nativePortal: PortalKind {
-        if isPercussion { return .iqa }
-        switch timbre {
-        case .oud: return .oud
-        case .guitar, .baglama, .tar, .setar, .sarod, .tanbur: return .fretlab
-        case .fretlessBass, .electricBass, .acousticBass, .uprightArco: return .basslab
-        default: return .microlab
-        }
-    }
-
     public var effectiveOctaveBaseQ: Int {
         let base: Int
         if isPercussion {

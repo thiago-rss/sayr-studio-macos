@@ -72,7 +72,8 @@ public final class EnsembleSessionController: ObservableObject {
     private let vaultSaveKey = "labs.sayraudio.studio.macos.ensemble.vault.v1"
 
     public var hasSyncedInitialStudioScale: Bool = false
-    nonisolated(unsafe) private var playbackTimer: Timer? = nil
+    private let clockQueue = DispatchQueue(label: "labs.sayraudio.ensemble.clock", qos: .userInteractive)
+    nonisolated(unsafe) private var playbackTimer: DispatchSourceTimer? = nil
 
     public init() {
         loadPhraseVault()
@@ -80,7 +81,8 @@ public final class EnsembleSessionController: ObservableObject {
     }
 
     deinit {
-        playbackTimer?.invalidate()
+        playbackTimer?.cancel()
+        playbackTimer = nil
     }
 
     // MARK: - Computed Metric Helpers
@@ -272,6 +274,34 @@ public final class EnsembleSessionController: ObservableObject {
                 state.whisper("Projeto aberto: \(doc.title)")
             } catch {
                 state.whisper("Arquivo .sayr inválido ou corrompido")
+            }
+        }
+    }
+
+    public func importMusicXMLPanel(state: StudioState) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Importar Partitura MusicXML 24-TET (.musicxml / .xml)"
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                let xmlString = try String(contentsOf: url, encoding: .utf8)
+                guard let doc = EnsembleExporter.importMusicXML(
+                    xmlString,
+                    defaultMaqamId: state.currentMaqam.id,
+                    defaultRootQ: state.rootQ,
+                    allMaqamat: state.allMaqamat
+                ) else {
+                    state.whisper("Não foi possível interpretar o arquivo MusicXML")
+                    return
+                }
+                pushUndoSnapshot()
+                applyProjectDocument(doc)
+                state.bpm = max(48, min(180, doc.bpm))
+                autoSave(bpm: state.bpm)
+                state.whisper("MusicXML importado: \(doc.title) (\(doc.tracks.count) vozes)")
+            } catch {
+                state.whisper("Erro ao ler MusicXML: \(error.localizedDescription)")
             }
         }
     }
@@ -923,16 +953,20 @@ public final class EnsembleSessionController: ObservableObject {
     }
 
     public func restartPlaybackTimer(state: StudioState) {
-        playbackTimer?.invalidate()
+        playbackTimer?.cancel()
+        playbackTimer = nil
         let speedMult = playAlongEnabled ? playAlongSpeed.rawValue : 1.0
         let effectiveBpm = max(32.0, Double(state.bpm) * speedMult)
         let stepQuarterBeats = subdivision.stepQuarterBeats(for: timeSignature)
         let stepSec = max(0.055, (60.0 / effectiveBpm) * stepQuarterBeats)
 
-        playbackTimer = Timer.scheduledTimer(withTimeInterval: stepSec, repeats: true) { [weak self, weak state] timer in
-            Task { @MainActor in
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: clockQueue)
+        timer.schedule(deadline: .now() + stepSec, repeating: stepSec, leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self, weak state] in
+            Task { @MainActor [weak self, weak state] in
                 guard let self, let state, self.isPlaying else {
-                    timer.invalidate()
+                    self?.playbackTimer?.cancel()
+                    self?.playbackTimer = nil
                     return
                 }
                 if self.countInRemainingSteps > 0 {
@@ -951,10 +985,12 @@ public final class EnsembleSessionController: ObservableObject {
                 self.playStep(wrapped, state: state)
             }
         }
+        timer.resume()
+        playbackTimer = timer
     }
 
     public func stop() {
-        playbackTimer?.invalidate()
+        playbackTimer?.cancel()
         playbackTimer = nil
         isPlaying = false
         currentStep = -1
@@ -969,6 +1005,23 @@ public final class EnsembleSessionController: ObservableObject {
     private func playStep(_ step: Int, state: StudioState) {
         currentStep = step
         lastStepTimestamp = Date().timeIntervalSinceReferenceDate
+        let spb = max(1, stepsPerBar)
+        if state.sayrSyncEnabled && step % spb == 0 {
+            let barIdx = min(max(0, bars.count - 1), step / spb)
+            let activeBar = bars.indices.contains(barIdx) ? bars[barIdx] : nil
+            state.syncBridge.broadcast(SayrSyncPayload(
+                senderId: state.syncBridge.peerId,
+                bpm: state.bpm,
+                maqamId: activeBar?.maqamId ?? state.maqamId,
+                rootQ: activeBar?.rootQ ?? state.rootQ,
+                iqaId: state.iqaId,
+                transportPlaying: true,
+                portalKind: PortalKind.takht.rawValue,
+                ensembleBarIndex: barIdx,
+                ensembleBarCount: barCount,
+                ensembleTitle: chamberTitle
+            ))
+        }
         let hasSolo = tracks.contains(where: { $0.solo })
 
         for track in tracks {
@@ -1164,6 +1217,19 @@ public final class EnsembleSessionController: ObservableObject {
             if stroke == .dum { audio.triggerDrumLabKick(velocity: v); audio.triggerDrum(.dum, velocity: v * 0.35) }
             else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v); audio.triggerDarbukaSlap(velocity: v * 0.42) }
             else { audio.triggerDrumLabHat(velocity: v * 0.85) }
+        }
+    }
+}
+
+public extension TakhtTrack {
+    /// Native suite portal best suited to study/edit this voice
+    var nativePortal: PortalKind {
+        if isPercussion { return .iqa }
+        switch timbre {
+        case .oud: return .oud
+        case .guitar, .baglama, .tar, .setar, .sarod, .tanbur: return .fretlab
+        case .fretlessBass, .electricBass, .acousticBass, .uprightArco: return .basslab
+        default: return .microlab
         }
     }
 }

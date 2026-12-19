@@ -552,7 +552,7 @@ struct MelographPortalView: View {
                     .frame(minWidth: 52, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(cursorSample != nil ? String(format: "%.2f Hz", cursorSample!.frequencyHz) : (state.lastPlayedHz > 0 ? String(format: "%.2f Hz", state.lastPlayedHz) : "— Hz"))
+                    Text(cursorSample.map { String(format: "%.2f Hz", $0.frequencyHz) } ?? (state.lastPlayedHz > 0 ? String(format: "%.2f Hz", state.lastPlayedHz) : "— Hz"))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(p.ink)
                     Text(lockBadge)

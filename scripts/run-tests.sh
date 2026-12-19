@@ -1039,7 +1039,80 @@ expect(vocalChIds.count == 6 && VocalMicrotonalLibrary.chapters.allSatisfy { !$0
 let vocalVerdict = SayrVocalCompanionEngine.analyzePhrase(samples: f2Samples, steps24: rast.steps24, entityShortName: rast.name, rootQ: 0)
 expect(vocalVerdict.totalSamples == f2Samples.count && !vocalVerdict.degreeBreakdown.isEmpty && !vocalVerdict.headline.isEmpty, "SayrVocalCompanionEngine.analyzePhrase must produce per-degree diagnostics")
 
-print("PASS [Swift]: 24-TET math, v36.0 Atelier & Voz (6 Vocal Registers, 6 Vocalizes, 6 Microtonal Vocal Chapters, Phrase Verdict), Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 25. v39.0 Hardening: BassLab Models, Sayr Ensemble (.sayr, Resize, Counterpoint, MIDI, MusicXML 24-TET Round-Trip + XXE, 24-bit WAV Stems) & SayrSync
+expect(BassInstrumentKind.allCases.count == 6 && BassInstrumentKind.allCases.contains(.upright44), "Expected 6 BassInstrumentKind models including upright44")
+expect(BassTuningPreset.all.count >= 8, "Expected >= 8 BassTuningPreset entries")
+let bassEntity = ActiveEntitySnapshot(mode: .maqam, title: rast.name, shortName: rast.name, subtitle: rast.arabicName, description: rast.character, steps24: rast.steps24, orderedIntervalsQ: rast.steps24, degrees: ["1", "2", "3-", "4", "5", "6", "7-"], ghammazQ: rast.ghammazQ, traditionalRootQ: 0, centsDev: [:], bridgeMaqamId: nil, bridgeText: rast.character, cadence: nil, activeCadenceStep: nil, activeRootOffsetQ: 0)
+for gStyle in BassGrooveStyle.allCases {
+    let gLine = gStyle.generateLine(entity: bassEntity, rootQ: 0)
+    expect(!gLine.isEmpty, "BassGrooveStyle \(gStyle.rawValue) produced empty line")
+}
+
+let openChamber = TakhtArrangementPreset.openChamberPreset(maqamId: "rast", maqamName: "Rast", rootQ: 0, rootLabel: "C", bpm: 100, barCount: 4)
+expect(openChamber.tracks.isEmpty && openChamber.bars.count == 4, "openChamberPreset must start empty with 4 bars")
+var testMelTrack = TakhtTrack.makeTrack(from: EnsembleVoiceTemplate.catalog[0], pan: -0.35, totalSteps: 16)
+testMelTrack.setSingleNote(at: 0, degree: 0)
+testMelTrack.setSingleNote(at: 1, degree: 2) // Rast neutral 3rd (Ehb, -0.5 alter)
+testMelTrack.setSingleNote(at: 2, degree: 4)
+var testPercTrack = TakhtTrack.makeTrack(from: EnsembleVoiceTemplate.catalog.first(where: { $0.role == .iqa })!, pan: 0.25, totalSteps: 16)
+testPercTrack.setSingleNote(at: 0, degree: 0)
+testPercTrack.setSingleNote(at: 2, degree: 1)
+
+// .sayr JSON Round-Trip
+let ensDoc = EnsembleProjectDocument(title: "QA Câmara", selectedPresetId: "qa", bpm: 104, timeSignature: .fourFour, subdivision: .quarter, barCount: 4, loopEnabled: true, loopStartBar: 0, loopEndBar: 3, globalHumanize: 0.15, bars: openChamber.bars, tracks: [testMelTrack, testPercTrack])
+let ensEncoded = try JSONEncoder().encode(ensDoc)
+let ensDecoded = try JSONDecoder().decode(EnsembleProjectDocument.self, from: ensEncoded)
+expect(ensDecoded.title == "QA Câmara" && ensDecoded.tracks.count == 2 && ensDecoded.tracks[0].primaryDegree(at: 1) == 2, "EnsembleProjectDocument .sayr round-trip failed")
+
+// Metric resizeSteps & Counterpoint Assistant
+var resizedTrack = testMelTrack
+resizedTrack.resizeSteps(to: 32)
+expect(resizedTrack.stepNotes.count == 32 && resizedTrack.primaryDegree(at: 1) == 2, "TakhtTrack.resizeSteps must preserve existing notes")
+let cpGenerated = EnsembleCounterpointAssistant.generate(style: .droneOstinato, bars: openChamber.bars, stepsPerBar: 4, referenceTrack: testMelTrack, allMaqamat: MicrotonalTheory.maqamat)
+expect(cpGenerated.count == 16 && cpGenerated.contains(where: { !$0.isEmpty }), "EnsembleCounterpointAssistant must generate non-empty counterpoint")
+
+// SMF-1 MIDI Export
+let ensMidi = EnsembleExporter.exportMIDI(title: "QA", bpm: 104, timeSignature: .fourFour, subdivision: .quarter, bars: openChamber.bars, tracks: [testMelTrack, testPercTrack], allMaqamat: MicrotonalTheory.maqamat, temperament: .tet24)
+expect(ensMidi.count > 64 && String(data: ensMidi.prefix(4), encoding: .ascii) == "MThd" && ensMidi[9] == 1, "EnsembleExporter.exportMIDI must produce valid SMF-1 header")
+
+// MusicXML 4.0 Export + Import Round-Trip (preserving <alter>-0.5</alter> quarter-tones + XXE & >10MB security)
+let ensXml = EnsembleExporter.exportMusicXML(title: "QA XML", bpm: 104, timeSignature: .fourFour, subdivision: .quarter, bars: openChamber.bars, tracks: [testMelTrack, testPercTrack], allMaqamat: MicrotonalTheory.maqamat)
+expect(ensXml.contains("<alter>-0.5</alter>"), "EnsembleExporter.exportMusicXML must emit quarter-tone <alter>-0.5</alter>")
+let reimportedDoc = EnsembleExporter.importMusicXML(ensXml, defaultMaqamId: "rast", defaultRootQ: 0, allMaqamat: MicrotonalTheory.maqamat)
+expect(reimportedDoc != nil && reimportedDoc!.tracks.count == 2 && reimportedDoc!.bpm == 104, "EnsembleExporter.importMusicXML round-trip failed")
+let reexportedXml = EnsembleExporter.exportMusicXML(title: reimportedDoc!.title, bpm: reimportedDoc!.bpm, timeSignature: reimportedDoc!.timeSignature, subdivision: reimportedDoc!.subdivision, bars: reimportedDoc!.bars, tracks: reimportedDoc!.tracks, allMaqamat: MicrotonalTheory.maqamat)
+expect(reexportedXml.contains("<alter>-0.5</alter>"), "MusicXML round-trip must preserve quarter-tone <alter>-0.5</alter>")
+let ensXxe = """
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE score-partwise [ <!ENTITY xxe SYSTEM \"file:///etc/passwd\"> ]>
+<score-partwise version=\"4.0\"><work><work-title>&xxe;</work-title></work><part id=\"P1\"><measure number=\"1\"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note></measure></part></score-partwise>
+"""
+if let ensXxeDoc = EnsembleExporter.importMusicXML(ensXxe, defaultMaqamId: "rast", defaultRootQ: 0, allMaqamat: MicrotonalTheory.maqamat) {
+    expect(!ensXxeDoc.title.contains("root:") && !ensXxeDoc.title.contains("/bin/"), "EnsembleExporter.importMusicXML XXE vulnerability!")
+}
+expect(EnsembleExporter.importMusicXML(String(repeating: " ", count: 10_200_000)) == nil, "EnsembleExporter.importMusicXML must reject >10MB input")
+
+// Offline 24-bit Stereo WAV Master + Stems
+let ensWavs = EnsembleExporter.renderWavMasterAndStems24Bit(bpm: 120, timeSignature: .fourFour, subdivision: .quarter, bars: Array(openChamber.bars.prefix(1)), tracks: [testMelTrack, testPercTrack], allMaqamat: MicrotonalTheory.maqamat, temperament: .tet24, a4Hz: 440.0, globalHumanize: 0.1, sampleRate: 24000)
+expect(ensWavs["00-Sayr-Ensemble-Master-24bit.wav"] != nil && ensWavs.count == 3, "Expected Master + 2 stems from renderWavMasterAndStems24Bit")
+for (fname, wav) in ensWavs {
+    expect(wav.count > 44 && String(data: wav.prefix(4), encoding: .ascii) == "RIFF" && String(data: wav.subdata(in: 8..<12), encoding: .ascii) == "WAVE", "Invalid WAV header for \(fname)")
+    let bits = UInt16(wav[34]) | (UInt16(wav[35]) << 8)
+    let chans = UInt16(wav[22]) | (UInt16(wav[23]) << 8)
+    expect(bits == 24 && chans == 2, "Ensemble WAV \(fname) must be 24-bit stereo")
+}
+
+// SayrSyncPayload Codable round-trip + legacy backward compatibility
+let syncPayload = SayrSyncPayload(senderId: "peer1", bpm: 108, maqamId: "rast", rootQ: 0, iqaId: "maqsum", transportPlaying: true, portalKind: "takht", ensembleBarIndex: 2, ensembleBarCount: 8, ensembleTitle: "QA", bassTuningId: "bass_4_std", lastNoteQ: 60)
+let syncDecoded = try JSONDecoder().decode(SayrSyncPayload.self, from: JSONEncoder().encode(syncPayload))
+expect(syncDecoded.ensembleBarIndex == 2 && syncDecoded.bassTuningId == "bass_4_std" && syncDecoded.lastNoteQ == 60, "SayrSyncPayload extended Codable round-trip failed")
+let legacySyncJson = """
+{"senderId":"old","bpm":96,"maqamId":"bayati","rootQ":4,"iqaId":"maqsum","transportPlaying":false,"timestamp":0}
+""".data(using: .utf8)!
+let legacySyncDecoded = try JSONDecoder().decode(SayrSyncPayload.self, from: legacySyncJson)
+expect(legacySyncDecoded.senderId == "old" && legacySyncDecoded.portalKind == nil && legacySyncDecoded.ensembleBarIndex == nil, "SayrSyncPayload legacy decoding must default new fields to nil")
+
+print("PASS [Swift]: 24-TET math, v39.0 BassLab + Sayr Ensemble (MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1079,6 +1152,10 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/GuidedStudySessionEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrEcosystemEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrVocalCompanionEngine.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/BassLabModels.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/TakhtArrangerModels.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/EnsembleExporter.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/SayrSyncBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \

@@ -146,7 +146,26 @@ public enum SayrStrings {
         "takht.intiqal": [.ptBR: "Modulação por Compasso", .en: "Per-Bar Modulation", .es: "Modulación por Compás", .fr: "Modulation par Mesure", .ar: "التحويل لكل مازورة", .tr: "Ölçü Başı Geçki"],
         "fretlab.line_mode": [.ptBR: "Modo Linha", .en: "Line Mode", .es: "Modo Línea", .fr: "Mode Ligne", .ar: "وضع الخط", .tr: "Çizgi Modu"],
         "fretlab.etude": [.ptBR: "Gerar Estudo", .en: "Generate Etude", .es: "Generar Estudio", .fr: "Générer Étude", .ar: "توليد تمرين", .tr: "Etüt Üret"],
-        "sync.lan": [.ptBR: "SayrSync LAN", .en: "SayrSync LAN", .es: "SayrSync LAN", .fr: "SayrSync LAN", .ar: "مزامنة محلية", .tr: "SayrSync LAN"]
+        "sync.lan": [.ptBR: "SayrSync LAN", .en: "SayrSync LAN", .es: "SayrSync LAN", .fr: "SayrSync LAN", .ar: "مزامنة محلية", .tr: "SayrSync LAN"],
+        "capsule.bass.tuning": [.ptBR: "BAIXO & AFINAÇÃO", .en: "BASS & TUNING", .es: "BAJO Y AFINACIÓN", .fr: "BASSE & ACCORDAGE", .ar: "الباص والدوزان", .tr: "BAS & AKORT"],
+        "capsule.bass.neck": [.ptBR: "BRAÇO, FORMA & POSIÇÃO", .en: "NECK, FORM & POSITION", .es: "MÁSTIL, FORMA Y POSICIÓN", .fr: "MANCHE, FORME & POSITION", .ar: "الرقبة والشكل والموضع", .tr: "SAP, FORM & POZİSYON"],
+        "capsule.bass.articulation": [.ptBR: "ARTICULAÇÃO & EFEITOS", .en: "ARTICULATION & FX", .es: "ARTICULACIÓN Y EFECTOS", .fr: "ARTICULATION & EFFETS", .ar: "الأداء والمؤثرات", .tr: "ARTİKÜLASYON & EFEKT"],
+        "bass.staff": [.ptBR: "Pauta 𝄢", .en: "Staff 𝄢", .es: "Pentagrama 𝄢", .fr: "Portée 𝄢", .ar: "مدرج 𝄢", .tr: "Porte 𝄢"],
+        "bass.quarter_guides": [.ptBR: "Guias ¼", .en: "¼ Guides", .es: "Guías ¼", .fr: "Guides ¼", .ar: "دليل ¼", .tr: "¼ Kılavuz"],
+        "bass.play_line": [.ptBR: "Tocar Linha", .en: "Play Line", .es: "Tocar Línea", .fr: "Jouer Ligne", .ar: "عزف الخط", .tr: "Çizgi Çal"],
+        "bass.stop_line": [.ptBR: "Parar", .en: "Stop", .es: "Detener", .fr: "Arrêter", .ar: "إيقاف", .tr: "Durdur"],
+        "bass.clef_f": [.ptBR: "CLAVE DE FÁ", .en: "BASS CLEF", .es: "CLAVE DE FA", .fr: "CLÉ DE FA", .ar: "مفتاح فا", .tr: "FA ANAHTARI"],
+        "ensemble.open_chamber": [.ptBR: "Câmara Livre", .en: "Open Chamber", .es: "Cámara Libre", .fr: "Chambre Libre", .ar: "حجرة حرة", .tr: "Açık Oda"],
+        "ensemble.add_voice": [.ptBR: "+ Voz", .en: "+ Voice", .es: "+ Voz", .fr: "+ Voix", .ar: "+ صوت", .tr: "+ Ses"],
+        "ensemble.import_xml": [.ptBR: "Importar MusicXML", .en: "Import MusicXML", .es: "Importar MusicXML", .fr: "Importer MusicXML", .ar: "استيراد MusicXML", .tr: "MusicXML İçe Aktar"],
+        "ensemble.unified_pdf": [.ptBR: "Caderno Unificado PDF", .en: "Unified Workbook PDF", .es: "Cuaderno Unificado PDF", .fr: "Cahier Unifié PDF", .ar: "دفتر موحد PDF", .tr: "Birleşik Defter PDF"],
+        "ensemble.export": [.ptBR: "Exportar", .en: "Export", .es: "Exportar", .fr: "Exporter", .ar: "تصدير", .tr: "Dışa Aktar"],
+        "ensemble.play": [.ptBR: "Tocar", .en: "Play", .es: "Tocar", .fr: "Jouer", .ar: "تشغيل", .tr: "Çal"],
+        "ensemble.stop": [.ptBR: "Parar", .en: "Stop", .es: "Detener", .fr: "Arrêter", .ar: "إيقاف", .tr: "Durdur"],
+        "ensemble.undo": [.ptBR: "Desfazer", .en: "Undo", .es: "Deshacer", .fr: "Annuler", .ar: "تراجع", .tr: "Geri Al"],
+        "ensemble.redo": [.ptBR: "Refazer", .en: "Redo", .es: "Rehacer", .fr: "Rétablir", .ar: "إعادة", .tr: "Yinele"],
+        "ensemble.save": [.ptBR: "Salvar .sayr", .en: "Save .sayr", .es: "Guardar .sayr", .fr: "Enregistrer .sayr", .ar: "حفظ .sayr", .tr: "Kaydet .sayr"],
+        "ensemble.open": [.ptBR: "Abrir .sayr", .en: "Open .sayr", .es: "Abrir .sayr", .fr: "Ouvrir .sayr", .ar: "فتح .sayr", .tr: "Aç .sayr"]
     ]
 
     public static func t(_ key: String, lang: SayrLanguage) -> String {

@@ -119,7 +119,7 @@ struct SayrInlineInstrumentTunerView: View {
                 }
                 .frame(height: 12)
 
-                Text(latest != nil ? String(format: "%+.1f¢ · %.1fHz", cents, latest!.frequencyHz) : "Toque uma corda ou ative o Mic")
+                Text(latest.map { String(format: "%+.1f¢ · %.1fHz", cents, $0.frequencyHz) } ?? "Toque uma corda ou ative o Mic")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(latest != nil ? accent : p.muted)
                     .frame(minWidth: 128, alignment: .trailing)

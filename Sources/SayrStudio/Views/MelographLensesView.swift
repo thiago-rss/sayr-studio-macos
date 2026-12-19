@@ -586,7 +586,7 @@ extension MelographPortalView {
                 at: CGPoint(x: center.x, y: center.y - 7)
             )
             ctx.draw(
-                Text(cursorSample != nil ? String(format: "%+.1f¢", cursorSample!.centsDeviation) : "POLAR 24-TET")
+                Text(cursorSample.map { String(format: "%+.1f¢", $0.centsDeviation) } ?? "POLAR 24-TET")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(p.muted),
                 at: CGPoint(x: center.x, y: center.y + 13)

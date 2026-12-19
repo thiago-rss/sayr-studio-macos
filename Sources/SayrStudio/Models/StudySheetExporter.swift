@@ -25,7 +25,91 @@ public enum StudySheetExporter {
             return nil
         }
 
-        ctx.beginPDFPage(nil)
+        drawMaqamStudyPage(
+            into: ctx,
+            mediaBox: mediaBox,
+            maqam: maqam,
+            root: root,
+            a4Hz: a4Hz,
+            iqa: iqa,
+            temperament: temperament,
+            modulationTarget: modulationTarget
+        )
+        ctx.closePDF()
+        return pdfData as Data
+    }
+
+    /// Generates a Unified Printable Study Workbook PDF combining Page 1 (A4 Portrait 24-TET Maqam Study Sheet)
+    /// and Page 2+ (A4 Landscape Sayr Ensemble 24-TET Staff Score when tracks exist).
+    public static func renderUnifiedWorkbookPDF(
+        maqam: MaqamDefinition,
+        root: RootNote,
+        a4Hz: Double,
+        iqa: IqaPattern,
+        temperament: TemperamentProfile,
+        modulationTarget: MaqamDefinition?,
+        ensembleTitle: String,
+        bpm: Int,
+        timeSignature: EnsembleTimeSignature,
+        subdivision: EnsembleSubdivision,
+        bars: [TakhtBarIntiqal],
+        tracks: [TakhtTrack],
+        allMaqamat: [MaqamDefinition]
+    ) -> Data? {
+        let pageW: CGFloat = 595.28
+        let pageH: CGFloat = 841.89
+        var mediaBox = CGRect(x: 0, y: 0, width: pageW, height: pageH)
+
+        let pdfData = NSMutableData()
+        guard let consumer = CGDataConsumer(data: pdfData as CFMutableData),
+              let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
+            return nil
+        }
+
+        drawMaqamStudyPage(
+            into: ctx,
+            mediaBox: mediaBox,
+            maqam: maqam,
+            root: root,
+            a4Hz: a4Hz,
+            iqa: iqa,
+            temperament: temperament,
+            modulationTarget: modulationTarget
+        )
+
+        if !tracks.isEmpty && !bars.isEmpty {
+            EnsembleExporter.drawMicrotonalStaffPages(
+                into: ctx,
+                title: ensembleTitle,
+                bpm: bpm,
+                timeSignature: timeSignature,
+                subdivision: subdivision,
+                bars: bars,
+                tracks: tracks,
+                allMaqamat: allMaqamat
+            )
+        }
+
+        ctx.closePDF()
+        return pdfData as Data
+    }
+
+    private static func drawMaqamStudyPage(
+        into ctx: CGContext,
+        mediaBox: CGRect,
+        maqam: MaqamDefinition,
+        root: RootNote,
+        a4Hz: Double,
+        iqa: IqaPattern,
+        temperament: TemperamentProfile,
+        modulationTarget: MaqamDefinition?
+    ) {
+        let pageW = mediaBox.width
+        let pageH = mediaBox.height
+        let pageInfo: CFDictionary = [
+            kCGPDFContextMediaBox as String: NSValue(rect: NSRect(origin: mediaBox.origin, size: mediaBox.size))
+        ] as CFDictionary
+        ctx.beginPDFPage(pageInfo)
         let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: false)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = nsCtx
@@ -195,12 +279,10 @@ public enum StudySheetExporter {
         drawText("Esqueleto (Asl): \(beatSeq)", x: 48, y: botY - 20, size: 11.5, bold: true, color: ink)
 
         // Footer
-        drawText("Gerado nativamente pelo Sayr Studio macOS (v22.0) · Motor CoreAudio C++20 + Accelerate vDSP", x: 48, y: 46, size: 8.5, color: muted)
+        drawText("Gerado nativamente pelo Sayr Studio macOS (v39.0) · Motor CoreAudio C++20 + Accelerate vDSP", x: 48, y: 46, size: 8.5, color: muted)
 
         NSGraphicsContext.restoreGraphicsState()
         ctx.endPDFPage()
-        ctx.closePDF()
-        return pdfData as Data
     }
 
     /// Generates an A4 Vector PDF Student Progress Report covering completed/mastered lessons, study journal, and YIN/Iqa' analytics (v18.0)
@@ -314,7 +396,7 @@ public enum StudySheetExporter {
             }
         }
 
-        drawText("Gerado nativamente pelo Sayr Studio macOS (v22.0) · Academia Microtonal 24-TET", x: 48, y: 46, size: 8.5, color: muted)
+        drawText("Gerado nativamente pelo Sayr Studio macOS (v39.0) · Academia Microtonal 24-TET", x: 48, y: 46, size: 8.5, color: muted)
 
         NSGraphicsContext.restoreGraphicsState()
         ctx.endPDFPage()

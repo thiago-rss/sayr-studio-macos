@@ -1418,7 +1418,7 @@ extension SanctuaryShellView {
                                                     .font(.system(size: 12.5, weight: .semibold))
                                                     .foregroundStyle(p.ink)
                                                     .lineLimit(1)
-                                                Text("\(sc.primaryPortal.shortTitle)\(sc.mirrorPortal != nil ? " + \(sc.mirrorPortal!.shortTitle)" : "") · \(sc.bpm) BPM · A4 \(Int(sc.a4Hz))Hz")
+                                                Text("\(sc.primaryPortal.shortTitle)\(sc.mirrorPortal.map { " + \($0.shortTitle)" } ?? "") · \(sc.bpm) BPM · A4 \(Int(sc.a4Hz))Hz")
                                                     .font(.system(size: 9.5, design: .monospaced))
                                                     .foregroundStyle(p.muted)
                                             }

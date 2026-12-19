@@ -374,9 +374,12 @@ public enum SayrGuitarFormRenderer {
             let capR: CGFloat = 2.8
             let capRect = CGRect(x: tuner.anchorPoint.x - capR, y: tuner.anchorPoint.y - capR, width: capR * 2, height: capR * 2)
             ctx.fill(Path(ellipseIn: capRect), with: .color(luth.ebonyDark))
-            let capStroke = (openState?.isHarmonicallyActive == true && openState?.inFocus == true)
-                ? openState!.accentColor(luth: luth, palette: p)
-                : (isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2))
+            let capStroke: Color = {
+                if let st = openState, st.isHarmonicallyActive && st.inFocus {
+                    return st.accentColor(luth: luth, palette: p)
+                }
+                return isBass ? Color(hex: 0xD89C46) : Color(hex: 0xDCE6F2)
+            }()
             ctx.stroke(Path(ellipseIn: capRect), with: .color(capStroke.opacity(spindleAlpha + 0.18)), lineWidth: 1.2)
 
             let ordLabel = "\(idx + 1)ª"

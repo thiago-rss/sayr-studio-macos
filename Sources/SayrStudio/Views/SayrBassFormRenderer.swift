@@ -362,9 +362,12 @@ public enum SayrBassFormRenderer {
             ctx.stroke(conn, with: .color(collar.opacity(spindleAlpha)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
             let capR: CGFloat = 3.0
             ctx.fill(Path(ellipseIn: CGRect(x: anchorPt.x - capR, y: anchorPt.y - capR, width: capR * 2, height: capR * 2)), with: .color(luth.ebonyDark))
-            let capStroke = (openState?.isHarmonicallyActive == true && openState?.inFocus == true)
-                ? openState!.accentColor(luth: luth, palette: p)
-                : Color(hex: 0xD89C46)
+            let capStroke: Color = {
+                if let st = openState, st.isHarmonicallyActive && st.inFocus {
+                    return st.accentColor(luth: luth, palette: p)
+                }
+                return Color(hex: 0xD89C46)
+            }()
             ctx.stroke(Path(ellipseIn: CGRect(x: anchorPt.x - capR, y: anchorPt.y - capR, width: capR * 2, height: capR * 2)), with: .color(capStroke.opacity(spindleAlpha + 0.18)), lineWidth: 1.2)
 
             // Exact 16-theme sculpted tuning jewel from SayrArtisticFormRenderer
