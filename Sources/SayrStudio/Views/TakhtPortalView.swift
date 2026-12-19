@@ -2146,42 +2146,17 @@ public struct TakhtPortalView: View {
                     HStack(spacing: 2.5) {
                         ForEach(0..<spb, id: \.self) { beat in
                             let stepIdx = barIdx * spb + beat
-                            let notes = track.notes(at: stepIdx)
-                            let deg = notes.first?.degree
-                            let isPlayhead = (stepIdx == ensemble.currentStep)
-                            let info = deg.map { resolvedNoteInfo(track: track, barIdx: barIdx, degree: $0, palette: p, accent: accent) }
-                            let labelText: String = {
-                                guard let base = info?.label else { return "·" }
-                                return notes.count > 1 ? "\(base)+\(notes.count - 1)" : base
-                            }()
-
-                            Button {
-                                ensemble.cycleCell(trackIndex: tIdx, stepIndex: stepIdx, state: state)
-                            } label: {
-                                Text(labelText)
-                                    .font(.system(size: deg != nil ? 9.0 : 9.0, weight: deg != nil ? .bold : .regular, design: .monospaced))
-                                    .foregroundStyle(isPlayhead ? p.ground : (info?.fg ?? p.muted.opacity(0.38)))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.68)
-                                    .frame(minWidth: 22, maxWidth: .infinity, minHeight: 40)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: min(7, arch.controlRadius), style: .continuous)
-                                            .fill(
-                                                isPlayhead
-                                                    ? accent
-                                                    : (info.map { $0.bg.opacity(isAudible ? 0.24 : 0.08) }
-                                                        ?? p.ink.opacity(isBarEven ? (p.isLight ? 0.045 : 0.055) : (p.isLight ? 0.024 : 0.028)))
-                                            )
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: min(7, arch.controlRadius), style: .continuous)
-                                            .stroke(
-                                                isPlayhead ? p.luthier.rosetteRing : (info.map { $0.border.opacity(isAudible ? 0.72 : 0.22) } ?? Color.clear),
-                                                lineWidth: isPlayhead ? 1.3 : 0.85
-                                            )
-                                    )
-                            }
-                            .buttonStyle(.plain)
+                            tactileGridCell(
+                                trackIndex: tIdx,
+                                track: track,
+                                barIdx: barIdx,
+                                stepIdx: stepIdx,
+                                isBarEven: isBarEven,
+                                accent: accent,
+                                isAudible: isAudible,
+                                palette: p,
+                                arch: arch
+                            )
                         }
                     }
                     .padding(2.5)
@@ -2189,6 +2164,62 @@ public struct TakhtPortalView: View {
                 }
             }
         }
+    }
+
+    private func tactileGridCell(
+        trackIndex tIdx: Int,
+        track: TakhtTrack,
+        barIdx: Int,
+        stepIdx: Int,
+        isBarEven: Bool,
+        accent: Color,
+        isAudible: Bool,
+        palette p: SayrPalette,
+        arch: SayrArchitecture
+    ) -> some View {
+        let notes = track.notes(at: stepIdx)
+        let deg = notes.first?.degree
+        let isPlayhead = (stepIdx == ensemble.currentStep)
+        let info = deg.map { resolvedNoteInfo(track: track, barIdx: barIdx, degree: $0, palette: p, accent: accent) }
+        let labelText: String = {
+            guard let base = info?.label else { return "·" }
+            return notes.count > 1 ? "\(base)+\(notes.count - 1)" : base
+        }()
+        let cornerRadius: CGFloat = min(7, arch.controlRadius)
+        let fontWeight: Font.Weight = (deg != nil) ? .bold : .regular
+        let fgColor: Color = isPlayhead ? p.ground : (info?.fg ?? p.muted.opacity(0.38))
+        let idleOpacity: Double = isBarEven ? (p.isLight ? 0.045 : 0.055) : (p.isLight ? 0.024 : 0.028)
+        let bgColor: Color = {
+            if isPlayhead { return accent }
+            if let resolved = info { return resolved.bg.opacity(isAudible ? 0.24 : 0.08) }
+            return p.ink.opacity(idleOpacity)
+        }()
+        let borderColor: Color = {
+            if isPlayhead { return p.luthier.rosetteRing }
+            if let resolved = info { return resolved.border.opacity(isAudible ? 0.72 : 0.22) }
+            return .clear
+        }()
+        let borderWidth: CGFloat = isPlayhead ? 1.3 : 0.85
+
+        return Button {
+            ensemble.cycleCell(trackIndex: tIdx, stepIndex: stepIdx, state: state)
+        } label: {
+            Text(labelText)
+                .font(.system(size: 9.0, weight: fontWeight, design: .monospaced))
+                .foregroundStyle(fgColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
+                .frame(minWidth: 22, maxWidth: .infinity, minHeight: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(bgColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(borderColor, lineWidth: borderWidth)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 5C. Synchronized Traditional Microtonal Western Staff Lane (Tier 4 #15)
