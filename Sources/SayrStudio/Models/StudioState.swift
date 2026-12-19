@@ -1026,6 +1026,8 @@ public final class StudioState: ObservableObject {
     @Published public var realtimeMaqamMatches: [MaqamMatchCandidate] = []
     @Published public var proEarTrainer: MicrotonalEarTrainerEngine = MicrotonalEarTrainerEngine()
     @Published public var proEarFeedback: String? = nil
+    @Published public var isMicTakeRecording: Bool = false
+    @Published public var playingTakeLabId: UUID? = nil
     public var microLabKeyUpHandler: ((Character) -> Void)? = nil
     public var microLabModifierKeyHandler: ((Character, Double, Double) -> Bool)? = nil
 
@@ -3006,6 +3008,76 @@ public final class StudioState: ObservableObject {
             }
             DispatchQueue.main.async {
                 self?.whisper("\(written) pistas WAV exportadas em \(dirURL.lastPathComponent)/")
+            }
+        }
+    }
+
+    /// Frente 1: Offline 24-bit Stereo WAV Master Mix + Complete Stems (Looper 4x + Drone + Iqa' + FX/IR/EQ)
+    public func exportCompleteMixAndStemsWav24Panel() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Exportar Mix + Stems 24-bit"
+        guard panel.runModal() == .OK, let dirURL = panel.url else { return }
+
+        let droneHz = MicrotonalTheory.frequencyHz(
+            forQuarterTone: Double(96 + rootQ),
+            rootQ: rootQ,
+            temperament: temperament,
+            a4Hz: a4Hz
+        )
+        let config = SayrStudioRenderConfig(
+            timbre: acousticTimbre,
+            rishaPosition: rishaPosition,
+            roomAmbience: roomAmbience,
+            irMix: irMix,
+            sympatheticResonance: sympatheticResonance,
+            stereoMicPosition: stereoMicPosition,
+            stereoWidth: stereoWidth,
+            eqLowDb: eqLowDb,
+            eqMidDb: eqMidDb,
+            eqHighDb: eqHighDb,
+            droneEnabled: droneEnabled,
+            droneRootHz: droneHz,
+            droneVolume: droneVolume,
+            droneTimbre: droneTimbre,
+            instrumentGain: instrumentGain,
+            droneBusGain: droneBusGain,
+            percussionGain: percussionGain,
+            dumGain: dumGain,
+            takGain: takGain,
+            kaGain: kaGain,
+            riqqGain: riqqGain,
+            fxRack: fxRack,
+            rootQ: rootQ,
+            a4Hz: a4Hz,
+            temperament: temperament,
+            bpm: bpm,
+            polyrhythmLayer: iqaPolyrhythmLayer,
+            swingAmount: iqaSwingAmount,
+            irPresetId: selectedIRPresetId
+        )
+        let tracksSnap = looper.tracks
+        let beatsSnap = currentIqa.beats
+        let titleSlug = StudioState.safeFilenameSlug(currentMaqam.name, fallback: "sayr-mix")
+        whisper("Renderizando Mix Master + Stems 24-bit WAV offline...")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let files = SayrAudioEngine.renderCompleteStudioMixAndStems24Bit(
+                config: config,
+                looperTracks: tracksSnap,
+                beats: beatsSnap,
+                cycles: 4,
+                sampleRate: 48000
+            )
+            var written = 0
+            for (name, data) in files {
+                let fileURL = dirURL.appendingPathComponent("sayr-\(titleSlug)-\(name)")
+                if (try? data.write(to: fileURL, options: .atomic)) != nil { written += 1 }
+            }
+            DispatchQueue.main.async {
+                self?.whisper("\(written) arquivos 24-bit WAV (Master + Stems) salvos em \(dirURL.lastPathComponent)/")
             }
         }
     }

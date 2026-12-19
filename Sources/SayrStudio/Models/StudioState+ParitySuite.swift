@@ -417,6 +417,116 @@ extension StudioState {
         }
     }
 
+    /// Frente 1: Direct Microphone Audio Recording attached to TakeLab (24-bit mono WAV, zero RT allocations)
+    public func toggleMicTakeRecording() {
+        if isMicTakeRecording {
+            isMicTakeRecording = false
+            guard let captured = audio.stopMicAudioRecording() else {
+                whisper("Nenhum áudio capturado do microfone")
+                return
+            }
+            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            let takesDir = appSupport.appendingPathComponent("SayrStudio/Takes", isDirectory: true)
+            try? FileManager.default.createDirectory(at: takesDir, withIntermediateDirectories: true)
+            let takeId = UUID()
+            let fileURL = takesDir.appendingPathComponent("take-\(takeId.uuidString.lowercased()).wav")
+            do {
+                try captured.wavData.write(to: fileURL, options: .atomic)
+            } catch {
+                whisper("Erro ao salvar WAV do microfone: \(error.localizedDescription)")
+                return
+            }
+
+            let src = pitchHistory
+            let t0 = src.first?.timestamp ?? 0
+            let pts = src.map { s in
+                TakePitchPoint(timeSec: max(0, s.timestamp - t0), hz: s.frequencyHz, quarterTone: s.quarterTone, centsError: s.centsDeviation)
+            }
+            let metrics = TakeLabEngine.computeMetrics(points: pts, maqam: currentMaqam, rootQ: rootQ, lufs: Double(dspLufsMomentary))
+            let durStr = String(format: "%.1fs", captured.durationSec)
+            let name = "Mic Take #\(takeLabTakes.count + 1) · \(currentMaqam.name) (\(durStr))"
+            let take = TakeLabTake(
+                id: takeId,
+                name: name,
+                maqamId: maqamId,
+                rootQ: rootQ,
+                temperamentRaw: temperament.name,
+                points: pts,
+                metrics: metrics,
+                audioFilePath: fileURL.path
+            )
+            takeLabTakes.insert(take, at: 0)
+            if takeLabCompareAId == nil {
+                takeLabCompareAId = take.id
+            } else {
+                takeLabCompareBId = take.id
+                recomputeTakeLabComparison()
+            }
+            whisper("Gravação Mic salva (24-bit WAV, \(durStr)) em TakeLab")
+        } else {
+            if !micListening {
+                toggleMic()
+            }
+            pitchHistory.removeAll()
+            audio.startMicAudioRecording()
+            isMicTakeRecording = true
+            whisper("Gravando áudio do microfone (24-bit WAV) sincronizado ao Melograph...")
+        }
+    }
+
+    public func playOrStopTakeLabAudio(_ take: TakeLabTake) {
+        if playingTakeLabId == take.id {
+            audio.stopTakeAudio()
+            playingTakeLabId = nil
+            return
+        }
+        guard let path = take.audioFilePath else {
+            whisper("Este take não possui arquivo de áudio WAV anexado")
+            return
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: path) else {
+            whisper("Arquivo WAV do take não encontrado no disco")
+            return
+        }
+        playingTakeLabId = take.id
+        let ok = audio.playTakeAudio(url: url) { [weak self] in
+            Task { @MainActor [weak self] in
+                if self?.playingTakeLabId == take.id {
+                    self?.playingTakeLabId = nil
+                }
+            }
+        }
+        if !ok {
+            playingTakeLabId = nil
+            whisper("Não foi possível reproduzir o áudio deste take")
+        }
+    }
+
+    public func exportTakeLabAudioWavPanel(_ take: TakeLabTake) {
+        guard let path = take.audioFilePath, FileManager.default.fileExists(atPath: path) else {
+            whisper("Take sem áudio WAV gravado para exportar")
+            return
+        }
+        let srcURL = URL(fileURLWithPath: path)
+        let panel = NSSavePanel()
+        let slug = StudioState.safeFilenameSlug(take.name, fallback: "take")
+        panel.nameFieldStringValue = "sayr-\(slug).wav"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let destURL = panel.url {
+            do {
+                if FileManager.default.fileExists(atPath: destURL.path) {
+                    try FileManager.default.removeItem(at: destURL)
+                }
+                try FileManager.default.copyItem(at: srcURL, to: destURL)
+                whisper("Áudio WAV 24-bit exportado: \(destURL.lastPathComponent)")
+            } catch {
+                whisper("Erro ao exportar WAV: \(error.localizedDescription)")
+            }
+        }
+    }
+
     // MARK: - Pillar 4: Native OSC (UDP) & BLE-MIDI Wiring
 
     public func wireConnectivityBridges() {

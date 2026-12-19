@@ -275,8 +275,75 @@ int main() {
         require(diffSum > 0.01, "Drum round-robin organic variation must produce distinct consecutive hits");
     }
 
+    // 13. Frente 1 DSP: Continuous MPE Bow/Breath Sustain, Coupled Sympathetic Waveguide Bank, Close/Room Mic Blend
+    {
+        auto measureSustainedTailRms = [](int32_t timbreId, double pressure) {
+            SayrDSPKernel* sk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(sk, timbreId, 0.5, 0.15, 0.40);
+            sayr_dsp_set_expression(sk, pressure, 0.65);
+            sayr_dsp_enqueue_pluck(sk, 293.66, 0.85);
+            std::vector<float> bL(48000, 0.0f), bR(48000, 0.0f);
+            // Render 3 seconds total; measure final 0.5s tail
+            for (int sec = 0; sec < 3; ++sec) {
+                sayr_dsp_render(sk, bL.data(), bR.data(), 48000);
+            }
+            double sq = 0.0;
+            for (int i = 24000; i < 48000; ++i) {
+                require(std::isfinite(bL[i]) && std::isfinite(bR[i]), "Non-finite in MPE sustain test");
+                sq += double(bL[i]) * double(bL[i]);
+            }
+            sayr_dsp_destroy(sk);
+            return std::sqrt(sq / 24000.0);
+        };
+        double bowedNoPress = measureSustainedTailRms(SAYR_TIMBRE_BOWED, 0.0);
+        double bowedPressed = measureSustainedTailRms(SAYR_TIMBRE_BOWED, 0.85);
+        require(bowedPressed > bowedNoPress * 2.5 && bowedPressed > 0.01, "Bowed MPE continuous sustain must hold energy when pressure=0.85");
+
+        double neyNoPress = measureSustainedTailRms(SAYR_TIMBRE_NEY, 0.0);
+        double neyPressed = measureSustainedTailRms(SAYR_TIMBRE_NEY, 0.85);
+        require(neyPressed > neyNoPress * 2.5 && neyPressed > 0.01, "Ney MPE continuous breath sustain must hold energy when pressure=0.85");
+
+        // Sympathetic Waveguide Bank tail energy check
+        auto measureSympTail = [](double sympAmt) {
+            SayrDSPKernel* sk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(sk, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.35);
+            sayr_dsp_set_sympathetic(sk, sympAmt);
+            sayr_dsp_enqueue_pluck(sk, 220.0, 0.90);
+            std::vector<float> bL(24000, 0.0f), bR(24000, 0.0f);
+            sayr_dsp_render(sk, bL.data(), bR.data(), 24000);
+            sayr_dsp_render(sk, bL.data(), bR.data(), 24000);
+            double sq = 0.0;
+            for (int i = 0; i < 24000; ++i) {
+                require(std::isfinite(bL[i]) && std::isfinite(bR[i]), "Non-finite in sympathetic waveguide test");
+                sq += double(bL[i]) * double(bL[i]) + double(bR[i]) * double(bR[i]);
+            }
+            sayr_dsp_destroy(sk);
+            return std::sqrt(sq / 48000.0);
+        };
+        double sympOff = measureSympTail(0.0);
+        double sympOn = measureSympTail(0.90);
+        require(sympOn > sympOff * 1.05, "Coupled sympathetic waveguide bank must enrich resonant tail");
+
+        // Close (0.0) vs Room (1.0) stereoMicPos delta check
+        auto renderMicPos = [](double micPos) {
+            SayrDSPKernel* sk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(sk, SAYR_TIMBRE_OUD, 0.45, 0.24, 0.55);
+            sayr_dsp_set_stereo_stage(sk, micPos, 1.0);
+            sayr_dsp_enqueue_pluck(sk, 261.63, 0.90);
+            std::vector<float> bL(8192, 0.0f), bR(8192, 0.0f);
+            sayr_dsp_render(sk, bL.data(), bR.data(), 8192);
+            sayr_dsp_destroy(sk);
+            return bL;
+        };
+        auto closeBuf = renderMicPos(0.0);
+        auto roomBuf = renderMicPos(1.0);
+        double micDiff = 0.0;
+        for (size_t i = 0; i < closeBuf.size(); ++i) micDiff += std::fabs(double(closeBuf[i]) - double(roomBuf[i]));
+        require(micDiff > 0.5, "Close vs Room stereoMicPos must produce audible acoustic delta");
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 22 models + velocity risha + wood thump + breath chiff + drum round-robin + DrumLab Kick/Snare/Hat + sustain pedal, 5 IRs, NaN/Inf/IR poisoning — zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 22 models + Frente 1 MPE continuous sustain + sympathetic waveguide + close/room mic + velocity risha + drum round-robin + 5 IRs, zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -716,7 +783,62 @@ expect(SayrOSCBridge.validateIncomingPacket(oversizeOsc) == nil, "SayrOSCBridge 
 let badPrefixOsc = Data("no_slash\0\0\0\0,\0\0\0".utf8)
 expect(SayrOSCBridge.validateIncomingPacket(badPrefixOsc) == nil, "SayrOSCBridge must reject addresses not starting with /")
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+// 18. Frente 1: Offline 24-bit Stereo Master Mix + Stems Renderer, 24-bit Mono WAV & TakeLab audioFilePath Codable
+var f1Track = LooperTrack(id: 0, name: "Oud Solo", roleBadge: "OUD", timbreId: "oud", pan: -0.2)
+f1Track.events = [
+    LooperNoteEvent(stepIndex: 0, quarterTone: 120, velocity: 0.90, durationBeats: 0.5),
+    LooperNoteEvent(stepIndex: 2, quarterTone: 124, velocity: 0.82, durationBeats: 0.5),
+    LooperNoteEvent(stepIndex: 4, quarterTone: 127, velocity: 0.85, durationBeats: 0.5)
+]
+let f1Config = SayrStudioRenderConfig(
+    timbre: .oud,
+    sympatheticResonance: 0.45,
+    stereoMicPosition: 0.6,
+    droneEnabled: true,
+    droneRootHz: 130.81,
+    droneVolume: 0.35,
+    bpm: 120
+)
+let f1Files = SayrAudioEngine.renderCompleteStudioMixAndStems24Bit(
+    config: f1Config,
+    looperTracks: [f1Track],
+    beats: [.dum, .tak, .rest, .tak, .dum, .rest, .tak, .rest],
+    cycles: 1,
+    sampleRate: 48000
+)
+expect(f1Files["00-Master-Mix-24bit.wav"] != nil, "Missing 00-Master-Mix-24bit.wav")
+expect(f1Files["01-Looper-Pista-1-24bit.wav"] != nil, "Missing Looper track 1 stem")
+expect(f1Files["02-Drone-24bit.wav"] != nil, "Missing Drone stem")
+expect(f1Files["03-Percussao-Iqa-24bit.wav"] != nil, "Missing Iqa percussion stem")
+for (fname, wav) in f1Files {
+    expect(wav.count > 44, "WAV \(fname) too small")
+    expect(String(data: wav.prefix(4), encoding: .ascii) == "RIFF", "WAV \(fname) missing RIFF header")
+    expect(String(data: wav.subdata(in: 8..<12), encoding: .ascii) == "WAVE", "WAV \(fname) missing WAVE header")
+    let bits = UInt16(wav[34]) | (UInt16(wav[35]) << 8)
+    let chans = UInt16(wav[22]) | (UInt16(wav[23]) << 8)
+    expect(bits == 24 && chans == 2, "WAV \(fname) must be 24-bit stereo")
+}
+let monoWav = SayrAudioEngine.encodeMono24BitWav(samples: [0.0, 0.5, -0.5, 0.25], sampleRate: 48000)
+expect(monoWav.count == 44 + 4 * 3, "24-bit mono WAV size mismatch")
+expect(UInt16(monoWav[22]) == 1 && UInt16(monoWav[34]) == 24, "24-bit mono WAV header invalid")
+
+// TakeLabTake Codable backward-compatibility check with audioFilePath
+let f1Pts = [TakePitchPoint(timeSec: 0.1, hz: 261.63, quarterTone: 120.0, centsError: 0.0)]
+let f1Metrics = TakeLabEngine.computeMetrics(points: f1Pts, maqam: MicrotonalTheory.maqamat[0], rootQ: 0, lufs: -18.0)
+let f1Take = TakeLabTake(
+    name: "Mic Take Test",
+    maqamId: "rast",
+    rootQ: 0,
+    temperamentRaw: "24-TET",
+    points: f1Pts,
+    metrics: f1Metrics,
+    audioFilePath: "/tmp/test-take.wav"
+)
+let encodedTake = try JSONEncoder().encode(f1Take)
+let decodedTake = try JSONDecoder().decode(TakeLabTake.self, from: encodedTake)
+expect(decodedTake.audioFilePath == "/tmp/test-take.wav", "TakeLabTake.audioFilePath must round-trip in Codable")
+
+print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \

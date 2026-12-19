@@ -189,6 +189,7 @@ public struct TakeLabTake: Identifiable, Hashable, Codable, Sendable {
     public let temperamentRaw: String
     public let points: [TakePitchPoint]
     public let metrics: TakeMetrics
+    public var audioFilePath: String?
 
     public init(
         id: UUID = UUID(),
@@ -198,7 +199,8 @@ public struct TakeLabTake: Identifiable, Hashable, Codable, Sendable {
         rootQ: Int,
         temperamentRaw: String,
         points: [TakePitchPoint],
-        metrics: TakeMetrics
+        metrics: TakeMetrics,
+        audioFilePath: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -208,6 +210,7 @@ public struct TakeLabTake: Identifiable, Hashable, Codable, Sendable {
         self.temperamentRaw = temperamentRaw
         self.points = points
         self.metrics = metrics
+        self.audioFilePath = audioFilePath
     }
 }
 

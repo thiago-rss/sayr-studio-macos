@@ -327,11 +327,27 @@ public struct MelographTakeLabAndPolyCQTView: View {
 
             // TakeLab A/B Card
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
+                HStack(spacing: 6) {
                     Label("TakeLab A/B (\(state.takeLabTakes.count))", systemImage: "arrow.left.arrow.right.square")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(p.brass)
                     Spacer()
+                    Button {
+                        state.toggleMicTakeRecording()
+                    } label: {
+                        Label(
+                            state.isMicTakeRecording ? "Parar Rec Mic" : "Gravar Áudio Mic",
+                            systemImage: state.isMicTakeRecording ? "stop.circle.fill" : "record.circle"
+                        )
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(state.isMicTakeRecording ? p.statusWarn : p.statusOk.opacity(0.22)))
+                        .overlay(Capsule().stroke(state.isMicTakeRecording ? p.statusWarn : p.statusOk.opacity(0.6), lineWidth: 0.8))
+                        .foregroundStyle(state.isMicTakeRecording ? .white : p.ink)
+                    }
+                    .buttonStyle(.plain)
+
                     Button("Capturar Take") {
                         state.captureCurrentTakeToTakeLab()
                     }
@@ -389,9 +405,46 @@ public struct MelographTakeLabAndPolyCQTView: View {
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(p.ink)
                 } else {
-                    Text("Capture dois takes para comparar precisão RMS em cents, aderência modal e exportar o Field Report.")
+                    Text("Grave áudio do microfone ou capture dois takes para comparar precisão RMS em cents, ouvir A/B e exportar WAV.")
                         .font(.system(size: 10))
                         .foregroundStyle(p.muted)
+                }
+
+                let audioTakes = state.takeLabTakes.filter { $0.audioFilePath != nil }
+                if !audioTakes.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(audioTakes.prefix(4)) { tk in
+                            HStack(spacing: 6) {
+                                Button {
+                                    state.playOrStopTakeLabAudio(tk)
+                                } label: {
+                                    Image(systemName: state.playingTakeLabId == tk.id ? "stop.fill" : "play.fill")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(state.playingTakeLabId == tk.id ? p.statusWarn : p.brass.opacity(0.22)))
+                                        .foregroundStyle(state.playingTakeLabId == tk.id ? .white : p.brass)
+                                }
+                                .buttonStyle(.plain)
+                                .help(state.playingTakeLabId == tk.id ? "Parar reprodução" : "Ouvir gravação 24-bit WAV")
+
+                                Text(tk.name)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(p.ink)
+                                    .lineLimit(1)
+                                Spacer()
+                                Button {
+                                    state.exportTakeLabAudioWavPanel(tk)
+                                } label: {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(p.brass)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Exportar WAV 24-bit deste take")
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
                 }
             }
             .padding(9)

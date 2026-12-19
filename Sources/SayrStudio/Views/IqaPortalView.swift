@@ -1205,6 +1205,19 @@ struct IqaPortalView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                state.exportCompleteMixAndStemsWav24Panel()
+            } label: {
+                Label("Mix Master + Stems 24-bit", systemImage: "waveform.badge.plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(p.accentBlue.opacity(0.18)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.accentBlue.opacity(0.55), lineWidth: 1))
+                    .foregroundStyle(p.ink)
+            }
+            .buttonStyle(.plain)
+
             // Drag-and-drop nativo macOS direto para DAW (Logic, Ableton, Reaper)
             if let midiURL = state.makeDraggableIqaMidiURL() {
                 Label("Arrastar MIDI → DAW", systemImage: "hand.draw")
@@ -1958,6 +1971,19 @@ struct MultitrackLooperDeckView: View {
                         .background(Capsule().fill(p.brass.opacity(0.18)))
                         .overlay(Capsule().stroke(p.brass.opacity(0.45), lineWidth: 0.8))
                         .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.exportCompleteMixAndStemsWav24Panel()
+                } label: {
+                    Label("Mix + Stems 24-bit", systemImage: "waveform.badge.plus")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(p.accentBlue.opacity(0.20)))
+                        .overlay(Capsule().stroke(p.accentBlue.opacity(0.55), lineWidth: 0.8))
+                        .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
 

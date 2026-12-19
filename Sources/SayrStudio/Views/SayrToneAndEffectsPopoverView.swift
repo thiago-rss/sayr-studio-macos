@@ -239,6 +239,14 @@ public struct SayrToneAndEffectsPopoverView: View {
                         get: { state.roomAmbience },
                         set: { state.roomAmbience = $0; state.syncAcousticModel() }
                     ), p: p)
+                    fxRow(title: "Mic (Roseta ↔ Sala)", value: Binding(
+                        get: { state.stereoMicPosition },
+                        set: { state.stereoMicPosition = $0; state.syncAcousticModel() }
+                    ), p: p)
+                    fxRow(title: "Cordas Simpáticas", value: Binding(
+                        get: { state.sympatheticResonance },
+                        set: { state.sympatheticResonance = $0; state.syncAcousticModel() }
+                    ), p: p)
                 }
 
                 Divider().overlay(p.line.opacity(0.5))

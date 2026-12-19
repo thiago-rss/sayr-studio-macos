@@ -294,30 +294,37 @@ struct KSStringVoice {
             const bool isPersian = (timbreMode == SAYR_TIMBRE_PERSIAN_NEY);
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / (isDuduk ? 0.14 : (isPersian ? 0.075 : 0.085)));
-            const double decayRate = ((isDuduk ? 1.15 : (isPersian ? 1.55 : 1.65)) - exprPressure * 0.55) * susDecayMult;
-            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.14, decayRate));
-            const double env = attack * decay;
+            const double pressureSustain = std::clamp(exprPressure, 0.0, 1.0);
+            const double slideBloom = std::clamp(exprSlide, 0.0, 1.0);
+            const double decayRate = ((isDuduk ? 1.15 : (isPersian ? 1.55 : 1.65)) - pressureSustain * 0.65) * susDecayMult;
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.10, decayRate));
+            // Frente 1: Continuous MPE breath sustain while pressure is held
+            const double effEnvDecay = released ? decay : std::max(decay, pressureSustain * 0.88);
+            const double env = attack * effEnvDecay;
 
             // Organic vibrato modulated by aftertouch pressure
             const double vibRate = isDuduk ? 4.8 : (isPersian ? 5.7 : 5.2);
             const double vibBase = isDuduk ? 0.0072 : (isPersian ? 0.0105 : 0.0085);
-            const double vibDepth = (std::clamp((t - 0.15) * 1.4, 0.0, 1.0) * vibBase) + exprPressure * 0.007;
+            const double vibDepth = (std::clamp((t - 0.15) * 1.4, 0.0, 1.0) * vibBase) + pressureSustain * 0.007;
             vibPhase += kTwoPi * vibRate * invSr;
             const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
-            // Breath / reed excitation
+            // Breath / reed excitation with continuous harmonic bloom
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             breathLP = breathLP * (isDuduk ? 0.84 : (isPersian ? 0.64 : 0.72)) + white * (isDuduk ? 0.16 : (isPersian ? 0.36 : 0.28));
+            const double bloomH2 = pressureSustain * (0.14 + 0.12 * slideBloom);
+            const double bloomH3 = pressureSustain * (0.08 + 0.09 * slideBloom);
+            const double airTurb = breathLP * (pressureSustain * 0.10 + slideBloom * 0.06);
 
             double tone = 0.0;
             if (isDuduk) {
                 // Apricot-wood double reed: warm fundamental + strong mellow 2nd/3rd/5th reed cluster
-                const double reedBuzz = (0.045 + 0.04 * effBright) * breathLP;
+                const double reedBuzz = (0.045 + 0.04 * effBright) * breathLP + airTurb * 0.6;
                 tone = 0.64 * std::sin(phase)
-                    + (0.30 + 0.10 * effBright) * std::sin(phase * 2.0 + 0.15)
-                    + (0.22 + 0.08 * effBright) * std::sin(phase * 3.0)
+                    + (0.30 + 0.10 * effBright + bloomH2) * std::sin(phase * 2.0 + 0.15)
+                    + (0.22 + 0.08 * effBright + bloomH3) * std::sin(phase * 3.0)
                     + 0.10 * std::sin(phase * 4.0)
                     + 0.07 * std::sin(phase * 5.0)
                     + reedBuzz;
@@ -325,22 +332,22 @@ struct KSStringVoice {
                 // Interdental Ney-e Haft-Band: richer airy chiff + overblow 2nd/3rd shimmer
                 const double breathAmt = (0.20 + 0.22 * effBright) * (0.50 + 0.50 * std::exp(-t * 4.8));
                 tone = 0.58 * std::sin(phase)
-                    + (0.28 + 0.16 * effBright) * std::sin(phase * 2.0 + 0.4)
-                    + (0.14 + 0.08 * effBright) * std::sin(phase * 3.0)
-                    + breathLP * breathAmt;
+                    + (0.28 + 0.16 * effBright + bloomH2) * std::sin(phase * 2.0 + 0.4)
+                    + (0.14 + 0.08 * effBright + bloomH3) * std::sin(phase * 3.0)
+                    + breathLP * breathAmt + airTurb;
             } else {
                 const double breathAmt = (0.14 + 0.18 * effBright) * (0.45 + 0.55 * std::exp(-t * 5.5));
                 tone = 0.68 * std::sin(phase)
-                    + (0.20 + 0.12 * effBright) * std::sin(phase * 2.0 + 0.3)
-                    + 0.08 * std::sin(phase * 3.0)
-                    + breathLP * breathAmt;
+                    + (0.20 + 0.12 * effBright + bloomH2) * std::sin(phase * 2.0 + 0.3)
+                    + (0.08 + bloomH3) * std::sin(phase * 3.0)
+                    + breathLP * breathAmt + airTurb;
             }
 
             const double chiffTransient = breathLP * (0.14 + 0.16 * velocity) * std::exp(-t * 42.0);
             tone += chiffTransient;
 
             ++ageSamples;
-            if (ageSamples > effMaxSamples || decay < 0.0005) active = false;
+            if ((ageSamples > effMaxSamples && (released || pressureSustain < 0.15)) || effEnvDecay < 0.0005) active = false;
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
@@ -348,31 +355,37 @@ struct KSStringVoice {
             const bool isKam = (timbreMode == SAYR_TIMBRE_KAMANCHEH);
             const double t = static_cast<double>(ageSamples) * invSr;
             const double attack = std::min(1.0, t / (isKam ? 0.075 : 0.13));
-            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.14, ((isKam ? 1.55 : 1.35) - exprPressure * 0.55) * susDecayMult));
-            const double env = attack * decay;
+            const double pressureSustain = std::clamp(exprPressure, 0.0, 1.0);
+            const double slideBloom = std::clamp(exprSlide, 0.0, 1.0);
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.10, ((isKam ? 1.55 : 1.35) - pressureSustain * 0.65) * susDecayMult));
+            // Frente 1: Continuous MPE bow sustain & harmonic bloom while bow pressure is held
+            const double effEnvDecay = released ? decay : std::max(decay, pressureSustain * 0.90);
+            const double env = attack * effEnvDecay;
 
             const double vibRate = isKam ? 6.1 : 5.0;
-            const double vibDepth = (std::clamp((t - 0.14) * 1.6, 0.0, 1.0) * (isKam ? 0.0095 : 0.0068)) + exprPressure * 0.007;
+            const double vibDepth = (std::clamp((t - 0.14) * 1.6, 0.0, 1.0) * (isKam ? 0.0095 : 0.0068)) + pressureSustain * 0.007;
             vibPhase += kTwoPi * vibRate * invSr;
             const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
-            const double bright = 0.35 + 0.65 * effBright;
+            const double bright = std::clamp(0.35 + 0.65 * effBright + pressureSustain * 0.22, 0.10, 1.25);
+            const double bowBloom = 1.0 + pressureSustain * (0.28 + 0.25 * slideBloom);
             const double s1 = std::sin(phase) * (isKam ? 0.82 : 1.0);
             const double s2 = std::sin(phase * 2.0) * ((isKam ? 0.56 : 0.48) * bright);
-            const double s3 = std::sin(phase * 3.0) * ((isKam ? 0.46 : 0.28) * bright);
-            const double s4 = std::sin(phase * 4.0) * ((isKam ? 0.30 : 0.16) * bright);
-            const double s5 = std::sin(phase * 5.0) * ((isKam ? 0.15 : 0.09) * bright);
+            const double s3 = std::sin(phase * 3.0) * ((isKam ? 0.46 : 0.28) * bright * bowBloom);
+            const double s4 = std::sin(phase * 4.0) * ((isKam ? 0.30 : 0.16) * bright * bowBloom);
+            const double s5 = std::sin(phase * 5.0) * ((isKam ? 0.15 : 0.09) * bright * bowBloom);
 
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             breathLP = breathLP * (isKam ? 0.72 : 0.80) + white * (isKam ? 0.28 : 0.20);
-            const double rosin = breathLP * ((isKam ? 0.075 : 0.045) + 0.05 * bright) * attack;
+            const double rosinBite = 1.0 + pressureSustain * 0.55 + slideBloom * 0.35;
+            const double rosin = breathLP * ((isKam ? 0.075 : 0.045) + 0.05 * bright) * attack * rosinBite;
 
             const double tone = (s1 + s2 + s3 + s4 + s5) * 0.50 + rosin;
 
             ++ageSamples;
-            if (ageSamples > effMaxSamples || decay < 0.0005) active = false;
+            if ((ageSamples > effMaxSamples && (released || pressureSustain < 0.15)) || effEnvDecay < 0.0005) active = false;
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
@@ -964,6 +977,49 @@ struct ShimmerReverb {
     }
 };
 
+// Frente 1: Pre-allocated 3-string coupled sympathetic waveguide bank (zero heap allocations)
+struct SympatheticWaveguideBank {
+    std::array<std::array<float, 2048>, 3> lines{};
+    std::array<int, 3> lengths{256, 192, 128};
+    std::array<int, 3> idx{0, 0, 0};
+    std::array<float, 3> lp{0.0f, 0.0f, 0.0f};
+
+    void reset() {
+        for (auto& line : lines) line.fill(0.0f);
+        idx = {0, 0, 0};
+        lp = {0.0f, 0.0f, 0.0f};
+    }
+
+    void configure(double sr, double f0, double f1, double f2) {
+        const double freqs[3] = {f0, f1, f2};
+        for (int s = 0; s < 3; ++s) {
+            const double f = std::clamp(freqs[s], 55.0, 2400.0);
+            const int len = std::clamp(static_cast<int>(std::lround(sr / f)), 16, 2040);
+            lengths[s] = len;
+            if (idx[s] >= len) idx[s] = 0;
+        }
+    }
+
+    inline void process(double inMono, double& outL, double& outR) {
+        constexpr float kFeedback = 0.985f;
+        constexpr float kDamp = 0.42f;
+        const float excite = static_cast<float>(inMono) * 0.045f;
+        float sOut[3] = {0.0f, 0.0f, 0.0f};
+        for (int s = 0; s < 3; ++s) {
+            const int len = lengths[s];
+            const int i = idx[s];
+            const float delayed = lines[s][i];
+            lp[s] = delayed * (1.0f - kDamp) + lp[s] * kDamp;
+            const float fb = std::clamp(lp[s] * kFeedback + excite, -1.5f, 1.5f);
+            lines[s][i] = fb;
+            idx[s] = (i + 1) % len;
+            sOut[s] = delayed;
+        }
+        outL = static_cast<double>(sOut[0] * 0.45f + sOut[1] * 0.65f + sOut[2] * 0.25f);
+        outR = static_cast<double>(sOut[0] * 0.45f + sOut[1] * 0.25f + sOut[2] * 0.65f);
+    }
+};
+
 } // namespace
 
 struct SayrDSPKernel {
@@ -1020,6 +1076,7 @@ struct SayrDSPKernel {
     BiquadFilter bodyM1, bodyM2, bodyM3;
     BiquadFilter plateM1, plateM2, plateM3;
     BiquadFilter symp1, symp2, symp3, symp4, symp5;
+    SympatheticWaveguideBank sympWaveguide;
     BiquadFilter eqLowL, eqMidL, eqHighL;
     BiquadFilter eqLowR, eqMidR, eqHighR;
     BiquadFilter micWarmth, micAir;
@@ -1160,6 +1217,7 @@ struct SayrDSPKernel {
         symp3.configureBandpass(base * 3.0, 26.0, sampleRate);
         symp4.configureBandpass(base * 3.5, 26.0, sampleRate);
         symp5.configureBandpass(base * 4.0, 28.0, sampleRate);
+        sympWaveguide.configure(sampleRate, base, base * 1.5, base * 2.0);
     }
 
     void configureSympatheticScale(double f1, double f2, double f3, double f4, double f5) {
@@ -1168,6 +1226,7 @@ struct SayrDSPKernel {
         symp3.configureBandpass(std::clamp(f3, 65.0, 2400.0), 26.0, sampleRate);
         symp4.configureBandpass(std::clamp(f4, 65.0, 2400.0), 26.0, sampleRate);
         symp5.configureBandpass(std::clamp(f5, 65.0, 2400.0), 28.0, sampleRate);
+        sympWaveguide.configure(sampleRate, f1, f3, f5);
     }
 
     void configureMasterEQ(double lowDb, double midDb, double highDb) {
@@ -1734,7 +1793,8 @@ struct SayrDSPKernel {
         );
 
         const float irBlend = static_cast<float>(irMix);
-        const float wetAmt = static_cast<float>(roomAmbience);
+        // Frente 1: Audible Close (Rosette) <-> Room mic ambience blend
+        const float wetAmt = static_cast<float>(std::clamp(roomAmbience + (stereoMicPos - 0.35) * 0.28, 0.0, 0.88));
         const auto busProf = busProfileFor(timbreId);
         const double effIRMix = std::clamp(static_cast<double>(irBlend) * busProf.irWeight, 0.0, 1.0);
         const double effDryMix = 1.0 - effIRMix * 0.72;
@@ -1766,7 +1826,7 @@ struct SayrDSPKernel {
             const double instMono = micAir.process(micWarmth.process(rawInstMono));
             const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * 0.85 * stereoWidth;
 
-            // 5-String Modal Sympathetic String Resonance Bank (scaled by instrument acoustics)
+            // 5-String Modal Sympathetic Bank + Coupled 3-String Waveguide Bank
             double sympL = 0.0;
             double sympR = 0.0;
             const double effSymp = sympatheticAmount * busProf.sympWeight;
@@ -1776,9 +1836,12 @@ struct SayrDSPKernel {
                 const double s3 = symp3.process(instMono);
                 const double s4 = symp4.process(instMono);
                 const double s5 = symp5.process(instMono);
+                double wgL = 0.0, wgR = 0.0;
+                sympWaveguide.process(instMono, wgL, wgR);
                 const double amt = effSymp * 0.22;
-                sympL = (s1 * 0.44 + s2 * 0.56 + s3 * 0.36 + s4 * 0.48 + s5 * 0.28) * amt;
-                sympR = (s1 * 0.44 + s2 * 0.30 + s3 * 0.56 + s4 * 0.32 + s5 * 0.50) * amt;
+                const double wgAmt = effSymp * 0.20;
+                sympL = (s1 * 0.44 + s2 * 0.56 + s3 * 0.36 + s4 * 0.48 + s5 * 0.28) * amt + wgL * wgAmt;
+                sympR = (s1 * 0.44 + s2 * 0.30 + s3 * 0.56 + s4 * 0.32 + s5 * 0.50) * amt + wgR * wgAmt;
             }
 
             // 3-Texture Master Drone (Bourdon, Tanpura, Pad)

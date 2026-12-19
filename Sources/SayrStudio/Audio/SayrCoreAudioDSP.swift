@@ -135,7 +135,7 @@ public enum ExciterProfile: Int, CaseIterable, Identifiable, Codable {
     }
 }
 
-public enum DroneTimbre: String, CaseIterable, Identifiable, Codable {
+public enum DroneTimbre: String, CaseIterable, Identifiable, Codable, Sendable {
     case bourdon
     case tanpura
     case pad
