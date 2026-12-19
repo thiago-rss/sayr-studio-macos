@@ -277,8 +277,12 @@ struct SayrStudioApp: App {
                     state.syncToiCloud()
                 }
 
-                Button("Integração DAW / Audio Unit v3 (AUv3)...") {
+                Button("Integração DAW / Audio Unit v3 (AUv3) & Diagnóstico...") {
                     state.auv3SheetOpen.toggle()
+                }
+
+                Button("Exportar Diagnóstico de Distribuição (.json)...") {
+                    state.exportDiagnosticsJSONPanel()
                 }
 
                 Button("Assistente de Calibração de Áudio & Boas-Vindas...") {

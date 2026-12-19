@@ -1088,5 +1088,8 @@ grep -q "ScrollView(.horizontal" "$MACOS_DIR/Sources/SayrStudio/Views/FretLabPor
 grep -q "ScrollView(.horizontal" "$MACOS_DIR/Sources/SayrStudio/Views/MicroLabPortalView.swift"
 grep -q "SayrTelemetryMeterPill" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 grep -q "SayrCommandPaletteView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
+grep -q "decodeUniversal" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+SayrPack.swift"
+grep -q "decodeUniversal" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+ParitySuite.swift"
+grep -q "collectDistributionDiagnostics" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 
 echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança/Ecossistema) passou 100%!"

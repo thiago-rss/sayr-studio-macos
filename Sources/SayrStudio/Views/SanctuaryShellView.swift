@@ -649,6 +649,8 @@ struct SanctuaryShellView: View {
                 Divider()
                 Button("Exportar Pacote Portátil .sayrpack (Web ↔ Mac)...") { state.exportSayrPackBundlePanel() }
                 Button("Importar Pacote Portátil .sayrpack...") { state.importSayrPackBundlePanel() }
+                Divider()
+                Button("Diagnóstico de Distribuição (.json)...") { state.exportDiagnosticsJSONPanel() }
             }
 
             Button {
@@ -1092,7 +1094,7 @@ struct SanctuaryShellView: View {
             .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
             .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Text(String(format: "v34.0 · %.1fms", state.audioHardware.latencyMs))
+            Text(String(format: "v%@ · %.1fms", state.appVersionString, state.audioHardware.latencyMs))
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
@@ -2089,10 +2091,11 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - v29.0 Audio Unit v3 (AUv3) DAW Integration Modal
+    // MARK: - Audio Unit v3 (AUv3) DAW Integration & Distribution Diagnostics Modal
 
     private func auv3IntegrationOverlay(palette p: SayrPalette) -> some View {
-        ZStack {
+        let diag = state.collectDistributionDiagnostics()
+        return ZStack {
             Color.black.opacity(p.isLight ? 0.30 : 0.60)
                 .ignoresSafeArea()
                 .onTapGesture { state.auv3SheetOpen = false }
@@ -2100,11 +2103,11 @@ struct SanctuaryShellView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR AUDIO LABS · AUDIO UNIT v3 (v29.0)")
+                        Text("SAYR AUDIO LABS · AUDIO UNIT v3 & DIAGNÓSTICO (v\(diag.appVersion))")
                             .font(.system(size: 9, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.brass)
-                        Text("Bridge AUv3 para Logic Pro, Ableton, Reaper & GarageBand")
+                        Text("Suíte AUv3 (Instrumento + Retuner) & Paridade de Distribuição")
                             .font(.system(size: 17.5, weight: .semibold, design: .serif))
                             .foregroundStyle(p.ink)
                     }
@@ -2123,15 +2126,15 @@ struct SanctuaryShellView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Text("Componente: aumu / s24t / Sayr")
+                        Text("Instrumento: aumu / s24t / Sayr")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(p.brass)
                         Spacer()
-                        Text("Bundle: labs.sayraudio.studio.macos.auv3")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(p.muted)
+                        Text("MIDI FX Retuner: aumi / sret / Sayr")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.micro)
                     }
-                    Text("O plugin SayrAUv3.appex expõe os 14 modelos físicos do SayrDSPKernel, 12 parâmetros automatizáveis (AUParameterTree), entrada MIDI/MPE ±48st e síntese híbrida diretamente dentro da sua DAW no macOS.")
+                    Text("Embutidos em Contents/PlugIns/: SayrAUv3.appex (22 modelos físicos, 31 parâmetros automatizáveis, .aupreset e MPE ±48st) e SayrRetunerAUv3.appex (retuner microtonal 24-TET/53-TET para qualquer synth na sua DAW).")
                         .font(.system(size: 11.5))
                         .foregroundStyle(p.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2140,30 +2143,62 @@ struct SanctuaryShellView: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.brass.opacity(0.28), lineWidth: 0.85))
 
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("PARÂMETROS AUTOMATIZÁVEIS (12)")
+                // Live Distribution & Cross-Platform Parity Diagnostics (Frente 6)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("DIAGNÓSTICO DO BUNDLE & PARIDADE WEB ↔ MACOS")
                             .font(.system(size: 8.5, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(p.micro)
-                        Text("Timbre (0–13) · Risha · Sala · IR Mix · Simpáticas · Ataque Híbrido · Tampo Modal · Vibrato Hz/¢ · Portamento · Comp. Threshold · Comp. Ratio")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(p.ink)
+                        Spacer()
+                        Text("\(diag.architecture) · \(diag.schemaParityVersion)")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(p.muted)
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(0.05)))
-                }
-
-                HStack {
-                    Text("Build local: bash desktop-macos/scripts/build-auv3.sh")
+                    HStack(spacing: 12) {
+                        diagnosticBadge(label: "SayrAUv3.appex", ok: diag.hasEmbeddedInstrumentAUv3, palette: p)
+                        diagnosticBadge(label: "SayrRetunerAUv3", ok: diag.hasEmbeddedRetunerAUv3, palette: p)
+                        diagnosticBadge(label: "MetalLib GPU", ok: diag.hasCompiledMetalLib, palette: p)
+                    }
+                    Text("Documentos associados: \(diag.documentTypesSupported.map { "." + $0 }.joined(separator: " · "))")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(p.muted)
+                }
+                .padding(11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.ink.opacity(0.10), lineWidth: 0.8))
+
+                HStack(spacing: 8) {
+                    Button("Copiar Diagnóstico JSON") {
+                        state.copyDiagnosticsJSONToClipboard()
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(p.ink.opacity(0.08)))
+                    .overlay(Capsule().stroke(p.ink.opacity(0.16), lineWidth: 0.85))
+                    .foregroundStyle(p.ink)
+                    .buttonStyle(.plain)
+
+                    Button("Exportar JSON...") {
+                        state.exportDiagnosticsJSONPanel()
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(p.micro.opacity(0.18)))
+                    .overlay(Capsule().stroke(p.micro.opacity(0.50), lineWidth: 0.85))
+                    .foregroundStyle(p.micro)
+                    .buttonStyle(.plain)
+
                     Spacer()
+
                     Button("Sincronizar Estado com DSP") {
                         state.syncAcousticModel()
                         state.syncMixerAndEQ()
-                        state.whisper("Parâmetros DSP sincronizados com o perfil AUv3")
+                        state.syncSharedPresetVault()
+                        state.whisper("Parâmetros DSP & Vault sincronizados com a suíte AUv3")
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 12)
@@ -2175,7 +2210,7 @@ struct SanctuaryShellView: View {
                 }
             }
             .padding(22)
-            .frame(width: 580)
+            .frame(width: 620)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
@@ -2187,7 +2222,22 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - v34.0 Interactive Onboarding & CoreAudio Calibration Modal
+    private func diagnosticBadge(label: String, ok: Bool, palette p: SayrPalette) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(.system(size: 10.5))
+                .foregroundStyle(ok ? p.statusOk : p.statusDanger)
+            Text(label)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(p.ink)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Capsule().fill((ok ? p.statusOk : p.statusDanger).opacity(0.12)))
+        .overlay(Capsule().stroke((ok ? p.statusOk : p.statusDanger).opacity(0.40), lineWidth: 0.8))
+    }
+
+    // MARK: - Interactive Onboarding & CoreAudio Calibration Modal
 
     private func onboardingCalibrationOverlay(palette p: SayrPalette) -> some View {
         ZStack {
@@ -2198,7 +2248,7 @@ struct SanctuaryShellView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR STUDIO v34.0 · CALIBRAÇÃO & BOAS-VINDAS")
+                        Text("SAYR STUDIO v\(state.appVersionString) · CALIBRAÇÃO & BOAS-VINDAS")
                             .font(.system(size: 9, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.micro)

@@ -821,35 +821,8 @@ extension StudioState {
             return
         }
         do {
-            let bundle = try SayrPackCodec.decode(data)
-            let doc = bundle.project
-            if allMaqamat.contains(where: { $0.id == doc.maqamId }) { maqamId = doc.maqamId }
-            entityMode = .maqam
-            rootQ = max(0, min(22, doc.rootQuarterTone))
-            a4Hz = max(415, min(446, doc.a4Hz))
-            if let t = TemperamentProfile(rawValue: doc.temperament) { temperament = t }
-            if let tm = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tm }
-            customEdoDivisions = doc.customEDO
-            if !doc.customCentsTable.isEmpty {
-                customCentsTable = doc.customCentsTable
-                useCustomCentsMode = true
-            }
-            if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == doc.iqaId }) { selectIqa(doc.iqaId) }
-            bpm = max(40, min(220, doc.bpm))
-            iqaSwingAmount = doc.swingAmount
-            fxRack = doc.fxRack
-            if let sl = bundle.setlist { setlistStore = sl }
-            if !bundle.customTunings.isEmpty { customTunings = bundle.customTunings }
-            if let assign = bundle.assignments.first { activeAssignment = assign }
-            if let cbRaw = bundle.colorblindModeRaw, let cb = SayrColorblindMode(rawValue: cbRaw) { colorblindMode = cb }
-            if let langRaw = bundle.languageRaw, let lang = SayrLanguage(rawValue: langRaw) { appLanguage = lang }
-            syncAcousticModel()
-            syncFXRack()
-            syncDrone()
-            rescheduleTransportIfRunning()
-            persistPrefs()
-            persistParitySuitePrefs()
-            whisper("Pacote .sayrpack verificado e aplicado: \(bundle.title)")
+            let bundle = try SayrPackCodec.decodeUniversal(data)
+            applySayrPackBundle(bundle, label: url.lastPathComponent)
         } catch {
             whisper(error.localizedDescription)
         }
