@@ -102,7 +102,10 @@ extension StudioState {
             selectIqa(iqa)
         }
         if let th = doc.themeId {
-            paletteId = SayrPalette.find(th).id
+            let target = SayrPalette.find(th)
+            paletteId = target.id
+            architecture = target.defaultArch
+            syncSystemAppearance()
         }
         if let archId = doc.architectureId, let arch = SayrArchitecture(rawValue: archId) {
             architecture = arch

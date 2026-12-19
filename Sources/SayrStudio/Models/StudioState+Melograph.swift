@@ -280,7 +280,10 @@ extension StudioState {
         rootQ = snap.rootQ
         bpm = snap.bpm
         selectIqa(snap.iqaId)
-        paletteId = snap.themeId
+        let restoredPalette = SayrPalette.find(snap.themeId)
+        paletteId = restoredPalette.id
+        architecture = restoredPalette.defaultArch
+        syncSystemAppearance()
         persistPrefs()
         whisper("Sessão restaurada do iCloud (\(snap.maqamId) · \(snap.bpm) BPM)")
     }

@@ -644,7 +644,7 @@ struct SanctuaryShellView: View {
         }
         .background {
             ZStack {
-                SayrNativeGlassBackdrop(material: .sidebar, blendingMode: .withinWindow)
+                SayrNativeGlassBackdrop(material: .sidebar, blendingMode: .withinWindow, isLight: p.isLight)
                 p.ground.opacity(p.isLight ? 0.38 : 0.34)
             }
         }
@@ -1374,7 +1374,7 @@ struct SanctuaryShellView: View {
         .padding(.vertical, 8)
         .background {
             ZStack {
-                SayrNativeGlassBackdrop(material: .headerView, blendingMode: .withinWindow)
+                SayrNativeGlassBackdrop(material: .headerView, blendingMode: .withinWindow, isLight: p.isLight)
                 p.ground.opacity(p.isLight ? 0.42 : 0.48)
             }
         }

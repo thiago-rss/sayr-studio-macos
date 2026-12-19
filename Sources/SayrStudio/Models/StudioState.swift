@@ -1120,6 +1120,7 @@ public final class StudioState: ObservableObject {
         loadPersistedPrefs()
         loadParitySuitePrefs()
         loadMicroLabQwertyCustomBindings()
+        syncSystemAppearance()
         coerceTimbreForActivePortal(silent: true)
         syncAcousticModel()
         syncMixerAndEQ()

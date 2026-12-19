@@ -39,7 +39,11 @@ final class BassLabUIState: ObservableObject {
     @Published var isPlayingGroove: Bool = false
     @Published var activeGrooveStep: Int = -1
     var dragOrigin: CGPoint? = nil
-    var grooveTimer: Timer? = nil
+    nonisolated(unsafe) var grooveTimer: Timer? = nil
+
+    deinit {
+        grooveTimer?.invalidate()
+    }
 
     var currentTuning: BassTuningPreset {
         BassTuningPreset.find(tuningId)
@@ -1096,9 +1100,12 @@ public struct BassLabPortalView: View {
         }
 
         playCurrent()
-        ui.grooveTimer = Timer.scheduledTimer(withTimeInterval: beatSec, repeats: true) { _ in
+        ui.grooveTimer = Timer.scheduledTimer(withTimeInterval: beatSec, repeats: true) { [weak ui] timer in
             Task { @MainActor in
-                guard ui.isPlayingGroove else { return }
+                guard let ui, ui.isPlayingGroove else {
+                    timer.invalidate()
+                    return
+                }
                 playCurrent()
             }
         }

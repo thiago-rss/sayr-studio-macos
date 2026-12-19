@@ -13,8 +13,20 @@ extension StudioState {
         let target = SayrPalette.find(id)
         paletteId = target.id
         architecture = target.defaultArch
+        syncSystemAppearance()
         persistPrefs()
         whisper("Tema: \(target.fullTitle)")
+    }
+
+    public func syncSystemAppearance() {
+        guard let app = NSApp else { return }
+        let target = NSAppearance(named: palette.isLight ? .aqua : .darkAqua)
+        if app.appearance != target {
+            app.appearance = target
+        }
+        for window in app.windows where window.appearance != target {
+            window.appearance = target
+        }
     }
 
     public func selectArchitecture(_ arch: SayrArchitecture) {

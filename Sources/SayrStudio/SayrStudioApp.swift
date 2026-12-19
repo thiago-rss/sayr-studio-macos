@@ -343,28 +343,41 @@ struct SayrStudioApp: App {
         }
 
         Window("Sayr Melograph", id: "melograph-window") {
-            MelographPortalView(state: state)
-                .frame(minWidth: 680, minHeight: 460)
-                .background(state.palette.ground)
-                .preferredColorScheme(state.palette.isLight ? .light : .dark)
+            SayrThemedWindowHost(state: state) {
+                MelographPortalView(state: state)
+                    .frame(minWidth: 680, minHeight: 460)
+            }
         }
         .defaultSize(width: 1080, height: 680)
 
         Window("Sayr Iqa' Studio", id: "iqa-window") {
-            IqaPortalView(state: state)
-                .padding(14)
-                .frame(minWidth: 680, minHeight: 500)
-                .background(state.palette.ground)
-                .preferredColorScheme(state.palette.isLight ? .light : .dark)
+            SayrThemedWindowHost(state: state) {
+                IqaPortalView(state: state)
+                    .padding(14)
+                    .frame(minWidth: 680, minHeight: 500)
+            }
         }
         .defaultSize(width: 1080, height: 720)
 
         Window("Academia Sayr", id: "study-window") {
-            StudyDossiersView(state: state)
-                .frame(minWidth: 960, minHeight: 640)
-                .background(state.palette.ground)
-                .preferredColorScheme(state.palette.isLight ? .light : .dark)
+            SayrThemedWindowHost(state: state) {
+                StudyDossiersView(state: state)
+                    .frame(minWidth: 960, minHeight: 640)
+            }
         }
         .defaultSize(width: 1120, height: 760)
+    }
+}
+
+private struct SayrThemedWindowHost<Content: View>: View {
+    @ObservedObject var state: StudioState
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let p = state.palette
+        content()
+            .background(p.ground)
+            .preferredColorScheme(p.isLight ? .light : .dark)
+            .environment(\.layoutDirection, state.appLanguage.layoutDirection)
     }
 }

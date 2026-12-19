@@ -229,32 +229,87 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
 
     var body: some View {
         let p = palette
-        let cols4 = Array(repeating: GridItem(.flexible(minimum: 165), spacing: 10), count: max(1, segments.count))
-        let cols2 = [GridItem(.flexible(minimum: 150), spacing: 10), GridItem(.flexible(minimum: 150), spacing: 10)]
-
-        ViewThatFits(in: .horizontal) {
-            LazyVGrid(columns: cols4, spacing: 10) {
-                ForEach(segments) { seg in
-                    capsuleItem(seg, palette: p)
-                }
+        SayrAdaptiveCapsuleGridLayout(minColumnWidth: 168, horizontalSpacing: 10, verticalSpacing: 9) {
+            ForEach(segments) { seg in
+                capsuleItem(seg, palette: p)
             }
-            .frame(maxWidth: .infinity)
-
-            LazyVGrid(columns: cols2, spacing: 10) {
-                ForEach(segments) { seg in
-                    capsuleItem(seg, palette: p)
-                }
-            }
-            .frame(maxWidth: .infinity)
-
-            VStack(spacing: 8) {
-                ForEach(segments) { seg in
-                    capsuleItem(seg, palette: p)
-                }
-            }
-            .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Layout determinístico de grade adaptativa para a barra de comando superior.
+/// Substitui `ViewThatFits(in: .horizontal) + LazyVGrid`, eliminando colapsos e
+/// desalinhamentos durante a troca dinâmica de temas e arquiteturas.
+private struct SayrAdaptiveCapsuleGridLayout: Layout {
+    let minColumnWidth: CGFloat
+    let horizontalSpacing: CGFloat
+    let verticalSpacing: CGFloat
+
+    private func columnCount(for width: CGFloat, itemCount: Int) -> Int {
+        guard itemCount > 1 else { return 1 }
+        let fullRowWidth = minColumnWidth * CGFloat(itemCount) + horizontalSpacing * CGFloat(itemCount - 1)
+        if width >= fullRowWidth { return itemCount }
+        let twoColWidth = minColumnWidth * 2 + horizontalSpacing
+        if width >= twoColWidth { return 2 }
+        return 1
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let count = subviews.count
+        guard count > 0 else { return .zero }
+
+        let fallbackWidth = minColumnWidth * CGFloat(count) + horizontalSpacing * CGFloat(count - 1)
+        let availableWidth = max(minColumnWidth, proposal.width ?? fallbackWidth)
+        let cols = columnCount(for: availableWidth, itemCount: count)
+        let colWidth = max(1, (availableWidth - horizontalSpacing * CGFloat(cols - 1)) / CGFloat(cols))
+        let rows = (count + cols - 1) / cols
+
+        var totalHeight: CGFloat = 0
+        for row in 0..<rows {
+            var rowHeight: CGFloat = 0
+            let start = row * cols
+            let end = min(count, start + cols)
+            for idx in start..<end {
+                let measured = subviews[idx].sizeThatFits(ProposedViewSize(width: colWidth, height: nil))
+                rowHeight = max(rowHeight, measured.height)
+            }
+            totalHeight += rowHeight
+            if row < rows - 1 {
+                totalHeight += verticalSpacing
+            }
+        }
+        return CGSize(width: availableWidth, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let count = subviews.count
+        guard count > 0 else { return }
+
+        let cols = columnCount(for: bounds.width, itemCount: count)
+        let colWidth = max(1, (bounds.width - horizontalSpacing * CGFloat(cols - 1)) / CGFloat(cols))
+        let rows = (count + cols - 1) / cols
+
+        var y = bounds.minY
+        for row in 0..<rows {
+            let start = row * cols
+            let end = min(count, start + cols)
+            var rowHeight: CGFloat = 0
+            for idx in start..<end {
+                let measured = subviews[idx].sizeThatFits(ProposedViewSize(width: colWidth, height: nil))
+                rowHeight = max(rowHeight, measured.height)
+            }
+            for idx in start..<end {
+                let col = idx - start
+                let x = bounds.minX + CGFloat(col) * (colWidth + horizontalSpacing)
+                subviews[idx].place(
+                    at: CGPoint(x: x, y: y),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(width: colWidth, height: rowHeight)
+                )
+            }
+            y += rowHeight + verticalSpacing
+        }
     }
 }
 

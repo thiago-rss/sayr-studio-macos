@@ -82,15 +82,7 @@ struct IqaPortalView: View {
 
     var effectiveSculptForm: String {
         if ui.wheelSculptOverride != "auto" { return ui.wheelSculptOverride }
-        let id = state.palette.id.lowercased()
-        if id.contains("iznik") { return "iznik" }
-        if id.contains("bauhaus") { return "bauhaus" }
-        if id.contains("ukiyo") || id.contains("sumi") { return "ukiyoe" }
-        if id.contains("deco") { return "artdeco" }
-        if id.contains("safav") || id.contains("isfahan") { return "safavid" }
-        if id.contains("zellij") || id.contains("cordoba") { return "zellij" }
-        if id.contains("cairo") || id.contains("nile") { return "egyptian" }
-        return "arabesque"
+        return state.effectiveOudFormId
     }
 
     var body: some View {
@@ -1310,6 +1302,7 @@ struct IqaPortalView: View {
         .padding(16)
         .frame(width: 440)
         .background(p.panel)
+        .preferredColorScheme(p.isLight ? .light : .dark)
     }
 }
 

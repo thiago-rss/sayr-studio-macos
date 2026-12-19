@@ -9,15 +9,18 @@ public struct SayrNativeGlassBackdrop: NSViewRepresentable {
     public var material: NSVisualEffectView.Material
     public var blendingMode: NSVisualEffectView.BlendingMode
     public var isEmphasized: Bool
+    public var isLight: Bool?
 
     public init(
         material: NSVisualEffectView.Material = .hudWindow,
         blendingMode: NSVisualEffectView.BlendingMode = .withinWindow,
-        isEmphasized: Bool = false
+        isEmphasized: Bool = false,
+        isLight: Bool? = nil
     ) {
         self.material = material
         self.blendingMode = blendingMode
         self.isEmphasized = isEmphasized
+        self.isLight = isLight
     }
 
     public func makeNSView(context: Context) -> NSVisualEffectView {
@@ -26,6 +29,7 @@ public struct SayrNativeGlassBackdrop: NSViewRepresentable {
         view.blendingMode = blendingMode
         view.state = .active
         view.isEmphasized = isEmphasized
+        view.appearance = isLight.map { NSAppearance(named: $0 ? .aqua : .darkAqua) } ?? nil
         view.wantsLayer = true
         return view
     }
@@ -35,6 +39,8 @@ public struct SayrNativeGlassBackdrop: NSViewRepresentable {
         if nsView.blendingMode != blendingMode { nsView.blendingMode = blendingMode }
         if nsView.isEmphasized != isEmphasized { nsView.isEmphasized = isEmphasized }
         if nsView.state != .active { nsView.state = .active }
+        let targetAppearance = isLight.map { NSAppearance(named: $0 ? .aqua : .darkAqua) } ?? nil
+        if nsView.appearance != targetAppearance { nsView.appearance = targetAppearance }
     }
 }
 
@@ -58,7 +64,7 @@ public struct SayrSmokeGlassModifier: ViewModifier {
         content
             .background(
                 ZStack {
-                    SayrNativeGlassBackdrop(material: material, blendingMode: .withinWindow)
+                    SayrNativeGlassBackdrop(material: material, blendingMode: .withinWindow, isLight: p.isLight)
                     LinearGradient(colors: [veilTop, veilBot], startPoint: .top, endPoint: .bottom)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -430,6 +436,17 @@ public struct SayrBrandMedallionView: View {
                 }
             }
         }
+        .onChange(of: animateFloat) { _, active in
+            if active {
+                withAnimation(.easeInOut(duration: 8.0).repeatForever(autoreverses: true)) {
+                    anim.floatPhase = true
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.35)) {
+                    anim.floatPhase = false
+                }
+            }
+        }
     }
 }
 
@@ -482,7 +499,7 @@ public struct SayrCardSurfaceModifier: ViewModifier {
                 content
                     .background(
                         ZStack {
-                            SayrNativeGlassBackdrop(material: .hudWindow, blendingMode: .withinWindow)
+                            SayrNativeGlassBackdrop(material: .hudWindow, blendingMode: .withinWindow, isLight: palette.isLight)
                             ChamferedOctagon(chamfer: arch.chamferSize).fill(glassFill)
                             SayrMaterialSheenOverlay(palette: palette)
                         }
@@ -500,7 +517,7 @@ public struct SayrCardSurfaceModifier: ViewModifier {
                 content
                     .background(
                         ZStack {
-                            SayrNativeGlassBackdrop(material: .hudWindow, blendingMode: .withinWindow)
+                            SayrNativeGlassBackdrop(material: .hudWindow, blendingMode: .withinWindow, isLight: palette.isLight)
                             RoundedRectangle(cornerRadius: r, style: .continuous).fill(glassFill)
                             SayrMaterialSheenOverlay(palette: palette)
                         }

@@ -154,8 +154,7 @@ struct SayrCommandPaletteView: View {
                 subtitle: pal.isLight ? "Tema Claro" : "Tema Escuro",
                 icon: "paintpalette",
                 execute: {
-                    state.paletteId = pal.id
-                    state.persistPrefs()
+                    state.selectPalette(pal.id)
                 }
             ))
         }

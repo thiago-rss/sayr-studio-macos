@@ -10,7 +10,11 @@ final class TakhtUIState: ObservableObject {
     @Published var tracks: [TakhtTrack] = TakhtArrangementPreset.builtInPresets[0].tracks
     @Published var isPlaying: Bool = false
     @Published var currentStep: Int = -1
-    var timer: Timer? = nil
+    nonisolated(unsafe) var timer: Timer? = nil
+
+    deinit {
+        timer?.invalidate()
+    }
 
     func loadPreset(_ preset: TakhtArrangementPreset) {
         stop()
@@ -304,9 +308,12 @@ public struct TakhtPortalView: View {
         }
 
         playStep(0)
-        ui.timer = Timer.scheduledTimer(withTimeInterval: stepSec, repeats: true) { _ in
+        ui.timer = Timer.scheduledTimer(withTimeInterval: stepSec, repeats: true) { [weak ui] timer in
             Task { @MainActor in
-                guard ui.isPlaying else { return }
+                guard let ui, ui.isPlaying else {
+                    timer.invalidate()
+                    return
+                }
                 let next = (ui.currentStep + 1) % 32
                 playStep(next)
             }
