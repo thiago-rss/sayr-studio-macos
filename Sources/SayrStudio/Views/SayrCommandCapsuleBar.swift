@@ -174,8 +174,9 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                     Text(seg.kicker)
                         .font(.system(size: 15.5, weight: .semibold, design: .serif))
                         .foregroundStyle(p.ink)
+                        .lineLimit(1)
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     Button {
                         controller.close()
@@ -183,7 +184,7 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(p.muted)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 26, height: 26)
                             .background(Circle().fill(p.ink.opacity(p.isLight ? 0.07 : 0.10)))
                             .overlay(Circle().stroke(hairlineColor, lineWidth: 0.85))
                     }
@@ -203,21 +204,24 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                         .frame(height: 1)
                 }
 
-                ScrollView(.vertical, showsIndicators: true) {
+                ViewThatFits(in: .vertical) {
                     popoverContent(seg.id)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.trailing, 4)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    ScrollView(.vertical, showsIndicators: true) {
+                        popoverContent(seg.id)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.trailing, 6)
+                    }
+                    .frame(height: seg.popoverMaxHeight)
                 }
-                .frame(maxHeight: seg.popoverMaxHeight)
+                .frame(maxWidth: .infinity, maxHeight: seg.popoverMaxHeight, alignment: .topLeading)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 15)
-            .frame(
-                minWidth: min(seg.popoverWidth, 340),
-                idealWidth: seg.popoverWidth,
-                maxWidth: max(seg.popoverWidth, 360)
-            )
-            .background(p.ground.opacity(p.isLight ? 0.96 : 0.94))
+            .frame(width: seg.popoverWidth, alignment: .topLeading)
+            .background(p.ground.opacity(p.isLight ? 0.97 : 0.95))
             .preferredColorScheme(p.isLight ? .light : .dark)
         }
     }

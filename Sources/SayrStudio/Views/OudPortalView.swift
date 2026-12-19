@@ -57,10 +57,10 @@ struct OudPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.oud.tuning", lang: state.appLanguage), value: "\(tuning.name) · \(Int(state.a4Hz))Hz", popoverWidth: 580, popoverMaxHeight: 520),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.oud.mirror", lang: state.appLanguage), value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)", popoverWidth: 620, popoverMaxHeight: 480),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 500, popoverMaxHeight: 480)
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.oud.tuning", lang: state.appLanguage), value: "\(tuning.name) · \(Int(state.a4Hz))Hz", popoverWidth: 540, popoverMaxHeight: 540),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)", popoverWidth: 720, popoverMaxHeight: 620),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.oud.mirror", lang: state.appLanguage), value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)", popoverWidth: 540, popoverMaxHeight: 460),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 460, popoverMaxHeight: 520)
                 ],
                 controller: capsule
             ) { idx in
@@ -534,7 +534,7 @@ struct OudPortalView: View {
                 SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
                     Slider(value: $state.a4Hz, in: 415...446, step: 1)
                         .tint(p.brass)
-                        .frame(maxWidth: 280)
+                        .frame(maxWidth: .infinity)
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
 
@@ -563,8 +563,8 @@ struct OudPortalView: View {
             )
 
         case 2: // Espelho, Posição, Tracejados 24-TET & Forma
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
                     SayrPopoverField("Posição no Espelho", palette: p) {
                         Picker("Posição", selection: Binding(
                             get: { state.oudPositionMode },
@@ -576,6 +576,7 @@ struct OudPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
@@ -590,6 +591,7 @@ struct OudPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Rótulos no Braço", palette: p) {
@@ -603,6 +605,7 @@ struct OudPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Timbre (Oud)", palette: p) {
@@ -616,6 +619,7 @@ struct OudPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
 

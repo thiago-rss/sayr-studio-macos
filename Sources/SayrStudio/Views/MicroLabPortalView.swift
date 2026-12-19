@@ -86,10 +86,10 @@ struct MicroLabPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "hexagon", kicker: SayrStrings.t("capsule.microlab.system", lang: state.appLanguage), value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name, popoverWidth: 560, popoverMaxHeight: 480),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: "\(entity.shortName) · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
-                    SayrCommandSegment(id: 2, icon: "pianokeys", kicker: SayrStrings.t("capsule.microlab.keyboard", lang: state.appLanguage), value: "\(ui.keyboardLayout.rawValue) · \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)) · \(state.qwertyPlayEnabled ? state.microLabQwertyProfile.shortLabel : "QWERTY Off")", popoverWidth: 560, popoverMaxHeight: 480),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 500, popoverMaxHeight: 480)
+                    SayrCommandSegment(id: 0, icon: "hexagon", kicker: SayrStrings.t("capsule.microlab.system", lang: state.appLanguage), value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name, popoverWidth: 520, popoverMaxHeight: 360),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: "\(entity.shortName) · \(state.currentRoot.label)", popoverWidth: 720, popoverMaxHeight: 620),
+                    SayrCommandSegment(id: 2, icon: "pianokeys", kicker: SayrStrings.t("capsule.microlab.keyboard", lang: state.appLanguage), value: "\(ui.keyboardLayout.rawValue) · \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)) · \(state.qwertyPlayEnabled ? state.microLabQwertyProfile.shortLabel : "QWERTY Off")", popoverWidth: 600, popoverMaxHeight: 520),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 460, popoverMaxHeight: 520)
                 ],
                 controller: capsule
             ) { idx in

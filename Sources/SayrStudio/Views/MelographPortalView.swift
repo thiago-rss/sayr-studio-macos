@@ -128,10 +128,10 @@ struct MelographPortalView: View {
                     palette: p,
                     architecture: arch,
                     segments: [
-                        SayrCommandSegment(id: 0, icon: "music.note.list", kicker: entity.mode.label, value: "\(entity.shortName) · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
-                        SayrCommandSegment(id: 1, icon: "tuningfork", kicker: SayrStrings.t("capsule.melo.system", lang: state.appLanguage), value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz", popoverWidth: 560, popoverMaxHeight: 340),
-                        SayrCommandSegment(id: 2, icon: "mic", kicker: SayrStrings.t("capsule.melo.capture", lang: state.appLanguage), value: isOffline ? SayrStrings.t("melo.status.offline", lang: state.appLanguage) : (state.micListening ? SayrStrings.t("melo.status.mic_on", lang: state.appLanguage) : SayrStrings.t("melo.status.standby", lang: state.appLanguage)), popoverWidth: 660, popoverMaxHeight: 480),
-                        SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: SayrStrings.t("capsule.melo.export", lang: state.appLanguage), value: state.droneEnabled ? SayrStrings.t("melo.status.drone_on", lang: state.appLanguage) : "PDF / PNG / WAV", popoverWidth: 460, popoverMaxHeight: 340)
+                        SayrCommandSegment(id: 0, icon: "music.note.list", kicker: entity.mode.label, value: "\(entity.shortName) · \(state.currentRoot.label)", popoverWidth: 720, popoverMaxHeight: 620),
+                        SayrCommandSegment(id: 1, icon: "tuningfork", kicker: SayrStrings.t("capsule.melo.system", lang: state.appLanguage), value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz", popoverWidth: 500, popoverMaxHeight: 300),
+                        SayrCommandSegment(id: 2, icon: "mic", kicker: SayrStrings.t("capsule.melo.capture", lang: state.appLanguage), value: isOffline ? SayrStrings.t("melo.status.offline", lang: state.appLanguage) : (state.micListening ? SayrStrings.t("melo.status.mic_on", lang: state.appLanguage) : SayrStrings.t("melo.status.standby", lang: state.appLanguage)), popoverWidth: 600, popoverMaxHeight: 480),
+                        SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: SayrStrings.t("capsule.melo.export", lang: state.appLanguage), value: state.droneEnabled ? SayrStrings.t("melo.status.drone_on", lang: state.appLanguage) : "PDF / PNG / WAV", popoverWidth: 440, popoverMaxHeight: 280)
                     ],
                     controller: capsule
                 ) { idx in
@@ -1188,28 +1188,32 @@ struct MelographPortalView: View {
                 onSelect: { capsule.close() }
             )
         case 1:
-            HStack(spacing: 14) {
-                SayrPopoverField("Temperamento", palette: p) {
-                    Picker("Temperamento", selection: Binding(
-                        get: { state.temperament },
-                        set: { state.selectTemperament($0) }
-                    )) {
-                        ForEach(TemperamentProfile.allCases) { prof in
-                            Text(prof.name).tag(prof)
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
+                    SayrPopoverField("Temperamento", palette: p) {
+                        Picker("Temperamento", selection: Binding(
+                            get: { state.temperament },
+                            set: { state.selectTemperament($0) }
+                        )) {
+                            ForEach(TemperamentProfile.allCases) { prof in
+                                Text(prof.name).tag(prof)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                }
-                SayrPopoverField("Comparar com (A/B)", palette: p) {
-                    Picker("Comparar com", selection: $state.melographCompareTemperament) {
-                        Text("Nenhum").tag(TemperamentProfile?.none)
-                        ForEach(TemperamentProfile.allCases) { prof in
-                            Text(prof.name).tag(Optional(prof))
+                    SayrPopoverField("Comparar com (A/B)", palette: p) {
+                        Picker("Comparar com", selection: $state.melographCompareTemperament) {
+                            Text("Nenhum").tag(TemperamentProfile?.none)
+                            ForEach(TemperamentProfile.allCases) { prof in
+                                Text(prof.name).tag(Optional(prof))
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
                 }
                 SayrPopoverField("Calibração A4 (\(String(format: "%.1f", state.a4Hz)) Hz)", palette: p) {
                     Slider(value: $state.a4Hz, in: 415...446, step: 0.5)

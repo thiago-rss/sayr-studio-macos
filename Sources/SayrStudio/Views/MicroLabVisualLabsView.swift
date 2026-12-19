@@ -634,50 +634,55 @@ extension MicroLabPortalView {
     func microPopoverContent(index: Int, palette p: SayrPalette) -> some View {
         switch index {
         case 0: // Sistema & EDO
-            HStack(spacing: 14) {
-                SayrPopoverField("Perfil de Temperamento", palette: p) {
-                    Picker("Temperamento", selection: Binding(
-                        get: { state.temperament },
-                        set: { state.selectTemperament($0) }
-                    )) {
-                        ForEach(TemperamentProfile.allCases) { prof in
-                            Text(prof.name).tag(prof)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                }
-                SayrPopoverField("Divisão de Oitava (EDO)", palette: p) {
-                    Picker("EDO", selection: Binding(
-                        get: { state.customEdoDivisions },
-                        set: { newEdo in
-                            state.applyEdoPreset(newEdo)
-                            if newEdo == 12 {
-                                ui.keyboardLayout = .piano12
-                            } else if newEdo == 32 {
-                                ui.keyboardLayout = .keyboard32
-                            } else if newEdo == 53 {
-                                ui.keyboardLayout = .keyboard53
-                            } else if newEdo == 24 {
-                                if ui.keyboardLayout == .piano12 || ui.keyboardLayout == .keyboard32 || ui.keyboardLayout == .keyboard53 || ui.keyboardLayout == .dynamicEDO {
-                                    ui.keyboardLayout = .piano24
-                                }
-                            } else {
-                                ui.keyboardLayout = .dynamicEDO
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
+                    SayrPopoverField("Perfil de Temperamento", palette: p) {
+                        Picker("Temperamento", selection: Binding(
+                            get: { state.temperament },
+                            set: { state.selectTemperament($0) }
+                        )) {
+                            ForEach(TemperamentProfile.allCases) { prof in
+                                Text(prof.name).tag(prof)
                             }
                         }
-                    )) {
-                        Text("12-TET (Clássico)").tag(12)
-                        Text("19-EDO").tag(19)
-                        Text("24-TET (Padrão)").tag(24)
-                        Text("31-EDO").tag(31)
-                        Text("32-TET (37.5¢)").tag(32)
-                        Text("53-TET (Holdriano)").tag(53)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
+                    SayrPopoverField("Divisão de Oitava (EDO)", palette: p) {
+                        Picker("EDO", selection: Binding(
+                            get: { state.customEdoDivisions },
+                            set: { newEdo in
+                                state.applyEdoPreset(newEdo)
+                                if newEdo == 12 {
+                                    ui.keyboardLayout = .piano12
+                                } else if newEdo == 32 {
+                                    ui.keyboardLayout = .keyboard32
+                                } else if newEdo == 53 {
+                                    ui.keyboardLayout = .keyboard53
+                                } else if newEdo == 24 {
+                                    if ui.keyboardLayout == .piano12 || ui.keyboardLayout == .keyboard32 || ui.keyboardLayout == .keyboard53 || ui.keyboardLayout == .dynamicEDO {
+                                        ui.keyboardLayout = .piano24
+                                    }
+                                } else {
+                                    ui.keyboardLayout = .dynamicEDO
+                                }
+                            }
+                        )) {
+                            Text("12-TET (Clássico)").tag(12)
+                            Text("19-EDO").tag(19)
+                            Text("24-TET (Padrão)").tag(24)
+                            Text("31-EDO").tag(31)
+                            Text("32-TET (37.5¢)").tag(32)
+                            Text("53-TET (Holdriano)").tag(53)
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                VStack(alignment: .leading, spacing: 6) {
+
+                Divider().overlay(p.line.opacity(0.45))
+
+                VStack(alignment: .leading, spacing: 8) {
                     Toggle("Editor de Cents ao Vivo", isOn: $state.useCustomCentsMode)
                         .toggleStyle(.switch)
                         .controlSize(.small)
@@ -702,7 +707,6 @@ extension MicroLabPortalView {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                 }
-                .padding(.top, 6)
             }
         case 1: // Catálogo de Entidades (5 modos) & Tônica
             SayrEntityCatalogBrowser(
@@ -712,43 +716,51 @@ extension MicroLabPortalView {
                 onSelect: { capsule.close() }
             )
         case 2: // Teclado, Oitava, QWERTY & Scala (.scl / .kbm / .tun)
-            VStack(alignment: .leading, spacing: 11) {
-                // 1. Modelo de Teclado + Seletor de Oitavas
-                HStack(spacing: 14) {
-                    SayrPopoverField("Modelo de Teclado", palette: p) {
-                        HStack(spacing: 3) {
-                            ForEach(MicroKeyboardLayout.allCases) { mode in
-                                let active = ui.keyboardLayout == mode
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                        ui.keyboardLayout = mode
-                                        if mode == .piano12 {
-                                            state.customEdoDivisions = 12
-                                        } else if mode == .keyboard32 {
-                                            state.customEdoDivisions = 32
-                                        } else if mode == .keyboard53 {
-                                            state.customEdoDivisions = 53
-                                        } else if mode == .dynamicEDO {
-                                            if state.customEdoDivisions < 5 { state.customEdoDivisions = 19 }
-                                        } else if state.customEdoDivisions == 12 || state.customEdoDivisions == 32 || state.customEdoDivisions == 53 {
-                                            state.customEdoDivisions = 24
-                                        }
+            VStack(alignment: .leading, spacing: 12) {
+                // 1. Modelo de Teclado em grade 3x2 limpa
+                SayrPopoverField("Modelo de Teclado", palette: p) {
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 6),
+                        GridItem(.flexible(), spacing: 6),
+                        GridItem(.flexible(), spacing: 6)
+                    ], spacing: 6) {
+                        ForEach(MicroKeyboardLayout.allCases) { mode in
+                            let active = ui.keyboardLayout == mode
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    ui.keyboardLayout = mode
+                                    if mode == .piano12 {
+                                        state.customEdoDivisions = 12
+                                    } else if mode == .keyboard32 {
+                                        state.customEdoDivisions = 32
+                                    } else if mode == .keyboard53 {
+                                        state.customEdoDivisions = 53
+                                    } else if mode == .dynamicEDO {
+                                        if state.customEdoDivisions < 5 { state.customEdoDivisions = 19 }
+                                    } else if state.customEdoDivisions == 12 || state.customEdoDivisions == 32 || state.customEdoDivisions == 53 {
+                                        state.customEdoDivisions = 24
                                     }
-                                } label: {
-                                    Label(mode.rawValue, systemImage: mode.icon)
-                                        .font(.system(size: 9.8, weight: active ? .bold : .medium))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4.5)
-                                        .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
-                                        .foregroundStyle(active ? p.ground : p.ink)
                                 }
-                                .buttonStyle(.plain)
+                            } label: {
+                                Label(mode.rawValue, systemImage: mode.icon)
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(RoundedRectangle(cornerRadius: 8).fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? p.brass : p.line.opacity(0.35), lineWidth: 0.7))
+                                    .foregroundStyle(active ? p.ground : p.ink)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
+                }
 
+                // 2. Oitava Base & Referência A4 em duas colunas equilibradas
+                HStack(alignment: .top, spacing: 14) {
                     SayrPopoverField("Oitava Base (\(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)))", palette: p) {
-                        HStack(spacing: 3) {
+                        HStack(spacing: 4) {
                             Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -769,10 +781,19 @@ extension MicroLabPortalView {
                                 .controlSize(.small)
                         }
                     }
+
+                    SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
+                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                            .tint(p.brass)
+                            .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
 
-                // 2. Controles QWERTY, Fileira Inicial (P1) & Mapeamento
-                VStack(alignment: .leading, spacing: 7) {
+                Divider().overlay(p.line.opacity(0.45))
+
+                // 3. Controles QWERTY, Fileira Inicial (P1) & Mapeamento
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         Toggle("Teclado QWERTY", isOn: Binding(
                             get: { state.qwertyPlayEnabled },
@@ -783,26 +804,6 @@ extension MicroLabPortalView {
                         ))
                         .toggleStyle(.switch)
                         .controlSize(.small)
-
-                        HStack(spacing: 4) {
-                            Text("Fileira P1:")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(p.muted)
-                            ForEach([MicroLabQwertyProfile.rowZ, .rowA, .rowQ, .row1], id: \.self) { rowProf in
-                                let active = state.microLabQwertyProfile == rowProf
-                                Button(rowProf.shortLabel) {
-                                    state.qwertyPlayEnabled = true
-                                    state.setMicroLabQwertyProfile(rowProf)
-                                }
-                                .font(.system(size: 9.8, weight: active ? .bold : .semibold, design: .monospaced))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.06 : 0.09)))
-                                .overlay(Capsule().stroke(active ? p.brass : p.line.opacity(0.35), lineWidth: 0.7))
-                                .foregroundStyle(active ? p.ground : p.ink)
-                                .buttonStyle(.plain)
-                            }
-                        }
 
                         Spacer()
 
@@ -821,7 +822,26 @@ extension MicroLabPortalView {
                         .controlSize(.small)
                     }
 
-                    HStack(spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
+                        SayrPopoverField("Fileira P1", palette: p) {
+                            HStack(spacing: 4) {
+                                ForEach([MicroLabQwertyProfile.rowZ, .rowA, .rowQ, .row1], id: \.self) { rowProf in
+                                    let active = state.microLabQwertyProfile == rowProf
+                                    Button(rowProf.shortLabel) {
+                                        state.qwertyPlayEnabled = true
+                                        state.setMicroLabQwertyProfile(rowProf)
+                                    }
+                                    .font(.system(size: 9.8, weight: active ? .bold : .semibold, design: .monospaced))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+                                    .overlay(Capsule().stroke(active ? p.brass : p.line.opacity(0.35), lineWidth: 0.7))
+                                    .foregroundStyle(active ? p.ground : p.ink)
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
                         SayrPopoverField("Perfil Completo QWERTY", palette: p) {
                             Picker("Perfil QWERTY", selection: Binding(
                                 get: { state.microLabQwertyProfile },
@@ -832,42 +852,38 @@ extension MicroLabPortalView {
                                 }
                             }
                             .labelsHidden()
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Text(state.microLabQwertyProfile.summary)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(p.muted)
-                            .frame(maxWidth: 270, alignment: .leading)
-                            .lineLimit(2)
                     }
+
+                    Text(state.microLabQwertyProfile.summary)
+                        .font(.system(size: 10))
+                        .foregroundStyle(p.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                // 3. Scala (.scl / .kbm / .tun) & Referência A4
-                HStack(spacing: 8) {
-                    Button("Importar .scl") { capsule.close(); state.importScalaPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Exportar .scl") { capsule.close(); state.exportScalaPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Importar .kbm") { capsule.close(); state.importKbmPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Exportar .kbm") { capsule.close(); state.exportKbmPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Exportar .tun") { capsule.close(); state.exportTunPanel() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(p.brass)
-                        .controlSize(.small)
-                    Spacer()
+                Divider().overlay(p.line.opacity(0.45))
+
+                // 4. Arquivos Scala & Tun (.scl / .kbm / .tun)
+                SayrPopoverField("Arquivos de Afinação (.scl / .kbm / .tun)", palette: p) {
                     HStack(spacing: 6) {
-                        Text("A4 \(Int(state.a4Hz)) Hz")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.ink)
-                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                            .frame(width: 115)
-                            .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                        Button("Importar .scl") { capsule.close(); state.importScalaPanel() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Button("Exportar .scl") { capsule.close(); state.exportScalaPanel() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Button("Importar .kbm") { capsule.close(); state.importKbmPanel() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Button("Exportar .kbm") { capsule.close(); state.exportKbmPanel() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Spacer(minLength: 4)
+                        Button("Exportar .tun") { capsule.close(); state.exportTunPanel() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(p.brass)
+                            .controlSize(.small)
                     }
                 }
             }

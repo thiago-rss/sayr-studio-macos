@@ -58,10 +58,10 @@ struct FretLabPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.fretlab.tuning", lang: state.appLanguage), value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz", popoverWidth: 580, popoverMaxHeight: 540),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.fretlab.neck", lang: state.appLanguage), value: "\(fretCount) casas · \(formOption.label) · \(positionLabel)", popoverWidth: 640, popoverMaxHeight: 500),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 500, popoverMaxHeight: 480)
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.fretlab.tuning", lang: state.appLanguage), value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz", popoverWidth: 540, popoverMaxHeight: 560),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)", popoverWidth: 720, popoverMaxHeight: 620),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.fretlab.neck", lang: state.appLanguage), value: "\(fretCount) casas · \(formOption.label) · \(positionLabel)", popoverWidth: 540, popoverMaxHeight: 480),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 460, popoverMaxHeight: 520)
                 ],
                 controller: capsule
             ) { idx in
@@ -624,8 +624,8 @@ struct FretLabPortalView: View {
             )
 
         case 2: // Braço, Forma & Timbre Físico
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
                     SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
                         Picker("Forma", selection: Binding(
                             get: { state.artisticFormOverride },
@@ -638,6 +638,7 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Marcações do Braço (Inlays)", palette: p) {
@@ -651,6 +652,7 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Casas no Braço", palette: p) {
@@ -666,6 +668,7 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Posição / Janela", palette: p) {
@@ -687,10 +690,9 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                }
 
-                HStack(spacing: 12) {
                     SayrPopoverField("Rótulos no Braço", palette: p) {
                         Picker("Rótulos", selection: Binding(
                             get: { state.neckLabelMode },
@@ -702,6 +704,7 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     SayrPopoverField("Timbre (Cordas Trastejadas)", palette: p) {
@@ -715,6 +718,7 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
 

@@ -104,10 +104,10 @@ struct IqaPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: SayrStrings.t("capsule.iqa.rhythm", lang: state.appLanguage), value: "\(iqa.name) · \(iqa.meterLabel)", popoverWidth: 720, popoverMaxHeight: 540),
-                    SayrCommandSegment(id: 1, icon: "metronome", kicker: SayrStrings.t("capsule.iqa.tempo", lang: state.appLanguage), value: "\(state.bpm) BPM · \(state.iqaRegionalFeel.shortLabel) · \(polyShortLabel)", popoverWidth: 480, popoverMaxHeight: 480),
-                    SayrCommandSegment(id: 2, icon: "dial.medium", kicker: SayrStrings.t("capsule.iqa.kits", lang: state.appLanguage), value: state.percussionKit.shortLabel + (state.drumLabCoupled ? " + DrumLab" : ""), popoverWidth: 440, popoverMaxHeight: 500),
-                    SayrCommandSegment(id: 3, icon: "waveform", kicker: SayrStrings.t("capsule.iqa.drone", lang: state.appLanguage), value: "\(state.currentRoot.label) · \(state.droneEnabled ? "ON" : "OFF")", popoverWidth: 400, popoverMaxHeight: 300)
+                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: SayrStrings.t("capsule.iqa.rhythm", lang: state.appLanguage), value: "\(iqa.name) · \(iqa.meterLabel)", popoverWidth: 720, popoverMaxHeight: 620),
+                    SayrCommandSegment(id: 1, icon: "metronome", kicker: SayrStrings.t("capsule.iqa.tempo", lang: state.appLanguage), value: "\(state.bpm) BPM · \(state.iqaRegionalFeel.shortLabel) · \(polyShortLabel)", popoverWidth: 460, popoverMaxHeight: 480),
+                    SayrCommandSegment(id: 2, icon: "dial.medium", kicker: SayrStrings.t("capsule.iqa.kits", lang: state.appLanguage), value: state.percussionKit.shortLabel + (state.drumLabCoupled ? " + DrumLab" : ""), popoverWidth: 460, popoverMaxHeight: 520),
+                    SayrCommandSegment(id: 3, icon: "waveform", kicker: SayrStrings.t("capsule.iqa.drone", lang: state.appLanguage), value: "\(state.currentRoot.label) · \(state.droneEnabled ? "ON" : "OFF")", popoverWidth: 380, popoverMaxHeight: 260)
                 ],
                 controller: capsule
             ) { idx in
@@ -865,7 +865,10 @@ struct IqaPortalView: View {
                     SayrPopoverField("Sotaque Regional", palette: p) {
                         Picker("Sotaque", selection: $state.iqaRegionalFeel) {
                             ForEach(IqaRegionalFeel.allCases) { f in Text(f.label).tag(f) }
-                        }.labelsHidden().pickerStyle(.menu)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 HStack(spacing: 10) {
@@ -896,7 +899,10 @@ struct IqaPortalView: View {
                             Text("Riqq Colcheias").tag(1)
                             Text("Riqq Contratempo").tag(2)
                             Text("Polirritmia 3:2").tag(3)
-                        }.labelsHidden().pickerStyle(.menu)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -1006,7 +1012,10 @@ struct IqaPortalView: View {
                 SayrPopoverField("Tônica do Drone", palette: p) {
                     Picker("Tônica", selection: Binding(get: { state.rootQ }, set: { state.rootQ = $0; state.syncDrone() })) {
                         ForEach(MicrotonalTheory.roots) { r in Text(r.label).tag(r.id) }
-                    }.labelsHidden().pickerStyle(.menu)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

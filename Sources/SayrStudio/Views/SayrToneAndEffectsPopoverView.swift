@@ -57,8 +57,7 @@ public struct SayrToneAndEffectsPopoverView: View {
     public var body: some View {
         let p = state.palette
         let timbres = state.allowedTimbres(for: portal)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 11) {
                 // 0. Presets 1-Clique de Timbre & FX
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -319,10 +318,7 @@ public struct SayrToneAndEffectsPopoverView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(14)
-        }
-        .frame(width: 395, height: 495)
-        .background(p.elevated)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func eqRow(title: String, value: Binding<Double>, range: ClosedRange<Double>, suffix: String, p: SayrPalette) -> some View {
