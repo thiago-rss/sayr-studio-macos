@@ -15,11 +15,84 @@ public struct SayrToneAndEffectsPopoverView: View {
         self.onDismiss = onDismiss
     }
 
+    private struct ToneFXPreset: Identifiable {
+        let id: String
+        let name: String
+        let eqLow: Double
+        let eqMid: Double
+        let eqHigh: Double
+        let drive: Double
+        let chorus: Double
+        let delay: Double
+        let shimmer: Double
+        let room: Double
+    }
+
+    private static let presets: [ToneFXPreset] = [
+        ToneFXPreset(id: "dry_damascus", name: "Oud Damasco Seco", eqLow: 1, eqMid: 0, eqHigh: -1, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.14),
+        ToneFXPreset(id: "damascus_room", name: "Sala de Damasco", eqLow: 1, eqMid: 1, eqHigh: 0, drive: 0.05, chorus: 0.08, delay: 0.12, shimmer: 0.06, room: 0.34),
+        ToneFXPreset(id: "stage_shimmer", name: "Palco Shimmer", eqLow: 0, eqMid: 1, eqHigh: 2, drive: 0.10, chorus: 0.24, delay: 0.28, shimmer: 0.44, room: 0.48),
+        ToneFXPreset(id: "fretless_warm", name: "Fretless Warm", eqLow: 3, eqMid: 2, eqHigh: -2, drive: 0.14, chorus: 0.16, delay: 0.10, shimmer: 0.0, room: 0.24),
+        ToneFXPreset(id: "studio_dry", name: "Estúdio Dry", eqLow: 0, eqMid: 0, eqHigh: 0, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.04),
+        ToneFXPreset(id: "tape_psych", name: "Tape Psicodélico", eqLow: 1, eqMid: 0, eqHigh: 2, drive: 0.32, chorus: 0.38, delay: 0.48, shimmer: 0.36, room: 0.42),
+    ]
+
+    private func applyPreset(_ preset: ToneFXPreset) {
+        state.eqLowDb = preset.eqLow
+        state.eqMidDb = preset.eqMid
+        state.eqHighDb = preset.eqHigh
+        state.fxRack.saturationDrive = preset.drive
+        state.fxRack.chorusMix = preset.chorus
+        state.fxRack.delayMix = preset.delay
+        state.fxRack.shimmerMix = preset.shimmer
+        state.roomAmbience = preset.room
+        state.syncMixerAndEQ()
+        state.syncFXRack()
+        state.syncAcousticModel()
+        state.persistPrefs()
+        state.whisper("Preset aplicado: \(preset.name)")
+        state.playNote(quarterTone: 120 + state.rootQ, velocity: 0.80, recordToMotif: false)
+    }
+
     public var body: some View {
         let p = state.palette
         let timbres = state.allowedTimbres(for: portal)
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
+                // 0. Presets 1-Clique de Timbre & FX
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("PRESETS RÁPIDOS (1-CLIQUE)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Spacer()
+                        Text("EQ · FX · Sala")
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(p.brass.opacity(0.85))
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                        ForEach(Self.presets) { preset in
+                            Button {
+                                applyPreset(preset)
+                            } label: {
+                                Text(preset.name)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 5)
+                                    .background(p.panel.opacity(0.72), in: RoundedRectangle(cornerRadius: 6))
+                                    .foregroundStyle(p.ink)
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.35), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Divider().overlay(p.line.opacity(0.5))
+
                 // 1. Timbre do Instrumento (escopo específico por estúdio)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -240,7 +313,7 @@ public struct SayrToneAndEffectsPopoverView: View {
             }
             .padding(14)
         }
-        .frame(width: 395, height: 435)
+        .frame(width: 395, height: 495)
         .background(p.elevated)
     }
 

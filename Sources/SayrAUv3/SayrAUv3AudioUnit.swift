@@ -147,6 +147,23 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         sayr_dsp_enqueue_pluck(k, hz, Double(velocity))
     }
 
+    public func triggerPreviewQuarterTone(quarterOffsetFromRoot: Int, velocity: Float = 0.85) {
+        guard let k = kernel else { return }
+        let rootMidi = 60 + cachedRootPitchClass
+        var centsOffset = 0.0
+        if abs(quarterOffsetFromRoot) % 2 != 0 {
+            switch cachedTemperamentId {
+            case 1: centsOffset = 14.0  // 53-TET Turkish elevation
+            case 2: centsOffset = -12.0 // Just 3/4-tone
+            case 3: centsOffset = 50.0  // 12-TET snap
+            default: centsOffset = 0.0  // Pure 24-TET Arabic
+            }
+        }
+        let effMidi = Double(rootMidi) + (Double(quarterOffsetFromRoot) * 0.5) + (centsOffset / 100.0)
+        let hz = cachedA4Hz * pow(2.0, (effMidi - 69.0) / 12.0)
+        sayr_dsp_enqueue_pluck(k, hz, Double(velocity))
+    }
+
     private static let _factoryPresets: [AUAudioUnitPreset] = {
         let specs: [(Int, String)] = [
             (0, "Oud Damasco · Maqam Rast"),

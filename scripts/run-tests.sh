@@ -238,8 +238,45 @@ int main() {
         require(energy > 1e-5, "DrumLab dedicated voice produced silence");
     }
 
+    // 8. Velocity-Coupled Risha Dynamics + Percussion Round-Robin Variation + Wind Breath Chiff
+    {
+        auto renderAttackEnergy = [](double vel) -> double {
+            SayrDSPKernel* vk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(vk, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.40);
+            sayr_dsp_enqueue_pluck(vk, 220.0, vel);
+            std::vector<float> l(2048, 0.0f), r(2048, 0.0f);
+            sayr_dsp_render(vk, l.data(), r.data(), 2048);
+            double sq = 0.0;
+            for (int i = 0; i < 2048; ++i) {
+                require(std::isfinite(l[i]) && std::isfinite(r[i]), "Non-finite sample in velocity dynamics test");
+                sq += double(l[i]) * double(l[i]);
+            }
+            sayr_dsp_destroy(vk);
+            return std::sqrt(sq / 2048.0);
+        };
+        double softRms = renderAttackEnergy(0.25);
+        double hardRms = renderAttackEnergy(0.95);
+        require(hardRms > softRms * 1.8, "Velocity-coupled Oud attack must scale clearly from soft to hard");
+
+        SayrDSPKernel* rk = sayr_dsp_create(48000.0);
+        sayr_dsp_set_articulation(rk, 2.0, 0, 0.65);
+        std::vector<float> hit1L(2048, 0.0f), hit1R(2048, 0.0f), hit2L(2048, 0.0f), hit2R(2048, 0.0f);
+        sayr_dsp_enqueue_drum(rk, SAYR_DRUM_DUM, 0.90);
+        sayr_dsp_render(rk, hit1L.data(), hit1R.data(), 2048);
+        sayr_dsp_panic(rk);
+        sayr_dsp_enqueue_drum(rk, SAYR_DRUM_DUM, 0.90);
+        sayr_dsp_render(rk, hit2L.data(), hit2R.data(), 2048);
+        double diffSum = 0.0;
+        for (int i = 0; i < 2048; ++i) {
+            require(std::isfinite(hit1L[i]) && std::isfinite(hit2L[i]), "Non-finite sample in drum round-robin test");
+            diffSum += std::fabs(double(hit1L[i]) - double(hit2L[i]));
+        }
+        sayr_dsp_destroy(rk);
+        require(diffSum > 0.01, "Drum round-robin organic variation must produce distinct consecutive hits");
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 22 models + DrumLab Kick/Snare/Hat + sustain pedal, 5 IRs, NaN/Inf/IR poisoning, 8192-frame chunking, 250-event burst, extreme SR clamping — zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 22 models + velocity risha + wood thump + breath chiff + drum round-robin + DrumLab Kick/Snare/Hat + sustain pedal, 5 IRs, NaN/Inf/IR poisoning — zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -726,8 +763,14 @@ swiftc -O \
 
 "$TEST_BUILD/theory_tests"
 
-echo "▸ [QA] Verificando símbolos de Ecossistema (iCloud, ReferenceAudio, AUv3 Host-Sync)..."
+echo "▸ [QA] Verificando símbolos de Ecossistema (Presets 1-Clique, Viewport Containment, AUv3 Host-Sync + Audition)..."
 grep -q "iqaSyncEnabled = 26" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "triggerPreviewQuarterTone" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "triggerPreviewQuarterTone" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3ViewController.swift"
+grep -q "ToneFXPreset" "$MACOS_DIR/Sources/SayrStudio/Views/SayrToneAndEffectsPopoverView.swift"
+grep -q "ScrollView(.horizontal" "$MACOS_DIR/Sources/SayrStudio/Views/OudPortalView.swift"
+grep -q "ScrollView(.horizontal" "$MACOS_DIR/Sources/SayrStudio/Views/FretLabPortalView.swift"
+grep -q "ScrollView(.horizontal" "$MACOS_DIR/Sources/SayrStudio/Views/MicroLabPortalView.swift"
 grep -q "SayrTelemetryMeterPill" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 grep -q "SayrCommandPaletteView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 

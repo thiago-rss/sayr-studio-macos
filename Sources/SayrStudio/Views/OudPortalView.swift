@@ -242,12 +242,14 @@ struct OudPortalView: View {
                         }
                     }
                     .frame(height: state.workbenchOpen ? 372 : 426)
+                    .clipped()
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
 
                     // Floating Stage Clarity & Position Toolbar (1:1 Web .sa-stage-toolbar)
                     VStack(spacing: 6) {
-                        HStack(spacing: 6) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
                             Text("CLAREZA")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .tracking(1.2)
@@ -285,17 +287,20 @@ struct OudPortalView: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
-                        .sayrSmokeGlass(
-                            palette: p,
-                            cornerRadius: 999,
-                            material: .hudWindow,
-                            tintOpacity: p.isLight ? 0.54 : 0.42,
-                            shadowRadius: 10
-                        )
+                            .sayrSmokeGlass(
+                                palette: p,
+                                cornerRadius: 999,
+                                material: .hudWindow,
+                                tintOpacity: p.isLight ? 0.54 : 0.42,
+                                shadowRadius: 10
+                            )
+                            .padding(.horizontal, 14)
+                        }
 
                         // Positional Execution Sub-Bar (1ª Pos | 2ª Pos | 3ª Pos | Shape Móvel + Anchor + Play)
                         if entity.mode != .free && state.oudClarityMode == .position {
-                            HStack(spacing: 6) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
                                 Text("POSIÇÃO")
                                     .font(.system(size: 8.5, weight: .bold))
                                     .tracking(1.2)
@@ -355,13 +360,15 @@ struct OudPortalView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .sayrSmokeGlass(
-                                palette: p,
-                                cornerRadius: 999,
-                                material: .hudWindow,
-                                tintOpacity: p.isLight ? 0.48 : 0.36,
-                                shadowRadius: 8
-                            )
+                                .sayrSmokeGlass(
+                                    palette: p,
+                                    cornerRadius: 999,
+                                    material: .hudWindow,
+                                    tintOpacity: p.isLight ? 0.48 : 0.36,
+                                    shadowRadius: 8
+                                )
+                                .padding(.horizontal, 14)
+                            }
                         }
                     }
 
@@ -385,21 +392,23 @@ struct OudPortalView: View {
                         .padding(.horizontal, 18)
                     } else {
                         let cb = state.colorblindMode.isEnabled
-                        HStack(spacing: 14) {
-                            SayrLegendBadge(color: p.luthier.rootGem, label: "Tônica", glyph: .root, colorblindActive: cb, palette: p)
-                            SayrLegendBadge(color: p.luthier.ghammazGem, label: "Dominante (5ª)", glyph: .ghammaz, colorblindActive: cb, palette: p)
-                            SayrLegendBadge(color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", glyph: .micro, colorblindActive: cb, palette: p)
-                            SayrLegendBadge(color: p.luthier.sadaf, label: "Escala", glyph: .standard, colorblindActive: cb, palette: p)
-                            if state.showIntiqalOverlay && entity.mode == .maqam {
-                                SayrLegendBadge(color: p.statusOk, label: "Nota Pivô", glyph: .standard, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", glyph: .modulation, colorblindActive: cb, palette: p)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 14) {
+                                SayrLegendBadge(color: p.luthier.rootGem, label: "Tônica", glyph: .root, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.ghammazGem, label: "Dominante (5ª)", glyph: .ghammaz, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.microGem, label: "Quarto de Tom (-50¢)", glyph: .micro, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.luthier.sadaf, label: "Escala", glyph: .standard, colorblindActive: cb, palette: p)
+                                if state.showIntiqalOverlay && entity.mode == .maqam {
+                                    SayrLegendBadge(color: p.statusOk, label: "Nota Pivô", glyph: .standard, colorblindActive: cb, palette: p)
+                                    SayrLegendBadge(color: p.accentBlue, label: "Destino (\(state.intiqalTargetMaqam.name))", glyph: .modulation, colorblindActive: cb, palette: p)
+                                }
+                                if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
+                                    SayrLegendBadge(color: p.accentBlue, label: "Acorde", glyph: .root, colorblindActive: cb, palette: p)
+                                }
                             }
-                            if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                                SayrLegendBadge(color: p.accentBlue, label: "Acorde", glyph: .root, colorblindActive: cb, palette: p)
-                            }
+                            .opacity(0.78)
+                            .padding(.horizontal, 18)
                         }
-                        .opacity(0.78)
-                        .padding(.horizontal, 18)
                     }
 
                     // Floating Bottom Deck: Expanded Editorial Sheet OR Interactive Collapsed Pill

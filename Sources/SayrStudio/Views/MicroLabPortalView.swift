@@ -180,7 +180,8 @@ struct MicroLabPortalView: View {
                     }
 
                     // Floating Stage Clarity + Legend Pill
-                    HStack(spacing: 10) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
                         HStack(spacing: 4) {
                             Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                                 .buttonStyle(.plain)
@@ -236,15 +237,16 @@ struct MicroLabPortalView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5.5)
-                    .sayrSmokeGlass(
-                        palette: p,
-                        cornerRadius: 999,
-                        material: .hudWindow,
-                        tintOpacity: p.isLight ? 0.56 : 0.44,
-                        shadowRadius: 10
-                    )
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5.5)
+                        .sayrSmokeGlass(
+                            palette: p,
+                            cornerRadius: 999,
+                            material: .hudWindow,
+                            tintOpacity: p.isLight ? 0.56 : 0.44,
+                            shadowRadius: 10
+                        )
+                    }
 
                     // Borderless Sculptural Keyboards: 12-TET, 24-TET, 32-TET, 53-TET Holdrian, Isomorphic & Dynamic N-EDO/Scala
                     Group {
@@ -267,6 +269,7 @@ struct MicroLabPortalView: View {
                     .shadow(color: p.stageShadow.opacity(0.75), radius: 22, y: 12)
                 }
             }
+            .clipped()
             .zIndex(5)
 
             // Collapsible Smoke & Mirrors Theory Deck OR Compact Collapsed Pill

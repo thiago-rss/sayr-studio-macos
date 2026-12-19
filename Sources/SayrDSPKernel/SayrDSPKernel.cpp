@@ -101,7 +101,7 @@ struct KSStringVoice {
         sampleRate = sr;
         velocity = vel;
         timbreMode = timbreId;
-        rishaBrightness = std::clamp(rishaPos, 0.0, 1.0);
+        rishaBrightness = std::clamp(rishaPos + (vel - 0.72) * 0.24, 0.05, 1.0);
         ageSamples = 0;
         phase = 0.0;
         vibPhase = 0.0;
@@ -181,6 +181,7 @@ struct KSStringVoice {
         if (exciterMode == 1) excSmooth = std::max(0.08, excSmooth - 0.14);
         else if (exciterMode == 2) excSmooth = std::min(0.82, excSmooth + 0.22);
         else if (exciterMode == 3) excSmooth = std::min(0.88, excSmooth + 0.28);
+        excSmooth = std::clamp(excSmooth - (vel - 0.70) * 0.14, 0.06, 0.88);
 
         std::array<float, kMaxDelaySamples> raw{};
         double smooth = 0.0;
@@ -334,6 +335,9 @@ struct KSStringVoice {
                     + 0.08 * std::sin(phase * 3.0)
                     + breathLP * breathAmt;
             }
+
+            const double chiffTransient = breathLP * (0.14 + 0.16 * velocity) * std::exp(-t * 42.0);
+            tone += chiffTransient;
 
             ++ageSamples;
             if (ageSamples > effMaxSamples || decay < 0.0005) active = false;
@@ -639,6 +643,16 @@ struct KSStringVoice {
             outSample = outSample * 0.82 + 0.16 * std::exp(-t * 3.2 * susDecayMult) * (std::sin(phase * 2.0) + 0.5 * std::sin(phase * 4.0)) * velocity;
         }
 
+        if (ageSamples < static_cast<int>(sampleRate * 0.025) && (
+            timbreMode == SAYR_TIMBRE_OUD || timbreMode == SAYR_TIMBRE_GUITAR ||
+            timbreMode == SAYR_TIMBRE_TAR || timbreMode == SAYR_TIMBRE_SAROD ||
+            timbreMode == SAYR_TIMBRE_SETAR || timbreMode == SAYR_TIMBRE_BAGLAMA ||
+            timbreMode == SAYR_TIMBRE_TANBUR)) {
+            const double tThump = static_cast<double>(ageSamples) * invSr;
+            const double thumpFreq = (timbreMode == SAYR_TIMBRE_OUD || timbreMode == SAYR_TIMBRE_GUITAR) ? 122.0 : 152.0;
+            outSample += std::sin(kTwoPi * thumpFreq * tThump) * std::exp(-tThump * 140.0) * 0.085 * velocity;
+        }
+
         ++ageSamples;
         if (ageSamples > effMaxSamples) active = false;
         return static_cast<float>(outSample * gain);
@@ -653,6 +667,8 @@ struct DrumSynthVoice {
     double phase3 = 0.0;
     double phase4 = 0.0;
     double pitchJitter = 1.0;
+    double decayJitter = 1.0;
+    double toneJitter = 1.0;
     double vel = 1.0;
     bool active = false;
 };
@@ -1435,8 +1451,14 @@ struct SayrDSPKernel {
                         d.phase4 = 0.0;
                         rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
                         const double rnd = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double rnd2 = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+                        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+                        const double rnd3 = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
                         const double hum = std::clamp(humanizeAmount, 0.0, 1.0);
                         d.pitchJitter = 1.0 + rnd * (0.006 + hum * 0.030);
+                        d.decayJitter = std::clamp(1.0 + rnd2 * (0.04 + hum * 0.08), 0.85, 1.18);
+                        d.toneJitter = std::clamp(1.0 + rnd3 * (0.05 + hum * 0.10), 0.82, 1.20);
                         const double velJitter = 1.0 + rnd * (hum * 0.14);
                         d.vel = std::clamp(ev.d1 * velJitter, 0.15, 1.0);
                         d.active = true;
@@ -1815,16 +1837,16 @@ struct SayrDSPKernel {
                 const double t = d.age;
                 switch (d.kind) {
                     case SAYR_DRUM_DUM: {
-                        // Circular membrane Bessel modes (1.000, 1.594, 2.136, 2.296)
+                        // Circular membrane Bessel modes (1.000, 1.594, 2.136, 2.296) + round-robin decay/tone variation
                         const double pitch = (64.0 + 84.0 * std::exp(-t * 29.0)) * d.pitchJitter;
                         d.phase += kTwoPi * pitch * invSr;
                         d.phase2 += kTwoPi * (pitch * 1.594) * invSr;
                         d.phase3 += kTwoPi * (pitch * 2.136) * invSr;
                         d.phase4 += kTwoPi * (pitch * 2.296) * invSr;
-                        const double m0 = std::sin(d.phase) * std::exp(-t * 6.8);
-                        const double m1 = 0.26 * std::sin(d.phase2) * std::exp(-t * 16.5);
-                        const double m2 = 0.14 * std::sin(d.phase3) * std::exp(-t * 28.0);
-                        const double m3 = 0.09 * std::sin(d.phase4) * std::exp(-t * 36.0);
+                        const double m0 = std::sin(d.phase) * std::exp(-t * 6.8 * d.decayJitter);
+                        const double m1 = 0.26 * d.toneJitter * std::sin(d.phase2) * std::exp(-t * 16.5 * d.decayJitter);
+                        const double m2 = 0.14 * d.toneJitter * std::sin(d.phase3) * std::exp(-t * 28.0 * d.decayJitter);
+                        const double m3 = 0.09 * d.toneJitter * std::sin(d.phase4) * std::exp(-t * 36.0 * d.decayJitter);
                         const double s = (m0 + m1 + m2 + m3) * 0.54 * d.vel * dumGain;
                         percL += s;
                         percR += s;
@@ -1838,8 +1860,8 @@ struct SayrDSPKernel {
                         d.phase += kTwoPi * fRim * invSr;
                         d.phase2 += kTwoPi * (fRim * 1.594) * invSr;
                         d.phase3 += kTwoPi * (fRim * 2.296) * invSr;
-                        const double modal = 0.42 * std::sin(d.phase) + 0.24 * std::sin(d.phase2) + 0.16 * std::sin(d.phase3);
-                        const double s = (modal + 0.36 * noise * std::exp(-t * 58.0)) * std::exp(-t * 34.0) * 0.38 * d.vel * takGain;
+                        const double modal = 0.42 * std::sin(d.phase) + 0.24 * d.toneJitter * std::sin(d.phase2) + 0.16 * d.toneJitter * std::sin(d.phase3);
+                        const double s = (modal + 0.36 * d.toneJitter * noise * std::exp(-t * 58.0 * d.decayJitter)) * std::exp(-t * 34.0 * d.decayJitter) * 0.38 * d.vel * takGain;
                         percL += s * 0.86;
                         percR += s * 1.12;
                         if (t > 0.17) d.active = false;
@@ -1852,8 +1874,8 @@ struct SayrDSPKernel {
                         d.phase += kTwoPi * fKa * invSr;
                         d.phase2 += kTwoPi * (fKa * 1.594) * invSr;
                         d.phase3 += kTwoPi * (fKa * 2.136) * invSr;
-                        const double modal = 0.34 * std::sin(d.phase) + 0.20 * std::sin(d.phase2) + 0.14 * std::sin(d.phase3);
-                        const double s = (modal + 0.48 * noise) * std::exp(-t * 50.0) * 0.25 * d.vel * kaGain;
+                        const double modal = 0.34 * std::sin(d.phase) + 0.20 * d.toneJitter * std::sin(d.phase2) + 0.14 * d.toneJitter * std::sin(d.phase3);
+                        const double s = (modal + 0.48 * d.toneJitter * noise) * std::exp(-t * 50.0 * d.decayJitter) * 0.25 * d.vel * kaGain;
                         percL += s * 1.14;
                         percR += s * 0.84;
                         if (t > 0.11) d.active = false;
@@ -1867,10 +1889,10 @@ struct SayrDSPKernel {
                         d.phase2 += kTwoPi * (fJingle * 1.31) * invSr;
                         d.phase3 += kTwoPi * (fJingle * 1.73) * invSr;
                         const double shimmer = 0.32 * std::sin(d.phase)
-                            + 0.26 * std::sin(d.phase2)
-                            + 0.22 * std::sin(d.phase3)
-                            + 0.44 * noise;
-                        const double s = shimmer * std::exp(-t * 36.0) * 0.22 * d.vel * riqqGain;
+                            + 0.26 * d.toneJitter * std::sin(d.phase2)
+                            + 0.22 * d.toneJitter * std::sin(d.phase3)
+                            + 0.44 * d.toneJitter * noise;
+                        const double s = shimmer * std::exp(-t * 36.0 * d.decayJitter) * 0.22 * d.vel * riqqGain;
                         percL += s * 0.78;
                         percR += s * 1.20;
                         if (t > 0.16) d.active = false;
@@ -1884,8 +1906,8 @@ struct SayrDSPKernel {
                         d.phase += kTwoPi * pitch * invSr;
                         d.phase2 += kTwoPi * (pitch * 1.594) * invSr;
                         d.phase3 += kTwoPi * (pitch * 3.12) * invSr;
-                        const double head = std::sin(d.phase) * std::exp(-t * 6.0) + 0.28 * std::sin(d.phase2) * std::exp(-t * 14.0);
-                        const double snareBuzz = (0.34 * noise + 0.18 * std::sin(d.phase3)) * std::exp(-t * 11.5) * (0.55 + 0.45 * std::abs(std::sin(d.phase)));
+                        const double head = std::sin(d.phase) * std::exp(-t * 6.0 * d.decayJitter) + 0.28 * std::sin(d.phase2) * std::exp(-t * 14.0 * d.decayJitter);
+                        const double snareBuzz = (0.34 * noise + 0.18 * std::sin(d.phase3)) * d.toneJitter * std::exp(-t * 11.5 * d.decayJitter) * (0.55 + 0.45 * std::abs(std::sin(d.phase)));
                         const double s = (head + snareBuzz) * 0.48 * d.vel * dumGain;
                         percL += s * 0.96;
                         percR += s * 1.04;
@@ -1899,7 +1921,7 @@ struct SayrDSPKernel {
                         const double fSlap = 1180.0 * d.pitchJitter;
                         d.phase += kTwoPi * fSlap * invSr;
                         d.phase2 += kTwoPi * (fSlap * 1.62) * invSr;
-                        const double snap = (0.52 * noise * std::exp(-t * 72.0) + 0.36 * std::sin(d.phase) + 0.22 * std::sin(d.phase2)) * std::exp(-t * 42.0);
+                        const double snap = (0.52 * d.toneJitter * noise * std::exp(-t * 72.0 * d.decayJitter) + 0.36 * std::sin(d.phase) + 0.22 * d.toneJitter * std::sin(d.phase2)) * std::exp(-t * 42.0 * d.decayJitter);
                         const double s = snap * 0.44 * d.vel * takGain;
                         percL += s * 1.08;
                         percR += s * 0.92;
@@ -1915,8 +1937,8 @@ struct SayrDSPKernel {
                         d.phase2 += kTwoPi * (pitch * 1.594) * invSr;
                         d.phase3 += kTwoPi * (3650.0 * d.pitchJitter) * invSr;
                         d.phase4 += kTwoPi * (4920.0 * d.pitchJitter) * invSr;
-                        const double body = (std::sin(d.phase) * std::exp(-t * 5.2) + 0.24 * std::sin(d.phase2) * std::exp(-t * 12.0));
-                        const double rings = (0.28 * std::sin(d.phase3) + 0.22 * std::sin(d.phase4) + 0.36 * noise) * std::exp(-t * 13.0) * (1.0 - std::exp(-t * 65.0));
+                        const double body = (std::sin(d.phase) * std::exp(-t * 5.2 * d.decayJitter) + 0.24 * std::sin(d.phase2) * std::exp(-t * 12.0 * d.decayJitter));
+                        const double rings = (0.28 * std::sin(d.phase3) + 0.22 * std::sin(d.phase4) + 0.36 * noise) * d.toneJitter * std::exp(-t * 13.0 * d.decayJitter) * (1.0 - std::exp(-t * 65.0));
                         const double s = (body * 0.56 + rings * 0.36) * d.vel * dumGain;
                         percL += s * 0.90;
                         percR += s * 1.10;
@@ -1927,8 +1949,8 @@ struct SayrDSPKernel {
                         // DrumLab Kick: sub-sine pitch drop (148 Hz -> 45 Hz) + crisp beater click
                         const double fKick = (45.0 + 103.0 * std::exp(-t * 36.0)) * d.pitchJitter;
                         d.phase += kTwoPi * fKick * invSr;
-                        const double click = std::sin(t * kTwoPi * 1650.0) * std::exp(-t * 240.0) * 0.28;
-                        const double sub = std::sin(d.phase) * std::exp(-t * 6.8);
+                        const double click = std::sin(t * kTwoPi * 1650.0) * std::exp(-t * 240.0 * d.decayJitter) * 0.28 * d.toneJitter;
+                        const double sub = std::sin(d.phase) * std::exp(-t * 6.8 * d.decayJitter);
                         const double s = std::tanh((sub * 0.88 + click) * 1.25) * 0.68 * d.vel * dumGain;
                         percL += s;
                         percR += s;
@@ -1942,8 +1964,8 @@ struct SayrDSPKernel {
                         const double fShell = (192.0 + 62.0 * std::exp(-t * 48.0)) * d.pitchJitter;
                         d.phase += kTwoPi * fShell * invSr;
                         d.phase2 += kTwoPi * (fShell * 1.73) * invSr;
-                        const double body = (0.58 * std::sin(d.phase) + 0.22 * std::sin(d.phase2)) * std::exp(-t * 22.0);
-                        const double wires = noise * std::exp(-t * 17.5) * 0.62;
+                        const double body = (0.58 * std::sin(d.phase) + 0.22 * d.toneJitter * std::sin(d.phase2)) * std::exp(-t * 22.0 * d.decayJitter);
+                        const double wires = noise * d.toneJitter * std::exp(-t * 17.5 * d.decayJitter) * 0.62;
                         const double s = (body + wires) * 0.52 * d.vel * takGain;
                         percL += s * 0.96;
                         percR += s * 1.04;
@@ -1959,7 +1981,7 @@ struct SayrDSPKernel {
                         d.phase3 += kTwoPi * (7390.0 * d.pitchJitter) * invSr;
                         d.phase4 += kTwoPi * (9410.0 * d.pitchJitter) * invSr;
                         const double metal = 0.25 * (std::sin(d.phase) + std::sin(d.phase2) + std::sin(d.phase3) + std::sin(d.phase4));
-                        const double s = (metal * 0.55 + noise * 0.45) * std::exp(-t * 44.0) * 0.34 * d.vel * riqqGain;
+                        const double s = (metal * 0.55 * d.toneJitter + noise * 0.45) * std::exp(-t * 44.0 * d.decayJitter) * 0.34 * d.vel * riqqGain;
                         percL += s * 1.08;
                         percR += s * 0.92;
                         if (t > 0.11) d.active = false;
