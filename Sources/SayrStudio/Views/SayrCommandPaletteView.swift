@@ -459,7 +459,7 @@ struct SayrSystemAudioTapControlRow: View {
                             state.selectSystemAudioTapTarget(app)
                         } label: {
                             let label = app.isRunningOutput ? "\(app.name) (tocando)" : app.name
-                            if tap.selectedTarget?.pid == app.pid {
+                            if tap.selectedTarget?.id == app.id {
                                 Label(label, systemImage: "checkmark")
                             } else {
                                 Text(label)
@@ -485,7 +485,24 @@ struct SayrSystemAudioTapControlRow: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Escolher aplicativo-alvo (Spotify, Safari, Apple Music, DAW) ou todo o sistema sem realimentação do Sayr Studio")
+            .help("Escolher aplicativo-alvo (Google Chrome, Safari, Spotify, DAW) ou todo o sistema sem realimentação do Sayr Studio")
+
+            // Backend Selector (ScreenCaptureKit vs Core Audio Process Tap)
+            Button {
+                tap.setBackend(tap.backend == .screenCaptureKit ? .coreAudioProcessTap : .screenCaptureKit)
+            } label: {
+                Text(tap.backend == .screenCaptureKit ? "Motor: SCK" : "Motor: Tap")
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(p.ink.opacity(0.06)))
+                    .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                    .foregroundStyle(p.muted)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("Alternar entre ScreenCaptureKit (recomendado para Chrome/YouTube) e Core Audio Process Tap")
 
             Button {
                 tap.refreshAudioApps()

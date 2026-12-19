@@ -5294,12 +5294,17 @@ public final class StudioState: ObservableObject {
         }
         let currentA4 = self.a4Hz
         systemAudioTap.onAnalysisFrame = { [weak self] monoSamples, sr in
+            var sumSq: Float = 0
+            for v in monoSamples { sumSq += v * v }
+            let rms = sqrt(sumSq / Float(max(1, monoSamples.count)))
             let sample = monoSamples.withUnsafeBufferPointer { buf in
-                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.003, cmndfThreshold: 0.18)
+                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.002, cmndfThreshold: 0.34)
             }
-            if let s = sample {
-                Task { @MainActor [weak self] in
-                    self?.appendPitchSample(s)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.micInputRms = rms
+                if let s = sample {
+                    self.appendPitchSample(s)
                 }
             }
         }
@@ -5315,12 +5320,17 @@ public final class StudioState: ObservableObject {
     public func selectSystemAudioTapTarget(_ target: SystemAudioTargetApp?) {
         let currentA4 = self.a4Hz
         systemAudioTap.onAnalysisFrame = { [weak self] monoSamples, sr in
+            var sumSq: Float = 0
+            for v in monoSamples { sumSq += v * v }
+            let rms = sqrt(sumSq / Float(max(1, monoSamples.count)))
             let sample = monoSamples.withUnsafeBufferPointer { buf in
-                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.003, cmndfThreshold: 0.18)
+                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.002, cmndfThreshold: 0.34)
             }
-            if let s = sample {
-                Task { @MainActor [weak self] in
-                    self?.appendPitchSample(s)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.micInputRms = rms
+                if let s = sample {
+                    self.appendPitchSample(s)
                 }
             }
         }

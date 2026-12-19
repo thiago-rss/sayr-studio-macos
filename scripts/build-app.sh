@@ -48,6 +48,8 @@ build_arch() {
     -framework Accelerate \
     -framework Metal \
     -framework MetalKit \
+    -framework ScreenCaptureKit \
+    -framework CoreMedia \
     -lc++ \
     "$obj_out" \
     $(find "$MACOS_DIR/Sources/SayrStudio" -name '*.swift' | sort) \

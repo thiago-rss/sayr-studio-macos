@@ -694,6 +694,8 @@ swiftc -O \
   -framework SwiftUI \
   -framework CoreBluetooth \
   -framework Network \
+  -framework ScreenCaptureKit \
+  -framework CoreMedia \
   -lc++ \
   "$TEST_BUILD/SayrDSPKernel.o" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
