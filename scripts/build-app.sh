@@ -7,7 +7,7 @@ ROOT_DIR="$(cd "$MACOS_DIR/.." && pwd)"
 
 APP_NAME="Sayr Studio"
 BUNDLE_ID="labs.sayraudio.studio.macos"
-VERSION="34.0.0"
+VERSION="$(tr -d '[:space:]' < "$MACOS_DIR/VERSION" 2>/dev/null || echo "35.0.0")"
 BUILD_DIR="$MACOS_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 UNIVERSAL=0
@@ -149,10 +149,30 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <dict>
       <key>CFBundleTypeExtensions</key>
       <array>
+        <string>sayrproj</string>
+      </array>
+      <key>CFBundleTypeName</key>
+      <string>Sayr Unified Project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeExtensions</key>
+      <array>
         <string>scl</string>
       </array>
       <key>CFBundleTypeName</key>
       <string>Scala Microtonal Scale</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>musicxml</string>
+      </array>
+      <key>CFBundleTypeName</key>
+      <string>MusicXML 4.0 Microtonal Score</string>
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
     </dict>
@@ -161,10 +181,28 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Assinatura ad-hoc com entitlements para habilitar TCC (Microfone, BLE-MIDI e Áudio do Sistema / Process Tap)
+# Frente 6: Embutir extensões AUv3 em Contents/PlugIns/ se já tiverem sido compiladas
+if [[ -d "$BUILD_DIR/auv3/SayrAUv3.appex" || -d "$BUILD_DIR/auv3/SayrRetunerAUv3.appex" ]]; then
+  mkdir -p "$APP_BUNDLE/Contents/PlugIns"
+  for appex in "$BUILD_DIR/auv3/SayrAUv3.appex" "$BUILD_DIR/auv3/SayrRetunerAUv3.appex"; do
+    if [[ -d "$appex" ]]; then
+      rm -rf "$APP_BUNDLE/Contents/PlugIns/$(basename "$appex")"
+      cp -R "$appex" "$APP_BUNDLE/Contents/PlugIns/"
+    fi
+  done
+fi
+
+# Assinatura ad-hoc inside-out com entitlements (Microfone, BLE-MIDI, Rede Local OSC)
 if command -v codesign >/dev/null 2>&1; then
   echo "==> Assinando bundle macOS (ad-hoc + entitlements)..."
-  codesign --force --deep --sign - \
+  for embedded in "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex"; do
+    if [[ -d "$embedded" ]]; then
+      codesign --force --sign - \
+        --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" \
+        "$embedded" >/dev/null 2>&1 || true
+    fi
+  done
+  codesign --force --sign - \
     --entitlements "$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements" \
     "$APP_BUNDLE" >/dev/null 2>&1 || true
 fi

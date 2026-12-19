@@ -1002,7 +1002,28 @@ expect(smfFormat == 1, "Studio session MIDI must be SMF Format 1, got \(smfForma
 expect(smfTrackCount >= 4, "Expected >= 4 tracks (Tempo + Iqa + 2 active Looper tracks), got \(smfTrackCount)")
 expect(sessionMidi.contains(0xE0) && sessionMidi.contains(0xE1), "SMF-1 session must contain 14-bit pitch bend on channels 0 and 1")
 
-print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, Frente 4 Follow-Along & Adaptive Practice, Frente 5 Multi-Cycle Looper/Ostinato/SMF-1 Session Export, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+// 23. Frente 6: Universal Cross-Platform .sayrpack Bridge (Web v3 <-> macOS Bundle) & Distribution Diagnostics
+let webV3Payload = """
+{"schema":"sayrpack/v3","source":"sayr-web","entityId":"hijaz","rootQ":4,"bpm":116,"a4Hz":432.0,"iqaId":"baladi","temperamentId":"24-TET"}
+""".data(using: .utf8)!
+let decodedWebPack = try SayrPackCodec.decodeUniversal(webV3Payload)
+expect(decodedWebPack.originPlatform == "sayr-web" && decodedWebPack.project.maqamId == "hijaz" && decodedWebPack.project.rootQuarterTone == 4 && decodedWebPack.project.bpm == 116 && abs(decodedWebPack.project.a4Hz - 432.0) < 0.01, "decodeUniversal must normalize Web sayrpack/v3 payload cleanly")
+
+// Native SayrPackBundle preserves Frente 5 LooperTrack.cycleMultiplier through decodeUniversal
+var f6Proj = proj
+var f6Track = LooperTrack(id: 0, name: "Oud 4x", roleBadge: "SOLO", timbreId: "oud", pan: 0.0, cycleMultiplier: 4)
+f6Track.events = [LooperNoteEvent(stepIndex: 10, quarterTone: 127, velocity: 0.88, durationBeats: 0.5)]
+f6Proj.looperTracks = [f6Track]
+let f6Bundle = SayrPackBundle(title: "Cross-Platform F6", project: f6Proj, originPlatform: "macos-native")
+let f6Encoded = try SayrPackCodec.encode(f6Bundle)
+let f6Decoded = try SayrPackCodec.decodeUniversal(f6Encoded)
+expect(f6Decoded.project.looperTracks.first?.cycleMultiplier == 4 && f6Decoded.project.looperTracks.first?.events.count == 1, "SayrPackBundle must preserve Frente 5 multi-cycle Looper tracks across round-trip")
+
+let distDiag = SayrDistributionDiagnostics.collect(bundleURL: nil, versionOverride: "35.0.0")
+let distJson = distDiag.exportJSON() ?? ""
+expect(distDiag.appVersion == "35.0.0" && distDiag.documentTypesSupported.contains("sayrproj") && distDiag.documentTypesSupported.contains("musicxml") && distJson.contains("\"schemaParityVersion\""), "SayrDistributionDiagnostics JSON export invalid")
+
+print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, Frente 4 Follow-Along & Adaptive Practice, Frente 5 Multi-Cycle Looper/Ostinato/SMF-1 Session Export, Frente 6 Cross-Platform .sayrpack Bridge & Distribution Diagnostics, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \
