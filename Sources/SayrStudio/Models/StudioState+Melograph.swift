@@ -475,4 +475,48 @@ extension StudioState {
         whisper("Transcrição enviada: \(motifSteps.count) notas no Motif Studio e Pista 1 do Looper")
     }
 
+    // MARK: - Fase 2/3: Companion Vocal 24-TET (Substituto Microtonal do Piano)
+
+    public func playVocalExercise() {
+        let seq = vocalExerciseKind.buildSequence(rootQ: rootQ, entity: activeEntity, register: vocalRegister)
+        guard !seq.isEmpty else { return }
+        let stepDur = vocalExerciseKind.stepDurationSec
+        let startNote = MicrotonalTheory.noteLabel(forQuarterTone: seq[0])
+        whisper("Vocalize \(vocalExerciseKind.shortLabel) · \(vocalRegister.label) (a partir de \(startNote))")
+
+        for (idx, absQ) in seq.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * stepDur) { [weak self] in
+                guard let self else { return }
+                self.playNote(quarterTone: absQ, velocity: 0.78, recordToMotif: false)
+            }
+        }
+
+        if vocalExerciseKind == .callAndResponse {
+            let listenDelay = Double(seq.count) * stepDur + 0.35
+            DispatchQueue.main.asyncAfter(deadline: .now() + listenDelay) { [weak self] in
+                guard let self else { return }
+                if !self.micListening {
+                    self.toggleMic()
+                }
+                self.whisper("Sua vez — repita a frase no microfone (\(self.vocalRegister.label))")
+            }
+        }
+    }
+
+}
+
+public extension VocalExerciseKind {
+    func buildSequence(rootQ: Int, entity: ActiveEntitySnapshot, register: VocalRegister) -> [Int] {
+        buildSequence(rootQ: rootQ, steps24: entity.orderedIntervalsQ, ghammazQ: entity.ghammazQ, register: register)
+    }
+}
+
+public extension SayrVocalCompanionEngine {
+    static func analyzePhrase(
+        samples: [PitchSample],
+        entity: ActiveEntitySnapshot,
+        rootQ: Int
+    ) -> PhraseIntonationVerdict {
+        analyzePhrase(samples: samples, steps24: entity.steps24, entityShortName: entity.shortName, rootQ: rootQ)
+    }
 }

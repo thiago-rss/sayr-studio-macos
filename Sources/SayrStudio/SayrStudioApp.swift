@@ -215,6 +215,13 @@ struct SayrStudioApp: App {
                 }
                 .keyboardShortcut("\\", modifiers: .command)
 
+                Button("Abrir / Fechar Inspetor Lateral") {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        state.rightInspectorOpen.toggle()
+                    }
+                }
+                .keyboardShortcut("i", modifiers: .command)
+
                 Button("Paleta de Comandos") {
                     state.commandMirrorOpen.toggle()
                 }

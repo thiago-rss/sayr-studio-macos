@@ -116,6 +116,12 @@ struct SanctuaryShellView: View {
                             telemetryFooter(palette: p, isNarrow: isNarrow)
                         }
                     }
+
+                    if !state.zenMode && !state.inSanctuary && state.rightInspectorOpen {
+                        SayrRightInspectorView(state: state)
+                            .frame(width: isNarrow ? 280 : 328)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
 
                 // 3. Whisper Toast
@@ -217,6 +223,7 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
             .animation(.easeInOut(duration: 0.18), value: state.scenesSheetOpen)
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
+            .animation(.easeInOut(duration: 0.18), value: state.rightInspectorOpen)
             .animation(.easeInOut(duration: 0.18), value: state.themeGalleryOpen)
             .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
             .animation(.easeInOut(duration: 0.18), value: state.mixerSheetOpen)
@@ -887,6 +894,24 @@ struct SanctuaryShellView: View {
                 .buttonStyle(.plain)
                 .help(state.micListening ? "Desativar microfone (análise YIN)" : "Ativar microfone (análise YIN)")
 
+                // Circular Smoked-Glass Right Inspector Toggle (⌘I)
+                if !state.inSanctuary {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            state.rightInspectorOpen.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.right")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(state.rightInspectorOpen ? p.brass : p.ink)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(state.rightInspectorOpen ? p.brass.opacity(0.18) : glassFill))
+                            .overlay(Circle().stroke(state.rightInspectorOpen ? p.brass.opacity(0.55) : hairline, lineWidth: 0.9))
+                    }
+                    .buttonStyle(.plain)
+                    .help(state.rightInspectorOpen ? "Recolher Inspetor Lateral (⌘I)" : "Abrir Inspetor Lateral: Teoria, Voz & Repertório (⌘I)")
+                }
+
                 // Circular Smoked-Glass Zen Mode Button
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
@@ -1042,38 +1067,127 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - Whisper-Light Smoke & Mirrors Footer
+    // MARK: - Unified Studio Transport Console Footer (Atelier Nativo v36.0)
 
     private func telemetryFooter(palette p: SayrPalette, isNarrow: Bool) -> some View {
         let hairline = p.ink.opacity(p.isLight ? 0.09 : 0.10)
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
+            // Transport Play/Stop Iqa'
             Button {
-                state.qwertyPlayEnabled.toggle()
-                state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY musical ativo (A-L · 1-4)" : "Teclado QWERTY musical pausado")
+                state.toggleTransport()
             } label: {
-                Text(state.qwertyPlayEnabled ? "QWERTY · ON" : "QWERTY · OFF")
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(state.qwertyPlayEnabled ? p.statusOk : p.muted)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(state.qwertyPlayEnabled ? p.statusOk.opacity(0.12) : Color.clear))
-                    .overlay(Capsule().stroke(state.qwertyPlayEnabled ? p.statusOk.opacity(0.42) : hairline, lineWidth: 0.8))
+                HStack(spacing: 5) {
+                    Image(systemName: state.transportRunning ? "stop.fill" : "play.fill")
+                        .font(.system(size: 8.5, weight: .bold))
+                    Text(state.currentIqa.name)
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(state.transportRunning ? p.ground : p.ink)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
+                .background(Capsule().fill(state.transportRunning ? p.brass : p.control.opacity(0.8)))
+                .overlay(Capsule().stroke(state.transportRunning ? p.brass : hairline, lineWidth: 0.8))
             }
             .buttonStyle(.plain)
-            .help("Teclas A-L tocam graus 24-TET do Maqam; Z/X muda oitava; 1-4 disparam Dum/Tak/Ka/Riqq")
+            .help(state.transportRunning ? "Parar Ritmo (Espaço)" : "Tocar Ritmo Iqa' (Espaço)")
 
-            Spacer()
+            // Compact BPM − / + Stepper
+            HStack(spacing: 3) {
+                Button {
+                    state.bpm = max(40, state.bpm - 2)
+                    state.rescheduleTransportIfRunning()
+                } label: {
+                    Text("−")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 16, height: 18)
+                }
+                .buttonStyle(.plain)
+                Text("\(state.bpm) BPM")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.ink)
+                Button {
+                    state.bpm = min(220, state.bpm + 2)
+                    state.rescheduleTransportIfRunning()
+                } label: {
+                    Text("+")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 16, height: 18)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(p.control.opacity(0.65)))
+            .overlay(Capsule().stroke(hairline, lineWidth: 0.8))
+
+            // Drone 3:2 Toggle
+            Button {
+                state.toggleDrone()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 8.5, weight: .bold))
+                    Text(state.droneEnabled ? "DRONE ON" : "DRONE 3:2")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                }
+                .foregroundStyle(state.droneEnabled ? p.statusOk : p.muted)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(Capsule().fill(state.droneEnabled ? p.statusOk.opacity(0.14) : Color.clear))
+                .overlay(Capsule().stroke(state.droneEnabled ? p.statusOk.opacity(0.45) : hairline, lineWidth: 0.8))
+            }
+            .buttonStyle(.plain)
+            .help("Alternar Drone Acústico 3:2 na Tônica")
 
             if !isNarrow {
-                Text(state.midiLiveStatus)
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(state.midiDevices.isEmpty ? p.muted.opacity(0.78) : p.brass)
+                Button {
+                    state.qwertyPlayEnabled.toggle()
+                    state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY musical ativo (A-L · 1-4)" : "Teclado QWERTY musical pausado")
+                } label: {
+                    Text(state.qwertyPlayEnabled ? "QWERTY · ON" : "QWERTY · OFF")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(state.qwertyPlayEnabled ? p.statusOk : p.muted)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(Capsule().fill(state.qwertyPlayEnabled ? p.statusOk.opacity(0.12) : Color.clear))
+                        .overlay(Capsule().stroke(state.qwertyPlayEnabled ? p.statusOk.opacity(0.42) : hairline, lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+                .help("Teclas A-L tocam graus 24-TET do Maqam; Z/X muda oitava; 1-4 disparam Dum/Tak/Ka/Riqq")
             }
 
+            Spacer(minLength: 4)
+
             Text("Nota: \(state.lastPlayedLabel)\(state.lastPlayedHz > 0 ? String(format: " · %.1f Hz", state.lastPlayedHz) : "")")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.muted)
+                .lineLimit(1)
+
+            if !state.inSanctuary {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        state.rightInspectorOpen.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sidebar.right")
+                            .font(.system(size: 9, weight: .semibold))
+                        Text(SayrStrings.t("inspector.title", lang: state.appLanguage))
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    }
+                    .foregroundStyle(state.rightInspectorOpen ? p.brass : p.muted)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(state.rightInspectorOpen ? p.brass.opacity(0.14) : Color.clear))
+                    .overlay(Capsule().stroke(state.rightInspectorOpen ? p.brass.opacity(0.45) : hairline, lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+                .help("Alternar Inspetor Lateral (⌘I)")
+            }
 
             if state.colorblindMode.isEnabled {
                 Button {
@@ -1103,7 +1217,7 @@ struct SanctuaryShellView: View {
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(p.brass.opacity(0.85))
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.vertical, 5)
         .background(p.ground.opacity(p.isLight ? 0.36 : 0.32))
         .overlay(alignment: .top) {

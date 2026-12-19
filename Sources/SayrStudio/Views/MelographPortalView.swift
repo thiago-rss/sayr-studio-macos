@@ -4,7 +4,7 @@ import SwiftUI
 
 final class MelographPortalUI: ObservableObject {
     @Published var lens: Int = 0 // 0 = Linear, 1 = Polar 360°, 2 = Microscópio ±105¢
-    @Published var dockMode: Int = 0 // 0 = Ao Vivo, 1 = Ouvir e Cravar, 2 = Referência & Takes
+    @Published var dockMode: Int = 0 // 0 = Espelho de Frase, 1 = Companion Vocal, 2 = Estudo de Gravação
     @Published var drawerOpen: Bool = false
     @Published var showLoupe: Bool = true
     @Published var showGhostSayr: Bool = false
@@ -77,14 +77,6 @@ struct MelographPortalView: View {
         let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !isOffline && ui.dockMode == 0
 
         let targetAbsQ = 96 + state.rootQ + ui.targetStepQ
-        let targetNoteLabel = MicrotonalTheory.noteLabel(forQuarterTone: targetAbsQ)
-        let targetLocked: Bool = {
-            guard ui.dockMode == 1, let cur = cursorSample else { return false }
-            var diff = (cur.quarterTone - Double(targetAbsQ)).truncatingRemainder(dividingBy: 24.0)
-            if diff > 12.0 { diff -= 24.0 }
-            if diff < -12.0 { diff += 24.0 }
-            return abs(diff) <= 0.30
-        }()
 
         // CELESTIAL V7: Full-Bleed Edge-to-Edge Optical Sanctuary (Strictly Viewport-Bounded)
         GeometryReader { stageGeo in
@@ -273,79 +265,71 @@ struct MelographPortalView: View {
                     .zIndex(20)
                 }
 
-                // Floating Call & Lock ("Ouvir e Cravar") Pill with Hit Counter
-                if ui.dockMode == 1 {
-                    HStack(spacing: 12) {
-                        Label("OUVIR E CRAVAR", systemImage: "target")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .tracking(1.1)
-                            .foregroundStyle(p.brass)
-
-                        Text("Alvo: \(targetNoteLabel)")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(targetLocked ? p.statusOk : p.ink)
-
-                        if targetLocked {
-                            Text("CRAVADO ±15¢")
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(p.statusOk.opacity(0.22)))
-                                .foregroundStyle(p.statusOk)
-                        }
-
-                        if ui.targetHits > 0 {
-                            Text("Acertos: \(ui.targetHits)")
-                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(p.statusOk)
-                        }
-
+                // Melograph 2.0: Actionable Per-Degree Verdict Pill (Espelho de Frase & Estudo)
+                if !activeSamples.isEmpty && ui.dockMode != 1 {
+                    let verdict = SayrVocalCompanionEngine.analyzePhrase(samples: activeSamples, entity: entity, rootQ: state.rootQ)
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(verdict.accuracyPct >= 75 ? p.statusOk : p.brass)
+                            .frame(width: 7, height: 7)
+                        Text(verdict.headline)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                            .lineLimit(1)
+                        Text("· \(verdict.actionableTip)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(p.muted)
+                            .lineLimit(1)
                         Button {
-                            state.playNote(quarterTone: targetAbsQ, velocity: 0.88, recordToMotif: false)
+                            state.playSayrPreview()
                         } label: {
-                            Label("Ouvir Alvo", systemImage: "speaker.wave.2.fill")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4.5)
+                            Label("Ouvir", systemImage: "play.fill")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
                                 .background(Capsule().fill(p.brass.opacity(0.18)))
                                 .foregroundStyle(p.brass)
                         }
                         .buttonStyle(.plain)
-
                         Button {
-                            if targetLocked && ui.lastCountedTargetQ != targetAbsQ {
-                                ui.targetHits += 1
-                                ui.lastCountedTargetQ = targetAbsQ
-                            }
-                            pickNextCallAndLockTarget(entity: entity)
+                            state.sendMelographTranscriptionToMotifAndLooper()
                         } label: {
-                            Label("Próxima", systemImage: "forward.fill")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4.5)
-                                .background(Capsule().fill(p.brass))
-                                .foregroundStyle(p.ground)
+                            Text("→ Motif")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(p.statusOk.opacity(0.18)))
+                                .foregroundStyle(p.statusOk)
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 7)
-                    .sayrSmokeGlass(
-                        palette: p,
-                        cornerRadius: 999,
-                        material: .hudWindow,
-                        tintOpacity: p.isLight ? 0.64 : 0.54,
-                        borderAccent: targetLocked ? p.statusOk : p.brass.opacity(0.48),
-                        shadowRadius: 16
-                    )
-                    .onChange(of: targetLocked) { _, locked in
-                        if locked && ui.lastCountedTargetQ != targetAbsQ {
-                            ui.targetHits += 1
-                            ui.lastCountedTargetQ = targetAbsQ
-                            ui.lastLockBurstAt = Date().timeIntervalSinceReferenceDate
-                        }
-                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: max(300, stageW - 44))
+                    .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.66 : 0.56, borderAccent: p.brass.opacity(0.40), shadowRadius: 12)
                     .zIndex(20)
+                }
+
+                // Fase 2 & 3: Companion Vocal 24-TET + Base Teórica de Canto Microtonal (embutido no palco quando dockMode == 1)
+                if ui.dockMode == 1 && !state.rightInspectorOpen {
+                    HStack {
+                        Spacer()
+                        SayrVocalCompanionView(state: state, compact: true)
+                            .padding(12)
+                            .frame(width: min(350, max(280, stageW * 0.36)))
+                            .frame(maxHeight: max(260, stageH - 210))
+                            .sayrSmokeGlass(
+                                palette: p,
+                                cornerRadius: 18,
+                                material: .popover,
+                                tintOpacity: p.isLight ? 0.72 : 0.64,
+                                borderAccent: p.brass.opacity(0.45),
+                                shadowRadius: 20
+                            )
+                            .padding(.trailing, 16)
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(24)
                 }
 
                 Spacer()
@@ -411,166 +395,74 @@ struct MelographPortalView: View {
         }
     }
 
-    // MARK: - Open-Air Sacred Astrolabe Idle Sanctuary (Zero Card Box)
+    // MARK: - Melograph 2.0 Calm Atelier Empty State (Zero Astrolabe Clutter)
 
     private func idleAstrolabeSanctuary(entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        ZStack {
-            RadialGradient(
-                colors: [
-                    p.ground.opacity(p.isLight ? 0.84 : 0.78),
-                    p.ground.opacity(p.isLight ? 0.50 : 0.42),
-                    Color.clear
-                ],
-                center: .center,
-                startRadius: 20,
-                endRadius: 290
-            )
-            .frame(width: 580, height: 390)
-            .allowsHitTesting(false)
+        VStack(spacing: 12) {
+            Text("ESPELHO DE FRASE & COMPANION VOCAL 24-TET")
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .tracking(1.6)
+                .foregroundStyle(p.brass)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(p.brass.opacity(0.12)))
+                .overlay(Capsule().stroke(p.brass.opacity(0.35), lineWidth: 0.8))
 
-            VStack(spacing: 13) {
-                // 132pt Animated Dual-Rotation Sacred Astrolabe (Metal GPU)
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { ctx, sz in
-                        let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                        let outerR: CGFloat = 58
-                        let innerR: CGFloat = 42
-                        let corePulse: CGFloat = 1.0 + 0.08 * CGFloat(sin(t * 2.2))
+            Text("\(entity.title) em \(state.currentRoot.label)")
+                .font(.system(size: 23, weight: .semibold, design: arch.headingDesign))
+                .foregroundStyle(p.ink)
 
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: c.x - outerR * 1.12, y: c.y - outerR * 1.12, width: outerR * 2.24, height: outerR * 2.24)),
-                            with: .radialGradient(
-                                Gradient(colors: [p.brass.opacity(0.22), p.brass.opacity(0.04), Color.clear]),
-                                center: c,
-                                startRadius: 8,
-                                endRadius: outerR * 1.12
-                            )
-                        )
+            Text("Toque ou cante uma frase para receber o veredito por grau em cents, ou abra o Companion Vocal para vocalizes 24-TET sem piano.")
+                .font(.system(size: 12))
+                .foregroundStyle(p.muted)
+                .multilineTextAlignment(.center)
+                .lineSpacing(2.5)
+                .frame(maxWidth: 420)
 
-                        let cw = t * 0.16
-                        ctx.stroke(
-                            Path(ellipseIn: CGRect(x: c.x - outerR, y: c.y - outerR, width: outerR * 2, height: outerR * 2)),
-                            with: .color(p.brass.opacity(0.65)),
-                            lineWidth: 1.2
-                        )
-                        ctx.stroke(
-                            Path(ellipseIn: CGRect(x: c.x - (outerR - 6), y: c.y - (outerR - 6), width: (outerR - 6) * 2, height: (outerR - 6) * 2)),
-                            with: .color(p.brass.opacity(0.30)),
-                            style: StrokeStyle(lineWidth: 0.9, dash: [3, 4])
-                        )
-                        for i in 0..<36 {
-                            let a = cw + (Double(i) / 36.0) * 2.0 * .pi
-                            let major = i % 9 == 0
-                            let r0 = outerR - (major ? 7 : 3)
-                            let r1 = outerR + (major ? 3 : 1)
-                            var tick = Path()
-                            tick.move(to: CGPoint(x: c.x + cos(a) * r0, y: c.y + sin(a) * r0))
-                            tick.addLine(to: CGPoint(x: c.x + cos(a) * r1, y: c.y + sin(a) * r1))
-                            ctx.stroke(tick, with: .color(p.brass.opacity(major ? 0.85 : 0.35)), lineWidth: major ? 1.4 : 0.8)
-                        }
-
-                        let ccw = -t * 0.22
-                        var star = Path()
-                        for i in 0..<16 {
-                            let a = ccw + Double(i) * (.pi / 8.0)
-                            let r = (i % 2 == 0) ? innerR : innerR * 0.56
-                            let pt = CGPoint(x: c.x + CGFloat(cos(a)) * r, y: c.y + CGFloat(sin(a)) * r)
-                            if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
-                        }
-                        star.closeSubpath()
-                        ctx.fill(star, with: .color(p.brass.opacity(0.08)))
-                        ctx.stroke(star, with: .color(p.micro.opacity(0.62)), lineWidth: 1.1)
-
-                        let coreR: CGFloat = 10.5 * corePulse
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: c.x - coreR * 1.9, y: c.y - coreR * 1.9, width: coreR * 3.8, height: coreR * 3.8)),
-                            with: .color(p.brass.opacity(0.24))
-                        )
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: c.x - coreR, y: c.y - coreR, width: coreR * 2, height: coreR * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [Color(hex: 0xFFFDF8), p.brass]),
-                                center: CGPoint(x: c.x - 2, y: c.y - 2),
-                                startRadius: 1,
-                                endRadius: coreR
-                            )
-                        )
-                    }
-                    .drawingGroup()
-                    .frame(width: 132, height: 132)
+            HStack(spacing: 10) {
+                Button {
+                    state.toggleMic()
+                } label: {
+                    Label("Ativar Microfone", systemImage: "mic.fill")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8.5)
+                        .background(Capsule().fill(p.brass))
+                        .foregroundStyle(p.ground)
                 }
+                .buttonStyle(.plain)
 
-                Text("DETECTOR SUB-CENT YIN · CORREDORES ±15¢")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.8)
-                    .foregroundStyle(p.brass)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(p.brass.opacity(0.12)))
-                    .overlay(Capsule().stroke(p.brass.opacity(0.35), lineWidth: 0.8))
-
-                Text("\(entity.title) em \(state.currentRoot.label)")
-                    .font(.system(size: 24, weight: .semibold, design: arch.headingDesign))
-                    .foregroundStyle(p.ink)
-
-                Text("Ative o microfone, ouça a referência microtonal ou importe uma gravação para inspecionar entonação em cents e komas.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(p.muted)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2.5)
-                    .frame(maxWidth: 420)
-
-                HStack(spacing: 10) {
-                    Button {
-                        state.toggleMic()
-                    } label: {
-                        Label("Ativar Microfone", systemImage: "mic.fill")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8.5)
-                            .background(
-                                Capsule().fill(
-                                    LinearGradient(
-                                        colors: [p.brass, p.brass.opacity(0.82)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                            )
-                            .foregroundStyle(p.ground)
-                            .shadow(color: p.brass.opacity(0.35), radius: 10, y: 4)
+                Button {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        ui.dockMode = 1
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        state.playSayrPreview()
-                    } label: {
-                        Label("Ouvir Escala", systemImage: "play.fill")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8.5)
-                            .background(Capsule().fill(p.micro.opacity(0.16)))
-                            .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.9))
-                            .foregroundStyle(p.ink)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        state.importAudioForMelographPanel()
-                    } label: {
-                        Label("Importar Áudio", systemImage: "waveform.badge.plus")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8.5)
-                            .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 8)
-                            .foregroundStyle(p.ink)
-                    }
-                    .buttonStyle(.plain)
+                } label: {
+                    Label(SayrStrings.t("melo.flow.vocal", lang: state.appLanguage), systemImage: "waveform.and.mic")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8.5)
+                        .background(Capsule().fill(p.micro.opacity(0.18)))
+                        .overlay(Capsule().stroke(p.micro.opacity(0.55), lineWidth: 0.9))
+                        .foregroundStyle(p.ink)
                 }
-                .padding(.top, 2)
+                .buttonStyle(.plain)
+
+                Button {
+                    state.importAudioForMelographPanel()
+                } label: {
+                    Label("Importar Áudio", systemImage: "waveform.badge.plus")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8.5)
+                        .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.56 : 0.44, shadowRadius: 8)
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.top, 2)
         }
+        .padding(22)
+        .sayrSmokeGlass(palette: p, cornerRadius: 20, material: .hudWindow, tintOpacity: p.isLight ? 0.70 : 0.60, borderAccent: p.brass.opacity(0.28), shadowRadius: 20)
     }
 
     // MARK: - Celestial V7 Smoked-Mirror Strobe Deviation HUD (Native Vibrancy + Metal)
@@ -1094,14 +986,18 @@ struct MelographPortalView: View {
                 Rectangle().fill(p.line.opacity(0.42)).frame(width: 0.9, height: 18)
 
                 HStack(spacing: 2) {
-                    lensPill("Ao Vivo", icon: "waveform", active: ui.dockMode == 0, palette: p) {
-                        ui.dockMode = 0
+                    lensPill(SayrStrings.t("melo.flow.mirror", lang: state.appLanguage), icon: "waveform", active: ui.dockMode == 0, palette: p) {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                            ui.dockMode = 0
+                        }
                     }
-                    lensPill("Cravar", icon: "target", active: ui.dockMode == 1, palette: p) {
-                        ui.dockMode = 1
-                        pickNextCallAndLockTarget(entity: entity)
+                    lensPill(SayrStrings.t("melo.flow.vocal", lang: state.appLanguage), icon: "waveform.and.mic", active: ui.dockMode == 1, palette: p) {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                            ui.dockMode = 1
+                            ui.lens = 0
+                        }
                     }
-                    lensPill("Ref. & Takes", icon: "slowmo", active: ui.dockMode == 2, palette: p) {
+                    lensPill(SayrStrings.t("melo.flow.study", lang: state.appLanguage), icon: "slowmo", active: ui.dockMode == 2, palette: p) {
                         ui.dockMode = 2
                         withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
                             ui.refDeckOpen = true
@@ -1461,31 +1357,31 @@ struct MelographPortalView: View {
 
                     Spacer()
 
-                    Button("CSV Curva") { capsule.close(); state.exportMelographCSVPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("JSON Curva") { capsule.close(); state.exportMelographJSONPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("MusicXML") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(p.accentBlue)
-                        .controlSize(.small)
-                    Button("WAV 24-bit") { capsule.close(); state.exportActiveSequenceWav24Panel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("PDF") { capsule.close(); state.exportVectorPDFPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("PNG") { capsule.close(); state.exportSnapshotPNGPanel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    if state.lastTake != nil {
-                        Button("Take WAV") { capsule.close(); state.exportWavPanel() }
-                            .buttonStyle(.borderedProminent)
-                            .tint(p.brass)
-                            .controlSize(.small)
+                    Menu {
+                        Button("Curva Vetorial (SVG)...") { capsule.close(); state.exportMelographSVGPanel() }
+                        Button("Transcrição 24-TET (MusicXML)...") { capsule.close(); state.transcribeMelographToMusicXmlPanel() }
+                        Button("Áudio Estéreo (WAV 24-bit)...") { capsule.close(); state.exportActiveSequenceWav24Panel() }
+                        Button("Folha de Estudo (PDF)...") { capsule.close(); state.exportVectorPDFPanel() }
+                        Button("Captura Alta Resolução (PNG)...") { capsule.close(); state.exportSnapshotPNGPanel() }
+                        if state.lastTake != nil {
+                            Divider()
+                            Button("Último Take Gravado (.WAV)...") { capsule.close(); state.exportWavPanel() }
+                        }
+                        Divider()
+                        Menu("Avançado (Pesquisa / Dados)") {
+                            Button("Curva de Pitch (CSV)...") { capsule.close(); state.exportMelographCSVPanel() }
+                            Button("Curva de Pitch (JSON)...") { capsule.close(); state.exportMelographJSONPanel() }
+                        }
+                    } label: {
+                        Label("Exportar…", systemImage: "square.and.arrow.up")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(p.brass))
+                            .foregroundStyle(p.ground)
                     }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                 }
 
                 HStack(spacing: 8) {

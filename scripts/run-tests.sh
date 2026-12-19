@@ -1019,11 +1019,27 @@ let f6Encoded = try SayrPackCodec.encode(f6Bundle)
 let f6Decoded = try SayrPackCodec.decodeUniversal(f6Encoded)
 expect(f6Decoded.project.looperTracks.first?.cycleMultiplier == 4 && f6Decoded.project.looperTracks.first?.events.count == 1, "SayrPackBundle must preserve Frente 5 multi-cycle Looper tracks across round-trip")
 
-let distDiag = SayrDistributionDiagnostics.collect(bundleURL: nil, versionOverride: "35.0.0")
+let distDiag = SayrDistributionDiagnostics.collect(bundleURL: nil, versionOverride: "36.0.0")
 let distJson = distDiag.exportJSON() ?? ""
-expect(distDiag.appVersion == "35.0.0" && distDiag.documentTypesSupported.contains("sayrproj") && distDiag.documentTypesSupported.contains("musicxml") && distJson.contains("\"schemaParityVersion\""), "SayrDistributionDiagnostics JSON export invalid")
+expect(distDiag.appVersion == "36.0.0" && distDiag.documentTypesSupported.contains("sayrproj") && distDiag.documentTypesSupported.contains("musicxml") && distJson.contains("\"schemaParityVersion\""), "SayrDistributionDiagnostics JSON export invalid")
 
-print("PASS [Swift]: 24-TET math, Frente 1 Offline 24-bit Master+Stems & TakeLab Mic WAV, Frente 2 Waveform/Auto-A4/Intiqal Timeline & Microtonal MusicXML+MIDI Transcription, Frente 3 AUv3 MPE Retuner & .aupreset XML, Frente 4 Follow-Along & Adaptive Practice, Frente 5 Multi-Cycle Looper/Ostinato/SMF-1 Session Export, Frente 6 Cross-Platform .sayrpack Bridge & Distribution Diagnostics, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+// 24. v36.0 Atelier & Voz: 6 Vocal Registers, Piano-Free 24-TET Vocalizes, 6 Microtonal Vocal Theory Chapters & Phrase Verdict
+expect(VocalRegister.allCases.count == 6, "Expected 6 physiological vocal registers")
+for reg in VocalRegister.allCases {
+    let aligned = reg.octaveAlignedRootQ(rootQ: 0)
+    expect(aligned >= reg.minQ - 12 && aligned <= reg.maxQ + 12, "VocalRegister \(reg.rawValue) octaveAlignedRootQ out of bounds: \(aligned)")
+    expect(reg.passaggioHighQ > reg.passaggioLowQ, "VocalRegister \(reg.rawValue) passaggio range invalid")
+}
+expect(VocalExerciseKind.allCases.count == 6, "Expected 6 piano-free 24-TET vocalizes")
+let tenorSeq = VocalExerciseKind.jinsCell.buildSequence(rootQ: 0, steps24: rast.steps24, ghammazQ: rast.ghammazQ, register: .tenor)
+expect(tenorSeq.count >= 5, "VocalExerciseKind.jinsCell must generate >= 5 notes")
+expect(VocalMicrotonalLibrary.chapters.count == 6, "Expected 6 microtonal vocal pedagogy chapters")
+let vocalChIds = Set(VocalMicrotonalLibrary.chapters.map(\.id))
+expect(vocalChIds.count == 6 && VocalMicrotonalLibrary.chapters.allSatisfy { !$0.keyTakeaways.isEmpty }, "VocalMicrotonalLibrary chapters must have unique IDs and non-empty takeaways")
+let vocalVerdict = SayrVocalCompanionEngine.analyzePhrase(samples: f2Samples, steps24: rast.steps24, entityShortName: rast.name, rootQ: 0)
+expect(vocalVerdict.totalSamples == f2Samples.count && !vocalVerdict.degreeBreakdown.isEmpty && !vocalVerdict.headline.isEmpty, "SayrVocalCompanionEngine.analyzePhrase must produce per-degree diagnostics")
+
+print("PASS [Swift]: 24-TET math, v36.0 Atelier & Voz (6 Vocal Registers, 6 Vocalizes, 6 Microtonal Vocal Chapters, Phrase Verdict), Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1062,6 +1078,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrPackSyncEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/GuidedStudySessionEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrEcosystemEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/SayrVocalCompanionEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
@@ -1098,5 +1115,9 @@ grep -q "smoothCatmullRomPath" "$MACOS_DIR/Sources/SayrStudio/Views/MelographLen
 grep -q "sendMelographTranscriptionToMotifAndLooper" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+Melograph.swift"
 grep -q "SayrStrings.t(" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 grep -q "SayrStrings.t(" "$MACOS_DIR/Sources/SayrStudio/Views/StudioWorkbenchView.swift"
+grep -q "SayrRightInspectorView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
+grep -q "SayrVocalCompanionView" "$MACOS_DIR/Sources/SayrStudio/Views/MelographPortalView.swift"
+grep -q "SayrVocalCompanionView" "$MACOS_DIR/Sources/SayrStudio/Views/SayrRightInspectorView.swift"
+grep -q "VocalRegister" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryOverlaysView.swift"
 
 echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança/Ecossistema) passou 100%!"

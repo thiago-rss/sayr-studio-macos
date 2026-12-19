@@ -709,8 +709,13 @@ public final class StudioState: ObservableObject {
     @Published public var mirrorPortal: PortalKind = .melograph
     @Published public var mirrorAxisPref: MirrorAxisPreference = .auto
     @Published public var mirrorRatio: CGFloat = 0.54
-    @Published public var railExpanded: Bool = true
+    @Published public var railExpanded: Bool = false
     @Published public var zenMode: Bool = false
+    @Published public var rightInspectorOpen: Bool = false
+    @Published public var rightInspectorTab: RightInspectorTab = .theory
+    @Published public var vocalRegister: VocalRegister = .baritone
+    @Published public var vocalExerciseKind: VocalExerciseKind = .jinsCell
+    @Published public var vocalActiveChapterId: String = "vocal_01_decondition"
 
     @Published public var entityMode: EntityMode = .free
     @Published public var maqamId: String = "rast"

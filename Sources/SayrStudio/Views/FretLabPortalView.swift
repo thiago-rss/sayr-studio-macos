@@ -233,7 +233,7 @@ struct FretLabPortalView: View {
                             }
                         }
                     }
-                    .frame(height: state.workbenchOpen ? 372 : 426)
+                    .frame(height: (state.workbenchOpen && !state.rightInspectorOpen) ? 372 : 452)
                     .clipped()
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
@@ -471,25 +471,27 @@ struct FretLabPortalView: View {
                         }
                     }
 
-                    // Floating Bottom Deck: Expanded Editorial Sheet OR Interactive Collapsed Pill
-                    if state.workbenchOpen {
-                        SayrWorkbenchResizeHandle(palette: p) { delta in
-                            state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
-                        }
-                        StudioWorkbenchView(state: state, instrumentKind: .fretlab)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 16)
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    } else {
-                        StudioWorkbenchCollapsedPill(state: state) { tab in
-                            state.activeWorkbenchTab = tab
-                            if tab == .earTrainer && state.earQuestion == nil {
-                                state.nextEarQuestion()
+                    // Floating Bottom Deck: Hidden when Right Inspector is active so the FretLab neck dominates the stage
+                    if !state.rightInspectorOpen {
+                        if state.workbenchOpen {
+                            SayrWorkbenchResizeHandle(palette: p) { delta in
+                                state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
                             }
-                            state.workbenchOpen = true
+                            StudioWorkbenchView(state: state, instrumentKind: .fretlab)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 16)
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        } else {
+                            StudioWorkbenchCollapsedPill(state: state) { tab in
+                                state.activeWorkbenchTab = tab
+                                if tab == .earTrainer && state.earQuestion == nil {
+                                    state.nextEarQuestion()
+                                }
+                                state.workbenchOpen = true
+                            }
+                            .padding(.top, 4)
+                            .padding(.bottom, 16)
                         }
-                        .padding(.top, 4)
-                        .padding(.bottom, 16)
                     }
                 }
             }

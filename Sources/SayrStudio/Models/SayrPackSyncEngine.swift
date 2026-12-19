@@ -172,7 +172,7 @@ public struct SayrDistributionDiagnostics: Codable, Sendable, Equatable {
         let fm = FileManager.default
         let ver = versionOverride
             ?? (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
-            ?? "35.0.0"
+            ?? "36.0.0"
         #if arch(arm64)
         let arch = "arm64"
         #elseif arch(x86_64)

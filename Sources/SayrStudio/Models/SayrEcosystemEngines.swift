@@ -49,8 +49,8 @@ public final class SayrCloudSyncEngine {
 
 public enum SayrUpdateChecker {
     public static var currentVersion: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "35.0.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "35.0.0"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "36.0.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "36.0.0"
         return "v\(short) (\(build))"
     }
 

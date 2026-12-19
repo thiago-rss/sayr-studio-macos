@@ -114,8 +114,9 @@ extension MelographPortalView {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let now = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, size in
-                        let minQ = 96.0 + Double(state.rootQ)
-                        let maxQ = minQ + 36.0
+                        let isVocalMode = (ui.dockMode == 1)
+                        let minQ = isVocalMode ? Double(state.vocalRegister.minQ - 2) : (96.0 + Double(state.rootQ))
+                        let maxQ = isVocalMode ? max(minQ + 36.0, Double(state.vocalRegister.maxQ + 2)) : (minQ + 36.0)
                         let bandH = max(4, plotH * CGFloat(0.60 / (maxQ - minQ))) // ±15¢ corridor
                         let tightBandH = max(2.5, plotH * CGFloat(0.48 / (maxQ - minQ))) // ±12¢ precision zone
 
@@ -172,6 +173,33 @@ extension MelographPortalView {
                                     .foregroundStyle(p.muted.opacity(0.85)),
                                 at: CGPoint(x: histX + (histW - 14) * 0.5, y: padTop - 10)
                             )
+                        }
+
+                        // Fase 2: Faixa translúcida de Passaggio Vocal no Rolo Óptico (Companion Vocal)
+                        if isVocalMode {
+                            let reg = state.vocalRegister
+                            let pLowNorm = max(0.0, min(1.0, (Double(reg.passaggioLowQ) - minQ) / (maxQ - minQ)))
+                            let pHighNorm = max(0.0, min(1.0, (Double(reg.passaggioHighQ) - minQ) / (maxQ - minQ)))
+                            let yTop = padTop + plotH * CGFloat(1.0 - pHighNorm)
+                            let yBot = padTop + plotH * CGFloat(1.0 - pLowNorm)
+                            if yBot > yTop + 2 {
+                                let passRect = CGRect(x: padL, y: yTop, width: plotW, height: yBot - yTop)
+                                ctx.fill(Path(passRect), with: .color(p.micro.opacity(p.isLight ? 0.14 : 0.12)))
+                                var topLine = Path()
+                                topLine.move(to: CGPoint(x: padL, y: yTop))
+                                topLine.addLine(to: CGPoint(x: padL + plotW, y: yTop))
+                                var botLine = Path()
+                                botLine.move(to: CGPoint(x: padL, y: yBot))
+                                botLine.addLine(to: CGPoint(x: padL + plotW, y: yBot))
+                                ctx.stroke(topLine, with: .color(p.micro.opacity(0.45)), style: StrokeStyle(lineWidth: 0.9, dash: [4, 4]))
+                                ctx.stroke(botLine, with: .color(p.micro.opacity(0.45)), style: StrokeStyle(lineWidth: 0.9, dash: [4, 4]))
+                                ctx.draw(
+                                    Text("PASSAGGIO · \(reg.shortLabel.uppercased()) (\(reg.passaggioLabel))")
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(p.micro),
+                                    at: CGPoint(x: padL + plotW - 115, y: (yTop + yBot) * 0.5)
+                                )
+                            }
                         }
 
                         for qInt in Int(minQ)...Int(maxQ) {

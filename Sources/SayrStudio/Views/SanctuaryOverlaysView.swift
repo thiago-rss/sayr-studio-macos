@@ -1238,6 +1238,61 @@ extension SanctuaryShellView {
                     .buttonStyle(.plain)
                 }
 
+                // Fase 5: Caminho Inicial de 60s (Instrumento ou Voz Microtonal)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("FOCO INICIAL (INSTRUMENTO OU VOZ)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(p.brass)
+                    HStack(spacing: 6) {
+                        ForEach([
+                            (PortalKind.oud, "Oud (24-TET)", "guitars"),
+                            (PortalKind.fretlab, "FretLab (Cordas)", "music.note"),
+                            (PortalKind.melograph, "Voz Microtonal", "waveform.and.mic")
+                        ], id: \.0) { item in
+                            let active = state.activePortal == item.0
+                            Button {
+                                state.activePortal = item.0
+                                if item.0 == .melograph {
+                                    state.rightInspectorTab = .vocal
+                                }
+                            } label: {
+                                Label(item.1, systemImage: item.2)
+                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(active ? p.brass.opacity(0.22) : p.ink.opacity(0.06)))
+                                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.60) : p.ink.opacity(0.12), lineWidth: 0.85))
+                                    .foregroundStyle(active ? p.brass : p.ink)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if state.activePortal == .melograph {
+                        HStack(spacing: 4) {
+                            Text("REGISTRO:")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                            ForEach(VocalRegister.allCases) { reg in
+                                let sel = state.vocalRegister == reg
+                                Button(reg.shortLabel) {
+                                    state.vocalRegister = reg
+                                }
+                                .font(.system(size: 9.5, weight: sel ? .bold : .medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(sel ? p.micro.opacity(0.22) : p.ink.opacity(0.06)))
+                                .overlay(Capsule().stroke(sel ? p.micro.opacity(0.55) : p.ink.opacity(0.10), lineWidth: 0.8))
+                                .foregroundStyle(sel ? p.micro : p.muted)
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.ink.opacity(0.04)))
+
                 HStack {
                     Button("Atualizar Hardware") {
                         state.refreshAudioHardware()
@@ -1246,9 +1301,14 @@ extension SanctuaryShellView {
                     .foregroundStyle(p.muted)
                     .buttonStyle(.plain)
                     Spacer()
-                    Button("Concluir Calibração") {
+                    Button("Concluir & Abrir Estúdio") {
                         state.onboardingSheetOpen = false
-                        state.whisper("Calibração de áudio concluída")
+                        state.enterPortal(state.activePortal)
+                        if state.activePortal == .melograph {
+                            state.rightInspectorOpen = true
+                            state.rightInspectorTab = .vocal
+                        }
+                        state.whisper("Estúdio pronto · \(state.activePortal.title)")
                     }
                     .font(.system(size: 11.5, weight: .semibold))
                     .padding(.horizontal, 14)

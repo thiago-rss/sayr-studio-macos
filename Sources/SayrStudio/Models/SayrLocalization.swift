@@ -120,7 +120,20 @@ public enum SayrStrings {
         "legend.quartertone": [.ptBR: "Quarto de Tom (-50¢)", .en: "Quarter-Tone (-50¢)", .es: "Cuarto de Tono (-50¢)", .fr: "Quart de Ton (-50¢)", .ar: "ربع تون (-50¢)", .tr: "Çeyrek Ses (-50¢)"],
         "legend.scale": [.ptBR: "Escala", .en: "Scale", .es: "Escala", .fr: "Gamme", .ar: "السلم", .tr: "Dizi"],
         "legend.pivot": [.ptBR: "Nota Pivô", .en: "Pivot Note", .es: "Nota Pivote", .fr: "Note Pivot", .ar: "نغمة محورية", .tr: "Eksen Perde"],
-        "legend.chord": [.ptBR: "Acorde", .en: "Chord", .es: "Acorde", .fr: "Accord", .ar: "تآلف", .tr: "Akor"]
+        "legend.chord": [.ptBR: "Acorde", .en: "Chord", .es: "Acorde", .fr: "Accord", .ar: "تآلف", .tr: "Akor"],
+        "inspector.title": [.ptBR: "Inspetor", .en: "Inspector", .es: "Inspector", .fr: "Inspecteur", .ar: "المفتش", .tr: "Denetçi"],
+        "inspector.theory": [.ptBR: "Teoria", .en: "Theory", .es: "Teoría", .fr: "Théorie", .ar: "النظرية", .tr: "Teori"],
+        "inspector.vocal": [.ptBR: "Voz", .en: "Voice", .es: "Voz", .fr: "Voix", .ar: "الصوت", .tr: "Ses"],
+        "inspector.studio": [.ptBR: "Estúdio", .en: "Studio", .es: "Estudio", .fr: "Studio", .ar: "الاستوديو", .tr: "Stüdyo"],
+        "vocal.title": [.ptBR: "COMPANION VOCAL 24-TET", .en: "24-TET VOCAL COMPANION", .es: "ASISTENTE VOCAL 24-TET", .fr: "COMPAGNON VOCAL 24-TET", .ar: "مرافق الغناء الميكروتوني", .tr: "24-TET VOKAL REHBERİ"],
+        "vocal.tab.practice": [.ptBR: "Prática", .en: "Practice", .es: "Práctica", .fr: "Pratique", .ar: "تدريب", .tr: "Pratik"],
+        "vocal.tab.theory": [.ptBR: "Teoria Vocal", .en: "Vocal Theory", .es: "Teoría Vocal", .fr: "Théorie Vocale", .ar: "نظرية الغناء", .tr: "Vokal Teori"],
+        "vocal.register": [.ptBR: "Registro Vocal", .en: "Vocal Register", .es: "Registro Vocal", .fr: "Registre Vocal", .ar: "الطبقة الصوتية", .tr: "Ses Aralığı"],
+        "vocal.exercises": [.ptBR: "Vocalizes Microtonais", .en: "Microtonal Vocalizes", .es: "Vocalizaciones Microtonales", .fr: "Vocalises Microtonales", .ar: "تمارين الغناء", .tr: "Mikrotonal Egzersizler"],
+        "vocal.play_ref": [.ptBR: "Tocar na Minha Voz", .en: "Play in My Range", .es: "Tocar en Mi Voz", .fr: "Jouer dans Ma Voix", .ar: "عزف في طبقتي", .tr: "Sesimde Çal"],
+        "melo.flow.mirror": [.ptBR: "Espelho de Frase", .en: "Phrase Mirror", .es: "Espejo de Frase", .fr: "Miroir de Phrase", .ar: "مرآة الجملة", .tr: "Cümle Aynası"],
+        "melo.flow.vocal": [.ptBR: "Companion Vocal", .en: "Vocal Companion", .es: "Asistente Vocal", .fr: "Compagnon Vocal", .ar: "مرافق الغناء", .tr: "Vokal Rehber"],
+        "melo.flow.study": [.ptBR: "Estudo de Gravação", .en: "Recording Study", .es: "Estudio de Grabación", .fr: "Étude d'Enregistrement", .ar: "دراسة التسجيل", .tr: "Kayıt Çalışması"]
     ]
 
     public static func t(_ key: String, lang: SayrLanguage) -> String {
