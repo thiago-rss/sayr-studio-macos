@@ -221,6 +221,7 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 15)
             .frame(width: seg.popoverWidth, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
             .background(p.ground.opacity(p.isLight ? 0.97 : 0.95))
             .preferredColorScheme(p.isLight ? .light : .dark)
         }

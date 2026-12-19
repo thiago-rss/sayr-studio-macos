@@ -487,7 +487,7 @@ struct SayrEntityCatalogBrowser: View {
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: browserHeight, maxHeight: browserHeight, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: browserHeight, idealHeight: browserHeight, maxHeight: browserHeight, alignment: .topLeading)
                 }
 
                 // 3. Optional Contextual Footer (Modulation Overlay)
