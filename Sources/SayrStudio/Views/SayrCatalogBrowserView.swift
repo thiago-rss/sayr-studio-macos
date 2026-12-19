@@ -1070,91 +1070,97 @@ struct StudioWorkbenchCollapsedPill: View {
         let p = state.palette
         let entity = state.activeEntity
 
-        HStack(spacing: 6) {
-            // Direct clickable information tabs on the collapsed pill
-            ForEach([WorkbenchTab.about, .neighbors, .guide, .chords], id: \.self) { tab in
-                Button {
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
-                        onOpenTab(tab)
-                    }
-                } label: {
-                    HStack(spacing: 4.5) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 10))
-                            .foregroundStyle(p.brass.opacity(0.88))
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(p.ink)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
-                }
-                .buttonStyle(.plain)
-            }
-
-            // Tools quick menu right on the pill
-            Menu {
-                ForEach([WorkbenchTab.earTrainer, .tuner, .repertoire, .motif], id: \.self) { tab in
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                // Direct clickable information tabs on the collapsed pill
+                ForEach([WorkbenchTab.about, .neighbors, .guide, .chords], id: \.self) { tab in
                     Button {
                         withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
                             onOpenTab(tab)
                         }
                     } label: {
-                        Label(tab.title, systemImage: tab.icon)
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(p.brass.opacity(0.92))
+                            Text(tab.title)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
                     }
+                    .buttonStyle(.plain)
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "wrench.and.screwdriver")
-                        .font(.system(size: 10))
-                    Text("Ferramentas")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundStyle(p.muted)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
 
-            Rectangle()
-                .fill(p.line.opacity(0.45))
-                .frame(width: 1, height: 15)
-                .padding(.horizontal, 2)
+                // Tools quick menu right on the pill
+                Menu {
+                    ForEach([WorkbenchTab.earTrainer, .tuner, .repertoire, .motif], id: \.self) { tab in
+                        Button {
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+                                onOpenTab(tab)
+                            }
+                        } label: {
+                            Label(tab.title, systemImage: tab.icon)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4.5) {
+                        Image(systemName: "wrench.and.screwdriver")
+                            .font(.system(size: 10.5))
+                        Text("Ferramentas")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(p.muted)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
 
-            Button {
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
-                    onOpenTab(state.activeWorkbenchTab)
+                Rectangle()
+                    .fill(p.line.opacity(0.45))
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 2)
+
+                Button {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+                        onOpenTab(state.activeWorkbenchTab)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("\(entity.shortName) · \(state.currentRoot.label)")
+                            .font(.system(size: 12, weight: .semibold, design: .serif))
+                            .italic()
+                            .foregroundStyle(p.ink.opacity(0.85))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(p.brass)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("\(entity.shortName) · \(state.currentRoot.label)")
-                        .font(.system(size: 11.5, weight: .medium, design: .serif))
-                        .italic()
-                        .foregroundStyle(p.muted)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(p.brass)
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+                .buttonStyle(.plain)
+                .help("Expandir painel de estudo")
             }
-            .buttonStyle(.plain)
-            .help("Expandir painel de estudo")
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 999,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.64 : 0.54,
+                borderAccent: p.brass.opacity(0.40),
+                shadowRadius: 16
+            )
+            .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .sayrSmokeGlass(
-            palette: p,
-            cornerRadius: 999,
-            material: .hudWindow,
-            tintOpacity: p.isLight ? 0.62 : 0.50,
-            borderAccent: p.brass.opacity(0.36),
-            shadowRadius: 16
-        )
+        .padding(.horizontal, 14)
     }
 }
 
@@ -1176,64 +1182,69 @@ struct IqaCollapsedPill: View {
             (4, "Treino", "metronome.fill")
         ]
 
-        HStack(spacing: 6) {
-            ForEach(tabs, id: \.id) { tab in
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tabs, id: \.id) { tab in
+                    Button {
+                        withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+                            onOpenTab(tab.id)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(p.brass.opacity(0.92))
+                            Text(tab.title)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Rectangle()
+                    .fill(p.line.opacity(0.45))
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 2)
+
                 Button {
                     withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
-                        onOpenTab(tab.id)
+                        onOpenTab(0)
                     }
                 } label: {
-                    HStack(spacing: 4.5) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 10))
-                            .foregroundStyle(p.brass.opacity(0.88))
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(p.ink)
+                    HStack(spacing: 6) {
+                        Text("\(iqa.name) · \(state.bpm) BPM")
+                            .font(.system(size: 12, weight: .semibold, design: .serif))
+                            .italic()
+                            .foregroundStyle(p.ink.opacity(0.85))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(p.brass)
                     }
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
                 }
                 .buttonStyle(.plain)
+                .help("Expandir painel rítmico")
             }
-
-            Rectangle()
-                .fill(p.line.opacity(0.45))
-                .frame(width: 1, height: 15)
-                .padding(.horizontal, 2)
-
-            Button {
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
-                    onOpenTab(0)
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("\(iqa.name) · \(state.bpm) BPM")
-                        .font(.system(size: 11.5, weight: .medium, design: .serif))
-                        .italic()
-                        .foregroundStyle(p.muted)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(p.brass)
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-            }
-            .buttonStyle(.plain)
-            .help("Expandir painel rítmico")
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .sayrSmokeGlass(
+                palette: p,
+                cornerRadius: 999,
+                material: .hudWindow,
+                tintOpacity: p.isLight ? 0.64 : 0.54,
+                borderAccent: p.brass.opacity(0.40),
+                shadowRadius: 16
+            )
+            .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .sayrSmokeGlass(
-            palette: p,
-            cornerRadius: 999,
-            material: .hudWindow,
-            tintOpacity: p.isLight ? 0.62 : 0.50,
-            borderAccent: p.brass.opacity(0.36),
-            shadowRadius: 16
-        )
+        .padding(.horizontal, 14)
     }
 }
 

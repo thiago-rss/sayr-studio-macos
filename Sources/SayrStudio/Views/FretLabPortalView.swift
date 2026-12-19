@@ -58,10 +58,10 @@ struct FretLabPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.fretlab.tuning", lang: state.appLanguage), value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz"),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.fretlab.neck", lang: state.appLanguage), value: "\(fretCount) casas · \(formOption.label) · \(positionLabel)"),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.fretlab.tuning", lang: state.appLanguage), value: "\(tuning.stringCount)c · \(tuning.shortName) · \(Int(state.a4Hz))Hz", popoverWidth: 580, popoverMaxHeight: 540),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.fretlab.neck", lang: state.appLanguage), value: "\(fretCount) casas · \(formOption.label) · \(positionLabel)", popoverWidth: 640, popoverMaxHeight: 500),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 500, popoverMaxHeight: 480)
                 ],
                 controller: capsule
             ) { idx in
@@ -233,200 +233,115 @@ struct FretLabPortalView: View {
                             }
                         }
                     }
-                    .frame(height: (state.workbenchOpen && !state.rightInspectorOpen) ? 372 : 452)
+                    .frame(height: state.workbenchOpen ? 372 : 452)
                     .clipped()
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
 
-                    // Floating Stage Clarity & Position Toolbar Pill (1:1 Web CLAREZA + Movable Window + 24-TET Guides + CAGED/3NPS)
-                    VStack(spacing: 6) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                            Text("CLAREZA")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .tracking(1.1)
-                                .foregroundStyle(p.muted)
-                                .padding(.leading, 4)
-
-                            ForEach(FretDisplayClarityMode.allCases) { cm in
-                                let active = (cm == .free && entity.mode == .free) || (entity.mode != .free && state.fretDisplayClarityMode == cm)
-                                Button {
-                                    withAnimation(.easeOut(duration: 0.16)) {
-                                        state.setFretDisplayClarityMode(cm)
-                                    }
-                                } label: {
-                                    Text(cm.label)
-                                        .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4)
-                                        .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : Color.clear))
-                                        .overlay(Capsule().stroke(active ? p.brass.opacity(0.58) : Color.clear, lineWidth: 0.85))
-                                        .foregroundStyle(active ? p.brass : p.muted)
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 15)
-
-                            SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
-                            }
-                            SayrStageToolbarPill(title: "24-TET", icon: "ruler", isActive: state.fretMicroMode == .frets24, accent: p.micro, palette: p, arch: arch) {
-                                state.fretMicroMode = (state.fretMicroMode == .frets24) ? .frets12 : .frets24
-                            }
-                            SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
-                                state.leftHandedMode.toggle(); state.persistPrefs()
-                            }
-                            SayrStageToolbarPill(title: "Tensão", icon: "flame", isActive: state.fretTensionHeatEnabled, palette: p, arch: arch) {
-                                state.fretTensionHeatEnabled.toggle()
-                                state.whisper(state.fretTensionHeatEnabled ? "Mapa de Tensão Harmônica ativado" : "Mapa de Tensão oculto")
-                            }
-                            SayrStageToolbarPill(title: state.riffRecorderActive ? "Gravando (\(state.riffRecorderNotes.count))" : "Riff", icon: state.riffRecorderActive ? "record.circle.fill" : "record.circle", isActive: state.riffRecorderActive, accent: p.accentBlue, palette: p, arch: arch) {
-                                state.riffRecorderActive.toggle()
-                                state.whisper(state.riffRecorderActive ? "Gravador de Riff armado — toque no braço" : "Gravação de Riff pausada (\(state.riffRecorderNotes.count) notas)")
-                            }
-                            if !state.riffRecorderNotes.isEmpty {
-                                SayrStageToolbarPill(title: "▶ Riff", icon: "play.fill", isActive: false, accent: p.statusOk, palette: p, arch: arch) {
-                                    state.playRecordedRiff()
-                                }
-                                if let riffURL = state.makeDraggableRiffMidiURL() {
-                                    Label("MIDI", systemImage: "hand.draw")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Capsule().fill(p.accentBlue.opacity(0.18)))
-                                        .foregroundStyle(p.accentBlue)
-                                        .draggable(riffURL)
-                                        .help("Arraste o riff gravado (.mid) para sua DAW")
-                                }
-                            }
-                            SayrStageToolbarPill(title: "Pedagogia", icon: "square.grid.3x3.topright.filled", isActive: state.fretPedagogyPanelOpen, palette: p, arch: arch) {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
-                            }
-                            SayrStageToolbarPill(title: "Luthieria", icon: "wrench.and.screwdriver", isActive: state.fretLuthierSheetOpen, accent: p.brass, palette: p, arch: arch) {
-                                state.fretLuthierSheetOpen = true
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                            .sayrSmokeGlass(
-                                palette: p,
-                                cornerRadius: 999,
-                                material: .hudWindow,
-                                tintOpacity: p.isLight ? 0.54 : 0.42,
-                                shadowRadius: 10
-                            )
-                            .padding(.horizontal, 14)
-                        }
-
-                        // Row 2: Position Stepper (Open / Movable / CAGED / 3NPS) + Fret Count (12–24)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                            if entity.mode != .free && state.fretDisplayClarityMode == .position {
-                                Text("POSIÇÃO")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(0.9)
-                                    .foregroundStyle(p.muted)
-                                    .padding(.leading, 4)
-
-                                Button {
-                                    state.applyFretPositionFilter(1)
-                                } label: {
-                                    Text("Aberta (0–4)")
-                                        .font(.system(size: 10, weight: state.fretWindowStart == 0 ? .bold : .medium))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3.5)
-                                        .background(Capsule().fill(state.fretWindowStart == 0 ? p.micro.opacity(0.20) : Color.clear))
-                                        .overlay(Capsule().stroke(state.fretWindowStart == 0 ? p.micro.opacity(0.55) : p.line.opacity(0.32), lineWidth: 0.8))
-                                        .foregroundStyle(state.fretWindowStart == 0 ? p.micro : p.muted)
-                                }
-                                .buttonStyle(.plain)
-
-                                HStack(spacing: 4) {
-                                    Button { state.shiftFretWindow(delta: -1) } label: {
-                                        Image(systemName: "chevron.left")
-                                            .font(.system(size: 9.5, weight: .bold))
-                                            .foregroundStyle(p.brass)
-                                            .frame(width: 20, height: 20)
-                                            .background(Circle().fill(p.brass.opacity(0.14)))
-                                    }
-                                    .buttonStyle(.plain)
-                                    let winEnd = min(fretCount, state.fretWindowStart + state.fretWindowSpan)
-                                    Text("Casas \(state.fretWindowStart)–\(winEnd)")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(p.ink)
-                                    Button { state.shiftFretWindow(delta: 1) } label: {
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 9.5, weight: .bold))
-                                            .foregroundStyle(p.brass)
-                                            .frame(width: 20, height: 20)
-                                            .background(Circle().fill(p.brass.opacity(0.14)))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-
-                                Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 14)
-                            }
-
-                            // Quick CAGED / 3NPS System Switch
-                            ForEach([FretFingeringSystem.none, .caged, .threeNPS], id: \.self) { sys in
-                                let sel = state.fretFingeringSystem == sys
-                                Button {
-                                    state.fretFingeringSystem = sys
-                                    if sys != .none && entity.mode == .free { state.entityMode = .maqam }
-                                } label: {
-                                    Text(sys == .none ? "Livre" : sys.rawValue)
-                                        .font(.system(size: 10, weight: sel ? .bold : .medium))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3.5)
-                                        .background(Capsule().fill(sel ? p.brass.opacity(0.20) : Color.clear))
-                                        .overlay(Capsule().stroke(sel ? p.brass.opacity(0.55) : p.line.opacity(0.30), lineWidth: 0.8))
-                                        .foregroundStyle(sel ? p.brass : p.muted)
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            Rectangle().fill(p.line.opacity(0.45)).frame(width: 1, height: 14)
-
-                            HStack(spacing: 3) {
-                                Text("CASAS")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(0.8)
-                                    .foregroundStyle(p.muted)
-                                    .padding(.trailing, 2)
-                                ForEach([12, 15, 18, 22, 24], id: \.self) { countOpt in
-                                    let isSel = state.fretCount == countOpt
-                                    Button {
-                                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
-                                            state.fretCount = countOpt
-                                            state.fretWindowStart = min(state.fretWindowStart, max(0, countOpt - state.fretWindowSpan))
-                                            state.persistPrefs()
-                                        }
-                                    } label: {
-                                        Text("\(countOpt)")
-                                            .font(.system(size: 10, weight: isSel ? .bold : .medium, design: .monospaced))
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 3.5)
-                                            .background(Capsule().fill(isSel ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : Color.clear))
-                                            .overlay(Capsule().stroke(isSel ? p.brass.opacity(0.55) : Color.clear, lineWidth: 0.8))
-                                            .foregroundStyle(isSel ? p.brass : p.muted)
-                                    }
-                                    .buttonStyle(.plain)
+                    // Centered Single-Row Luthier Stage Strip (Full-Width Adaptive + Horizontal Scroll on Narrow)
+                    let fretStageStrip = HStack(spacing: 6) {
+                        ForEach(FretDisplayClarityMode.allCases) { cm in
+                            let active = (cm == .free && entity.mode == .free) || (entity.mode != .free && state.fretDisplayClarityMode == cm)
+                            SayrStageToolbarPill(title: cm.label, isActive: active, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    state.setFretDisplayClarityMode(cm)
                                 }
                             }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                            .sayrSmokeGlass(
-                                palette: p,
-                                cornerRadius: 999,
-                                material: .hudWindow,
-                                tintOpacity: p.isLight ? 0.48 : 0.36,
-                                shadowRadius: 8
-                            )
-                            .padding(.horizontal, 14)
+
+                        if entity.mode != .free && state.fretDisplayClarityMode == .position {
+                            Divider().frame(height: 16).overlay(p.line)
+                            Button {
+                                state.applyFretPositionFilter(1)
+                            } label: {
+                                Text("Aberta")
+                                    .font(.system(size: 10.5, weight: state.fretWindowStart == 0 ? .bold : .medium))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(state.fretWindowStart == 0 ? p.micro.opacity(0.20) : Color.clear))
+                                    .overlay(Capsule().stroke(state.fretWindowStart == 0 ? p.micro.opacity(0.55) : p.line.opacity(0.32), lineWidth: 0.8))
+                                    .foregroundStyle(state.fretWindowStart == 0 ? p.micro : p.muted)
+                            }
+                            .buttonStyle(.plain)
+
+                            HStack(spacing: 4) {
+                                Button { state.shiftFretWindow(delta: -1) } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(p.brass)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(p.brass.opacity(0.14)))
+                                }
+                                .buttonStyle(.plain)
+                                let winEnd = min(fretCount, state.fretWindowStart + state.fretWindowSpan)
+                                Text("Casas \(state.fretWindowStart)–\(winEnd)")
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.ink)
+                                Button { state.shiftFretWindow(delta: 1) } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(p.brass)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(p.brass.opacity(0.14)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        ForEach([FretFingeringSystem.none, .caged, .threeNPS], id: \.self) { sys in
+                            let sel = state.fretFingeringSystem == sys
+                            SayrStageToolbarPill(title: sys == .none ? "Livre" : sys.rawValue, isActive: sel, palette: p, arch: arch) {
+                                state.fretFingeringSystem = sys
+                                if sys != .none && entity.mode == .free { state.entityMode = .maqam }
+                            }
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
+                        }
+                        SayrStageToolbarPill(title: state.riffRecorderActive ? "Gravando (\(state.riffRecorderNotes.count))" : "Riff", icon: state.riffRecorderActive ? "record.circle.fill" : "record.circle", isActive: state.riffRecorderActive, accent: p.accentBlue, palette: p, arch: arch) {
+                            state.riffRecorderActive.toggle()
+                            state.whisper(state.riffRecorderActive ? "Gravador de Riff armado — toque no braço" : "Gravação de Riff pausada (\(state.riffRecorderNotes.count) notas)")
+                        }
+                        if !state.riffRecorderNotes.isEmpty {
+                            SayrStageToolbarPill(title: "▶ Riff", icon: "play.fill", isActive: false, accent: p.statusOk, palette: p, arch: arch) {
+                                state.playRecordedRiff()
+                            }
+                            if let riffURL = state.makeDraggableRiffMidiURL() {
+                                Label("MIDI", systemImage: "hand.draw")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(p.accentBlue.opacity(0.18)))
+                                    .foregroundStyle(p.accentBlue)
+                                    .draggable(riffURL)
+                                    .help("Arraste o riff gravado (.mid) para sua DAW")
+                            }
                         }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.56 : 0.44,
+                        shadowRadius: 10
+                    )
+
+                    ViewThatFits(in: .horizontal) {
+                        fretStageStrip
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            fretStageStrip
+                                .padding(.horizontal, 14)
+                        }
+                    }
+                    .padding(.horizontal, 14)
 
                     if state.fretPedagogyPanelOpen {
                         FretLabPedagogyPanelView(state: state)
@@ -446,52 +361,58 @@ struct FretLabPortalView: View {
                                 .font(.system(size: 10))
                                 .foregroundStyle(p.brass)
                             Text("Modo Livre · Toque livremente ou selecione uma escala no menu superior")
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(p.muted)
                         }
-                        .opacity(0.82)
+                        .opacity(0.84)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 18)
                     } else {
                         let cb = state.colorblindMode.isEnabled
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
-                                SayrLegendBadge(color: p.luthier.rootGem, label: SayrStrings.t("legend.root", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.ghammazGem, label: SayrStrings.t("legend.dominant", lang: state.appLanguage), glyph: .ghammaz, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.microGem, label: "Bend -50¢", glyph: .micro, colorblindActive: cb, palette: p)
-                                if state.showIntiqalOverlay && entity.mode == .maqam {
-                                    SayrLegendBadge(color: p.statusOk, label: SayrStrings.t("legend.pivot", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
-                                    SayrLegendBadge(color: p.accentBlue, label: "→ \(state.intiqalTargetMaqam.name)", glyph: .modulation, colorblindActive: cb, palette: p)
-                                }
-                                if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                                    SayrLegendBadge(color: p.accentBlue, label: SayrStrings.t("legend.chord", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
-                                }
+                        let fretLegend = HStack(spacing: 14) {
+                            SayrLegendBadge(color: p.luthier.rootGem, label: SayrStrings.t("legend.root", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.ghammazGem, label: SayrStrings.t("legend.dominant", lang: state.appLanguage), glyph: .ghammaz, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.microGem, label: "Bend -50¢", glyph: .micro, colorblindActive: cb, palette: p)
+                            if state.showIntiqalOverlay && entity.mode == .maqam {
+                                SayrLegendBadge(color: p.statusOk, label: SayrStrings.t("legend.pivot", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.accentBlue, label: "→ \(state.intiqalTargetMaqam.name)", glyph: .modulation, colorblindActive: cb, palette: p)
                             }
-                            .opacity(0.78)
-                            .padding(.horizontal, 18)
+                            if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
+                                SayrLegendBadge(color: p.accentBlue, label: SayrStrings.t("legend.chord", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
+                            }
                         }
+                        .opacity(0.82)
+
+                        ViewThatFits(in: .horizontal) {
+                            fretLegend
+                                .frame(maxWidth: .infinity, alignment: .center)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                fretLegend
+                                    .padding(.horizontal, 18)
+                            }
+                        }
+                        .padding(.horizontal, 18)
                     }
 
-                    // Floating Bottom Deck: Hidden when Right Inspector is active so the FretLab neck dominates the stage
-                    if !state.rightInspectorOpen {
-                        if state.workbenchOpen {
-                            SayrWorkbenchResizeHandle(palette: p) { delta in
-                                state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
-                            }
-                            StudioWorkbenchView(state: state, instrumentKind: .fretlab)
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 16)
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        } else {
-                            StudioWorkbenchCollapsedPill(state: state) { tab in
-                                state.activeWorkbenchTab = tab
-                                if tab == .earTrainer && state.earQuestion == nil {
-                                    state.nextEarQuestion()
-                                }
-                                state.workbenchOpen = true
-                            }
-                            .padding(.top, 4)
-                            .padding(.bottom, 16)
+                    // Floating Bottom Workbench Deck
+                    if state.workbenchOpen {
+                        SayrWorkbenchResizeHandle(palette: p) { delta in
+                            state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
                         }
+                        StudioWorkbenchView(state: state, instrumentKind: .fretlab)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else {
+                        StudioWorkbenchCollapsedPill(state: state) { tab in
+                            state.activeWorkbenchTab = tab
+                            if tab == .earTrainer && state.earQuestion == nil {
+                                state.nextEarQuestion()
+                            }
+                            state.workbenchOpen = true
+                        }
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
                     }
                 }
             }
@@ -794,6 +715,28 @@ struct FretLabPortalView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                    }
+                }
+
+                SayrPopoverField("Visual & Ferramentas do Braço", palette: p) {
+                    HStack(spacing: 6) {
+                        SayrPopoverChip("Trastes 24-TET", isActive: state.fretMicroMode == .frets24, palette: p, accent: p.micro) {
+                            state.fretMicroMode = (state.fretMicroMode == .frets24) ? .frets12 : .frets24
+                        }
+                        SayrPopoverChip("Mapa Tensão", isActive: state.fretTensionHeatEnabled, palette: p) {
+                            state.fretTensionHeatEnabled.toggle()
+                            state.whisper(state.fretTensionHeatEnabled ? "Mapa de Tensão Harmônica ativado" : "Mapa de Tensão oculto")
+                        }
+                        SayrPopoverChip("Canhoto", isActive: state.leftHandedMode, palette: p) {
+                            state.leftHandedMode.toggle(); state.persistPrefs()
+                        }
+                        SayrPopoverChip("Pedagogia", isActive: state.fretPedagogyPanelOpen, palette: p) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.fretPedagogyPanelOpen.toggle() }
+                        }
+                        SayrPopoverChip("Luthieria", isActive: state.fretLuthierSheetOpen, palette: p, accent: p.brass) {
+                            capsule.close()
+                            state.fretLuthierSheetOpen = true
+                        }
                     }
                 }
             }

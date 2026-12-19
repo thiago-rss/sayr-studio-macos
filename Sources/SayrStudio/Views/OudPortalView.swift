@@ -57,10 +57,10 @@ struct OudPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.oud.tuning", lang: state.appLanguage), value: "\(tuning.name) · \(Int(state.a4Hz))Hz"),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.oud.mirror", lang: state.appLanguage), value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)"),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
+                    SayrCommandSegment(id: 0, icon: "tuningfork", kicker: SayrStrings.t("capsule.oud.tuning", lang: state.appLanguage), value: "\(tuning.name) · \(Int(state.a4Hz))Hz", popoverWidth: 580, popoverMaxHeight: 520),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
+                    SayrCommandSegment(id: 2, icon: "sparkles", kicker: SayrStrings.t("capsule.oud.mirror", lang: state.appLanguage), value: "\(state.oudPositionMode.compactLabel) · \(state.neckLabelMode.label) · \(formOption.label)", popoverWidth: 620, popoverMaxHeight: 480),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 500, popoverMaxHeight: 480)
                 ],
                 controller: capsule
             ) { idx in
@@ -241,136 +241,81 @@ struct OudPortalView: View {
                             }
                         }
                     }
-                    .frame(height: (state.workbenchOpen && !state.rightInspectorOpen) ? 372 : 452)
+                    .frame(height: state.workbenchOpen ? 372 : 452)
                     .clipped()
                     .sayrStageWell(palette: p, arch: arch)
                     .padding(.horizontal, 14)
 
-                    // Floating Stage Clarity & Position Toolbar (1:1 Web .sa-stage-toolbar)
-                    VStack(spacing: 6) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                            Text("CLAREZA")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .tracking(1.2)
-                                .foregroundStyle(p.muted)
-                                .padding(.leading, 4)
-
-                            ForEach(OudClarityMode.allCases) { cm in
-                                let active = (entity.mode == .free && cm == .free) || (entity.mode != .free && state.oudClarityMode == cm)
-                                SayrStageToolbarPill(title: cm.label, isActive: active, palette: p, arch: arch) {
-                                    state.setOudClarityMode(cm)
-                                }
+                    // Centered Single-Row Luthier Stage Strip (Full-Width Adaptive + Horizontal Scroll on Narrow)
+                    let stageStrip = HStack(spacing: 6) {
+                        ForEach(OudClarityMode.allCases) { cm in
+                            let active = (entity.mode == .free && cm == .free) || (entity.mode != .free && state.oudClarityMode == cm)
+                            SayrStageToolbarPill(title: cm.label, isActive: active, palette: p, arch: arch) {
+                                state.setOudClarityMode(cm)
                             }
+                        }
 
+                        if entity.mode != .free && state.oudClarityMode == .position && state.oudPositionMode == .movableBox {
                             Divider().frame(height: 16).overlay(p.line)
-
-                            SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
-                            }
-                            SayrStageToolbarPill(title: "Guias 24-TET", icon: "ruler", isActive: state.showNeckGuides, palette: p, arch: arch) {
-                                state.toggleOudMasterGuides()
-                            }
-                            SayrStageToolbarPill(title: "Dedilhado", icon: "hand.point.up.left", isActive: state.showOudFingering, palette: p, arch: arch) {
-                                state.showOudFingering.toggle(); state.persistPrefs()
-                            }
-                            SayrStageToolbarPill(title: "Atlas =4ª", icon: "point.3.connected.trianglepath.dotted", isActive: state.oudStringAtlasEnabled, palette: p, arch: arch) {
-                                state.oudStringAtlasEnabled.toggle()
-                                state.whisper(state.oudStringAtlasEnabled ? "Atlas de Uníssonos (=4ª / ⇄P2) ativado" : "Atlas de Uníssonos oculto")
-                            }
-                            SayrStageToolbarPill(title: "Zahfa", icon: "waveform.path", isActive: false, accent: p.accentBlue, palette: p, arch: arch) {
-                                state.playZahfaSlideDrill()
-                            }
-                            SayrStageToolbarPill(title: "Canhoto", icon: "arrow.left.and.right", isActive: state.leftHandedMode, palette: p, arch: arch) {
-                                state.leftHandedMode.toggle(); state.persistPrefs()
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                            .sayrSmokeGlass(
-                                palette: p,
-                                cornerRadius: 999,
-                                material: .hudWindow,
-                                tintOpacity: p.isLight ? 0.54 : 0.42,
-                                shadowRadius: 10
-                            )
-                            .padding(.horizontal, 14)
-                        }
-
-                        // Positional Execution Sub-Bar (1ª Pos | 2ª Pos | 3ª Pos | Shape Móvel + Anchor + Play)
-                        if entity.mode != .free && state.oudClarityMode == .position {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                Text("POSIÇÃO")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .tracking(1.2)
-                                    .foregroundStyle(p.muted)
-                                    .padding(.leading, 4)
-
-                                ForEach([OudPositionMode.firstPos, .secondPos, .thirdPos, .movableBox]) { pm in
-                                    SayrStageToolbarPill(title: pm.compactLabel, isActive: state.oudPositionMode == pm, palette: p, arch: arch) {
-                                        state.setOudPositionMode(pm)
-                                    }
+                            HStack(spacing: 4) {
+                                Button {
+                                    state.oudBoxAnchorQ = max(1, state.oudBoxAnchorQ - 1)
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(p.brass)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 4)
+                                        .background(Capsule().fill(p.control))
                                 }
+                                .buttonStyle(.plain)
 
-                                if state.oudPositionMode == .movableBox {
-                                    HStack(spacing: 4) {
-                                        Button {
-                                            state.oudBoxAnchorQ = max(1, state.oudBoxAnchorQ - 1)
-                                        } label: {
-                                            Image(systemName: "chevron.left")
-                                                .font(.system(size: 9.5, weight: .bold))
-                                                .foregroundStyle(p.brass)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 4)
-                                                .background(Capsule().fill(p.control))
-                                        }
-                                        .buttonStyle(.plain)
-
-                                        Text("\(state.oudBoxAnchorQ)q–\(min(24, state.oudBoxAnchorQ + 6))q")
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(p.ink)
-
-                                        Button {
-                                            state.oudBoxAnchorQ = min(18, state.oudBoxAnchorQ + 1)
-                                        } label: {
-                                            Image(systemName: "chevron.right")
-                                                .font(.system(size: 9.5, weight: .bold))
-                                                .foregroundStyle(p.brass)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 4)
-                                                .background(Capsule().fill(p.control))
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
+                                Text("\(state.oudBoxAnchorQ)q–\(min(24, state.oudBoxAnchorQ + 6))q")
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.ink)
 
                                 Button {
-                                    state.playOudPositionSequence(state.oudPositionMode)
+                                    state.oudBoxAnchorQ = min(18, state.oudBoxAnchorQ + 1)
                                 } label: {
-                                    Label("Tocar Posição", systemImage: "play.fill")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4.5)
-                                        .background(Capsule().fill(p.brass.opacity(0.18)))
-                                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.9))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9.5, weight: .bold))
                                         .foregroundStyle(p.brass)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 4)
+                                        .background(Capsule().fill(p.control))
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                                .sayrSmokeGlass(
-                                    palette: p,
-                                    cornerRadius: 999,
-                                    material: .hudWindow,
-                                    tintOpacity: p.isLight ? 0.48 : 0.36,
-                                    shadowRadius: 8
-                                )
-                                .padding(.horizontal, 14)
-                            }
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        SayrStageToolbarPill(title: "Pauta", icon: "music.quarternote.3", isActive: state.showStaffAboveNeck, palette: p, arch: arch) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
+                        }
+                        SayrStageToolbarPill(title: "Zahfa", icon: "waveform.path", isActive: false, accent: p.accentBlue, palette: p, arch: arch) {
+                            state.playZahfaSlideDrill()
                         }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.56 : 0.44,
+                        shadowRadius: 10
+                    )
+
+                    ViewThatFits(in: .horizontal) {
+                        stageStrip
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            stageStrip
+                                .padding(.horizontal, 14)
+                        }
+                    }
+                    .padding(.horizontal, 14)
 
                     // Inline Interactive Cadence Step Bar (when entityMode == .cadence)
                     if entity.mode == .cadence, let cad = entity.cadence {
@@ -385,53 +330,59 @@ struct OudPortalView: View {
                                 .font(.system(size: 10))
                                 .foregroundStyle(p.brass)
                             Text("Modo Livre · Toque livremente ou selecione uma escala no menu superior")
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(p.muted)
                         }
-                        .opacity(0.82)
+                        .opacity(0.84)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 18)
                     } else {
                         let cb = state.colorblindMode.isEnabled
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
-                                SayrLegendBadge(color: p.luthier.rootGem, label: SayrStrings.t("legend.root", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.ghammazGem, label: SayrStrings.t("legend.dominant", lang: state.appLanguage), glyph: .ghammaz, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.microGem, label: SayrStrings.t("legend.quartertone", lang: state.appLanguage), glyph: .micro, colorblindActive: cb, palette: p)
-                                SayrLegendBadge(color: p.luthier.sadaf, label: SayrStrings.t("legend.scale", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
-                                if state.showIntiqalOverlay && entity.mode == .maqam {
-                                    SayrLegendBadge(color: p.statusOk, label: SayrStrings.t("legend.pivot", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
-                                    SayrLegendBadge(color: p.accentBlue, label: "→ \(state.intiqalTargetMaqam.name)", glyph: .modulation, colorblindActive: cb, palette: p)
-                                }
-                                if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
-                                    SayrLegendBadge(color: p.accentBlue, label: SayrStrings.t("legend.chord", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
-                                }
+                        let legendStrip = HStack(spacing: 14) {
+                            SayrLegendBadge(color: p.luthier.rootGem, label: SayrStrings.t("legend.root", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.ghammazGem, label: SayrStrings.t("legend.dominant", lang: state.appLanguage), glyph: .ghammaz, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.microGem, label: SayrStrings.t("legend.quartertone", lang: state.appLanguage), glyph: .micro, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.sadaf, label: SayrStrings.t("legend.scale", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
+                            if state.showIntiqalOverlay && entity.mode == .maqam {
+                                SayrLegendBadge(color: p.statusOk, label: SayrStrings.t("legend.pivot", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.accentBlue, label: "→ \(state.intiqalTargetMaqam.name)", glyph: .modulation, colorblindActive: cb, palette: p)
                             }
-                            .opacity(0.78)
-                            .padding(.horizontal, 18)
+                            if !state.highlightedChordSteps.isEmpty || entity.mode == .chord {
+                                SayrLegendBadge(color: p.accentBlue, label: SayrStrings.t("legend.chord", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
+                            }
                         }
+                        .opacity(0.82)
+
+                        ViewThatFits(in: .horizontal) {
+                            legendStrip
+                                .frame(maxWidth: .infinity, alignment: .center)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                legendStrip
+                                    .padding(.horizontal, 18)
+                            }
+                        }
+                        .padding(.horizontal, 18)
                     }
 
-                    // Floating Bottom Deck: Hidden when Right Inspector is active so the Oud dominates the stage
-                    if !state.rightInspectorOpen {
-                        if state.workbenchOpen {
-                            SayrWorkbenchResizeHandle(palette: p) { delta in
-                                state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
-                            }
-                            StudioWorkbenchView(state: state, instrumentKind: .oud)
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 16)
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        } else {
-                            StudioWorkbenchCollapsedPill(state: state) { tab in
-                                state.activeWorkbenchTab = tab
-                                if tab == .earTrainer && state.earQuestion == nil {
-                                    state.nextEarQuestion()
-                                }
-                                state.workbenchOpen = true
-                            }
-                            .padding(.top, 4)
-                            .padding(.bottom, 16)
+                    // Floating Bottom Workbench Deck
+                    if state.workbenchOpen {
+                        SayrWorkbenchResizeHandle(palette: p) { delta in
+                            state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
                         }
+                        StudioWorkbenchView(state: state, instrumentKind: .oud)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else {
+                        StudioWorkbenchCollapsedPill(state: state) { tab in
+                            state.activeWorkbenchTab = tab
+                            if tab == .earTrainer && state.earQuestion == nil {
+                                state.nextEarQuestion()
+                            }
+                            state.workbenchOpen = true
+                        }
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
                     }
                 }
             }
@@ -703,6 +654,27 @@ struct OudPortalView: View {
                             Text("Guias 24-TET ocultas no palco — clique em qualquer opção acima para reativar.")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(p.muted)
+                        }
+                    }
+                }
+
+                SayrPopoverField("Exibição no Espelho", palette: p) {
+                    HStack(spacing: 6) {
+                        SayrPopoverChip("Guias 24-TET", isActive: state.showNeckGuides, palette: p) {
+                            state.toggleOudMasterGuides()
+                        }
+                        SayrPopoverChip("Dedilhado", isActive: state.showOudFingering, palette: p) {
+                            state.showOudFingering.toggle(); state.persistPrefs()
+                        }
+                        SayrPopoverChip("Atlas =4ª", isActive: state.oudStringAtlasEnabled, palette: p, accent: p.accentBlue) {
+                            state.oudStringAtlasEnabled.toggle()
+                            state.whisper(state.oudStringAtlasEnabled ? "Atlas de Uníssonos (=4ª / ⇄P2) ativado" : "Atlas de Uníssonos oculto")
+                        }
+                        SayrPopoverChip("Canhoto", isActive: state.leftHandedMode, palette: p) {
+                            state.leftHandedMode.toggle(); state.persistPrefs()
+                        }
+                        SayrPopoverChip("Pauta", isActive: state.showStaffAboveNeck, palette: p) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { state.showStaffAboveNeck.toggle() }
                         }
                     }
                 }

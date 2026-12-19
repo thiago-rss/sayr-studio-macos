@@ -124,61 +124,32 @@ struct MelographPortalView: View {
 
             // LAYER 2: Top Floating Chrome (Command Capsule + Contextual Strobe HUD + Call & Lock)
             VStack(spacing: 8) {
-                HStack(spacing: 10) {
-                    SayrCommandCapsuleBar(
-                        palette: p,
-                        architecture: arch,
-                        segments: [
-                            SayrCommandSegment(id: 0, icon: "music.note.list", kicker: entity.mode.label, value: "\(entity.shortName) · \(state.currentRoot.label)"),
-                            SayrCommandSegment(id: 1, icon: "tuningfork", kicker: SayrStrings.t("capsule.melo.system", lang: state.appLanguage), value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz"),
-                            SayrCommandSegment(id: 2, icon: "mic", kicker: SayrStrings.t("capsule.melo.capture", lang: state.appLanguage), value: isOffline ? SayrStrings.t("melo.status.offline", lang: state.appLanguage) : (state.micListening ? SayrStrings.t("melo.status.mic_on", lang: state.appLanguage) : SayrStrings.t("melo.status.standby", lang: state.appLanguage))),
-                            SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: SayrStrings.t("capsule.melo.export", lang: state.appLanguage), value: state.droneEnabled ? SayrStrings.t("melo.status.drone_on", lang: state.appLanguage) : "PDF / PNG / WAV")
-                        ],
-                        controller: capsule
-                    ) { idx in
-                        melographPopoverContent(index: idx, isOffline: isOffline, palette: p)
-                    }
-                    .zIndex(60)
+                let meloCapsuleBar = SayrCommandCapsuleBar(
+                    palette: p,
+                    architecture: arch,
+                    segments: [
+                        SayrCommandSegment(id: 0, icon: "music.note.list", kicker: entity.mode.label, value: "\(entity.shortName) · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
+                        SayrCommandSegment(id: 1, icon: "tuningfork", kicker: SayrStrings.t("capsule.melo.system", lang: state.appLanguage), value: "\(state.temperament.name) · \(Int(state.a4Hz))Hz", popoverWidth: 560, popoverMaxHeight: 340),
+                        SayrCommandSegment(id: 2, icon: "mic", kicker: SayrStrings.t("capsule.melo.capture", lang: state.appLanguage), value: isOffline ? SayrStrings.t("melo.status.offline", lang: state.appLanguage) : (state.micListening ? SayrStrings.t("melo.status.mic_on", lang: state.appLanguage) : SayrStrings.t("melo.status.standby", lang: state.appLanguage)), popoverWidth: 660, popoverMaxHeight: 480),
+                        SayrCommandSegment(id: 3, icon: "square.and.arrow.up", kicker: SayrStrings.t("capsule.melo.export", lang: state.appLanguage), value: state.droneEnabled ? SayrStrings.t("melo.status.drone_on", lang: state.appLanguage) : "PDF / PNG / WAV", popoverWidth: 460, popoverMaxHeight: 340)
+                    ],
+                    controller: capsule
+                ) { idx in
+                    melographPopoverContent(index: idx, isOffline: isOffline, palette: p)
+                }
+                .zIndex(60)
 
-                    // Compact Floating Mic / Offline Status Pod (Native Vibrancy)
-                    if isOffline {
-                        Button {
-                            state.clearOfflineMelograph()
-                        } label: {
-                            Label("Voltar ao Vivo", systemImage: "arrow.uturn.backward")
-                                .font(.system(size: 11, weight: .semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.60 : 0.48, borderAccent: p.brass.opacity(0.55), shadowRadius: 12)
-                                .foregroundStyle(p.ink)
+                Group {
+                    if stageW < 920 {
+                        VStack(spacing: 8) {
+                            meloCapsuleBar
+                            melographStatusPod(isOffline: isOffline, palette: p)
                         }
-                        .buttonStyle(.plain)
                     } else {
-                        Button {
-                            state.toggleMic()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(state.micListening ? p.statusDanger : p.muted.opacity(0.55))
-                                    .frame(width: 7, height: 7)
-                                    .shadow(color: state.micListening ? p.statusDanger.opacity(0.75) : .clear, radius: 4)
-                                Text(state.micListening ? (state.micCaptureLatencyMs > 0.5 ? "Mic Ativo · \(Int(round(state.micCaptureLatencyMs))) ms" : "Mic Ativo") : "Ativar Mic")
-                                    .font(.system(size: 11, weight: .semibold))
-                            }
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 8)
-                            .sayrSmokeGlass(
-                                palette: p,
-                                cornerRadius: 999,
-                                material: .hudWindow,
-                                tintOpacity: state.micListening ? 0.36 : (p.isLight ? 0.60 : 0.48),
-                                borderAccent: state.micListening ? p.statusDanger.opacity(0.85) : p.brass.opacity(0.45),
-                                shadowRadius: 12
-                            )
-                            .foregroundStyle(p.ink)
+                        HStack(spacing: 10) {
+                            meloCapsuleBar
+                            melographStatusPod(isOffline: isOffline, palette: p)
                         }
-                        .buttonStyle(.plain)
-                        .fixedSize()
                     }
                 }
                 .frame(maxWidth: max(280, stageW - 40))
@@ -311,7 +282,7 @@ struct MelographPortalView: View {
                 }
 
                 // Fase 2 & 3: Companion Vocal 24-TET + Base Teórica de Canto Microtonal (embutido no palco quando dockMode == 1)
-                if ui.dockMode == 1 && !state.rightInspectorOpen {
+                if ui.dockMode == 1 {
                     HStack {
                         Spacer()
                         SayrVocalCompanionView(state: state, compact: true)
@@ -392,6 +363,50 @@ struct MelographPortalView: View {
         }
         .frame(width: stageW, height: stageH)
         .clipped()
+        }
+    }
+
+    @ViewBuilder
+    private func melographStatusPod(isOffline: Bool, palette p: SayrPalette) -> some View {
+        if isOffline {
+            Button {
+                state.clearOfflineMelograph()
+            } label: {
+                Label("Voltar ao Vivo", systemImage: "arrow.uturn.backward")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 9)
+                    .sayrSmokeGlass(palette: p, cornerRadius: 999, material: .hudWindow, tintOpacity: p.isLight ? 0.60 : 0.48, borderAccent: p.brass.opacity(0.55), shadowRadius: 12)
+                    .foregroundStyle(p.ink)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+        } else {
+            Button {
+                state.toggleMic()
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(state.micListening ? p.statusDanger : p.muted.opacity(0.55))
+                        .frame(width: 7, height: 7)
+                        .shadow(color: state.micListening ? p.statusDanger.opacity(0.75) : .clear, radius: 4)
+                    Text(state.micListening ? (state.micCaptureLatencyMs > 0.5 ? "Mic Ativo · \(Int(round(state.micCaptureLatencyMs))) ms" : "Mic Ativo") : "Ativar Mic")
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .sayrSmokeGlass(
+                    palette: p,
+                    cornerRadius: 999,
+                    material: .hudWindow,
+                    tintOpacity: state.micListening ? 0.36 : (p.isLight ? 0.60 : 0.48),
+                    borderAccent: state.micListening ? p.statusDanger.opacity(0.85) : p.brass.opacity(0.45),
+                    shadowRadius: 12
+                )
+                .foregroundStyle(p.ink)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
         }
     }
 

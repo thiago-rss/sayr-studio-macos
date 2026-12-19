@@ -58,7 +58,7 @@ struct SanctuaryShellView: View {
                 HStack(spacing: 0) {
                     if !state.zenMode {
                         portalRail(palette: p, arch: arch, expanded: showRailLabels, isNarrow: isNarrow)
-                            .frame(width: showRailLabels ? 196 : (isNarrow ? 54 : 62))
+                            .frame(width: showRailLabels ? 208 : (isNarrow ? 68 : 80))
                     }
 
                     VStack(spacing: 0) {
@@ -113,14 +113,8 @@ struct SanctuaryShellView: View {
                         }
 
                         if !state.zenMode {
-                            telemetryFooter(palette: p, isNarrow: isNarrow)
+                            telemetryFooter(palette: p, isCompact: isCompact, isNarrow: isNarrow)
                         }
-                    }
-
-                    if !state.zenMode && !state.inSanctuary && state.rightInspectorOpen {
-                        SayrRightInspectorView(state: state)
-                            .frame(width: isNarrow ? 280 : 328)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
 
@@ -223,7 +217,6 @@ struct SanctuaryShellView: View {
             .animation(.easeInOut(duration: 0.18), value: state.whisperMessage)
             .animation(.easeInOut(duration: 0.18), value: state.scenesSheetOpen)
             .animation(.easeInOut(duration: 0.18), value: showRailLabels)
-            .animation(.easeInOut(duration: 0.18), value: state.rightInspectorOpen)
             .animation(.easeInOut(duration: 0.18), value: state.themeGalleryOpen)
             .animation(.easeInOut(duration: 0.18), value: state.studyDrawerOpen)
             .animation(.easeInOut(duration: 0.18), value: state.mixerSheetOpen)
@@ -317,14 +310,70 @@ struct SanctuaryShellView: View {
             }
             .padding(.horizontal, isNarrow ? 5 : 7)
 
-            // 2. Scrollable Compartmentalized Navigation Body
+            // 2. Luthier Stage Dock (Recolhida com rótulos legíveis) vs. Navegação Compartimentalizada (Expandida)
+            if !expanded {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 6) {
+                        ForEach(PortalKind.allCases) { portal in
+                            let active = !state.inSanctuary && state.activePortal == portal
+                            Button {
+                                state.enterPortal(portal)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    SayrIcon(
+                                        SayrIconKind.forPortal(portal),
+                                        size: 19.5,
+                                        primary: active ? p.brass : p.ink.opacity(0.88),
+                                        accent: p.brass,
+                                        active: active
+                                    )
+                                    .frame(width: 24, height: 24)
+                                    Text(dockShortLabel(for: portal))
+                                        .font(.system(size: 10.2, weight: active ? .bold : .semibold))
+                                        .foregroundStyle(active ? p.brass : p.muted)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(active ? p.brass.opacity(p.isLight ? 0.16 : 0.20) : Color.clear)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(active ? p.brass.opacity(0.55) : Color.clear, lineWidth: 1.0)
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .help(SayrStrings.t("portal.\(portal.rawValue)", lang: state.appLanguage))
+                        }
+
+                        Rectangle()
+                            .fill(LinearGradient(colors: [Color.clear, hairline, Color.clear], startPoint: .leading, endPoint: .trailing))
+                            .frame(height: 1)
+                            .padding(.vertical, 4)
+
+                        dockUtilityTile(icon: "graduationcap.fill", label: "Estudos", isActive: state.studyDrawerOpen, accent: p.accentBlue, palette: p) {
+                            state.studyDrawerOpen = true
+                        }
+                        dockUtilityTile(icon: "slider.vertical.3", label: "Mixer", isActive: state.mixerSheetOpen, accent: p.statusOk, palette: p) {
+                            state.mixerSheetOpen = true
+                        }
+                    }
+                    .padding(.horizontal, isNarrow ? 5 : 7)
+                    .padding(.vertical, 8)
+                }
+            } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 8) {
                     // Compartment 1: Estúdios
                     SayrSidebarSection(
                         title: SayrStrings.t("sidebar.studios", lang: state.appLanguage),
                         expanded: sidebarUI.studiosExpanded,
-                        isCollapsedRail: !expanded,
+                        isCollapsedRail: false,
                         palette: p,
                         onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.studiosExpanded.toggle() } }
                     ) {
@@ -336,7 +385,7 @@ struct SanctuaryShellView: View {
                                 title: SayrStrings.t("portal.\(portal.rawValue)", lang: state.appLanguage),
                                 isActive: active,
                                 accent: p.brass,
-                                isExpandedRail: expanded,
+                                isExpandedRail: true,
                                 palette: p,
                                 arch: arch
                             ) {
@@ -579,6 +628,7 @@ struct SanctuaryShellView: View {
                 .padding(.horizontal, isNarrow ? 5 : 7)
                 .padding(.vertical, 6)
             }
+            }
 
             // 3. Fixed Bottom Settings Footer (All Global Settings, Accessibility, Export & Panic Stop)
             VStack(spacing: 4) {
@@ -603,9 +653,68 @@ struct SanctuaryShellView: View {
         }
     }
 
+    private func dockShortLabel(for portal: PortalKind) -> String {
+        switch portal {
+        case .oud: return "Oud"
+        case .fretlab: return "FretLab"
+        case .microlab: return "Teclado"
+        case .melograph: return "Voz"
+        case .iqa: return "Ritmo"
+        }
+    }
+
+    private func dockUtilityTile(icon: String, label: String, isActive: Bool, accent: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : p.ink.opacity(0.84))
+                    .frame(width: 24, height: 22)
+                Text(label)
+                    .font(.system(size: 10, weight: isActive ? .bold : .semibold))
+                    .foregroundStyle(isActive ? accent : p.muted)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(isActive ? accent.opacity(0.16) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(isActive ? accent.opacity(0.45) : Color.clear, lineWidth: 0.9)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func sidebarSettingsFooterMenu(palette p: SayrPalette, arch: SayrArchitecture, expanded: Bool) -> some View {
         let hasAccessibilityActive = state.colorblindMode.isEnabled || state.highContrastEnabled
         return Menu {
+            Menu("Ferramentas da Suíte") {
+                Button("Acordes & Equivalentes (⌘⇧C)") { state.chordDictionaryOpen = true }
+                Button("Sala & Vault · 27 Peças") { state.classroomVaultSheetOpen = true }
+                Button("Cenas de Estudo") { state.scenesSheetOpen = true }
+                Button("Palco & Vamps") { state.stageWorkflowSheetOpen = true }
+                Divider()
+                Menu("Tela Dividida") {
+                    Button(state.mirrorOpen ? "Fechar Tela Dividida" : "Alternar Tela Dividida") { state.toggleMirror() }
+                    Divider()
+                    ForEach(MirrorRitual.presets) { preset in
+                        Button("\(preset.code) · \(preset.title)") { state.launchRitual(preset) }
+                    }
+                }
+                Divider()
+                Button("OSC & BLE-MIDI") { state.connectivitySheetOpen = true }
+                Button("Plugin AUv3 (DAW)") { state.auv3SheetOpen = true }
+                Button("Calibração de Áudio") { state.onboardingSheetOpen = true }
+            }
+
+            Divider()
+
             // Global Colorblind Mode (applies across entire suite instantly)
             Menu("Modo Daltônico (\(state.colorblindMode.shortLabel))") {
                 ForEach(SayrColorblindMode.allCases) { mode in
@@ -674,42 +783,67 @@ struct SanctuaryShellView: View {
                 Label("Silenciar Tudo", systemImage: "speaker.slash.fill")
             }
         } label: {
-            HStack(spacing: 9) {
-                ZStack(alignment: .topTrailing) {
-                    SayrIcon(
-                        .settingsGear,
-                        size: 16,
-                        primary: hasAccessibilityActive ? p.brass : p.ink,
-                        accent: p.brass,
-                        active: hasAccessibilityActive
-                    )
-                    .frame(width: 24, height: 24)
-                    if hasAccessibilityActive {
-                        Circle()
-                            .fill(p.statusOk)
-                            .frame(width: 7, height: 7)
-                            .offset(x: 2, y: -1)
-                    }
-                }
+            Group {
                 if expanded {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(SayrStrings.t("sidebar.settings", lang: state.appLanguage))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(p.ink)
-                            .lineLimit(1)
-                        Text(state.colorblindMode.isEnabled ? "Daltônico: \(state.colorblindMode.shortLabel)" : "Acessibilidade · Exportar")
-                            .font(.system(size: 8.5, design: .monospaced))
-                            .foregroundStyle(state.colorblindMode.isEnabled ? p.brass : p.muted)
+                    HStack(spacing: 9) {
+                        ZStack(alignment: .topTrailing) {
+                            SayrIcon(
+                                .settingsGear,
+                                size: 16,
+                                primary: hasAccessibilityActive ? p.brass : p.ink,
+                                accent: p.brass,
+                                active: hasAccessibilityActive
+                            )
+                            .frame(width: 24, height: 24)
+                            if hasAccessibilityActive {
+                                Circle()
+                                    .fill(p.statusOk)
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: 2, y: -1)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(SayrStrings.t("sidebar.settings", lang: state.appLanguage))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text(state.colorblindMode.isEnabled ? "Daltônico: \(state.colorblindMode.shortLabel)" : "Acessibilidade · Exportar")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(state.colorblindMode.isEnabled ? p.brass : p.muted)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(p.muted)
+                    }
+                } else {
+                    VStack(spacing: 3) {
+                        ZStack(alignment: .topTrailing) {
+                            SayrIcon(
+                                .settingsGear,
+                                size: 16.5,
+                                primary: hasAccessibilityActive ? p.brass : p.ink,
+                                accent: p.brass,
+                                active: hasAccessibilityActive
+                            )
+                            .frame(width: 22, height: 22)
+                            if hasAccessibilityActive {
+                                Circle()
+                                    .fill(p.statusOk)
+                                    .frame(width: 6.5, height: 6.5)
+                                    .offset(x: 2, y: -1)
+                            }
+                        }
+                        Text("Ajustes")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(hasAccessibilityActive ? p.brass : p.muted)
                             .lineLimit(1)
                     }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(p.muted)
                 }
             }
-            .padding(.horizontal, expanded ? 10 : 6)
-            .padding(.vertical, 8)
+            .padding(.horizontal, expanded ? 10 : 4)
+            .padding(.vertical, expanded ? 8 : 7)
             .frame(maxWidth: .infinity, alignment: expanded ? .leading : .center)
             .background(
                 RoundedRectangle(cornerRadius: min(12, arch.cardRadius), style: .continuous)
@@ -722,7 +856,7 @@ struct SanctuaryShellView: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .help("Ajustes Globais, Modo Daltônico, Idioma, Exportações e Paleta de Comandos")
+        .help("Ferramentas da Suíte, Ajustes Globais, Modo Daltônico, Idioma e Exportações")
     }
 
     // MARK: - Invisible Smoke & Mirrors Header (1:1 Web `header.studio-header`, atelier-organic.css §2 & §12)
@@ -894,23 +1028,6 @@ struct SanctuaryShellView: View {
                 .buttonStyle(.plain)
                 .help(state.micListening ? "Desativar microfone (análise YIN)" : "Ativar microfone (análise YIN)")
 
-                // Circular Smoked-Glass Right Inspector Toggle (⌘I)
-                if !state.inSanctuary {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            state.rightInspectorOpen.toggle()
-                        }
-                    } label: {
-                        Image(systemName: "sidebar.right")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(state.rightInspectorOpen ? p.brass : p.ink)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(state.rightInspectorOpen ? p.brass.opacity(0.18) : glassFill))
-                            .overlay(Circle().stroke(state.rightInspectorOpen ? p.brass.opacity(0.55) : hairline, lineWidth: 0.9))
-                    }
-                    .buttonStyle(.plain)
-                    .help(state.rightInspectorOpen ? "Recolher Inspetor Lateral (⌘I)" : "Abrir Inspetor Lateral: Teoria, Voz & Repertório (⌘I)")
-                }
 
                 // Circular Smoked-Glass Zen Mode Button
                 Button {
@@ -1067,161 +1184,206 @@ struct SanctuaryShellView: View {
         }
     }
 
-    // MARK: - Unified Studio Transport Console Footer (Atelier Nativo v36.0)
+    // MARK: - Luthier Console 50pt Studio Hardware Strip (v37.0)
 
-    private func telemetryFooter(palette p: SayrPalette, isNarrow: Bool) -> some View {
-        let hairline = p.ink.opacity(p.isLight ? 0.09 : 0.10)
+    private func telemetryFooter(palette p: SayrPalette, isCompact: Bool, isNarrow: Bool) -> some View {
+        let hairline = p.ink.opacity(p.isLight ? 0.12 : 0.14)
+        let liveSample = state.micListening ? state.pitchHistory.last : nil
+        let liveCents = liveSample?.centsDeviation ?? 0.0
+        let liveAccent: Color = abs(liveCents) <= 15.0 ? p.statusOk : (abs(liveCents) <= 30.0 ? p.brass : p.micro)
 
-        return HStack(spacing: 8) {
-            // Transport Play/Stop Iqa'
-            Button {
-                state.toggleTransport()
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: state.transportRunning ? "stop.fill" : "play.fill")
-                        .font(.system(size: 8.5, weight: .bold))
-                    Text(state.currentIqa.name)
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(state.transportRunning ? p.ground : p.ink)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3.5)
-                .background(Capsule().fill(state.transportRunning ? p.brass : p.control.opacity(0.8)))
-                .overlay(Capsule().stroke(state.transportRunning ? p.brass : hairline, lineWidth: 0.8))
-            }
-            .buttonStyle(.plain)
-            .help(state.transportRunning ? "Parar Ritmo (Espaço)" : "Tocar Ritmo Iqa' (Espaço)")
-
-            // Compact BPM − / + Stepper
-            HStack(spacing: 3) {
+        return HStack(spacing: isNarrow ? 6 : 12) {
+            // LEFT: Hardware Transport (Iqa' + BPM + Drone 3:2)
+            HStack(spacing: isNarrow ? 5 : 8) {
                 Button {
-                    state.bpm = max(40, state.bpm - 2)
-                    state.rescheduleTransportIfRunning()
+                    state.toggleTransport()
                 } label: {
-                    Text("−")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                        .frame(width: 16, height: 18)
+                    HStack(spacing: 6) {
+                        Image(systemName: state.transportRunning ? "stop.fill" : "play.fill")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Text(state.currentIqa.name)
+                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(state.transportRunning ? p.ground : p.ink)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6.5)
+                    .background(Capsule().fill(state.transportRunning ? p.brass : p.control.opacity(0.90)))
+                    .overlay(Capsule().stroke(state.transportRunning ? p.brass : p.brass.opacity(0.32), lineWidth: 1.0))
                 }
                 .buttonStyle(.plain)
-                Text("\(state.bpm) BPM")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(p.ink)
-                Button {
-                    state.bpm = min(220, state.bpm + 2)
-                    state.rescheduleTransportIfRunning()
-                } label: {
-                    Text("+")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                        .frame(width: 16, height: 18)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(p.control.opacity(0.65)))
-            .overlay(Capsule().stroke(hairline, lineWidth: 0.8))
+                .help(state.transportRunning ? "Parar Ritmo (Espaço)" : "Tocar Ritmo Iqa' (Espaço)")
 
-            // Drone 3:2 Toggle
-            Button {
-                state.toggleDrone()
-            } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 8.5, weight: .bold))
-                    Text(state.droneEnabled ? "DRONE ON" : "DRONE 3:2")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    Button {
+                        state.bpm = max(40, state.bpm - 2)
+                        state.rescheduleTransportIfRunning()
+                    } label: {
+                        Text("−")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 22, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Text("\(state.bpm) BPM")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                        .fixedSize()
+                    Button {
+                        state.bpm = min(220, state.bpm + 2)
+                        state.rescheduleTransportIfRunning()
+                    } label: {
+                        Text("+")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                            .frame(width: 22, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .foregroundStyle(state.droneEnabled ? p.statusOk : p.muted)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 3.5)
-                .background(Capsule().fill(state.droneEnabled ? p.statusOk.opacity(0.14) : Color.clear))
-                .overlay(Capsule().stroke(state.droneEnabled ? p.statusOk.opacity(0.45) : hairline, lineWidth: 0.8))
-            }
-            .buttonStyle(.plain)
-            .help("Alternar Drone Acústico 3:2 na Tônica")
+                .background(Capsule().fill(p.control.opacity(0.80)))
+                .overlay(Capsule().stroke(hairline, lineWidth: 0.9))
 
-            if !isNarrow {
                 Button {
-                    state.qwertyPlayEnabled.toggle()
-                    state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY musical ativo (A-L · 1-4)" : "Teclado QWERTY musical pausado")
+                    state.toggleDrone()
                 } label: {
-                    Text(state.qwertyPlayEnabled ? "QWERTY · ON" : "QWERTY · OFF")
-                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(state.qwertyPlayEnabled ? p.statusOk : p.muted)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3.5)
-                        .background(Capsule().fill(state.qwertyPlayEnabled ? p.statusOk.opacity(0.12) : Color.clear))
-                        .overlay(Capsule().stroke(state.qwertyPlayEnabled ? p.statusOk.opacity(0.42) : hairline, lineWidth: 0.8))
+                    HStack(spacing: 5) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Text(state.droneEnabled ? "DRONE ON" : "DRONE 3:2")
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .fixedSize()
+                    }
+                    .foregroundStyle(state.droneEnabled ? p.statusOk : p.muted)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6.5)
+                    .background(Capsule().fill(state.droneEnabled ? p.statusOk.opacity(0.16) : p.control.opacity(0.55)))
+                    .overlay(Capsule().stroke(state.droneEnabled ? p.statusOk.opacity(0.50) : hairline, lineWidth: 0.9))
                 }
                 .buttonStyle(.plain)
-                .help("Teclas A-L tocam graus 24-TET do Maqam; Z/X muda oitava; 1-4 disparam Dum/Tak/Ka/Riqq")
+                .help("Alternar Drone Acústico 3:2 na Tônica")
             }
 
             Spacer(minLength: 4)
 
-            Text("Nota: \(state.lastPlayedLabel)\(state.lastPlayedHz > 0 ? String(format: " · %.1f Hz", state.lastPlayedHz) : "")")
-                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(p.muted)
-                .lineLimit(1)
-
-            if !state.inSanctuary {
+            // CENTER: Sunken Acoustic Display (Note + Hz + Live YIN Cents + Quick Mic)
+            HStack(spacing: 8) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        state.rightInspectorOpen.toggle()
-                    }
+                    state.toggleMic()
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "sidebar.right")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text(SayrStrings.t("inspector.title", lang: state.appLanguage))
-                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    }
-                    .foregroundStyle(state.rightInspectorOpen ? p.brass : p.muted)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(state.rightInspectorOpen ? p.brass.opacity(0.14) : Color.clear))
-                    .overlay(Capsule().stroke(state.rightInspectorOpen ? p.brass.opacity(0.45) : hairline, lineWidth: 0.8))
+                    Image(systemName: state.micListening ? "mic.fill" : "mic")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(state.micListening ? p.statusDanger : p.muted)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(state.micListening ? p.statusDanger.opacity(0.18) : p.ink.opacity(0.06)))
                 }
                 .buttonStyle(.plain)
-                .help("Alternar Inspetor Lateral (⌘I)")
-            }
+                .help(state.micListening ? "Desativar microfone (YIN)" : "Ativar microfone (YIN)")
 
-            if state.colorblindMode.isEnabled {
+                if let live = liveSample {
+                    Text(live.noteLabel)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(liveAccent)
+                    Text(String(format: "%.1f Hz", live.frequencyHz))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                    Text(String(format: "%+.0f¢", live.centsDeviation))
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(liveAccent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(liveAccent.opacity(0.16)))
+                } else {
+                    Text(state.lastPlayedLabel)
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.brass)
+                        .lineLimit(1)
+                    if state.lastPlayedHz > 0 {
+                        Text(String(format: "%.1f Hz", state.lastPlayedHz))
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(p.ground.opacity(p.isLight ? 0.65 : 0.72))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(state.micListening ? liveAccent.opacity(0.45) : hairline, lineWidth: 0.9)
+            )
+
+            Spacer(minLength: 4)
+
+            // RIGHT: QWERTY + Colorblind + VU Meter + Version/Latency
+            HStack(spacing: isNarrow ? 6 : 9) {
+                if !isCompact {
+                    Button {
+                        state.qwertyPlayEnabled.toggle()
+                        state.whisper(state.qwertyPlayEnabled ? "Teclado QWERTY musical ativo (A-L · 1-4)" : "Teclado QWERTY musical pausado")
+                    } label: {
+                        Text(state.qwertyPlayEnabled ? "QWERTY · ON" : "QWERTY · OFF")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(state.qwertyPlayEnabled ? p.statusOk : p.muted)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5.5)
+                            .background(Capsule().fill(state.qwertyPlayEnabled ? p.statusOk.opacity(0.14) : Color.clear))
+                            .overlay(Capsule().stroke(state.qwertyPlayEnabled ? p.statusOk.opacity(0.45) : hairline, lineWidth: 0.9))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Teclas A-L tocam graus 24-TET do Maqam; Z/X muda oitava; 1-4 disparam Dum/Tak/Ka/Riqq")
+                }
+
+                if state.colorblindMode.isEnabled {
+                    Button {
+                        state.toggleColorblindMode()
+                    } label: {
+                        Text("DALTÔNICO · \(state.colorblindMode.shortLabel.uppercased())")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.ground)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4.5)
+                            .background(Capsule().fill(p.brass))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Modo Daltônico global ativo — clique para desativar ou ajuste no menu Ajustes")
+                }
+
                 Button {
-                    state.toggleColorblindMode()
+                    state.mixerSheetOpen = true
                 } label: {
-                    Text("DALTÔNICO · \(state.colorblindMode.shortLabel.uppercased())")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.ground)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(Capsule().fill(p.brass))
+                    SayrTelemetryMeterPill(telemetry: state.telemetry, palette: p)
                 }
                 .buttonStyle(.plain)
-                .help("Modo Daltônico global ativo — clique para desativar ou ajuste no menu Ajustes da barra lateral")
-            }
+                .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
+                .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
 
-            Button {
-                state.mixerSheetOpen = true
-            } label: {
-                SayrTelemetryMeterPill(telemetry: state.telemetry, palette: p)
+                if !isNarrow {
+                    Text(String(format: "v%@ · %.1fms", state.appVersionString, state.audioHardware.latencyMs))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.brass.opacity(0.90))
+                        .fixedSize()
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Abrir Mixer Master e Medidor de Nível")
-            .help("Clique para abrir Mini-Mixer Master, EQ 3 Bandas e IR Externo (⌘⇧X)")
-
-            Text(String(format: "v%@ · %.1fms", state.appVersionString, state.audioHardware.latencyMs))
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .foregroundStyle(p.brass.opacity(0.85))
         }
+        .frame(minHeight: 50)
         .padding(.horizontal, 16)
-        .padding(.vertical, 5)
-        .background(p.ground.opacity(p.isLight ? 0.36 : 0.32))
+        .padding(.vertical, 8)
+        .background {
+            ZStack {
+                SayrNativeGlassBackdrop(material: .headerView, blendingMode: .withinWindow)
+                p.ground.opacity(p.isLight ? 0.42 : 0.48)
+            }
+        }
         .overlay(alignment: .top) {
-            Rectangle().fill(hairline).frame(height: 0.8)
+            Rectangle().fill(p.brass.opacity(0.22)).frame(height: 1.0)
         }
     }
 }

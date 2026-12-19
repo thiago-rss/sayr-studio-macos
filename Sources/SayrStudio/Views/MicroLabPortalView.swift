@@ -86,10 +86,10 @@ struct MicroLabPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "hexagon", kicker: SayrStrings.t("capsule.microlab.system", lang: state.appLanguage), value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name),
-                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: "\(entity.shortName) · \(state.currentRoot.label)"),
-                    SayrCommandSegment(id: 2, icon: "pianokeys", kicker: SayrStrings.t("capsule.microlab.keyboard", lang: state.appLanguage), value: "\(ui.keyboardLayout.rawValue) · \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)) · \(state.qwertyPlayEnabled ? state.microLabQwertyProfile.shortLabel : "QWERTY Off")"),
-                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name)
+                    SayrCommandSegment(id: 0, icon: "hexagon", kicker: SayrStrings.t("capsule.microlab.system", lang: state.appLanguage), value: state.useCustomCentsMode ? "\(state.customEdoDivisions)-EDO" : state.temperament.name, popoverWidth: 560, popoverMaxHeight: 480),
+                    SayrCommandSegment(id: 1, icon: "music.note.list", kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))", value: "\(entity.shortName) · \(state.currentRoot.label)", popoverWidth: 740, popoverMaxHeight: 560),
+                    SayrCommandSegment(id: 2, icon: "pianokeys", kicker: SayrStrings.t("capsule.microlab.keyboard", lang: state.appLanguage), value: "\(ui.keyboardLayout.rawValue) · \(MicrotonalTheory.noteLabel(forQuarterTone: state.microOctaveBaseQ)) · \(state.qwertyPlayEnabled ? state.microLabQwertyProfile.shortLabel : "QWERTY Off")", popoverWidth: 560, popoverMaxHeight: 480),
+                    SayrCommandSegment(id: 3, icon: "slider.horizontal.3", kicker: SayrStrings.t("capsule.timbre_fx", lang: state.appLanguage), value: state.droneEnabled ? "\(state.acousticTimbre.name) · Drone" : state.acousticTimbre.name, popoverWidth: 500, popoverMaxHeight: 480)
                 ],
                 controller: capsule
             ) { idx in
@@ -110,28 +110,33 @@ struct MicroLabPortalView: View {
                 VStack(spacing: 10) {
                     if !ui.focusKeyboard {
                         VStack(spacing: 8) {
-                            // Floating Lab Switcher Pill
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 2) {
-                                    labTabPill("Polar 360°", icon: "circle.dashed", active: ui.visualLabTab == 0, palette: p) { ui.visualLabTab = 0 }
-                                    labTabPill("Série Harmônica 1–16", icon: "chart.bar.xaxis", active: ui.visualLabTab == 1, palette: p) { ui.visualLabTab = 1 }
-                                    labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
-                                    labTabPill("Curva Microtonal", icon: "slider.horizontal.below.rectangle", active: ui.visualLabTab == 3, palette: p) { ui.visualLabTab = 3 }
-                                    labTabPill("Tonnetz 2D", icon: "triangle", active: ui.visualLabTab == 6, palette: p) { ui.visualLabTab = 6 }
-                                    labTabPill("Rugosidade", icon: "waveform.path.ecg", active: ui.visualLabTab == 7, palette: p) { ui.visualLabTab = 7 }
-                                    labTabPill("Acordes 24-TET", icon: "pianokeys", active: ui.visualLabTab == 8, palette: p) { ui.visualLabTab = 8 }
-                                    labTabPill("Batimentos & .scl", icon: "tuningfork", active: ui.visualLabTab == 9, palette: p) { ui.visualLabTab = 9 }
-                                    labTabPill("Lições & Teoria", icon: "books.vertical", active: ui.visualLabTab == 4, palette: p) { ui.visualLabTab = 4 }
-                                    labTabPill("Pro Lab & FX", icon: "slider.horizontal.3", active: ui.visualLabTab == 5, palette: p) { ui.visualLabTab = 5 }
+                            // Floating Lab Switcher Pill (Centered when it fits, scrollable when narrow)
+                            let labSwitcher = HStack(spacing: 2) {
+                                labTabPill("Polar 360°", icon: "circle.dashed", active: ui.visualLabTab == 0, palette: p) { ui.visualLabTab = 0 }
+                                labTabPill("Série Harmônica 1–16", icon: "chart.bar.xaxis", active: ui.visualLabTab == 1, palette: p) { ui.visualLabTab = 1 }
+                                labTabPill("Comparador A/B", icon: "arrow.left.arrow.right", active: ui.visualLabTab == 2, palette: p) { ui.visualLabTab = 2 }
+                                labTabPill("Curva Microtonal", icon: "slider.horizontal.below.rectangle", active: ui.visualLabTab == 3, palette: p) { ui.visualLabTab = 3 }
+                                labTabPill("Tonnetz 2D", icon: "triangle", active: ui.visualLabTab == 6, palette: p) { ui.visualLabTab = 6 }
+                                labTabPill("Rugosidade", icon: "waveform.path.ecg", active: ui.visualLabTab == 7, palette: p) { ui.visualLabTab = 7 }
+                                labTabPill("Acordes 24-TET", icon: "pianokeys", active: ui.visualLabTab == 8, palette: p) { ui.visualLabTab = 8 }
+                                labTabPill("Batimentos & .scl", icon: "tuningfork", active: ui.visualLabTab == 9, palette: p) { ui.visualLabTab = 9 }
+                                labTabPill("Lições & Teoria", icon: "books.vertical", active: ui.visualLabTab == 4, palette: p) { ui.visualLabTab = 4 }
+                                labTabPill("Pro Lab & FX", icon: "slider.horizontal.3", active: ui.visualLabTab == 5, palette: p) { ui.visualLabTab = 5 }
+                            }
+                            .padding(2)
+                            .sayrSmokeGlass(
+                                palette: p,
+                                cornerRadius: 999,
+                                material: .hudWindow,
+                                tintOpacity: p.isLight ? 0.54 : 0.42,
+                                shadowRadius: 8
+                            )
+                            ViewThatFits(in: .horizontal) {
+                                labSwitcher
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    labSwitcher
                                 }
-                                .padding(2)
-                                .sayrSmokeGlass(
-                                    palette: p,
-                                    cornerRadius: 999,
-                                    material: .hudWindow,
-                                    tintOpacity: p.isLight ? 0.54 : 0.42,
-                                    shadowRadius: 8
-                                )
                             }
 
                             // Active Visual Lab Canvas (Open-Air, Zero Box)
@@ -179,9 +184,8 @@ struct MicroLabPortalView: View {
                         qwertyCustomEditorStrip(palette: p, arch: arch)
                     }
 
-                    // Floating Stage Clarity + Legend Pill
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
+                    // Floating Stage Clarity + Legend Pill (Centered when it fits, scrollable when narrow)
+                    let midStageBar = HStack(spacing: 10) {
                         HStack(spacing: 4) {
                             Button("−8ª") { state.microOctaveBaseQ = max(72, state.microOctaveBaseQ - 24) }
                                 .buttonStyle(.plain)
@@ -220,7 +224,7 @@ struct MicroLabPortalView: View {
                         }
                         .help("Pedal Sustain DSP (atalho: Barra de Espaço no MicroLab)")
 
-                        Spacer()
+                        Divider().frame(height: 15).overlay(p.line)
 
                         legendDot("Tônica", color: p.luthier.rootGem, palette: p)
                         legendDot("Escala", color: p.accentBlue, palette: p)
@@ -237,15 +241,21 @@ struct MicroLabPortalView: View {
                             }
                         }
                     }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5.5)
-                        .sayrSmokeGlass(
-                            palette: p,
-                            cornerRadius: 999,
-                            material: .hudWindow,
-                            tintOpacity: p.isLight ? 0.56 : 0.44,
-                            shadowRadius: 10
-                        )
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5.5)
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.56 : 0.44,
+                        shadowRadius: 10
+                    )
+                    ViewThatFits(in: .horizontal) {
+                        midStageBar
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            midStageBar
+                        }
                     }
 
                     // Borderless Sculptural Keyboards: 12-TET, 24-TET, 32-TET, 53-TET Holdrian, Isomorphic & Dynamic N-EDO/Scala

@@ -104,10 +104,10 @@ struct IqaPortalView: View {
                 palette: p,
                 architecture: arch,
                 segments: [
-                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: SayrStrings.t("capsule.iqa.rhythm", lang: state.appLanguage), value: "\(iqa.name) · \(iqa.meterLabel)"),
-                    SayrCommandSegment(id: 1, icon: "metronome", kicker: SayrStrings.t("capsule.iqa.tempo", lang: state.appLanguage), value: "\(state.bpm) BPM · \(state.iqaRegionalFeel.shortLabel) · \(polyShortLabel)"),
-                    SayrCommandSegment(id: 2, icon: "dial.medium", kicker: SayrStrings.t("capsule.iqa.kits", lang: state.appLanguage), value: state.percussionKit.shortLabel + (state.drumLabCoupled ? " + DrumLab" : "")),
-                    SayrCommandSegment(id: 3, icon: "waveform", kicker: SayrStrings.t("capsule.iqa.drone", lang: state.appLanguage), value: "\(state.currentRoot.label) · \(state.droneEnabled ? "ON" : "OFF")")
+                    SayrCommandSegment(id: 0, icon: "circle.dashed.inset.filled", kicker: SayrStrings.t("capsule.iqa.rhythm", lang: state.appLanguage), value: "\(iqa.name) · \(iqa.meterLabel)", popoverWidth: 720, popoverMaxHeight: 540),
+                    SayrCommandSegment(id: 1, icon: "metronome", kicker: SayrStrings.t("capsule.iqa.tempo", lang: state.appLanguage), value: "\(state.bpm) BPM · \(state.iqaRegionalFeel.shortLabel) · \(polyShortLabel)", popoverWidth: 480, popoverMaxHeight: 480),
+                    SayrCommandSegment(id: 2, icon: "dial.medium", kicker: SayrStrings.t("capsule.iqa.kits", lang: state.appLanguage), value: state.percussionKit.shortLabel + (state.drumLabCoupled ? " + DrumLab" : ""), popoverWidth: 440, popoverMaxHeight: 500),
+                    SayrCommandSegment(id: 3, icon: "waveform", kicker: SayrStrings.t("capsule.iqa.drone", lang: state.appLanguage), value: "\(state.currentRoot.label) · \(state.droneEnabled ? "ON" : "OFF")", popoverWidth: 400, popoverMaxHeight: 300)
                 ],
                 controller: capsule
             ) { idx in
@@ -135,7 +135,7 @@ struct IqaPortalView: View {
                     }
                     .opacity(0.84)
 
-                    HStack(spacing: 8) {
+                    let iqaModeBar = HStack(spacing: 8) {
                         Button {
                             state.toggleTransport()
                         } label: {
@@ -175,6 +175,16 @@ struct IqaPortalView: View {
                     .popover(isPresented: $ui.deepTimbrePopoverOpen, arrowEdge: .top) {
                         deepTimbreLibraryPopover(palette: p)
                     }
+
+                    ViewThatFits(in: .horizontal) {
+                        iqaModeBar
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            iqaModeBar
+                                .padding(.horizontal, 14)
+                        }
+                    }
+                    .padding(.horizontal, 14)
 
                     Text("\(iqa.name) · \(iqa.meterLabel) · \(iqa.region) — \(iqa.notePt)")
                         .font(.system(size: 11.5))
@@ -987,7 +997,6 @@ struct IqaPortalView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .frame(width: 400)
         default:
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Drone Mestre 3:2 (\(state.currentRoot.label))", isOn: Binding(get: { state.droneEnabled }, set: { _ in state.toggleDrone() }))

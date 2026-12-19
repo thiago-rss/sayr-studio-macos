@@ -1115,9 +1115,9 @@ grep -q "smoothCatmullRomPath" "$MACOS_DIR/Sources/SayrStudio/Views/MelographLen
 grep -q "sendMelographTranscriptionToMotifAndLooper" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+Melograph.swift"
 grep -q "SayrStrings.t(" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 grep -q "SayrStrings.t(" "$MACOS_DIR/Sources/SayrStudio/Views/StudioWorkbenchView.swift"
-grep -q "SayrRightInspectorView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
+grep -q "dockShortLabel" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
+grep -q "popoverMaxHeight" "$MACOS_DIR/Sources/SayrStudio/Views/SayrCommandCapsuleBar.swift"
 grep -q "SayrVocalCompanionView" "$MACOS_DIR/Sources/SayrStudio/Views/MelographPortalView.swift"
-grep -q "SayrVocalCompanionView" "$MACOS_DIR/Sources/SayrStudio/Views/SayrRightInspectorView.swift"
 grep -q "VocalRegister" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryOverlaysView.swift"
 
 echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança/Ecossistema) passou 100%!"
