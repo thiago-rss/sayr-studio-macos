@@ -679,7 +679,14 @@ public final class StudioTelemetry: ObservableObject {
     @Published public var lufsMomentary: Float = -60
 }
 
-/// Snapshot reversível para Undo/Redo nos estúdios melódicos (Oud, FretLab, MicroLab, Melograph).
+/// Marcador de ataque/transiente (onset) detectado em tempo real no ring buffer lock-free.
+public struct MelographOnsetMarker: Identifiable, Sendable {
+    public let id = UUID()
+    public let timestamp: TimeInterval
+    public let strength: Float
+}
+
+/// Snapshot reversível para Undo/Redo nos estúdios melódicos e rítmicos (Oud, FretLab, BassLab, MicroLab, Melograph, Iqa').
 public struct MelodicEditSnapshot: Equatable {
     public let maqamId: String
     public let rootQ: Int
@@ -687,6 +694,8 @@ public struct MelodicEditSnapshot: Equatable {
     public let oudTuningId: String
     public let fretTuningId: String
     public let customCentsTable: [Double]
+    public let iqaId: String
+    public let bpm: Int
 }
 
 @MainActor
@@ -698,6 +707,9 @@ public final class StudioState: ObservableObject {
     @Published public var smartCompanionEnabled: Bool = false
     @Published public var smartCompanionSuggestedMaqam: String? = nil
     @Published public var cloudSyncStatus: String = ""
+    @Published public var melographOnsets: [MelographOnsetMarker] = []
+    @Published public var taqsimSnapshot: TaqsimSessionSnapshot? = nil
+    public var taqsimSession: TaqsimArcSession? = nil
     public let referenceAudio = SayrReferenceAudioEngine()
     internal var lastCompanionAutoSwitchAt: TimeInterval = 0
     var melodicUndoStack: [MelodicEditSnapshot] = []
@@ -1106,6 +1118,15 @@ public final class StudioState: ObservableObject {
         audio.onMicPitch = { [weak self] sample in
             MainActor.assumeIsolated {
                 self?.appendPitchSample(sample)
+            }
+        }
+        audio.onMicOnset = { [weak self] timestamp, strength in
+            MainActor.assumeIsolated {
+                guard let self, !self.melographFrozen else { return }
+                self.melographOnsets.append(MelographOnsetMarker(timestamp: timestamp, strength: strength))
+                if self.melographOnsets.count > 120 {
+                    self.melographOnsets.removeFirst(self.melographOnsets.count - 120)
+                }
             }
         }
         audio.onMicLatencyUpdated = { [weak self] latencyMs in

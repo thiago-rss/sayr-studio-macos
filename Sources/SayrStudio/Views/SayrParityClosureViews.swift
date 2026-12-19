@@ -296,7 +296,8 @@ struct SayrModalDiffAndTensionView: View {
 // MARK: - 2. Taqsim Arc Coach, Hands-Free MIDI Pedal & Printable Plate/Workbook Exporter
 
 private final class TaqsimAndPedalUIState: ObservableObject {
-    @Published var activePhase: Int = 0 // 0: Istihlal, 1: Jins Inferior, 2: Saltanah/Ghammaz, 3: Qafla
+    @Published var activePhase: Int = 0 // 0: Istihlal, 1: Intiqal, 2: Dhirwa, 3: Qafla
+    @Published var durationPreset: TaqsimDurationPreset = .twoMin
     @Published var pedalCC: Int = 64
     @Published var pedalAction: String = "nextPos" // "nextPos", "toggleDrone", "toggleIqa"
     @Published var lastExportMessage: String = ""
@@ -308,46 +309,103 @@ struct SayrTaqsimAndPedalView: View {
 
     private let phases: [(title: String, role: String, hint: String)] = [
         ("I · Istihlal", "Abertura na Tônica", "Estabeleça o centro gravitacional e o primeiro Jins com frases lentas e pausas respiradas."),
-        ("II · Desenvolvimento", "Exploração do Jins", "Desenvolva motivos curtos, variações de risha e aproximações microtonais até o 3º/4º grau."),
-        ("III · Saltanah", "Clímax no Ghammaz", "Suba ao Ghammaz (dominante), apresente o Jins superior ou uma modulação breve (Intiqal)."),
-        ("IV · Qafla", "Cadência de Retorno", "Desça resolutamente ao grau 2 e repouse na Tônica com ornamento final de encerramento.")
+        ("II · Intiqal", "Ghammaz & Modulação", "Desenvolva motivos curtos e explore uma modulação (Intiqal) para um Maqam vizinho."),
+        ("III · Dhirwa", "Clímax no Jawab", "Alcance o clímax expressivo no Jawab (oitava aguda) com máxima tensão melódica."),
+        ("IV · Qafla", "Cadência de Retorno", "Desça resolutamente ao Jins de origem e repouse na Tônica com estabilidade.")
     ]
 
     var body: some View {
         let p = state.palette
         let entity = state.activeEntity
         let steps = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10, 14, 18, 21] : entity.orderedIntervalsQ
+        let snap = state.taqsimSnapshot
+        let blueprint = state.taqsimSession?.blueprint ?? TaqsimArcBlueprint.build(for: entity, maqamId: state.maqamId, rootQ: state.rootQ, catalog: state.allMaqamat)
+        let currentActIdx = snap?.activeAct.index ?? ui.activePhase
 
         HStack(alignment: .top, spacing: 12) {
-            // LEFT: Taqsim Arc Coach
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
+            // LEFT: Interactive 4-Act Taqsim Arc Coach
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
                     SayrIcon(.maqamCrescent, size: 13, palette: p, active: true)
-                    Text("TAQSIM ARC COACH · ARCO DE IMPROVISAÇÃO")
+                    Text("TAQSIM ARC COACH · 4 ATOS")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.brass)
                     Spacer()
-                    Button("Ouvir Fase") {
-                        auditionPhase(ui.activePhase, steps: steps, ghammazQ: entity.ghammazQ)
+                    Picker("Duração", selection: $ui.durationPreset) {
+                        ForEach(TaqsimDurationPreset.allCases) { preset in
+                            Text(preset.label).tag(preset)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 145)
+
+                    if snap?.status == .running {
+                        Button("Avançar Ato") {
+                            state.advanceTaqsimAct()
+                            if let nextIdx = state.taqsimSnapshot?.activeAct.index { ui.activePhase = nextIdx }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(p.ground)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.brass))
+
+                        Button("Finalizar") {
+                            state.finishTaqsimSession()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(p.ink)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.control))
+                    } else {
+                        Button(snap?.status == .finished ? "Novo Arco" : "Iniciar Arco") {
+                            state.startTaqsimSession(duration: ui.durationPreset)
+                            ui.activePhase = 0
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(p.ground)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(p.brass))
+                    }
+
+                    Button("Ouvir") {
+                        auditionPhase(currentActIdx, steps: steps, ghammazQ: entity.ghammazQ)
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(p.ground)
-                    .padding(.horizontal, 9)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(p.ink)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Capsule().fill(p.brass))
+                    .background(Capsule().fill(p.control))
                 }
 
                 HStack(spacing: 5) {
-                    ForEach(0..<phases.count, id: \.self) { idx in
-                        let active = ui.activePhase == idx
+                    ForEach(TaqsimActID.allCases) { act in
+                        let idx = act.index
+                        let active = currentActIdx == idx
+                        let pct = snap?.actProgressPct[idx] ?? 0
                         Button {
                             ui.activePhase = idx
+                            state.selectTaqsimAct(act)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(phases[idx].title)
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(active ? p.ground : p.ink)
+                                HStack {
+                                    Text(act.shortTitle)
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(active ? p.ground : p.ink)
+                                    Spacer()
+                                    if snap != nil {
+                                        Text("\(pct)%")
+                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(active ? p.ground.opacity(0.9) : p.brass)
+                                    }
+                                }
                                 Text(phases[idx].role)
                                     .font(.system(size: 8.5))
                                     .foregroundStyle(active ? p.ground.opacity(0.85) : p.muted)
@@ -362,10 +420,38 @@ struct SayrTaqsimAndPedalView: View {
                     }
                 }
 
-                Text(phases[ui.activePhase].hint)
-                    .font(.system(size: 11))
-                    .foregroundStyle(p.ink.opacity(0.9))
-                    .fixedSize(horizontal: false, vertical: true)
+                if let snap, snap.status == .finished {
+                    HStack(spacing: 8) {
+                        Text("Precisão \(snap.accuracyPct)% · ±\(String(format: "%.1f", snap.meanAbsCents))¢ · \(snap.totalSamples) notas")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.statusOk)
+                        Text(snap.focusTip)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(p.ink.opacity(0.92))
+                            .lineLimit(2)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        Text(TaqsimActID.allCases[currentActIdx].goal)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(p.ink.opacity(0.9))
+                            .lineLimit(2)
+                        Spacer(minLength: 4)
+                        if !blueprint.suggestedModulations.isEmpty {
+                            ForEach(blueprint.suggestedModulations.prefix(2)) { mod in
+                                Button("→ \(mod.name)") {
+                                    state.applyTaqsimModulation(maqamId: mod.id, name: mod.name)
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(p.micro)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(p.micro.opacity(0.14)))
+                            }
+                        }
+                    }
+                }
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10).fill(p.panel))

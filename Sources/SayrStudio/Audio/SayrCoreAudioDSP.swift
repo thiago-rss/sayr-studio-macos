@@ -26,6 +26,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
     case harmonium
     case acousticBass
     case modalVoice
+    case electricBass
+    case fretlessBass
+    case uprightArco
 
     public var id: String { rawValue }
 
@@ -51,8 +54,11 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .clavichord: return "Clavicórdio (Tangente)"
         case .celesta: return "Celesta / Cristal"
         case .harmonium: return "Harmônio (Palheta)"
-        case .acousticBass: return "Baixo Acústico"
+        case .acousticBass: return "Baixo Acústico (Pizzicato)"
         case .modalVoice: return "Voz Modal (Formantes)"
+        case .electricBass: return "Baixo Elétrico (J/P)"
+        case .fretlessBass: return "Baixo Fretless 24-TET"
+        case .uprightArco: return "Contrabaixo Acústico (Arco)"
         }
     }
 
@@ -78,8 +84,11 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .clavichord: return "Clavicórdio"
         case .celesta: return "Celesta"
         case .harmonium: return "Harmônio"
-        case .acousticBass: return "Baixo"
+        case .acousticBass: return "Contrabaixo"
         case .modalVoice: return "Voz Modal"
+        case .electricBass: return "Baixo Elét."
+        case .fretlessBass: return "Fretless"
+        case .uprightArco: return "Arco Grave"
         }
     }
 
@@ -107,6 +116,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .harmonium: return "wind.snow"
         case .acousticBass: return "guitars.fill"
         case .modalVoice: return "waveform.and.mic"
+        case .electricBass: return "guitars"
+        case .fretlessBass: return "waveform.path.ecg"
+        case .uprightArco: return "waveform.path"
         }
     }
 
@@ -115,6 +127,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
 
     /// Timbres característicos restritos ao Sayr FretLab (instrumentos trastejados)
     public static let fretLabTimbres: [AcousticTimbre] = [.guitar, .acousticBass, .baglama]
+
+    /// Timbres característicos dedicados ao Sayr BassLab
+    public static let bassLabTimbres: [AcousticTimbre] = [.electricBass, .fretlessBass, .acousticBass, .uprightArco]
 }
 
 public enum ExciterProfile: Int, CaseIterable, Identifiable, Codable {
@@ -829,6 +844,18 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 540, q: 4.4, sampleRate: sampleRate)
             mode2.configure(freq: 1180, q: 4.8, sampleRate: sampleRate)
             mode3.configure(freq: 2680, q: 4.0, sampleRate: sampleRate)
+        case .electricBass:
+            mode1.configure(freq: 68, q: 2.6, sampleRate: sampleRate)
+            mode2.configure(freq: 260, q: 2.8, sampleRate: sampleRate)
+            mode3.configure(freq: 1420, q: 2.2, sampleRate: sampleRate)
+        case .fretlessBass:
+            mode1.configure(freq: 72, q: 3.0, sampleRate: sampleRate)
+            mode2.configure(freq: 440, q: 3.4, sampleRate: sampleRate)
+            mode3.configure(freq: 1280, q: 2.4, sampleRate: sampleRate)
+        case .uprightArco:
+            mode1.configure(freq: 62, q: 3.6, sampleRate: sampleRate)
+            mode2.configure(freq: 165, q: 3.8, sampleRate: sampleRate)
+            mode3.configure(freq: 540, q: 2.8, sampleRate: sampleRate)
         }
     }
 

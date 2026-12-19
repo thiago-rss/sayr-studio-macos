@@ -573,7 +573,7 @@ struct StudyDossiersView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .frame(width: 1080, height: 730)
+            .frame(minWidth: 780, idealWidth: 1080, maxWidth: 1320, minHeight: 560, idealHeight: 730, maxHeight: 880)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
@@ -1085,7 +1085,13 @@ struct StudyDossiersView: View {
             ("qarar", "Qarar", "Tônica fundamental ou nota de repouso onde o Maqam resolve sua tensão melódica."),
             ("ghammaz", "Ghammaz", "Grau pivô (geralmente o 4º ou 5º) que conecta o Jins inferior ao Jins superior e serve de ponte de modulação."),
             ("sayr", "Sayr", "Trajetória melódica idiomática que define por quais regiões, ênfases e cadências o Maqam se desenvolve."),
+            ("intiqal", "Intiqal", "Modulação orgânica para um Maqam ou Jins vizinho através de um grau pivô (geralmente o Ghammaz)."),
+            ("istihlal", "Istihlal", "Abertura de um Taqsim: apresentação serena do Qarar e do Jins inferior."),
+            ("dhirwa", "Dhirwa", "Clímax expressivo no registro agudo (Jawab) antes da descida cadencial."),
+            ("qafla", "Qafla", "Fórmula cadencial de encerramento que dissolve a tensão e repousa no Qarar."),
+            ("jawab", "Jawab", "Oitava superior (+24 quartos de tom) onde o Maqam ganha brilho e projeção."),
             ("zahfa", "Zahfa", "Deslizamento ou inflexão microtonal expressiva ao atacar ou resolver graus neutros (3-, 7-)."),
+            ("comma", "Comma (53-TET)", "Micro-intervalo (~22,6 cents no sistema Holdrian/Otomano) usado para refinar terças neutras e segundas aumentadas."),
             ("iqa", "Iqa'", "Ciclo rítmico estruturado pela alternância de graves (Dum), agudos (Tak/Ka) e pausas (Es)."),
             ("taqsim", "Taqsim", "Improvisação solo em ritmo livre dedicada a revelar o caráter, o Sayr e as modulações de um Maqam.")
         ]

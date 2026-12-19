@@ -517,7 +517,7 @@ public struct StageVampSetlistSheetView: View {
                 }
             }
             .padding(20)
-            .frame(width: 720, height: 540)
+            .frame(minWidth: 560, idealWidth: 720, maxWidth: 920, minHeight: 440, idealHeight: 540, maxHeight: 700)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p.panel))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.brass.opacity(0.45), lineWidth: 1.2))
             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
@@ -794,7 +794,7 @@ public struct ClassroomVaultManualSheetView: View {
                 }
             }
             .padding(20)
-            .frame(width: 780, height: 580)
+            .frame(minWidth: 600, idealWidth: 780, maxWidth: 980, minHeight: 460, idealHeight: 580, maxHeight: 740)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p.panel))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.brass.opacity(0.45), lineWidth: 1.2))
             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
@@ -1172,7 +1172,7 @@ public struct ConnectivityBridgeSheetView: View {
                 }
             }
             .padding(20)
-            .frame(width: 760, height: 470)
+            .frame(minWidth: 580, idealWidth: 760, maxWidth: 960, minHeight: 400, idealHeight: 470, maxHeight: 640)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p.panel))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.brass.opacity(0.45), lineWidth: 1.2))
             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)

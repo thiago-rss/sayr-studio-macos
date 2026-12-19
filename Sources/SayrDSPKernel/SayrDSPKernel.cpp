@@ -96,7 +96,7 @@ struct KSStringVoice {
     }
 
     void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0, double prevFreqHz = 0.0, double glideMs = 0.0) {
-        const double clamped = std::clamp(fHz, 45.0, 3600.0);
+        const double clamped = std::clamp(fHz, 28.0, 3600.0);
         freqHz = clamped;
         sampleRate = sr;
         velocity = vel;
@@ -109,7 +109,7 @@ struct KSStringVoice {
         released = false;
         sustainLatched = false;
         releaseGain = 1.0;
-        if (glideMs > 1.0 && prevFreqHz > 40.0 && std::abs(prevFreqHz - clamped) > 0.5) {
+        if (glideMs > 1.0 && prevFreqHz > 25.0 && std::abs(prevFreqHz - clamped) > 0.5) {
             glideRatio = std::clamp(prevFreqHz / clamped, 0.5, 2.0);
             const double tauSamples = std::max(16.0, (glideMs * 0.001) * sr * 0.35);
             glideCoeff = 1.0 - std::exp(-1.0 / tauSamples);
@@ -127,12 +127,12 @@ struct KSStringVoice {
             maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_DUDUK ? 3.2 : 2.8));
             return;
         }
-        if (timbreId == SAYR_TIMBRE_BOWED || timbreId == SAYR_TIMBRE_KAMANCHEH) {
-            gain = (timbreId == SAYR_TIMBRE_KAMANCHEH) ? 0.45 : 0.44;
-            maxSamples = static_cast<int>(sr * 2.9);
+        if (timbreId == SAYR_TIMBRE_BOWED || timbreId == SAYR_TIMBRE_KAMANCHEH || timbreId == SAYR_TIMBRE_UPRIGHT_ARCO) {
+            gain = (timbreId == SAYR_TIMBRE_UPRIGHT_ARCO) ? 0.50 : ((timbreId == SAYR_TIMBRE_KAMANCHEH) ? 0.45 : 0.44);
+            maxSamples = static_cast<int>(sr * (timbreId == SAYR_TIMBRE_UPRIGHT_ARCO ? 3.4 : 2.9));
             return;
         }
-        if (timbreId == SAYR_TIMBRE_CONCERT_PIANO || timbreId == SAYR_TIMBRE_HARPSICHORD || timbreId == SAYR_TIMBRE_CLAVICHORD || timbreId == SAYR_TIMBRE_ACOUSTIC_BASS) {
+        if (timbreId == SAYR_TIMBRE_CONCERT_PIANO || timbreId == SAYR_TIMBRE_HARPSICHORD || timbreId == SAYR_TIMBRE_CLAVICHORD || timbreId == SAYR_TIMBRE_ACOUSTIC_BASS || timbreId == SAYR_TIMBRE_ELECTRIC_BASS || timbreId == SAYR_TIMBRE_FRETLESS_BASS) {
             if (timbreId == SAYR_TIMBRE_CONCERT_PIANO) {
                 gain = 0.50;
                 maxSamples = static_cast<int>(sr * 4.5);
@@ -142,6 +142,12 @@ struct KSStringVoice {
             } else if (timbreId == SAYR_TIMBRE_CLAVICHORD) {
                 gain = 0.46;
                 maxSamples = static_cast<int>(sr * 2.4);
+            } else if (timbreId == SAYR_TIMBRE_ELECTRIC_BASS) {
+                gain = 0.56;
+                maxSamples = static_cast<int>(sr * 3.8);
+            } else if (timbreId == SAYR_TIMBRE_FRETLESS_BASS) {
+                gain = 0.56;
+                maxSamples = static_cast<int>(sr * 4.0);
             } else {
                 gain = 0.58;
                 maxSamples = static_cast<int>(sr * 3.6);
@@ -351,36 +357,38 @@ struct KSStringVoice {
             return static_cast<float>(tone * env * velocity * gain * exprGain);
         }
 
-        if (timbreMode == SAYR_TIMBRE_BOWED || timbreMode == SAYR_TIMBRE_KAMANCHEH) {
+        if (timbreMode == SAYR_TIMBRE_BOWED || timbreMode == SAYR_TIMBRE_KAMANCHEH || timbreMode == SAYR_TIMBRE_UPRIGHT_ARCO) {
             const bool isKam = (timbreMode == SAYR_TIMBRE_KAMANCHEH);
+            const bool isUprightArco = (timbreMode == SAYR_TIMBRE_UPRIGHT_ARCO);
             const double t = static_cast<double>(ageSamples) * invSr;
-            const double attack = std::min(1.0, t / (isKam ? 0.075 : 0.13));
+            const double attack = std::min(1.0, t / (isUprightArco ? 0.16 : (isKam ? 0.075 : 0.13)));
             const double pressureSustain = std::clamp(exprPressure, 0.0, 1.0);
             const double slideBloom = std::clamp(exprSlide, 0.0, 1.0);
-            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.10, ((isKam ? 1.55 : 1.35) - pressureSustain * 0.65) * susDecayMult));
+            const double baseDecay = isUprightArco ? 1.05 : (isKam ? 1.55 : 1.35);
+            const double decay = std::exp(-std::max(0.0, t - 0.12) * std::max(0.10, (baseDecay - pressureSustain * 0.65) * susDecayMult));
             // Frente 1: Continuous MPE bow sustain & harmonic bloom while bow pressure is held
             const double effEnvDecay = released ? decay : std::max(decay, pressureSustain * 0.90);
             const double env = attack * effEnvDecay;
 
-            const double vibRate = isKam ? 6.1 : 5.0;
-            const double vibDepth = (std::clamp((t - 0.14) * 1.6, 0.0, 1.0) * (isKam ? 0.0095 : 0.0068)) + pressureSustain * 0.007;
+            const double vibRate = isUprightArco ? 4.2 : (isKam ? 6.1 : 5.0);
+            const double vibDepth = (std::clamp((t - 0.18) * 1.4, 0.0, 1.0) * (isUprightArco ? 0.0048 : (isKam ? 0.0095 : 0.0068))) + pressureSustain * 0.006;
             vibPhase += kTwoPi * vibRate * invSr;
             const double instFreq = freqHz * clampedRatio * (1.0 + std::sin(vibPhase) * vibDepth);
             phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
 
-            const double bright = std::clamp(0.35 + 0.65 * effBright + pressureSustain * 0.22, 0.10, 1.25);
+            const double bright = std::clamp((isUprightArco ? 0.28 : 0.35) + (isUprightArco ? 0.48 : 0.65) * effBright + pressureSustain * 0.20, 0.10, 1.20);
             const double bowBloom = 1.0 + pressureSustain * (0.28 + 0.25 * slideBloom);
-            const double s1 = std::sin(phase) * (isKam ? 0.82 : 1.0);
-            const double s2 = std::sin(phase * 2.0) * ((isKam ? 0.56 : 0.48) * bright);
-            const double s3 = std::sin(phase * 3.0) * ((isKam ? 0.46 : 0.28) * bright * bowBloom);
-            const double s4 = std::sin(phase * 4.0) * ((isKam ? 0.30 : 0.16) * bright * bowBloom);
-            const double s5 = std::sin(phase * 5.0) * ((isKam ? 0.15 : 0.09) * bright * bowBloom);
+            const double s1 = std::sin(phase) * (isUprightArco ? 1.18 : (isKam ? 0.82 : 1.0));
+            const double s2 = std::sin(phase * 2.0) * ((isUprightArco ? 0.46 : (isKam ? 0.56 : 0.48)) * bright);
+            const double s3 = std::sin(phase * 3.0) * ((isUprightArco ? 0.24 : (isKam ? 0.46 : 0.28)) * bright * bowBloom);
+            const double s4 = std::sin(phase * 4.0) * ((isUprightArco ? 0.12 : (isKam ? 0.30 : 0.16)) * bright * bowBloom);
+            const double s5 = std::sin(phase * 5.0) * ((isUprightArco ? 0.06 : (isKam ? 0.15 : 0.09)) * bright * bowBloom);
 
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-            breathLP = breathLP * (isKam ? 0.72 : 0.80) + white * (isKam ? 0.28 : 0.20);
+            breathLP = breathLP * (isUprightArco ? 0.86 : (isKam ? 0.72 : 0.80)) + white * (isUprightArco ? 0.14 : (isKam ? 0.28 : 0.20));
             const double rosinBite = 1.0 + pressureSustain * 0.55 + slideBloom * 0.35;
-            const double rosin = breathLP * ((isKam ? 0.075 : 0.045) + 0.05 * bright) * attack * rosinBite;
+            const double rosin = breathLP * ((isUprightArco ? 0.055 : (isKam ? 0.075 : 0.045)) + 0.045 * bright) * attack * rosinBite;
 
             const double tone = (s1 + s2 + s3 + s4 + s5) * 0.50 + rosin;
 
@@ -493,6 +501,59 @@ struct KSStringVoice {
                 + 0.15 * bright * e3 * std::sin(phase * 3.0)
                 + 0.06 * bright * e4 * std::sin(phase * 4.0)
                 + bodyThump) * 0.68;
+
+            ++ageSamples;
+            if (ageSamples > effMaxSamples || e1 < 0.0006) active = false;
+            return static_cast<float>(tone * attack * velocity * gain * exprGain);
+        }
+
+        if (timbreMode == SAYR_TIMBRE_ELECTRIC_BASS) {
+            const double t = static_cast<double>(ageSamples) * invSr;
+            const double attack = std::min(1.0, t / 0.0055);
+            const double instFreq = freqHz * clampedRatio;
+            phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
+
+            const double e1 = std::exp(-t * 0.68 * susDecayMult);
+            const double e2 = std::exp(-t * 1.45 * susDecayMult);
+            const double e3 = std::exp(-t * 2.95 * susDecayMult);
+            const double e4 = std::exp(-t * 5.60 * susDecayMult);
+            const double e5 = std::exp(-t * 9.80 * susDecayMult);
+            const double bright = 0.30 + 0.75 * effBright;
+            // Magnetic pickup comb coloration + finger/pick/slap transient
+            const double slapTransient = (0.14 + 0.24 * effBright * velocity) * std::exp(-t * 52.0) * std::sin(phase * 3.0 + 0.4);
+            const double tone = (0.84 * e1 * std::sin(phase)
+                + 0.44 * e2 * std::sin(phase * 2.0)
+                + 0.24 * bright * e3 * std::sin(phase * 3.0)
+                + 0.13 * bright * e4 * std::sin(phase * 4.0)
+                + 0.07 * bright * e5 * std::sin(phase * 5.0)
+                + slapTransient) * 0.64;
+
+            ++ageSamples;
+            if (ageSamples > effMaxSamples || e1 < 0.0006) active = false;
+            return static_cast<float>(tone * attack * velocity * gain * exprGain);
+        }
+
+        if (timbreMode == SAYR_TIMBRE_FRETLESS_BASS) {
+            const double t = static_cast<double>(ageSamples) * invSr;
+            const double attack = std::min(1.0, t / 0.014);
+            // Subtle singing fretless pitch settle + slow warm vibrato
+            const double settle = 1.0 - 0.0032 * std::exp(-t * 18.0);
+            vibPhase += kTwoPi * 4.6 * invSr;
+            const double vibDepth = std::clamp((t - 0.22) * 0.85, 0.0, 1.0) * 0.0038;
+            const double instFreq = freqHz * clampedRatio * settle * (1.0 + std::sin(vibPhase) * vibDepth);
+            phase = std::fmod(phase + kTwoPi * instFreq * invSr, kTwoPi);
+
+            const double e1 = std::exp(-t * 0.64 * susDecayMult);
+            const double e2 = std::exp(-t * 1.22 * susDecayMult);
+            const double e3 = std::exp(-t * 2.10 * susDecayMult);
+            const double e4 = std::exp(-t * 4.40 * susDecayMult);
+            // Characteristic fretless 'mwah' mid-bloom peaking around 60-220ms
+            const double mwahBloom = 1.0 + 0.48 * (1.0 - std::exp(-t * 16.0)) * std::exp(-t * 2.8);
+            const double bright = 0.28 + 0.62 * effBright;
+            const double tone = (0.82 * e1 * std::sin(phase)
+                + 0.46 * mwahBloom * e2 * std::sin(phase * 2.0)
+                + 0.26 * bright * mwahBloom * e3 * std::sin(phase * 3.0)
+                + 0.09 * bright * e4 * std::sin(phase * 4.0)) * 0.64;
 
             ++ageSamples;
             if (ageSamples > effMaxSamples || e1 < 0.0006) active = false;
@@ -1178,6 +1239,10 @@ struct SayrDSPKernel {
                 return { 0.86, 0.14, 0.20, 0.00, 0.04, 0.05 };
             case SAYR_TIMBRE_ACOUSTIC_BASS:
                 return { 0.82, 0.18, 0.24, 0.00, 0.08, 0.00 };
+            case SAYR_TIMBRE_ELECTRIC_BASS:
+                return { 0.90, 0.10, 0.18, 0.00, 0.00, 0.00 };
+            case SAYR_TIMBRE_FRETLESS_BASS:
+                return { 0.86, 0.14, 0.22, 0.00, 0.04, 0.00 };
             case SAYR_TIMBRE_MODAL_VOICE:
                 return { 0.82, 0.18, 0.38, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_NEY:
@@ -1186,6 +1251,7 @@ struct SayrDSPKernel {
                 return { 0.86, 0.14, 0.30, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_BOWED:
             case SAYR_TIMBRE_KAMANCHEH:
+            case SAYR_TIMBRE_UPRIGHT_ARCO:
                 return { 0.74, 0.26, 0.34, 0.00, 0.10, 0.16 };
             case SAYR_TIMBRE_QANUN:
             case SAYR_TIMBRE_SANTUR:
@@ -1318,7 +1384,7 @@ struct SayrDSPKernel {
             return kBuiltInIRLength;
         }
         const int32_t len = (presetId == 1 || presetId == 2) ? 512 : (presetId == 3 ? 1024 : 2048);
-        std::vector<float> ir(static_cast<size_t>(len), 0.0f);
+        std::array<float, kMaxIRLength> ir{};
         ir[0] = 0.62f;
         uint64_t seed = 0x9E3779B97F4A7C15ULL ^ static_cast<uint64_t>(presetId * 2654435761U);
         auto nextNoise = [&seed]() -> double {
@@ -1447,6 +1513,18 @@ struct SayrDSPKernel {
             bodyM1.configureBandpass(78.0, 3.2, sampleRate);
             bodyM2.configureBandpass(185.0, 3.6, sampleRate);
             bodyM3.configureBandpass(620.0, 2.6, sampleRate);
+        } else if (t == SAYR_TIMBRE_ELECTRIC_BASS) {
+            bodyM1.configureBandpass(68.0, 2.6, sampleRate);
+            bodyM2.configureBandpass(260.0, 2.8, sampleRate);
+            bodyM3.configureBandpass(1420.0, 2.2, sampleRate);
+        } else if (t == SAYR_TIMBRE_FRETLESS_BASS) {
+            bodyM1.configureBandpass(72.0, 3.0, sampleRate);
+            bodyM2.configureBandpass(440.0, 3.4, sampleRate);
+            bodyM3.configureBandpass(1280.0, 2.4, sampleRate);
+        } else if (t == SAYR_TIMBRE_UPRIGHT_ARCO) {
+            bodyM1.configureBandpass(62.0, 3.6, sampleRate);
+            bodyM2.configureBandpass(165.0, 3.8, sampleRate);
+            bodyM3.configureBandpass(540.0, 2.8, sampleRate);
         } else if (t == SAYR_TIMBRE_MODAL_VOICE) {
             bodyM1.configureBandpass(540.0, 3.6, sampleRate);
             bodyM2.configureBandpass(1180.0, 4.0, sampleRate);
@@ -1526,7 +1604,7 @@ struct SayrDSPKernel {
                     break;
                 }
                 case EventType::Model: {
-                    const int32_t clampedT = std::clamp(ev.iArg, 0, 21);
+                    const int32_t clampedT = std::clamp(ev.iArg, 0, 24);
                     if (clampedT != timbreId) {
                         timbreId = clampedT;
                         configureFormants(timbreId);
@@ -1736,7 +1814,9 @@ struct SayrDSPKernel {
         switch (timbreId) {
             case SAYR_TIMBRE_GUITAR:
             case SAYR_TIMBRE_CONCERT_PIANO:
-            case SAYR_TIMBRE_ACOUSTIC_BASS: irSlotIdx = 1; break;
+            case SAYR_TIMBRE_ACOUSTIC_BASS:
+            case SAYR_TIMBRE_ELECTRIC_BASS:
+            case SAYR_TIMBRE_FRETLESS_BASS: irSlotIdx = 1; break;
             case SAYR_TIMBRE_QANUN:
             case SAYR_TIMBRE_BAGLAMA:
             case SAYR_TIMBRE_SANTUR:
@@ -1752,7 +1832,8 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_HARMONIUM:
             case SAYR_TIMBRE_MODAL_VOICE: irSlotIdx = 3; break;
             case SAYR_TIMBRE_BOWED:
-            case SAYR_TIMBRE_KAMANCHEH: irSlotIdx = 4; break;
+            case SAYR_TIMBRE_KAMANCHEH:
+            case SAYR_TIMBRE_UPRIGHT_ARCO: irSlotIdx = 4; break;
             default: irSlotIdx = 0; break;
         }
         const float* irPtr = customActive
@@ -2454,6 +2535,187 @@ int32_t sayr_dsp_copy_waveform(SayrDSPKernel* kernel, float* dst, int32_t maxSam
 int32_t sayr_dsp_copy_spectrum(SayrDSPKernel* kernel, float* dst, int32_t bins) {
     if (!kernel) return 0;
     return kernel->copySpectrum(dst, bins);
+}
+
+} // extern "C"
+
+// MARK: - Lock-Free SPSC Microphone Ring Buffer + Real-Time Energy-Flux Onset Detector
+
+struct SayrMicRing {
+    static constexpr uint32_t kRingSize = 4096;
+    static constexpr uint32_t kRingMask = kRingSize - 1;
+    static constexpr int32_t kWindowSize = 1536;
+    static constexpr int32_t kHopSize = 512;
+
+    std::array<float, kRingSize> buffer{};
+    std::atomic<uint32_t> writeHead{0};
+    std::atomic<uint32_t> totalWritten{0};
+    std::atomic<int32_t> samplesSinceHop{0};
+    std::atomic<double> sampleRate{48000.0};
+    std::atomic<double> hpfCutoffHz{75.0};
+    std::atomic<int32_t> hpfEnabled{1};
+    std::atomic<int32_t> channelMode{0}; // 0=monoCh1, 1=monoCh2, 2=stereoSum
+    std::atomic<uint32_t> configGeneration{0};
+    uint32_t appliedGeneration{0};
+
+    // RT-thread-only 2nd-order Butterworth HPF state
+    double b0{1.0}, b1{0.0}, b2{0.0}, a1{0.0}, a2{0.0};
+    double z1{0.0}, z2{0.0};
+
+    // RT-thread-only onset envelope tracker
+    double fastEnv{0.0};
+    double slowEnv{0.0};
+    int32_t onsetCooldownSamples{0};
+    std::atomic<float> latestOnsetStrength{0.0f};
+    std::atomic<int32_t> onsetFlag{0};
+
+    void reconfigureHPF(double sr, double cutoff) {
+        const double safeSr = std::max(8000.0, sr);
+        const double fc = std::clamp(cutoff, 20.0, safeSr * 0.42);
+        const double w0 = 2.0 * 3.14159265358979323846 * fc / safeSr;
+        const double cosW0 = std::cos(w0);
+        const double sinW0 = std::sin(w0);
+        const double alpha = sinW0 / 1.4142135623730951;
+        const double a0 = 1.0 + alpha;
+        b0 = ((1.0 + cosW0) * 0.5) / a0;
+        b1 = -(1.0 + cosW0) / a0;
+        b2 = ((1.0 + cosW0) * 0.5) / a0;
+        a1 = (-2.0 * cosW0) / a0;
+        a2 = (1.0 - alpha) / a0;
+    }
+
+    SayrMicRing() {
+        reconfigureHPF(48000.0, 75.0);
+    }
+};
+
+extern "C" {
+
+SayrMicRing* sayr_mic_ring_create(void) {
+    return new SayrMicRing();
+}
+
+void sayr_mic_ring_destroy(SayrMicRing* ring) {
+    delete ring;
+}
+
+void sayr_mic_ring_reset(SayrMicRing* ring, double sampleRate, double hpfCutoffHz, int32_t hpfEnabled, int32_t channelMode) {
+    if (!ring) return;
+    ring->buffer.fill(0.0f);
+    ring->writeHead.store(0, std::memory_order_release);
+    ring->totalWritten.store(0, std::memory_order_release);
+    ring->samplesSinceHop.store(0, std::memory_order_release);
+    ring->sampleRate.store(sampleRate > 8000.0 ? sampleRate : 48000.0, std::memory_order_relaxed);
+    ring->hpfCutoffHz.store(hpfCutoffHz, std::memory_order_relaxed);
+    ring->hpfEnabled.store(hpfEnabled, std::memory_order_relaxed);
+    ring->channelMode.store(channelMode, std::memory_order_relaxed);
+    ring->z1 = 0.0;
+    ring->z2 = 0.0;
+    ring->fastEnv = 0.0;
+    ring->slowEnv = 0.0;
+    ring->onsetCooldownSamples = 0;
+    ring->latestOnsetStrength.store(0.0f, std::memory_order_relaxed);
+    ring->onsetFlag.store(0, std::memory_order_release);
+    ring->configGeneration.fetch_add(1, std::memory_order_release);
+}
+
+void sayr_mic_ring_configure(SayrMicRing* ring, double sampleRate, double hpfCutoffHz, int32_t hpfEnabled, int32_t channelMode) {
+    if (!ring) return;
+    if (sampleRate > 8000.0) {
+        ring->sampleRate.store(sampleRate, std::memory_order_relaxed);
+    }
+    ring->hpfCutoffHz.store(hpfCutoffHz, std::memory_order_relaxed);
+    ring->hpfEnabled.store(hpfEnabled, std::memory_order_relaxed);
+    ring->channelMode.store(channelMode, std::memory_order_relaxed);
+    ring->configGeneration.fetch_add(1, std::memory_order_release);
+}
+
+int32_t sayr_mic_ring_push_rt(SayrMicRing* ring, const float* ch0, const float* ch1, int32_t frameCount) {
+    if (!ring || !ch0 || frameCount <= 0) return 0;
+    const uint32_t gen = ring->configGeneration.load(std::memory_order_acquire);
+    if (gen != ring->appliedGeneration) {
+        ring->appliedGeneration = gen;
+        ring->reconfigureHPF(
+            ring->sampleRate.load(std::memory_order_relaxed),
+            ring->hpfCutoffHz.load(std::memory_order_relaxed)
+        );
+    }
+    const int32_t mode = ring->channelMode.load(std::memory_order_relaxed);
+    const bool useHpf = ring->hpfEnabled.load(std::memory_order_relaxed) != 0;
+    uint32_t wp = ring->writeHead.load(std::memory_order_relaxed);
+
+    const double b0 = ring->b0, b1 = ring->b1, b2 = ring->b2, a1 = ring->a1, a2 = ring->a2;
+    double z1 = ring->z1, z2 = ring->z2;
+    double fastEnv = ring->fastEnv;
+    double slowEnv = ring->slowEnv;
+    int32_t cooldown = ring->onsetCooldownSamples;
+    const double sr = ring->sampleRate.load(std::memory_order_relaxed);
+    const int32_t minCooldown = static_cast<int32_t>(sr * 0.065); // 65ms refractory period
+
+    for (int32_t i = 0; i < frameCount; ++i) {
+        float raw = ch0[i];
+        if (mode == 1 && ch1 != nullptr) {
+            raw = ch1[i];
+        } else if (mode == 2 && ch1 != nullptr) {
+            raw = 0.5f * (ch0[i] + ch1[i]);
+        }
+        float outSample = raw;
+        if (useHpf) {
+            const double x = static_cast<double>(raw);
+            const double y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            outSample = static_cast<float>(y);
+        }
+        ring->buffer[wp] = outSample;
+        wp = (wp + 1) & SayrMicRing::kRingMask;
+
+        const double absVal = std::abs(static_cast<double>(outSample));
+        fastEnv = fastEnv * 0.96 + absVal * 0.04;
+        slowEnv = slowEnv * 0.996 + absVal * 0.004;
+        if (cooldown > 0) {
+            --cooldown;
+        } else if (fastEnv > 0.022 && fastEnv > slowEnv * 2.15 + 0.008) {
+            const float strength = static_cast<float>(std::clamp((fastEnv - slowEnv) * 6.0, 0.15, 1.0));
+            ring->latestOnsetStrength.store(strength, std::memory_order_relaxed);
+            ring->onsetFlag.store(1, std::memory_order_release);
+            cooldown = minCooldown;
+        }
+    }
+    ring->z1 = z1;
+    ring->z2 = z2;
+    ring->fastEnv = fastEnv;
+    ring->slowEnv = slowEnv;
+    ring->onsetCooldownSamples = cooldown;
+
+    ring->writeHead.store(wp, std::memory_order_release);
+    const uint32_t prevTotal = ring->totalWritten.load(std::memory_order_relaxed);
+    const uint32_t newTotal = std::min<uint32_t>(SayrMicRing::kRingSize, prevTotal + static_cast<uint32_t>(frameCount));
+    ring->totalWritten.store(newTotal, std::memory_order_release);
+    const int32_t sinceHop = ring->samplesSinceHop.fetch_add(frameCount, std::memory_order_relaxed) + frameCount;
+    if (newTotal >= static_cast<uint32_t>(SayrMicRing::kWindowSize) && sinceHop >= SayrMicRing::kHopSize) {
+        ring->samplesSinceHop.store(0, std::memory_order_relaxed);
+        return 1;
+    }
+    return 0;
+}
+
+int32_t sayr_mic_ring_read_window(SayrMicRing* ring, float* outWindow, int32_t maxSamples, float* outOnsetStrength, int32_t* outIsOnset) {
+    if (!ring || !outWindow || maxSamples <= 0) return 0;
+    const uint32_t total = ring->totalWritten.load(std::memory_order_acquire);
+    const int32_t win = std::min<int32_t>(maxSamples, std::min<int32_t>(SayrMicRing::kWindowSize, static_cast<int32_t>(total)));
+    if (win <= 0) return 0;
+    const uint32_t wp = ring->writeHead.load(std::memory_order_acquire);
+    uint32_t start = (wp + SayrMicRing::kRingSize - static_cast<uint32_t>(win)) & SayrMicRing::kRingMask;
+    const int32_t firstPart = std::min<int32_t>(win, static_cast<int32_t>(SayrMicRing::kRingSize - start));
+    std::memcpy(outWindow, &ring->buffer[start], static_cast<size_t>(firstPart) * sizeof(float));
+    if (firstPart < win) {
+        std::memcpy(outWindow + firstPart, &ring->buffer[0], static_cast<size_t>(win - firstPart) * sizeof(float));
+    }
+    const int32_t isOnset = ring->onsetFlag.exchange(0, std::memory_order_acq_rel);
+    if (outIsOnset) *outIsOnset = isOnset;
+    if (outOnsetStrength) *outOnsetStrength = ring->latestOnsetStrength.load(std::memory_order_relaxed);
+    return win;
 }
 
 } // extern "C"

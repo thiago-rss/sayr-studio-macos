@@ -214,7 +214,7 @@ struct ChordDictionaryView: View {
                         .background(p.ground.opacity(0.75))
                 }
             }
-            .frame(width: 1020, height: 670)
+            .frame(minWidth: 760, idealWidth: 1020, maxWidth: 1280, minHeight: 540, idealHeight: 670, maxHeight: 840)
             .background(p.ground)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.brass.opacity(0.42), lineWidth: 1.2))

@@ -31,7 +31,10 @@ typedef enum {
     SAYR_TIMBRE_CELESTA = 18,
     SAYR_TIMBRE_HARMONIUM = 19,
     SAYR_TIMBRE_ACOUSTIC_BASS = 20,
-    SAYR_TIMBRE_MODAL_VOICE = 21
+    SAYR_TIMBRE_MODAL_VOICE = 21,
+    SAYR_TIMBRE_ELECTRIC_BASS = 22,
+    SAYR_TIMBRE_FRETLESS_BASS = 23,
+    SAYR_TIMBRE_UPRIGHT_ARCO = 24
 } SayrTimbreID;
 
 typedef enum {
@@ -102,6 +105,18 @@ void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);
 int32_t sayr_dsp_copy_waveform(SayrDSPKernel* kernel, float* dst, int32_t maxSamples);
 int32_t sayr_dsp_copy_spectrum(SayrDSPKernel* kernel, float* dst, int32_t bins);
+
+/* Lock-free SPSC Microphone Capture Ring Buffer + Real-Time Onset Detector (zero locks on CoreAudio RT thread) */
+typedef struct SayrMicRing SayrMicRing;
+
+SayrMicRing* sayr_mic_ring_create(void);
+void sayr_mic_ring_destroy(SayrMicRing* ring);
+void sayr_mic_ring_reset(SayrMicRing* ring, double sampleRate, double hpfCutoffHz, int32_t hpfEnabled, int32_t channelMode);
+void sayr_mic_ring_configure(SayrMicRing* ring, double sampleRate, double hpfCutoffHz, int32_t hpfEnabled, int32_t channelMode);
+/* Safe to call directly on CoreAudio HAL real-time callback: zero locks, zero allocations. Returns 1 when a 512-frame hop is ready. */
+int32_t sayr_mic_ring_push_rt(SayrMicRing* ring, const float* ch0, const float* ch1, int32_t frameCount);
+/* Called from non-RT analysis thread to copy the latest 1536-sample window and query onset detection */
+int32_t sayr_mic_ring_read_window(SayrMicRing* ring, float* outWindow, int32_t maxSamples, float* outOnsetStrength, int32_t* outIsOnset);
 
 #ifdef __cplusplus
 }

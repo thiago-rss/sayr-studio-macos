@@ -138,8 +138,7 @@ extension StudioState {
         panel.nameFieldStringValue = "sayr-iqa-\(currentIqa.id)-\(bpm)bpm.mid"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? data.write(to: url, options: .atomic)
-            whisper("MIDI Padrão SMF (.mid) salvo: \(url.lastPathComponent)")
+            writeFileWithFeedback(data, to: url, successMessage: "MIDI Padrão SMF (.mid) salvo: \(url.lastPathComponent)")
         }
     }
 
@@ -533,7 +532,9 @@ extension StudioState {
             temperament: temperament,
             oudTuningId: oudTuningId,
             fretTuningId: guitarTuningId,
-            customCentsTable: customCentsTable
+            customCentsTable: customCentsTable,
+            iqaId: iqaId,
+            bpm: bpm
         )
     }
 
@@ -553,7 +554,7 @@ extension StudioState {
         applyMelodicSnapshot(prev)
         canUndoMelodic = !melodicUndoStack.isEmpty
         canRedoMelodic = !melodicRedoStack.isEmpty
-        whisper("Alteração melódica desfeita")
+        whisper("Alteração desfeita")
     }
 
     public func redoMelodicEdit() {
@@ -562,7 +563,7 @@ extension StudioState {
         applyMelodicSnapshot(next)
         canUndoMelodic = !melodicUndoStack.isEmpty
         canRedoMelodic = !melodicRedoStack.isEmpty
-        whisper("Alteração melódica refeita")
+        whisper("Alteração refeita")
     }
 
     func applyMelodicSnapshot(_ snap: MelodicEditSnapshot) {
@@ -572,7 +573,78 @@ extension StudioState {
         oudTuningId = snap.oudTuningId
         guitarTuningId = snap.fretTuningId
         customCentsTable = snap.customCentsTable
+        iqaId = snap.iqaId
+        bpm = snap.bpm
         persistPrefs()
+    }
+
+    // MARK: - Safe File I/O with User Feedback
+
+    @discardableResult
+    public func writeFileWithFeedback(_ data: Data, to url: URL, successMessage: String) -> Bool {
+        do {
+            try data.write(to: url, options: .atomic)
+            whisper(successMessage)
+            return true
+        } catch {
+            whisper("Erro ao salvar \(url.lastPathComponent): \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    @discardableResult
+    public func writeTextWithFeedback(_ text: String, to url: URL, successMessage: String) -> Bool {
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            whisper(successMessage)
+            return true
+        } catch {
+            whisper("Erro ao salvar \(url.lastPathComponent): \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    // MARK: - Taqsim Arc Coach Session Control
+
+    public func startTaqsimSession(duration: TaqsimDurationPreset) {
+        let bp = TaqsimArcBlueprint.build(for: activeEntity, maqamId: maqamId, rootQ: rootQ, catalog: allMaqamat)
+        let session = TaqsimArcSession(blueprint: bp, durationPreset: duration)
+        taqsimSession = session
+        taqsimSnapshot = session.start()
+        whisper("Taqsim Arc iniciado em \(bp.entityName) (\(duration.label))")
+    }
+
+    public func selectTaqsimAct(_ act: TaqsimActID) {
+        guard let session = taqsimSession else { return }
+        taqsimSnapshot = session.setAct(act)
+    }
+
+    public func advanceTaqsimAct() {
+        guard let session = taqsimSession else { return }
+        taqsimSnapshot = session.nextAct()
+    }
+
+    public func finishTaqsimSession() {
+        guard let session = taqsimSession else { return }
+        taqsimSnapshot = session.finish()
+        if let snap = taqsimSnapshot {
+            whisper("Taqsim concluído · Precisão \(snap.accuracyPct)% (±\(String(format: "%.1f", snap.meanAbsCents))¢)")
+        }
+    }
+
+    public func applyTaqsimModulation(maqamId targetId: String, name: String) {
+        pushMelodicUndoSnapshot()
+        entityMode = .maqam
+        let cleanId = targetId.replacingOccurrences(of: "maqam_", with: "")
+        if allMaqamat.contains(where: { $0.id == targetId }) {
+            maqamId = targetId
+        } else if allMaqamat.contains(where: { $0.id == cleanId }) {
+            maqamId = cleanId
+        }
+        if let session = taqsimSession {
+            taqsimSnapshot = session.recordModulation(name: name)
+        }
+        whisper("Intiqal aplicado: \(name)")
     }
 
 }

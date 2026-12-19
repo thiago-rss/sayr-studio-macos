@@ -350,7 +350,23 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "Dm7 | A7 | Dm7 | Gm7 | Dm7 – Bb7 – A7 | Dm7",
             summaryPt: "Standard tradicional em domínio público (Minor Blues em Ré menor). Ideal para iniciar o fraseado de swing no Oud com Risha relaxada e notas-guia (b3 e b7).",
             summaryEn: "Public-domain Minor Blues standard in D minor. Ideal entry point for Jazz swing phrasing on Oud with relaxed Risha and clear guide tones (b3 and b7).",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 14, beats: 0.5, risha: "↓", accent: true), .init(id: 1, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 6, beats: 1.0, risha: "↓", accent: true), .init(id: 3, intervalQ: 10, beats: 0.5, risha: "↓"),
+                .init(id: 4, intervalQ: 14, beats: 1.5, risha: "↓", accent: true), .init(id: 5, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 6, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 7, intervalQ: 10, beats: 1.0, risha: "↓"),
+                .init(id: 8, intervalQ: 6, beats: 1.0, risha: "↓", accent: true), .init(id: 9, intervalQ: 0, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 10, intervalQ: 20, beats: 1.0, risha: "↓", accent: true), .init(id: 11, intervalQ: 16, beats: 0.5, risha: "↓"),
+                .init(id: 12, intervalQ: 14, beats: 0.5, risha: "↑"), .init(id: 13, intervalQ: 10, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 14, intervalQ: 6, beats: 0.5, risha: "↓"), .init(id: 15, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 16, intervalQ: 2, beats: 0.5, risha: "↓"), .init(id: 17, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 18, intervalQ: 0, beats: 2.0, risha: "↓", accent: true),
+                .init(id: 19, intervalQ: 0, beats: 0.5, risha: "↓", accent: true), .init(id: 20, intervalQ: 6, beats: 0.5, risha: "↑"),
+                .init(id: 21, intervalQ: 10, beats: 0.5, risha: "↓"), .init(id: 22, intervalQ: 12, beats: 0.5, risha: "↑"),
+                .init(id: 23, intervalQ: 14, beats: 1.0, risha: "↓", accent: true), .init(id: 24, intervalQ: 12, beats: 0.5, risha: "↓"),
+                .init(id: 25, intervalQ: 10, beats: 0.5, risha: "↑"), .init(id: 26, intervalQ: 6, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 27, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_dorian_so_what_study",
@@ -366,7 +382,22 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "A: Dm7 (D Dórico) | B: Ebm7 (Eb Dórico) | A: Dm7",
             summaryPt: "Estudo idiomático sobre a forma modal AABA (Dm7 → Ebm7 → Dm7), destacando a 6ª maior natural (B) e o deslocamento paralelo de meio-tom na ponte B.",
             summaryEn: "Idiomatic study over the classic AABA modal form (Dm7 → Ebm7 → Dm7), highlighting the natural 6th (B) and half-step parallel shift on the B bridge.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 0, beats: 0.5, risha: "↓", accent: true), .init(id: 1, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 6, beats: 0.5, risha: "↓"), .init(id: 3, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 4, intervalQ: 14, beats: 1.0, risha: "↓", accent: true), .init(id: 5, intervalQ: 18, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 6, intervalQ: 20, beats: 0.5, risha: "↑"), .init(id: 7, intervalQ: 18, beats: 0.5, risha: "↓"),
+                .init(id: 8, intervalQ: 14, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 9, intervalQ: 2, beats: 0.5, risha: "↓", accent: true), .init(id: 10, intervalQ: 6, beats: 0.5, risha: "↑"),
+                .init(id: 11, intervalQ: 8, beats: 0.5, risha: "↓"), .init(id: 12, intervalQ: 12, beats: 0.5, risha: "↑"),
+                .init(id: 13, intervalQ: 16, beats: 1.0, risha: "↓", accent: true), .init(id: 14, intervalQ: 20, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 15, intervalQ: 22, beats: 0.5, risha: "↑"), .init(id: 16, intervalQ: 20, beats: 0.5, risha: "↓"),
+                .init(id: 17, intervalQ: 16, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 18, intervalQ: 20, beats: 0.5, risha: "↓", accent: true), .init(id: 19, intervalQ: 18, beats: 0.5, risha: "↑"),
+                .init(id: 20, intervalQ: 14, beats: 1.0, risha: "↓", accent: true), .init(id: 21, intervalQ: 10, beats: 0.5, risha: "↓"),
+                .init(id: 22, intervalQ: 6, beats: 0.5, risha: "↑"), .init(id: 23, intervalQ: 4, beats: 0.5, risha: "↓"),
+                .init(id: 24, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_greensleeves_waltz",
@@ -382,7 +413,20 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "Dm7 | Cmaj7 | Dm7 – Am7 | Cmaj7 – A7 | Dm7",
             summaryPt: "Melodia renascentista em domínio público relida como Jazz Waltz 3/4 modal (D Dórico), explorando a condução lírica em compasso ternário e Risha leve.",
             summaryEn: "Public-domain Renaissance melody reimagined as a 3/4 modal Jazz Waltz (D Dorian), emphasizing lyrical ternary phrasing and light Risha articulation.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 0, beats: 1.0, risha: "↓", accent: true), .init(id: 1, intervalQ: 6, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 2, intervalQ: 10, beats: 0.5, risha: "↑"), .init(id: 3, intervalQ: 14, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 4, intervalQ: 18, beats: 0.5, risha: "↑"), .init(id: 5, intervalQ: 14, beats: 1.0, risha: "↓"),
+                .init(id: 6, intervalQ: 10, beats: 1.5, risha: "↓", accent: true), .init(id: 7, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 8, intervalQ: 0, beats: 1.0, risha: "↓"), .init(id: 9, intervalQ: 6, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 10, intervalQ: 4, beats: 1.5, risha: "↓"),
+                .init(id: 11, intervalQ: 20, beats: 1.5, risha: "↓", accent: true), .init(id: 12, intervalQ: 18, beats: 0.5, risha: "↑"),
+                .init(id: 13, intervalQ: 14, beats: 1.0, risha: "↓"), .init(id: 14, intervalQ: 10, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 15, intervalQ: 4, beats: 0.5, risha: "↑"), .init(id: 16, intervalQ: 0, beats: 1.0, risha: "↓"),
+                .init(id: 17, intervalQ: 6, beats: 1.0, risha: "↓", accent: true), .init(id: 18, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 19, intervalQ: 0, beats: 0.5, risha: "↓"), .init(id: 20, intervalQ: -2, beats: 1.0, risha: "↓"),
+                .init(id: 21, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_autumn_cadence",
@@ -398,7 +442,21 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "Gm7 – C7 – Fmaj7 – Bbmaj7 | Em7b5 – A7(b9) – Dm7",
             summaryPt: "Estudo idiomático sobre o ciclo diatônico de quintas (ii–V–I Maior seguido de ii–V–i Menor), treinando notas-guia (3ª → 7ª) com Risha alternada em swing.",
             summaryEn: "Idiomatic study over the classic cycle of fifths (Major ii–V–I into Minor ii–V–i), training 3rd-to-7th guide-tone voice leading with alternating swing Risha.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 6, beats: 0.5, risha: "↓", accent: true), .init(id: 1, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 3, intervalQ: 16, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 4, intervalQ: 14, beats: 0.5, risha: "↑"), .init(id: 5, intervalQ: 10, beats: 0.5, risha: "↓"),
+                .init(id: 6, intervalQ: 14, beats: 1.5, risha: "↓", accent: true), .init(id: 7, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 8, intervalQ: 6, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 9, intervalQ: 10, beats: 0.5, risha: "↓", accent: true), .init(id: 10, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 11, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 12, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 13, intervalQ: 6, beats: 0.5, risha: "↓", accent: true), .init(id: 14, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 15, intervalQ: -2, beats: 1.0, risha: "↓", accent: true), .init(id: 16, intervalQ: 0, beats: 2.0, risha: "↓", accent: true),
+                .init(id: 17, intervalQ: 14, beats: 0.5, risha: "↓", accent: true), .init(id: 18, intervalQ: 12, beats: 0.5, risha: "↑"),
+                .init(id: 19, intervalQ: 10, beats: 0.5, risha: "↓", accent: true), .init(id: 20, intervalQ: 8, beats: 0.5, risha: "↑"),
+                .init(id: 21, intervalQ: 6, beats: 1.0, risha: "↓", accent: true), .init(id: 22, intervalQ: 4, beats: 0.5, risha: "↓"),
+                .init(id: 23, intervalQ: -2, beats: 0.5, risha: "↑"), .init(id: 24, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_blue_bossa_study",
@@ -414,7 +472,22 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "Cm7 | Fm7 | Dm7b5 – G7(b9) | Ebm7 – Ab7 – Dbmaj7 | Dm7b5 – G7 – Cm7",
             summaryPt: "Estudo de 16 compassos em Bossa Nova (Cm7 → Fm7 → modulação para Db Maior → retorno G7b9), perfeito para fraseado sincopado e toque quente perto da roseta.",
             summaryEn: "16-bar Bossa Nova study (Cm7 → Fm7 → Db Major modulation → G7b9 return), ideal for syncopated phrasing and warm plucking near the Oud rosette.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 14, beats: 1.0, risha: "↓", accent: true), .init(id: 1, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 6, beats: 0.5, risha: "↓"), .init(id: 3, intervalQ: 4, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 4, intervalQ: 0, beats: 1.0, risha: "↓"), .init(id: 5, intervalQ: 10, beats: 0.5, risha: "↓", accent: true),
+                .init(id: 6, intervalQ: 14, beats: 0.5, risha: "↑"), .init(id: 7, intervalQ: 16, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 8, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 9, intervalQ: 10, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 10, intervalQ: 16, beats: 0.5, risha: "↓", accent: true), .init(id: 11, intervalQ: 20, beats: 0.5, risha: "↑"),
+                .init(id: 12, intervalQ: 18, beats: 0.5, risha: "↓"), .init(id: 13, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 14, intervalQ: 12, beats: 1.0, risha: "↓", accent: true), .init(id: 15, intervalQ: 10, beats: 0.5, risha: "↓"),
+                .init(id: 16, intervalQ: 6, beats: 0.5, risha: "↑"), .init(id: 17, intervalQ: 2, beats: 2.0, risha: "↓", accent: true),
+                .init(id: 18, intervalQ: 10, beats: 0.5, risha: "↓", accent: true), .init(id: 19, intervalQ: 14, beats: 0.5, risha: "↑"),
+                .init(id: 20, intervalQ: 16, beats: 0.5, risha: "↓"), .init(id: 21, intervalQ: 22, beats: 0.5, risha: "↑", accent: true),
+                .init(id: 22, intervalQ: 16, beats: 0.5, risha: "↓"), .init(id: 23, intervalQ: 14, beats: 0.5, risha: "↑"),
+                .init(id: 24, intervalQ: 10, beats: 0.5, risha: "↓"), .init(id: 25, intervalQ: 6, beats: 0.5, risha: "↑"),
+                .init(id: 26, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_dark_eyes_gypsy",
@@ -430,7 +503,22 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "A7 | Dm6 | A7 | Dm6 | Gm6 | Dm6 | A7(b9) | Dm6",
             summaryPt: "Standard em domínio público célebre no Gypsy Jazz (Menor Harmônica em Ré). Ponte direta entre a sensível A7(b9), arpejos diminutos e a palhetada virtuosística da Risha.",
             summaryEn: "Public-domain Gypsy Jazz staple (D Harmonic Minor). Directly bridges A7(b9) leading-tone tension, diminished arpeggios, and agile Risha picking.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 14, beats: 0.5, risha: "↓", accent: true), .init(id: 1, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 3, intervalQ: 22, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 4, intervalQ: 24, beats: 0.5, risha: "↑"), .init(id: 5, intervalQ: 22, beats: 0.5, risha: "↓"),
+                .init(id: 6, intervalQ: 16, beats: 0.5, risha: "↑"), .init(id: 7, intervalQ: 14, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 8, intervalQ: 10, beats: 0.5, risha: "↓", accent: true), .init(id: 9, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 10, intervalQ: 20, beats: 0.5, risha: "↓"), .init(id: 11, intervalQ: 24, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 12, intervalQ: 22, beats: 0.5, risha: "↑"), .init(id: 13, intervalQ: 16, beats: 0.5, risha: "↓"),
+                .init(id: 14, intervalQ: 14, beats: 0.5, risha: "↑"), .init(id: 15, intervalQ: 10, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 16, intervalQ: 22, beats: 0.5, risha: "↓", accent: true), .init(id: 17, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 18, intervalQ: 10, beats: 0.5, risha: "↓"), .init(id: 19, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 20, intervalQ: 6, beats: 0.5, risha: "↓", accent: true), .init(id: 21, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 22, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 23, intervalQ: 16, beats: 0.5, risha: "↑"),
+                .init(id: 24, intervalQ: 14, beats: 0.5, risha: "↓"), .init(id: 25, intervalQ: 6, beats: 0.5, risha: "↑"),
+                .init(id: 26, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_footprints_68_study",
@@ -446,7 +534,17 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "Cm7 | Fm7 | F#m7b5 – F7(#11) – E7(alt) – A7(alt) | Cm7",
             summaryPt: "Estudo em 6/8 afro-jazz/magrebino sobre blues menor modal em Dó: funde o ostinato ternário 6/8, a escala Blues (b5) e o turnaround alterado antes da tônica.",
             summaryEn: "6/8 Afro-Jazz / Maghrebi modal minor blues study in C: blends a ternary 6/8 ostinato, Blues scale (b5), and an altered turnaround back to tonic.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 0, beats: 1.0, risha: "↓", accent: true), .init(id: 1, intervalQ: 6, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 10, beats: 1.0, risha: "↓", accent: true), .init(id: 3, intervalQ: 12, beats: 0.5, risha: "↑"),
+                .init(id: 4, intervalQ: 14, beats: 1.5, risha: "↓", accent: true), .init(id: 5, intervalQ: 20, beats: 0.5, risha: "↑"),
+                .init(id: 6, intervalQ: 14, beats: 1.0, risha: "↓"), .init(id: 7, intervalQ: 10, beats: 1.0, risha: "↓"),
+                .init(id: 8, intervalQ: 6, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 9, intervalQ: 12, beats: 1.0, risha: "↓", accent: true), .init(id: 10, intervalQ: 14, beats: 0.5, risha: "↑"),
+                .init(id: 11, intervalQ: 10, beats: 1.0, risha: "↓", accent: true), .init(id: 12, intervalQ: 8, beats: 0.5, risha: "↑"),
+                .init(id: 13, intervalQ: 6, beats: 1.0, risha: "↓", accent: true), .init(id: 14, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 15, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
         ExtendedRepertoireEntry(
             id: "jazz_oud_bebop_changes",
@@ -462,7 +560,24 @@ public enum ExtendedRepertoireCatalog {
             chordsOverview: "CmMaj7 – Am7b5 – Dm7 – G7(alt) | E7 – A7 – D7 – G7 | CmMaj7",
             summaryPt: "Estudo de nível mestre na estética de Oud Trio contemporâneo: linhas bebop em colcheias com Risha alternada ↓/↑, Menor Melódica e ponte em ciclo de dominantes.",
             summaryEn: "Mastery-level contemporary Oud Trio study: crisp eighth-note bebop lines with alternating ↓/↑ Risha, Melodic Minor color, and a dominant-cycle bridge.",
-            steps: []
+            steps: [
+                .init(id: 0, intervalQ: 0, beats: 0.5, risha: "↓", accent: true), .init(id: 1, intervalQ: 4, beats: 0.5, risha: "↑"),
+                .init(id: 2, intervalQ: 6, beats: 0.5, risha: "↓"), .init(id: 3, intervalQ: 10, beats: 0.5, risha: "↑"),
+                .init(id: 4, intervalQ: 14, beats: 0.5, risha: "↓", accent: true), .init(id: 5, intervalQ: 18, beats: 0.5, risha: "↑"),
+                .init(id: 6, intervalQ: 22, beats: 0.5, risha: "↓"), .init(id: 7, intervalQ: 24, beats: 0.5, risha: "↑", accent: true),
+                .init(id: 8, intervalQ: 22, beats: 0.5, risha: "↓"), .init(id: 9, intervalQ: 18, beats: 0.5, risha: "↑"),
+                .init(id: 10, intervalQ: 14, beats: 1.0, risha: "↓", accent: true),
+                .init(id: 11, intervalQ: 8, beats: 0.5, risha: "↓", accent: true), .init(id: 12, intervalQ: 14, beats: 0.5, risha: "↑"),
+                .init(id: 13, intervalQ: 18, beats: 0.5, risha: "↓"), .init(id: 14, intervalQ: 22, beats: 0.5, risha: "↑", accent: true),
+                .init(id: 15, intervalQ: 20, beats: 0.5, risha: "↓"), .init(id: 16, intervalQ: 18, beats: 0.5, risha: "↑"),
+                .init(id: 17, intervalQ: 14, beats: 0.5, risha: "↓", accent: true), .init(id: 18, intervalQ: 12, beats: 0.5, risha: "↑"),
+                .init(id: 19, intervalQ: 10, beats: 0.5, risha: "↓"), .init(id: 20, intervalQ: 14, beats: 1.5, risha: "↓", accent: true),
+                .init(id: 21, intervalQ: 24, beats: 0.5, risha: "↓", accent: true), .init(id: 22, intervalQ: 22, beats: 0.5, risha: "↑"),
+                .init(id: 23, intervalQ: 18, beats: 0.5, risha: "↓"), .init(id: 24, intervalQ: 14, beats: 0.5, risha: "↑"),
+                .init(id: 25, intervalQ: 10, beats: 0.5, risha: "↓", accent: true), .init(id: 26, intervalQ: 6, beats: 0.5, risha: "↑"),
+                .init(id: 27, intervalQ: 4, beats: 0.5, risha: "↓"), .init(id: 28, intervalQ: 22, beats: 0.5, risha: "↑"),
+                .init(id: 29, intervalQ: 0, beats: 2.0, risha: "↓", accent: true)
+            ]
         ),
     ]
 

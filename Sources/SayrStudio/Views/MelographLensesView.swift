@@ -292,6 +292,27 @@ extension MelographPortalView {
                             return CGPoint(x: x, y: y)
                         }
 
+                        // Real-Time Lock-Free Onset Attack Markers (detected on CoreAudio RT thread)
+                        if !isOffline, let tMin = pts.first?.timestamp, let tMax = pts.last?.timestamp, tMax > tMin + 0.05 {
+                            let span = tMax - tMin
+                            for onset in state.melographOnsets where onset.timestamp >= tMin && onset.timestamp <= tMax {
+                                let ox = padL + plotW * CGFloat((onset.timestamp - tMin) / span)
+                                var tick = Path()
+                                tick.move(to: CGPoint(x: ox, y: padTop))
+                                tick.addLine(to: CGPoint(x: ox, y: padTop + plotH))
+                                let alpha = min(0.55, max(0.16, Double(onset.strength) * 0.55))
+                                ctx.stroke(tick, with: .color(p.brass.opacity(alpha)), style: StrokeStyle(lineWidth: 0.9, dash: [2, 3]))
+                                let diamond = Path { d in
+                                    d.move(to: CGPoint(x: ox, y: padTop + 2))
+                                    d.addLine(to: CGPoint(x: ox + 3, y: padTop + 5))
+                                    d.addLine(to: CGPoint(x: ox, y: padTop + 8))
+                                    d.addLine(to: CGPoint(x: ox - 3, y: padTop + 5))
+                                    d.closeSubpath()
+                                }
+                                ctx.fill(diamond, with: .color(p.brass.opacity(min(0.88, alpha + 0.30))))
+                            }
+                        }
+
                         // Precision Optical Oscilloscope Trace (continuous Catmull-Rom spline, zero crayon blobs)
                         let phraseRuns = continuousPhraseRuns(samples: pts, coords: coords)
                         for run in phraseRuns {

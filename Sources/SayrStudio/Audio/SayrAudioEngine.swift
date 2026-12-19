@@ -195,6 +195,7 @@ public final class SayrAudioEngine {
     private var micSinkNode: AVAudioSinkNode?
     private var sourceNode: AVAudioSourceNode?
     private var dspKernel: OpaquePointer?
+    private var micRing: OpaquePointer?
     private let recorderLock = OSAllocatedUnfairLock(initialState: RecorderState())
     private let micRingLock = OSAllocatedUnfairLock(initialState: MicCaptureRingState())
     private let micAudioRecorderLock = OSAllocatedUnfairLock(initialState: MicAudioRecorderState())
@@ -208,19 +209,38 @@ public final class SayrAudioEngine {
     private var micUsingSinkNode = false
 
     public var onMicPitch: ((PitchSample) -> Void)?
+    public var onMicOnset: ((Double, Float) -> Void)?
     public var onMicError: ((String) -> Void)?
     public var onMicStateChanged: ((Bool) -> Void)?
     public var onMicLatencyUpdated: ((Double) -> Void)?
     public var onMicLevelUpdated: ((Float, Float, Bool) -> Void)?
     public var onMicSpectrumUpdated: (([Float]) -> Void)?
 
+    private static func channelModeCode(_ mode: MicInputChannelMode) -> Int32 {
+        switch mode {
+        case .monoCh1: return 0
+        case .monoCh2: return 1
+        case .stereoSum: return 2
+        }
+    }
+
     public func updateMicPreprocess(_ config: MicInputPreprocessConfig) {
-        micRingLock.withLock { st in
+        let sr: Double = micRingLock.withLock { st in
             let cutoffChanged = abs(st.preprocess.hpfCutoffHz - config.hpfCutoffHz) > 0.5
             st.preprocess = config
             if cutoffChanged {
                 st.hpf.configure(cutoffHz: config.hpfCutoffHz, sampleRate: st.sampleRate)
             }
+            return st.sampleRate
+        }
+        if let ring = micRing {
+            sayr_mic_ring_configure(
+                ring,
+                sr,
+                config.hpfCutoffHz,
+                config.hpfEnabled ? 1 : 0,
+                Self.channelModeCode(config.channelMode)
+            )
         }
     }
 
@@ -231,11 +251,15 @@ public final class SayrAudioEngine {
     }
 
     public init() {
+        micRing = sayr_mic_ring_create()
         setupAudioGraph()
     }
 
     deinit {
         stopMicrophoneInternal()
+        if let ring = micRing {
+            sayr_mic_ring_destroy(ring)
+        }
         if let k = dspKernel {
             sayr_dsp_destroy(k)
         }
@@ -316,6 +340,9 @@ public final class SayrAudioEngine {
         case .harmonium: return Int32(SAYR_TIMBRE_HARMONIUM.rawValue)
         case .acousticBass: return Int32(SAYR_TIMBRE_ACOUSTIC_BASS.rawValue)
         case .modalVoice: return Int32(SAYR_TIMBRE_MODAL_VOICE.rawValue)
+        case .electricBass: return Int32(SAYR_TIMBRE_ELECTRIC_BASS.rawValue)
+        case .fretlessBass: return Int32(SAYR_TIMBRE_FRETLESS_BASS.rawValue)
+        case .uprightArco: return Int32(SAYR_TIMBRE_UPRIGHT_ARCO.rawValue)
         }
     }
 
@@ -430,7 +457,7 @@ public final class SayrAudioEngine {
 
     public func playPluck(frequencyHz: Double, velocity: Double = 0.85) {
         ensureStarted()
-        guard let k = dspKernel, frequencyHz > 35.0 && frequencyHz < 3800.0 else { return }
+        guard let k = dspKernel, frequencyHz > 28.0 && frequencyHz < 3800.0 else { return }
         sayr_dsp_enqueue_pluck(k, frequencyHz, max(0.1, min(1.0, velocity)))
     }
 
@@ -935,74 +962,41 @@ public final class SayrAudioEngine {
         }
     }
 
-    /// Pushes real-time hardware samples into the pre-allocated ring buffer (with channel routing + HPF) and triggers vDSP YIN every 512-frame hop.
+    /// Lock-free SPSC ingestion on CoreAudio HAL RT thread: zero locks, zero allocations. Triggers vDSP YIN + onset read every 512-frame hop.
     private func ingestRealTimeMicSamples(_ ch0: UnsafePointer<Float>, ch1: UnsafePointer<Float>?, frameCount: Int, getA4Hz: @escaping () -> Double) {
-        guard frameCount > 0 else { return }
-        let trigger: (shouldAnalyze: Bool, sr: Double, hwLatMs: Double, cfg: MicInputPreprocessConfig) = micRingLock.withLockUnchecked { st in
-            let ringLen = st.ring.count
-            var wp = st.writePos
-            let mode = st.preprocess.channelMode
-            let useHpf = st.preprocess.hpfEnabled
-            for i in 0..<frameCount {
-                let raw: Float
-                switch mode {
-                case .monoCh1:
-                    raw = ch0[i]
-                case .monoCh2:
-                    raw = ch1 != nil ? ch1![i] : ch0[i]
-                case .stereoSum:
-                    raw = ch1 != nil ? 0.5 * (ch0[i] + ch1![i]) : ch0[i]
-                }
-                let filtered: Float = useHpf ? Float(st.hpf.process(Double(raw))) : raw
-                st.ring[wp] = filtered
-                wp += 1
-                if wp >= ringLen { wp = 0 }
-            }
-            st.writePos = wp
-            st.totalWritten = min(ringLen, st.totalWritten + frameCount)
-            st.framesSinceLastHop += frameCount
+        guard frameCount > 0, let ring = micRing else { return }
+        let hopReady = sayr_mic_ring_push_rt(ring, ch0, ch1, Int32(frameCount))
+        guard hopReady != 0 else { return }
 
-            if st.totalWritten >= MicCaptureRingState.windowSize &&
-               st.framesSinceLastHop >= MicCaptureRingState.hopSize &&
-               !st.analysisInFlight {
-                st.framesSinceLastHop = 0
-                st.analysisInFlight = true
-
-                let win = MicCaptureRingState.windowSize
-                var start = wp - win
-                if start < 0 { start += ringLen }
-                let firstPart = min(win, ringLen - start)
-                for i in 0..<firstPart {
-                    st.scratch[i] = st.ring[start + i]
-                }
-                if firstPart < win {
-                    let rem = win - firstPart
-                    for i in 0..<rem {
-                        st.scratch[firstPart + i] = st.ring[i]
-                    }
-                }
-                return (true, st.sampleRate, st.hwInputLatencyMs, st.preprocess)
-            }
-            return (false, st.sampleRate, st.hwInputLatencyMs, st.preprocess)
-        }
-
-        guard trigger.shouldAnalyze else { return }
-        let analysisSR = trigger.sr
-        let hwLatMs = trigger.hwLatMs
-        let cfg = trigger.cfg
         micAnalysisQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, let activeRing = self.micRing else { return }
             let t0 = CFAbsoluteTimeGetCurrent()
-            let windowCopy = self.micRingLock.withLock { $0.scratch }
-            // Frente 1: Non-RT microphone audio capture (appends only non-overlapping hopSize samples)
-            let hopCount = min(MicCaptureRingState.hopSize, windowCopy.count)
+            let meta: (sr: Double, hwLatMs: Double, cfg: MicInputPreprocessConfig) = self.micRingLock.withLock { st in
+                (st.sampleRate, st.hwInputLatencyMs, st.preprocess)
+            }
+            let analysisSR = meta.sr
+            let hwLatMs = meta.hwLatMs
+            let cfg = meta.cfg
+
+            var windowCopy = [Float](repeating: 0, count: MicCaptureRingState.windowSize)
+            var onsetStrength: Float = 0.0
+            var isOnset: Int32 = 0
+            let readCount: Int32 = windowCopy.withUnsafeMutableBufferPointer { buf in
+                guard let base = buf.baseAddress else { return 0 }
+                return sayr_mic_ring_read_window(activeRing, base, Int32(buf.count), &onsetStrength, &isOnset)
+            }
+            guard readCount >= Int32(MicCaptureRingState.windowSize) else { return }
+            let immutableWindow = windowCopy
+
+            // Non-RT microphone audio capture (appends only non-overlapping hopSize samples)
+            let hopCount = min(MicCaptureRingState.hopSize, immutableWindow.count)
             if hopCount > 0 {
                 self.micAudioRecorderLock.withLock { rec in
                     guard rec.isRecording else { return }
                     rec.sampleRate = analysisSR
                     let maxSamples = Int(analysisSR * 600.0)
                     if rec.samples.count + hopCount <= maxSamples {
-                        rec.samples.append(contentsOf: windowCopy.suffix(hopCount))
+                        rec.samples.append(contentsOf: immutableWindow.suffix(hopCount))
                     }
                 }
             }
@@ -1063,11 +1057,15 @@ public final class SayrAudioEngine {
             let computeMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
             let hopMs = (Double(MicCaptureRingState.hopSize) / max(8000.0, analysisSR)) * 1000.0
             let totalEstMs = hwLatMs + hopMs + computeMs
-            self.micRingLock.withLock { $0.analysisInFlight = false }
+            let onsetDetected = isOnset != 0
+            let onsetTime = Date().timeIntervalSinceReferenceDate
 
             DispatchQueue.main.async { [weak self] in
                 self?.onMicLevelUpdated?(peak, rms, clipped)
                 self?.onMicSpectrumUpdated?(spectrumBands)
+                if onsetDetected {
+                    self?.onMicOnset?(onsetTime, onsetStrength)
+                }
                 if let finalSample {
                     self?.onMicLatencyUpdated?(totalEstMs)
                     self?.onMicPitch?(finalSample)
@@ -1115,8 +1113,18 @@ public final class SayrAudioEngine {
             return
         }
 
-        micRingLock.withLock { st in
+        let cfg: MicInputPreprocessConfig = micRingLock.withLock { st in
             st.reset(sampleRate: hwFormat.sampleRate, hwLatencyMs: hwInput.latencyMs)
+            return st.preprocess
+        }
+        if let ring = micRing {
+            sayr_mic_ring_reset(
+                ring,
+                hwFormat.sampleRate,
+                cfg.hpfCutoffHz,
+                cfg.hpfEnabled ? 1 : 0,
+                Self.channelModeCode(cfg.channelMode)
+            )
         }
 
         // Primary path: direct real-time AVAudioSinkNode connected to inputNode.

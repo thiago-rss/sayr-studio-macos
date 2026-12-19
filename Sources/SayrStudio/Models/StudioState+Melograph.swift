@@ -120,6 +120,9 @@ extension StudioState {
                 whisper("Follow-Along concluído! Precisão \(eval.accuracyPct)% · Sequência \(session.bestStreak)")
             }
         }
+        if let tq = taqsimSession, taqsimSnapshot?.status == .running {
+            taqsimSnapshot = tq.feedNote(absQ: sample.quarterTone, relQ: nil, cents: sample.centsDeviation, label: sample.noteLabel)
+        }
         guard !melographFrozen else { return }
         pitchHistory.append(sample)
         if pitchHistory.count > 180 {
@@ -226,8 +229,7 @@ extension StudioState {
         panel.nameFieldStringValue = "sayr-melograph-\(maqamId).csv"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? csv.write(to: url, atomically: true, encoding: .utf8)
-            whisper("Curva Melograph CSV salva (\(tuples.count) pontos)")
+            writeTextWithFeedback(csv, to: url, successMessage: "Curva Melograph CSV salva (\(tuples.count) pontos)")
         }
     }
 
@@ -246,8 +248,7 @@ extension StudioState {
         panel.nameFieldStringValue = "sayr-melograph-\(maqamId).json"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? json.write(to: url, atomically: true, encoding: .utf8)
-            whisper("Curva Melograph JSON salva (\(tuples.count) pontos)")
+            writeTextWithFeedback(json, to: url, successMessage: "Curva Melograph JSON salva (\(tuples.count) pontos)")
         }
     }
 

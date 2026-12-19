@@ -405,7 +405,7 @@ expect(MicrotonalTheory.scalesCatalog.count == 18, "Expected 18 scales in catalo
 expect(MicrotonalTheory.chordsCatalog.count == 27, "Expected 27 chords in catalog, got \(MicrotonalTheory.chordsCatalog.count)")
 expect(MicrotonalTheory.iqaPatterns.count == 84, "Expected 84 Iqa patterns, got \(MicrotonalTheory.iqaPatterns.count)")
 expect(TemperamentProfile.allCases.count == 14, "Expected 14 temperament profiles, got \(TemperamentProfile.allCases.count)")
-expect(AcousticTimbre.allCases.count == 22, "Expected 22 acoustic timbres, got \(AcousticTimbre.allCases.count)")
+expect(AcousticTimbre.allCases.count == 25, "Expected 25 acoustic timbres, got \(AcousticTimbre.allCases.count)")
 expect(MicroLabWebDatabase.listenSeeLessons.count == 10, "Expected 10 MicroLab Listen & See lessons")
 expect(MicroLabWebDatabase.curriculumChapters.count == 5, "Expected 5 MicroLab curriculum chapters")
 expect(MicroLabWebDatabase.curriculumChapters.reduce(0) { $0 + $1.lessons.count } == 15, "Expected 15 MicroLab curriculum lessons")

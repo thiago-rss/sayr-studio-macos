@@ -536,7 +536,7 @@ extension SanctuaryShellView {
                 }
             }
             .padding(22)
-            .frame(width: 780)
+            .frame(minWidth: 600, idealWidth: 780, maxWidth: 960)
             .frame(maxHeight: 650)
             .sayrSmokeGlass(
                 palette: p,
@@ -814,7 +814,7 @@ extension SanctuaryShellView {
                 .frame(maxHeight: 300)
             }
             .padding(20)
-            .frame(width: 540)
+            .frame(minWidth: 440, idealWidth: 540, maxWidth: 680)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
@@ -975,7 +975,7 @@ extension SanctuaryShellView {
                 }
             }
             .padding(22)
-            .frame(width: 640)
+            .frame(minWidth: 500, idealWidth: 640, maxWidth: 820)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
@@ -1106,7 +1106,7 @@ extension SanctuaryShellView {
                 }
             }
             .padding(22)
-            .frame(width: 620)
+            .frame(minWidth: 500, idealWidth: 620, maxWidth: 780)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
@@ -1319,7 +1319,7 @@ extension SanctuaryShellView {
                 }
             }
             .padding(22)
-            .frame(width: 560)
+            .frame(minWidth: 460, idealWidth: 560, maxWidth: 720)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,
@@ -1464,7 +1464,7 @@ extension SanctuaryShellView {
                 }
             }
             .padding(22)
-            .frame(width: 540)
+            .frame(minWidth: 440, idealWidth: 540, maxWidth: 680)
             .sayrSmokeGlass(
                 palette: p,
                 cornerRadius: 24,

@@ -1087,6 +1087,7 @@ struct MelographPortalView: View {
 
             Button {
                 state.pitchHistory.removeAll()
+                state.melographOnsets.removeAll()
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 11, weight: .medium))
