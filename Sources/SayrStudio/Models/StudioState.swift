@@ -7,9 +7,11 @@ import SwiftUI
 public enum PortalKind: String, CaseIterable, Identifiable, Codable {
     case oud
     case fretlab
+    case basslab
     case microlab
     case melograph
     case iqa
+    case takht
 
     public var id: String { rawValue }
 
@@ -17,9 +19,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .oud: return "I"
         case .fretlab: return "II"
-        case .microlab: return "III"
-        case .melograph: return "IV"
-        case .iqa: return "V"
+        case .basslab: return "III"
+        case .microlab: return "IV"
+        case .melograph: return "V"
+        case .iqa: return "VI"
+        case .takht: return "VII"
         }
     }
 
@@ -27,9 +31,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .oud: return "Oud Visualizer"
         case .fretlab: return "Sayr FretLab"
+        case .basslab: return "Sayr BassLab"
         case .microlab: return "Sayr MicroLab"
         case .melograph: return "Sayr Melograph"
         case .iqa: return "Sayr Iqa' Studio"
+        case .takht: return "Sayr Takht"
         }
     }
 
@@ -37,9 +43,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .oud: return "Oud"
         case .fretlab: return "FretLab"
+        case .basslab: return "BassLab"
         case .microlab: return "MicroLab"
         case .melograph: return "Melograph"
         case .iqa: return "Iqa'"
+        case .takht: return "Takht"
         }
     }
 
@@ -47,9 +55,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .oud: return "Braço fretless 24-TET com modulação visual, dedilhado, glissando com vibrato e bancada de estudo."
         case .fretlab: return "Escala trastejada com CAGED, sobreposição de modulação, acordes modais, bends -50¢ e física 60fps."
+        case .basslab: return "Baixo elétrico 4/5/6c, Fretless 24-TET (mwah) e Contrabaixo 3/4 com Pizzicato/Arco e Simandl 1–2–4."
         case .microlab: return "Teclado 24-TET, editor EDO/Cents ao vivo, diagrama polar 360° e Scala (.scl / .kbm)."
         case .melograph: return "Análise YIN em tempo real e offline (.wav/.mp3/.m4a) com zoom, rolagem e cursor interativo."
         case .iqa: return "Roda rítmica 360° com mixer por peça, modo Base/Ornamentado, sequenciador A→B e MIDI GM."
+        case .takht: return "Arranjador de câmara 24-TET em 5 trilhas (Oud, Ney, BassLab, Arco, Iqa') com Intiqal por compasso."
         }
     }
 
@@ -57,9 +67,11 @@ public enum PortalKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .oud: return "guitars"
         case .fretlab: return "music.note.list"
+        case .basslab: return "guitars.fill"
         case .microlab: return "hexagon"
         case .melograph: return "waveform.path.ecg"
         case .iqa: return "circle.dashed.inset.filled"
+        case .takht: return "rectangle.stack.badge.play"
         }
     }
 }

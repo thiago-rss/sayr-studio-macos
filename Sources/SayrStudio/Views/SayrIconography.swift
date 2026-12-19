@@ -6,12 +6,14 @@ import Foundation
 /// 32 ícones temáticos minimalistas desenhados em grade óptica 24×24 (área ativa 20×20)
 /// com traço uniforme estilo sistema macOS para leitura imediata em 13–18 pt.
 public enum SayrIconKind: String, CaseIterable, Identifiable, Sendable {
-    // 1. Portais da Suíte (5)
+    // 1. Portais da Suíte (7)
     case oud
     case fretlab
+    case basslab
     case microlab
     case melograph
     case iqa
+    case takht
 
     // 2. Cabeçalho & Luteria (9)
     case tuningPeg
@@ -52,9 +54,11 @@ public enum SayrIconKind: String, CaseIterable, Identifiable, Sendable {
         switch portal {
         case .oud: return .oud
         case .fretlab: return .fretlab
+        case .basslab: return .basslab
         case .microlab: return .microlab
         case .melograph: return .melograph
         case .iqa: return .iqa
+        case .takht: return .takht
         }
     }
 
@@ -213,6 +217,17 @@ public struct SayrIcon: View {
                 ctx.stroke(wave, with: .color(ink), style: stroke)
                 ctx.fill(Path(ellipseIn: CGRect(x: 10.0, y: 6.5, width: 3.0, height: 3.0)), with: .color(ink))
 
+            case .basslab:
+                // Sayr BassLab: clave de Fá minimalista com 2 pontos de foco grave
+                var clef = Path()
+                clef.move(to: CGPoint(x: 6.2, y: 9.2))
+                clef.addCurve(to: CGPoint(x: 14.8, y: 8.6), control1: CGPoint(x: 6.2, y: 4.8), control2: CGPoint(x: 14.8, y: 4.4))
+                clef.addCurve(to: CGPoint(x: 6.5, y: 19.2), control1: CGPoint(x: 14.8, y: 13.8), control2: CGPoint(x: 10.5, y: 17.5))
+                ctx.stroke(clef, with: .color(ink), style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 5.0, y: 8.0, width: 2.8, height: 2.8)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 17.4, y: 6.8, width: 2.4, height: 2.4)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: 17.4, y: 11.6, width: 2.4, height: 2.4)), with: .color(ink))
+
             case .iqa:
                 // Iqa' Studio: roda rítmica circular com 4 nós cardinais (Dum maior às 12h) + ponteiro orbital
                 let ring = Path(ellipseIn: CGRect(x: 4.2, y: 4.2, width: 15.6, height: 15.6))
@@ -226,6 +241,19 @@ public struct SayrIcon: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: 18.8, y: 11.0, width: 2.0, height: 2.0)), with: .color(ink))
                 ctx.fill(Path(ellipseIn: CGRect(x: 11.0, y: 18.8, width: 2.0, height: 2.0)), with: .color(ink))
                 ctx.fill(Path(ellipseIn: CGRect(x: 3.2, y: 11.0, width: 2.0, height: 2.0)), with: .color(ink))
+
+            case .takht:
+                // Sayr Takht: 3 trilhas horizontais de arranjo de câmara com marcadores de Intiqal
+                for row in 0..<3 {
+                    let y = 6.5 + CGFloat(row) * 5.5
+                    var trackLine = Path()
+                    trackLine.move(to: CGPoint(x: 3.6, y: y))
+                    trackLine.addLine(to: CGPoint(x: 20.4, y: y))
+                    ctx.stroke(trackLine, with: .color(ink.opacity(0.65)), style: stroke)
+                }
+                ctx.fill(Path(roundedRect: CGRect(x: 5.5, y: 4.8, width: 5.5, height: 3.4), cornerRadius: 1.5), with: .color(ink))
+                ctx.fill(Path(roundedRect: CGRect(x: 11.5, y: 10.3, width: 6.5, height: 3.4), cornerRadius: 1.5), with: .color(ink))
+                ctx.fill(Path(roundedRect: CGRect(x: 7.0, y: 15.8, width: 7.5, height: 3.4), cornerRadius: 1.5), with: .color(ink))
 
             case .tuningPeg:
                 // Diapasão / cravelha limpa de 2 traços

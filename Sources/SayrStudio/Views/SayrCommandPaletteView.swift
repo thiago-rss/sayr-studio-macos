@@ -43,9 +43,11 @@ struct SayrCommandPaletteView: View {
                 switch portal {
                 case .oud: return "guitars"
                 case .fretlab: return "music.note.list"
+                case .basslab: return "guitars.fill"
                 case .microlab: return "dial.medium"
                 case .melograph: return "waveform.path.ecg"
                 case .iqa: return "metronome"
+                case .takht: return "rectangle.stack.badge.play"
                 }
             }()
             items.append(PaletteActionItem(

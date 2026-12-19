@@ -1095,9 +1095,11 @@ struct SanctuaryShellView: View {
         switch portal {
         case .oud: OudPortalView(state: state)
         case .fretlab: FretLabPortalView(state: state)
+        case .basslab: BassLabPortalView(state: state)
         case .microlab: MicroLabPortalView(state: state)
         case .melograph: MelographPortalView(state: state)
         case .iqa: IqaPortalView(state: state)
+        case .takht: TakhtPortalView(state: state)
         }
     }
 

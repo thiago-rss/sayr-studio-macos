@@ -66,12 +66,13 @@ extension StudioState {
         }
     }
 
-    /// Lista os timbres permitidos conforme o estúdio (Oud = apenas Oud; FretLab = cordas trastejadas; demais = catálogo completo).
+    /// Lista os timbres permitidos conforme o estúdio (Oud = apenas Oud; FretLab = cordas trastejadas; BassLab = timbres de baixo; demais = catálogo completo).
     public func allowedTimbres(for portal: PortalKind) -> [AcousticTimbre] {
         switch portal {
         case .oud: return AcousticTimbre.oudTimbres
         case .fretlab: return AcousticTimbre.fretLabTimbres
-        case .microlab, .melograph, .iqa: return AcousticTimbre.allCases
+        case .basslab: return AcousticTimbre.bassLabTimbres
+        case .microlab, .melograph, .iqa, .takht: return AcousticTimbre.allCases
         }
     }
 
