@@ -86,6 +86,8 @@ public struct BassLabPortalView: View {
         let arch = state.architecture
         let entity = state.activeEntity
         let tuning = ui.currentTuning
+        let activeFormId = state.effectiveOudFormId
+        let formOption = SayrArtisticFormCatalog.option(for: activeFormId)
 
         VStack(spacing: 8) {
             // 1. Central 4-Selector Floating Command Capsule (Atelier Parity with Oud & FretLab)
@@ -99,7 +101,7 @@ public struct BassLabPortalView: View {
                         kicker: "BAIXO & AFINAÇÃO",
                         value: "\(ui.instrument.title) · \(tuning.shortName) · \(Int(state.a4Hz))Hz",
                         popoverWidth: 560,
-                        popoverMaxHeight: 560
+                        popoverMaxHeight: 580
                     ),
                     SayrCommandSegment(
                         id: 1,
@@ -111,11 +113,11 @@ public struct BassLabPortalView: View {
                     ),
                     SayrCommandSegment(
                         id: 2,
-                        icon: "hand.point.up.left",
-                        kicker: "BRAÇO, DEDILHADO & POSIÇÃO",
-                        value: "\(ui.fingering.label) · \(ui.clarityMode.label)" + (ui.instrument.isFretless && ui.showQuarterToneGuides ? " · 24-TET" : ""),
-                        popoverWidth: 520,
-                        popoverMaxHeight: 460
+                        icon: "sparkles",
+                        kicker: "BRAÇO, FORMA & POSIÇÃO",
+                        value: "\(formOption.label) · \(ui.fingering.label) · \(ui.clarityMode.label)",
+                        popoverWidth: 540,
+                        popoverMaxHeight: 500
                     ),
                     SayrCommandSegment(
                         id: 3,
@@ -215,6 +217,7 @@ public struct BassLabPortalView: View {
                                         palette: p,
                                         entity: entity,
                                         tuning: tuning,
+                                        formId: activeFormId,
                                         hoverVirtual: hoverVirt
                                     )
                                 }
@@ -529,8 +532,8 @@ public struct BassLabPortalView: View {
             let presets = BassTuningPreset.presets(for: ui.instrument)
             let tuning = ui.currentTuning
             VStack(alignment: .leading, spacing: 11) {
-                SayrPopoverField("Modelo de Baixo", palette: p) {
-                    HStack(spacing: 5) {
+                SayrPopoverField("Modelo de Baixo (Elétrico · Fretless · 3/4 · 4/4)", palette: p) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                         ForEach(BassInstrumentKind.allCases) { kind in
                             let active = ui.instrument == kind
                             Button {
@@ -539,7 +542,7 @@ public struct BassLabPortalView: View {
                                 Text(kind.title)
                                     .font(.system(size: 10, weight: active ? .bold : .medium))
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 5.5)
+                                    .padding(.vertical, 6)
                                     .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
                                     .overlay(Capsule().stroke(active ? p.brass.opacity(0.68) : p.line.opacity(0.35), lineWidth: 0.9))
                                     .foregroundStyle(active ? p.brass : p.ink)
@@ -580,9 +583,24 @@ public struct BassLabPortalView: View {
                 onSelect: { capsule.close() }
             )
 
-        case 2: // Braço, Dedilhado, Posição & Visualização
+        case 2: // Braço, Forma, Dedilhado, Posição & Visualização
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
+                    SayrPopoverField("Forma do Instrumento (16 Estilos)", palette: p) {
+                        Picker("Forma", selection: Binding(
+                            get: { state.artisticFormOverride },
+                            set: { state.artisticFormOverride = $0; state.persistPrefs() }
+                        )) {
+                            Text("Automática (segue o Tema)").tag("auto")
+                            ForEach(SayrArtisticFormCatalog.forms) { form in
+                                Text(form.label).tag(form.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
                     SayrPopoverField("Sistema de Dedilhado", palette: p) {
                         Picker("Dedilhado", selection: $ui.fingering) {
                             ForEach(BassFingeringSystem.allCases) { sys in
@@ -832,7 +850,7 @@ public struct BassLabPortalView: View {
             ui.technique = .fretlessMwah
             ui.fingering = .onePerFret
             ui.showQuarterToneGuides = true
-        case .upright34:
+        case .upright34, .upright44:
             ui.technique = .pizzicato
             ui.fingering = .simandl
         }
@@ -850,11 +868,12 @@ public struct BassLabPortalView: View {
     }
 
     private func syncBassTimbre() {
+        let uprightIR: Double = ui.instrument.isFullConcert44 ? 0.72 : (ui.instrument.isAcousticUpright ? 0.62 : 0.42)
         state.audio.updateAcousticModel(
             timbre: ui.technique.timbre,
             rishaPosition: ui.technique.brightness,
             roomAmbience: state.roomAmbience,
-            irMix: ui.instrument.isAcousticUpright ? 0.62 : 0.42
+            irMix: uprightIR
         )
     }
 

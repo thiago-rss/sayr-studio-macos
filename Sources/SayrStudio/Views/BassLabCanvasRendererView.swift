@@ -9,6 +9,7 @@ extension BassLabPortalView {
         palette p: SayrPalette,
         entity: ActiveEntitySnapshot,
         tuning: BassTuningPreset,
+        formId: String,
         hoverVirtual: CGPoint?
     ) {
         let luth = p.luthier
@@ -23,19 +24,40 @@ extension BassLabPortalView {
         let rmsLift = min(1.0, Double(state.telemetry.rmsLevel) * 2.2)
         let pulseEnergy = max(rmsLift, state.droneEnabled ? max(recentVib, 0.24 + 0.12 * sin(now * 2.1)) : recentVib)
 
-        // 1. Bespoke Sculptural Body Silhouette (Electric Bass / Fretless / Upright 3/4)
-        if isUpright {
-            drawUprightSoundboard(ctx: &ctx, endHH: endHH, palette: p, pulseEnergy: pulseEnergy, now: now)
-        } else {
-            drawElectricBassBody(ctx: &ctx, endHH: endHH, isFretless: isFretless, palette: p, pulseEnergy: pulseEnergy, now: now)
-        }
+        // 1. 16 Themed Sculptural Bass / Double Bass Body (Electric / Fretless / Upright 3/4 / Upright 4/4)
+        SayrBassFormRenderer.drawBassBody(
+            ctx: &ctx,
+            formId: formId,
+            instrument: ui.instrument,
+            stringCount: count,
+            neckEndX: vNeckEndX,
+            bridgeX: vBridgeX,
+            farX: vFarX,
+            centerY: vCenterY,
+            endHH: endHH,
+            stringYAtEnd: { idx in vStringY(index: idx, total: count, atX: vNeckEndX) },
+            palette: p,
+            pulseEnergy: pulseEnergy,
+            now: now
+        )
 
-        // 2. Sculptural Headstock (Electric Elephant-Ear Pegs vs Upright Carved Scroll)
-        if isUpright {
-            drawUprightScrollHeadstock(ctx: &ctx, strings: strings, nutHH: nutHH, palette: p, activeIndex: recentVib > 0.15 ? ui.lastPluckedStringIdx : -1)
-        } else {
-            drawElectricBassHeadstock(ctx: &ctx, strings: strings, nutHH: nutHH, palette: p, activeIndex: recentVib > 0.15 ? ui.lastPluckedStringIdx : -1)
-        }
+        // 2. 16 Themed Bass Headstock or Carved Upright Scroll (3/4 & 4/4)
+        let stringNutYs = (0..<count).map { vStringY(index: $0, total: count, atX: vNutX) }
+        SayrBassFormRenderer.drawBassHeadstock(
+            ctx: &ctx,
+            formId: formId,
+            instrument: ui.instrument,
+            strings: strings,
+            nutX: vNutX,
+            centerY: vCenterY,
+            nutHH: nutHH,
+            stringNutYs: stringNutYs,
+            palette: p,
+            activeIndex: recentVib > 0.15 ? ui.lastPluckedStringIdx : -1,
+            drawLabel: { drawCtx, txt, fnt, col, pt in
+                drawUnflippedText(ctx: &drawCtx, text: txt, font: fnt, color: col, at: pt)
+            }
+        )
 
         // 3. Tapered Long-Scale Ebony / Rosewood Fingerboard + Dream-Matter Silk Overlay
         var fb = Path()
@@ -427,320 +449,18 @@ extension BassLabPortalView {
         }
     }
 
-    // MARK: - Bespoke Luthiery Silhouettes
+    // MARK: - Bespoke Luthiery Peg Coordinates (Delegated to SayrBassFormRenderer)
 
     func headstockPegPoint(index: Int, total: Int) -> CGPoint {
-        if ui.instrument.isAcousticUpright {
-            // 2+2 classical scroll pegbox
-            let isTop = index < total / 2
-            let slot = isTop ? index : (index - total / 2)
-            let px: CGFloat = vNutX - 58 - CGFloat(slot) * 34
-            let py: CGFloat = vCenterY + (isTop ? -44 - CGFloat(slot) * 8 : 44 + CGFloat(slot) * 8)
-            return CGPoint(x: px, y: py)
-        } else {
-            // Electric bass headstock: 4-in-line or 3+2 / 3+3 ergonomic arrangement
-            let topCount = total <= 4 ? total : (total == 5 ? 4 : 3)
-            if index < topCount {
-                let px = vNutX - 42 - CGFloat(index) * 31
-                let py = vCenterY - 46 - CGFloat(index) * 9
-                return CGPoint(x: px, y: py)
-            } else {
-                let bIdx = index - topCount
-                let px = vNutX - 54 - CGFloat(bIdx) * 34
-                let py = vCenterY + 52 + CGFloat(bIdx) * 10
-                return CGPoint(x: px, y: py)
-            }
-        }
-    }
-
-    private func drawElectricBassHeadstock(
-        ctx: inout GraphicsContext,
-        strings: [BassStringSpec],
-        nutHH: CGFloat,
-        palette p: SayrPalette,
-        activeIndex: Int
-    ) {
-        let count = strings.count
-        let luth = p.luthier
-
-        // Sculpted modern-classic bass headstock contour
-        var head = Path()
-        head.move(to: CGPoint(x: vNutX, y: vCenterY - nutHH))
-        head.addCurve(
-            to: CGPoint(x: 30, y: vCenterY - nutHH - 26),
-            control1: CGPoint(x: vNutX - 56, y: vCenterY - nutHH - 14),
-            control2: CGPoint(x: 78, y: vCenterY - nutHH - 42)
+        let stringNutYs = (0..<total).map { vStringY(index: $0, total: total, atX: vNutX) }
+        let pegs = SayrBassFormRenderer.computeBassTuners(
+            formId: state.effectiveOudFormId,
+            instrument: ui.instrument,
+            nutX: vNutX,
+            centerY: vCenterY,
+            stringNutYs: stringNutYs
         )
-        head.addQuadCurve(
-            to: CGPoint(x: 24, y: vCenterY + nutHH * 0.65),
-            control: CGPoint(x: 12, y: vCenterY - 6)
-        )
-        head.addCurve(
-            to: CGPoint(x: vNutX, y: vCenterY + nutHH),
-            control1: CGPoint(x: 72, y: vCenterY + nutHH + 22),
-            control2: CGPoint(x: vNutX - 44, y: vCenterY + nutHH + 8)
-        )
-        head.closeSubpath()
-
-        ctx.fill(
-            head,
-            with: .linearGradient(
-                Gradient(colors: [luth.ebonyLight, luth.ebonyDark]),
-                startPoint: CGPoint(x: 24, y: vCenterY - nutHH),
-                endPoint: CGPoint(x: vNutX, y: vCenterY + nutHH)
-            )
-        )
-        ctx.stroke(head, with: .color(p.brass.opacity(0.52)), lineWidth: 1.4)
-
-        // String guide lines from nut to pegs + clickable tuning jewels
-        for i in 0..<count {
-            let yNut = vStringY(index: i, total: count, atX: vNutX)
-            let peg = headstockPegPoint(index: i, total: count)
-            let active = (i == activeIndex)
-
-            var sLine = Path()
-            sLine.move(to: CGPoint(x: vNutX, y: yNut))
-            sLine.addLine(to: peg)
-            ctx.stroke(sLine, with: .color(luth.bassString.opacity(0.68)), lineWidth: CGFloat(strings[i].gauge) * 0.72)
-
-            // Elephant-ear brass clover tuning key
-            let keyR: CGFloat = 14.5
-            let pegCircle = Path(ellipseIn: CGRect(x: peg.x - keyR, y: peg.y - keyR, width: keyR * 2, height: keyR * 2))
-            ctx.fill(pegCircle, with: .radialGradient(Gradient(colors: [active ? p.brass : p.panel, p.ground]), center: peg, startRadius: 1, endRadius: keyR))
-            ctx.stroke(pegCircle, with: .color(active ? p.statusOk : p.brass.opacity(0.85)), lineWidth: active ? 2.2 : 1.4)
-
-            drawUnflippedText(
-                ctx: &ctx,
-                text: strings[i].label,
-                font: .system(size: 9.5, weight: .bold, design: .monospaced),
-                color: active ? p.ground : p.brass,
-                at: peg
-            )
-        }
-    }
-
-    private func drawUprightScrollHeadstock(
-        ctx: inout GraphicsContext,
-        strings: [BassStringSpec],
-        nutHH: CGFloat,
-        palette p: SayrPalette,
-        activeIndex: Int
-    ) {
-        let count = strings.count
-        let luth = p.luthier
-
-        // Classical Pegbox + Carved Spiral Scroll
-        var box = Path()
-        box.move(to: CGPoint(x: vNutX, y: vCenterY - nutHH * 0.85))
-        box.addLine(to: CGPoint(x: 68, y: vCenterY - 22))
-        box.addQuadCurve(to: CGPoint(x: 24, y: vCenterY), control: CGPoint(x: 34, y: vCenterY - 36))
-        box.addQuadCurve(to: CGPoint(x: 68, y: vCenterY + 22), control: CGPoint(x: 34, y: vCenterY + 36))
-        box.addLine(to: CGPoint(x: vNutX, y: vCenterY + nutHH * 0.85))
-        box.closeSubpath()
-
-        ctx.fill(
-            box,
-            with: .linearGradient(
-                Gradient(colors: [Color(hex: 0x3D2314), Color(hex: 0x24140B)]),
-                startPoint: CGPoint(x: 24, y: vCenterY - 30),
-                endPoint: CGPoint(x: vNutX, y: vCenterY + 30)
-            )
-        )
-        ctx.stroke(box, with: .color(p.brass.opacity(0.65)), lineWidth: 1.5)
-
-        // Spiral scroll volute ornament
-        let scrollCenter = CGPoint(x: 42, y: vCenterY)
-        for r in [16.0, 10.5, 5.0] as [CGFloat] {
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: scrollCenter.x - r, y: scrollCenter.y - r, width: r * 2, height: r * 2)),
-                with: .color(p.brass.opacity(0.55)),
-                lineWidth: 1.1
-            )
-        }
-
-        for i in 0..<count {
-            let yNut = vStringY(index: i, total: count, atX: vNutX)
-            let peg = headstockPegPoint(index: i, total: count)
-            let active = (i == activeIndex)
-
-            var sLine = Path()
-            sLine.move(to: CGPoint(x: vNutX, y: yNut))
-            sLine.addLine(to: CGPoint(x: peg.x, y: vCenterY + (i < 2 ? -10 : 10)))
-            ctx.stroke(sLine, with: .color(luth.sadaf.opacity(0.58)), lineWidth: CGFloat(strings[i].gauge) * 0.65)
-
-            let r: CGFloat = 14.0
-            let c = Path(ellipseIn: CGRect(x: peg.x - r, y: peg.y - r, width: r * 2, height: r * 2))
-            ctx.fill(c, with: .color(active ? p.brass : p.panel.opacity(0.95)))
-            ctx.stroke(c, with: .color(p.brass.opacity(0.85)), lineWidth: 1.4)
-            drawUnflippedText(
-                ctx: &ctx,
-                text: strings[i].label,
-                font: .system(size: 9.5, weight: .bold, design: .monospaced),
-                color: active ? p.ground : p.brass,
-                at: peg
-            )
-        }
-    }
-
-    private func drawElectricBassBody(
-        ctx: inout GraphicsContext,
-        endHH: CGFloat,
-        isFretless: Bool,
-        palette p: SayrPalette,
-        pulseEnergy: Double,
-        now: TimeInterval
-    ) {
-        let luth = p.luthier
-        let bx0 = vNeckEndX - 18
-
-        // Sculpted offset electric bass body (long ergonomic upper horn + sleek lower cutaway)
-        var body = Path()
-        body.move(to: CGPoint(x: bx0, y: vCenterY - endHH * 0.85))
-        body.addCurve(
-            to: CGPoint(x: bx0 - 52, y: vCenterY - 148),
-            control1: CGPoint(x: bx0 - 6, y: vCenterY - 112),
-            control2: CGPoint(x: bx0 - 24, y: vCenterY - 150)
-        )
-        body.addCurve(
-            to: CGPoint(x: vFarX, y: vCenterY - 118),
-            control1: CGPoint(x: bx0 + 38, y: vCenterY - 186),
-            control2: CGPoint(x: vFarX - 42, y: vCenterY - 168)
-        )
-        body.addCurve(
-            to: CGPoint(x: vFarX, y: vCenterY + 122),
-            control1: CGPoint(x: vFarX + 18, y: vCenterY - 40),
-            control2: CGPoint(x: vFarX + 18, y: vCenterY + 42)
-        )
-        body.addCurve(
-            to: CGPoint(x: bx0 - 16, y: vCenterY + 132),
-            control1: CGPoint(x: vFarX - 52, y: vCenterY + 178),
-            control2: CGPoint(x: bx0 + 26, y: vCenterY + 168)
-        )
-        body.addCurve(
-            to: CGPoint(x: bx0, y: vCenterY + endHH * 0.85),
-            control1: CGPoint(x: bx0 - 24, y: vCenterY + 104),
-            control2: CGPoint(x: bx0 - 8, y: vCenterY + endHH + 10)
-        )
-        body.closeSubpath()
-
-        ctx.fill(
-            body,
-            with: .radialGradient(
-                Gradient(colors: [
-                    p.brass.opacity(0.18 + pulseEnergy * 0.14),
-                    luth.ebonyLight.opacity(0.86),
-                    luth.ebonyDark.opacity(0.95)
-                ]),
-                center: CGPoint(x: vBridgeX - 18, y: vCenterY),
-                startRadius: 16,
-                endRadius: 210
-            )
-        )
-        ctx.stroke(body, with: .color(p.brass.opacity(0.55 + pulseEnergy * 0.25)), lineWidth: 1.6)
-
-        // Dual Jazz / Precision Magnetic Pickups with brass pole-pieces
-        let pickupXs: [CGFloat] = isFretless ? [vNeckEndX + 44] : [vNeckEndX + 26, vNeckEndX + 66]
-        for px in pickupXs {
-            let pRect = CGRect(x: px - 11, y: vCenterY - endHH * 0.84, width: 22, height: endHH * 1.68)
-            ctx.fill(Path(roundedRect: pRect, cornerRadius: 5), with: .color(Color.black.opacity(0.72)))
-            ctx.stroke(Path(roundedRect: pRect, cornerRadius: 5), with: .color(p.brass.opacity(0.56)), lineWidth: 1.1)
-            let poles = ui.currentTuning.stringCount
-            for k in 0..<poles {
-                let py = vStringY(index: k, total: poles, atX: vNeckEndX)
-                ctx.fill(Path(ellipseIn: CGRect(x: px - 3.2, y: py - 3.2, width: 6.4, height: 6.4)), with: .color(p.brass.opacity(0.86)))
-            }
-        }
-
-        // High-Mass Brass Bass Bridge
-        let brRect = CGRect(x: vBridgeX - 9, y: vCenterY - endHH * 0.90, width: 22, height: endHH * 1.80)
-        ctx.fill(
-            Path(roundedRect: brRect, cornerRadius: 4),
-            with: .linearGradient(
-                Gradient(colors: [p.brass.opacity(0.72), luth.ebonyLight, p.brass.opacity(0.45)]),
-                startPoint: CGPoint(x: brRect.minX, y: brRect.midY),
-                endPoint: CGPoint(x: brRect.maxX, y: brRect.midY)
-            )
-        )
-        ctx.stroke(Path(roundedRect: brRect, cornerRadius: 4), with: .color(p.brass.opacity(0.85)), lineWidth: 1.0)
-
-        // Sub-bass resonance aura ripple
-        if pulseEnergy > 0.04 {
-            let r1 = 36 + CGFloat(1.0 - min(1.0, pulseEnergy)) * 42 + CGFloat(sin(now * 3.0)) * 3
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: vBridgeX - 24 - r1, y: vCenterY - r1, width: r1 * 2, height: r1 * 2)),
-                with: .color((isFretless ? p.micro : p.brass).opacity(pulseEnergy * 0.36)),
-                lineWidth: 1.4
-            )
-        }
-    }
-
-    private func drawUprightSoundboard(
-        ctx: inout GraphicsContext,
-        endHH: CGFloat,
-        palette p: SayrPalette,
-        pulseEnergy: Double,
-        now: TimeInterval
-    ) {
-        let bx0 = vNeckEndX - 110
-
-        // Classical Gamba-shouldered Acoustic Upright 3/4 Spruce Soundboard
-        var body = Path()
-        body.move(to: CGPoint(x: bx0, y: vCenterY - endHH * 0.72))
-        body.addCurve(
-            to: CGPoint(x: vFarX, y: vCenterY - 158),
-            control1: CGPoint(x: bx0 + 54, y: vCenterY - 156),
-            control2: CGPoint(x: vFarX - 64, y: vCenterY - 178)
-        )
-        body.addLine(to: CGPoint(x: vFarX, y: vCenterY + 158))
-        body.addCurve(
-            to: CGPoint(x: bx0, y: vCenterY + endHH * 0.72),
-            control1: CGPoint(x: vFarX - 64, y: vCenterY + 178),
-            control2: CGPoint(x: bx0 + 54, y: vCenterY + 156)
-        )
-        body.closeSubpath()
-
-        ctx.fill(
-            body,
-            with: .radialGradient(
-                Gradient(colors: [
-                    Color(hex: 0x5A361C, alpha: 0.78 + pulseEnergy * 0.16),
-                    Color(hex: 0x351E0F, alpha: 0.90),
-                    Color(hex: 0x1A0F08, alpha: 0.96)
-                ]),
-                center: CGPoint(x: vBridgeX - 12, y: vCenterY),
-                startRadius: 18,
-                endRadius: 230
-            )
-        )
-        ctx.stroke(body, with: .color(p.brass.opacity(0.62)), lineWidth: 1.8)
-
-        // Carved Golden F-Holes (top & bottom soundboard wings)
-        for sign in [-1.0, 1.0] as [CGFloat] {
-            var fHole = Path()
-            let fy = vCenterY + sign * 96
-            fHole.move(to: CGPoint(x: vNeckEndX + 16, y: fy - sign * 8))
-            fHole.addCurve(
-                to: CGPoint(x: vBridgeX + 34, y: fy + sign * 12),
-                control1: CGPoint(x: vNeckEndX + 48, y: fy - sign * 24),
-                control2: CGPoint(x: vBridgeX + 4, y: fy + sign * 26)
-            )
-            ctx.stroke(fHole, with: .color(Color.black.opacity(0.82)), style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
-            ctx.stroke(fHole, with: .color(p.brass.opacity(0.62)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-        }
-
-        // Carved Maple Upright Bridge
-        let brRect = CGRect(x: vBridgeX - 14, y: vCenterY - endHH * 0.92, width: 12, height: endHH * 1.84)
-        ctx.fill(Path(roundedRect: brRect, cornerRadius: 3), with: .color(Color(hex: 0xD8B480, alpha: 0.88)))
-        ctx.stroke(Path(roundedRect: brRect, cornerRadius: 3), with: .color(p.brass.opacity(0.85)), lineWidth: 1.0)
-
-        if pulseEnergy > 0.04 {
-            let r1 = 44 + CGFloat(sin(now * 2.5)) * 4
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: vBridgeX - 8 - r1, y: vCenterY - r1, width: r1 * 2, height: r1 * 2)),
-                with: .color(p.brass.opacity(pulseEnergy * 0.34)),
-                lineWidth: 1.3
-            )
-        }
+        return index < pegs.count ? pegs[index] : CGPoint(x: vNutX - 50, y: vCenterY)
     }
 
     func drawUnflippedText(ctx: inout GraphicsContext, text: String, font: Font, color: Color, at pt: CGPoint) {

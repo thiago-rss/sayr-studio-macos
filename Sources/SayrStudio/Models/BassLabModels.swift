@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Sayr BassLab Models (Electric 4/5/6c, Fretless 24-TET, Acoustic Upright 3/4)
+// MARK: - Sayr BassLab Models (Electric 4/5/6c, Fretless 24-TET, Acoustic Upright 3/4 & 4/4)
 
 public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case electric4
@@ -8,6 +8,7 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
     case electric6
     case fretless24
     case upright34
+    case upright44
 
     public var id: String { rawValue }
 
@@ -18,6 +19,7 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
         case .electric6: return "Elétrico 6c"
         case .fretless24: return "Fretless 24-TET"
         case .upright34: return "Contrabaixo 3/4"
+        case .upright44: return "Contrabaixo 4/4"
         }
     }
 
@@ -28,6 +30,7 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
         case .electric6: return "6c"
         case .fretless24: return "Fretless"
         case .upright34: return "3/4"
+        case .upright44: return "4/4"
         }
     }
 
@@ -38,28 +41,34 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
         case .electric6: return "B0 · E1 · A1 · D2 · G2 · C3"
         case .fretless24: return "Escala contínua 24-TET / 53-TET · Mwah"
         case .upright34: return "Acústico 3/4 · Pizzicato & Arco · Simandl 1–2–4"
+        case .upright44: return "Acústico 4/4 Orquestral · Câmara Profunda · Extensão C1 / B0"
         }
     }
 
     public var isFretless: Bool {
-        self == .fretless24 || self == .upright34
+        self == .fretless24 || self == .upright34 || self == .upright44
     }
 
     public var isAcousticUpright: Bool {
-        self == .upright34
+        self == .upright34 || self == .upright44
+    }
+
+    public var isFullConcert44: Bool {
+        self == .upright44
     }
 
     public var defaultTimbre: AcousticTimbre {
         switch self {
         case .electric4, .electric5, .electric6: return .electricBass
         case .fretless24: return .fretlessBass
-        case .upright34: return .acousticBass
+        case .upright34, .upright44: return .acousticBass
         }
     }
 
     public var maxQuarterTones: Int {
         switch self {
         case .upright34: return 36 // 18 semitones (incl. Thumb Position at 12th)
+        case .upright44: return 40 // 20 semitones (extended concert orchestral fingerboard)
         case .fretless24: return 42 // 21 semitones
         case .electric4, .electric5, .electric6: return 42 // 21 frets
         }
@@ -71,6 +80,7 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
         case .electric5: return "bass_5_std"
         case .electric6: return "bass_6_std"
         case .upright34: return "upright_orch"
+        case .upright44: return "upright44_orch"
         }
     }
 
@@ -204,6 +214,59 @@ public struct BassTuningPreset: Identifiable, Hashable, Sendable {
                 BassStringSpec(index: 2, label: "B1", openQ: 70, gauge: 3.2),
                 BassStringSpec(index: 3, label: "F#1", openQ: 60, gauge: 4.0)
             ]
+        ),
+        BassTuningPreset(
+            id: "upright44_orch",
+            name: "Orquestral 4/4 (E1–A1–D2–G2)",
+            shortName: "Orq. 4/4",
+            stringCount: 4,
+            signature: "E1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 2.1),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.8),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 3.6),
+                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 4.4)
+            ]
+        ),
+        BassTuningPreset(
+            id: "upright44_ext_c",
+            name: "Extensão C1 4/4 (C1–A1–D2–G2)",
+            shortName: "Ext. C1",
+            stringCount: 4,
+            signature: "C1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 2.1),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.8),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 3.6),
+                BassStringSpec(index: 3, label: "C1", openQ: 48, gauge: 4.6)
+            ]
+        ),
+        BassTuningPreset(
+            id: "upright44_5c",
+            name: "Sinfônico 5c 4/4 (B0–E1–A1–D2–G2)",
+            shortName: "Sinf. 5c B0",
+            stringCount: 5,
+            signature: "B0 · E1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.9),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.5),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 3.2),
+                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 4.0),
+                BassStringSpec(index: 4, label: "B0", openQ: 46, gauge: 4.7)
+            ]
+        ),
+        BassTuningPreset(
+            id: "upright44_solo",
+            name: "Solo Concerto 4/4 (F#1–B1–E2–A2)",
+            shortName: "Solo 4/4",
+            stringCount: 4,
+            signature: "F#1 · B1 · E2 · A2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "A2", openQ: 90, gauge: 2.0),
+                BassStringSpec(index: 1, label: "E2", openQ: 80, gauge: 2.7),
+                BassStringSpec(index: 2, label: "B1", openQ: 70, gauge: 3.4),
+                BassStringSpec(index: 3, label: "F#1", openQ: 60, gauge: 4.2)
+            ]
         )
     ]
 
@@ -217,6 +280,8 @@ public struct BassTuningPreset: Identifiable, Hashable, Sendable {
             return all.filter { $0.id.hasPrefix("bass_6_") }
         case .upright34:
             return all.filter { $0.id.hasPrefix("upright_") }
+        case .upright44:
+            return all.filter { $0.id.hasPrefix("upright44_") }
         }
     }
 
@@ -354,7 +419,7 @@ public enum BassFingeringSystem: String, CaseIterable, Identifiable, Codable, Se
         case .none:
             return ""
         case .simandl:
-            // Contrabaixo 3/4: posições I–VI usam dedos 1-2-4; acima da 12ª casa entra Thumb Position (T-1-2-3)
+            // Contrabaixo 3/4 e 4/4: posições I–VI usam dedos 1-2-4; acima da 12ª casa entra Thumb Position (T-1-2-3)
             if semi >= 12 {
                 let offset = (semi - 12) % 4
                 return offset == 0 ? "T" : "\(offset)"

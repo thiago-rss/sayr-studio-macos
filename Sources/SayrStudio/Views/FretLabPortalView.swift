@@ -910,7 +910,7 @@ struct FretLabPortalView: View {
             nutHalfW: nutHH
         )
         let stringNutYs = (0..<count).map { vStringY(index: $0, total: count, atX: vNutX) }
-        let nodes = SayrArtisticFormRenderer.computeCourseTuners(
+        let nodes = SayrGuitarFormRenderer.computeGuitarTuners(
             formId: formId,
             head: head,
             stringNutYs: stringNutYs,

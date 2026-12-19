@@ -33,7 +33,7 @@ extension FretLabPortalView {
             maxHalfPerp: vMaxHalfPerp,
             rosetteU: vPickupX - vNeckEndX
         )
-        SayrArtisticFormRenderer.drawArtisticSoundboard(
+        SayrGuitarFormRenderer.drawGuitarSoundboard(
             ctx: &ctx,
             formId: formId,
             palette: p,
@@ -43,7 +43,7 @@ extension FretLabPortalView {
             time: now
         )
 
-        // 2. Exact Web Sculptural Open Pegbox + 6/7/8 Clickable Tuning Jewels
+        // 2. Differentiated Sculptural Guitar Headstock + 6/7/8 Clickable Tuning Jewels
         let stringNutYs = (0..<count).map { vStringY(index: $0, total: count, atX: vNutX) }
         let stringLabels = (0..<count).map { MicrotonalTheory.pitchClassLabel(forQuarterTone: tuning.openQuarterTones[$0]) }
         let head = SculpturalHeadFrame(
@@ -54,14 +54,13 @@ extension FretLabPortalView {
             centerPerp: vCenterY,
             nutHalfW: nutHH
         )
-        _ = SayrArtisticFormRenderer.drawArtisticPegbox(
+        _ = SayrGuitarFormRenderer.drawGuitarHeadstock(
             ctx: &ctx,
             formId: formId,
             palette: p,
             head: head,
             stringNutYs: stringNutYs,
             stringLabels: stringLabels,
-            isDoubleCourse: false,
             activeIndex: recentVib > 0.15 ? state.fretLastPluckedString : -1,
             nodeRadius: nodeR
         )
