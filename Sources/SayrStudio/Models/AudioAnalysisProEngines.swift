@@ -55,9 +55,10 @@ public enum PolyCQTEngine {
 
         realp.withUnsafeMutableBufferPointer { rBuf in
             imagp.withUnsafeMutableBufferPointer { iBuf in
-                var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
+                guard let rBase = rBuf.baseAddress, let iBase = iBuf.baseAddress else { return }
+                var split = DSPSplitComplex(realp: rBase, imagp: iBase)
                 padded.withUnsafeBytes { rawBytes in
-                    let complexPtr = rawBytes.bindMemory(to: DSPComplex.self).baseAddress!
+                    guard let complexPtr = rawBytes.bindMemory(to: DSPComplex.self).baseAddress else { return }
                     vDSP_ctoz(complexPtr, 2, &split, 1, vDSP_Length(halfN))
                 }
                 vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(kFFTDirection_Forward))

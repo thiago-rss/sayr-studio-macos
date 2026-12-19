@@ -68,9 +68,8 @@ public enum FretLabFingeringEngine {
         emphasisSteps: Set<Int> = [],
         maxFret: Int = 17
     ) -> [FingeringBox] {
-        guard system != .none, !tuning.courses.isEmpty else { return [] }
+        guard system != .none, let lowCourse = tuning.courses.last else { return [] }
         let stepSet = Set(steps24.map { (($0 % 24) + 24) % 24 })
-        let lowCourse = tuning.courses.last!
         let lowRootFret = findFirstFret(openQ: lowCourse.openQ, targetPitchClass24: ((rootQ % 24) + 24) % 24, maxFret: 12)
 
         switch system {

@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 
 private enum IqaStageFocusMode: String, CaseIterable {
     case wheel
@@ -719,8 +721,15 @@ struct IqaPortalView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.line.opacity(0.42), lineWidth: 0.9))
             }
 
-            // Grade Matricial 3×N interativa com Estilização Temática
-            let cellRadius: CGFloat = p.id.contains("bauhaus") || p.id.contains("monolith") ? 3 : (p.id.contains("damascus") || p.id.contains("andalusian") ? 9 : 6)
+            // Grade Matricial 3×N interativa com Estilização Temática 1:1 para os 16 temas
+            let cellRadius: CGFloat = {
+                switch p.id {
+                case "chiaroscuro", "kufic_linen", "levant_marble", "cordoba_stone": return 3
+                case "damascus_oud", "andalus_sand", "isfahan_lapis", "samarqand_teal": return 9
+                case "bosphorus_day", "nile_papyrus", "fez_ivory", "tezhip_parchment": return 7
+                default: return 5
+                }
+            }()
             VStack(spacing: 8) {
                 HStack {
                     Text("MATRIZ DRUMLAB · \(p.name.uppercased())")
@@ -1426,27 +1435,12 @@ struct IqaPortalView: View {
         isRunning: Bool
     ) {
         let pulse: CGFloat = hitAge < 0.25 ? CGFloat(1.0 - hitAge / 0.25) : 0.0
-        let spinBase: Double = isRunning ? (now * 0.35) : (now * 0.08)
-        let id = p.id.lowercased()
+        let spinBase: Double = isRunning ? (now * 0.38) : (now * 0.09)
+        let id = p.id
 
-        if id.contains("bauhaus") || id.contains("monolith") || id.contains("ivory") || id.contains("swiss") {
-            // Tema Construtivo / Bauhaus: compasso ortogonal, arcos de precisão e retículas giratórias
-            let rot = spinBase * 0.65
-            for k in 0..<4 {
-                let a = rot + Double(k) * .pi / 2.0
-                var spoke = Path()
-                spoke.move(to: CGPoint(x: cx + CGFloat(cos(a)) * 42, y: cy + CGFloat(sin(a)) * 42))
-                spoke.addLine(to: CGPoint(x: cx + CGFloat(cos(a)) * 176, y: cy + CGFloat(sin(a)) * 176))
-                ctx.stroke(spoke, with: .color(p.ink.opacity(0.14 + Double(pulse) * 0.12)), lineWidth: 1.0)
-            }
-            var arcPath = Path()
-            arcPath.addArc(center: CGPoint(x: cx, y: cy), radius: 162 + pulse * 6, startAngle: .radians(rot), endAngle: .radians(rot + .pi * 0.72), clockwise: false)
-            ctx.stroke(arcPath, with: .color(p.brass.opacity(0.55)), lineWidth: 3.0)
-            var arcPath2 = Path()
-            arcPath2.addArc(center: CGPoint(x: cx, y: cy), radius: 112 - pulse * 4, startAngle: .radians(-rot * 1.4), endAngle: .radians(-rot * 1.4 + .pi * 0.55), clockwise: false)
-            ctx.stroke(arcPath2, with: .color(p.micro.opacity(0.45)), lineWidth: 2.2)
-        } else if id.contains("damascus") || id.contains("andalusian") || id.contains("cairo") || id.contains("sufi") || id.contains("baghdad") {
-            // Tema Árabe / Astrolábio: estrela octogonal Rub el Hizb contrarrotativa + anel caligráfico
+        switch id {
+        case "damascus_oud", "baghdad_cedar", "andalus_sand":
+            // Astrolábio & Roseta de Oud: estrela octogonal Rub el Hizb contrarrotativa + 16 ponteiros
             for layer in 0..<2 {
                 let angleOffset = (layer == 0 ? spinBase * 0.45 : -spinBase * 0.30 + .pi / 4.0)
                 let rStar: CGFloat = (layer == 0 ? 116 : 104) + pulse * 5
@@ -1457,64 +1451,154 @@ struct IqaPortalView: View {
                     if corner == 0 { square.move(to: pt) } else { square.addLine(to: pt) }
                 }
                 square.closeSubpath()
-                ctx.stroke(square, with: .color(p.brass.opacity(layer == 0 ? 0.36 : 0.24)), lineWidth: 1.2)
+                ctx.stroke(square, with: .color(p.brass.opacity(layer == 0 ? 0.42 : 0.28)), lineWidth: 1.3)
             }
-            // 16 marcas de astrolábio pulsantes no anel externo
             for tick in 0..<16 {
-                let a = Double(tick) * (.pi / 8.0) + spinBase * 0.12
-                let inner: CGFloat = (tick % 2 == 0) ? 168 : 173
+                let a = Double(tick) * (.pi / 8.0) + spinBase * 0.14
+                let inner: CGFloat = (tick % 2 == 0) ? 166 : 173
                 var seg = Path()
                 seg.move(to: CGPoint(x: cx + CGFloat(cos(a)) * inner, y: cy + CGFloat(sin(a)) * inner))
                 seg.addLine(to: CGPoint(x: cx + CGFloat(cos(a)) * 181, y: cy + CGFloat(sin(a)) * 181))
-                ctx.stroke(seg, with: .color(p.brass.opacity(0.32 + Double(pulse) * 0.25)), lineWidth: tick % 2 == 0 ? 1.5 : 0.8)
+                ctx.stroke(seg, with: .color(p.brass.opacity(0.32 + Double(pulse) * 0.28)), lineWidth: tick % 2 == 0 ? 1.6 : 0.85)
             }
-        } else if id.contains("vapor") || id.contains("neon") || id.contains("cyber") || id.contains("midnight") || id.contains("obsidian") {
-            // Tema Noturno / Radar Sintético: ondas expansivas de radar + nós orbitais
-            let wavePhase = (now * (isRunning ? 1.1 : 0.35)).truncatingRemainder(dividingBy: 1.0)
-            let waveR = 46 + CGFloat(wavePhase) * 134
+
+        case "isfahan_lapis", "samarqand_teal":
+            // Azulejaria Girih Persa-Timúrida: decágono estrelado rotativo + 10 pétalas turquesa/lápis
+            let rot = spinBase * 0.32
+            var star = Path()
+            for i in 0..<20 {
+                let a = rot + Double(i) * (.pi / 10.0)
+                let r: CGFloat = (i % 2 == 0 ? 124 : 92) + pulse * 5
+                let pt = CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r)
+                if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+            }
+            star.closeSubpath()
+            ctx.stroke(star, with: .color(p.accentBlue.opacity(0.42 + Double(pulse) * 0.22)), lineWidth: 1.4)
+            for petal in 0..<10 {
+                let a = -rot * 0.7 + Double(petal) * (.pi / 5.0)
+                let px = cx + CGFloat(cos(a)) * 158
+                let py = cy + CGFloat(sin(a)) * 158
+                ctx.stroke(Path(ellipseIn: CGRect(x: px - 6, y: py - 6, width: 12, height: 12)), with: .color(p.brass.opacity(0.36)), lineWidth: 1.0)
+            }
+
+        case "cairo_night", "aleppo_obsidian", "istanbul_ebony":
+            // Radar Noturno / Obsidiana: ondas expansivas concêntricas + 3 satélites orbitais
+            let wavePhase = (now * (isRunning ? 1.15 : 0.35)).truncatingRemainder(dividingBy: 1.0)
+            let waveR = 46 + CGFloat(wavePhase) * 136
             ctx.stroke(
                 Path(ellipseIn: CGRect(x: cx - waveR, y: cy - waveR, width: waveR * 2, height: waveR * 2)),
-                with: .color(p.micro.opacity((1.0 - wavePhase) * 0.48)),
-                lineWidth: 1.6
+                with: .color(p.micro.opacity((1.0 - wavePhase) * 0.52)),
+                lineWidth: 1.8
             )
             for orb in 0..<3 {
-                let a = spinBase * (1.2 + Double(orb) * 0.45) + Double(orb) * 2.1
-                let rOrb: CGFloat = 158 + CGFloat(orb) * 6
+                let a = spinBase * (1.25 + Double(orb) * 0.45) + Double(orb) * 2.1
+                let rOrb: CGFloat = 156 + CGFloat(orb) * 7
                 let ox = cx + CGFloat(cos(a)) * rOrb
                 let oy = cy + CGFloat(sin(a)) * rOrb
-                ctx.fill(Path(ellipseIn: CGRect(x: ox - 3, y: oy - 3, width: 6, height: 6)), with: .color(p.accentBlue.opacity(0.65)))
+                ctx.fill(Path(ellipseIn: CGRect(x: ox - 3.5, y: oy - 3.5, width: 7, height: 7)), with: .color(p.accentBlue.opacity(0.75)))
             }
-        } else {
-            // Tema Luthieria / Orgânico: anéis concêntricos de madeira ressonante com respiração suave
-            let breathe = CGFloat(sin(now * (isRunning ? 2.4 : 0.9))) * 3.0 + pulse * 5.0
-            for ringIdx in 0..<3 {
-                let r = 64 + CGFloat(ringIdx) * 34 + breathe * (ringIdx == 2 ? 1.0 : 0.5)
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
-                    with: .color(p.brass.opacity(0.18 + Double(fillActive ? 0.14 : 0.0))),
-                    style: StrokeStyle(lineWidth: 1.0, dash: ringIdx == 1 ? [5, 5] : [])
-                )
+
+        case "chiaroscuro", "kufic_linen", "cordoba_stone", "levant_marble":
+            // Arquitetura Kúfica & Chiaroscuro: compasso ortogonal de precisão + arcos contrarrotativos
+            let rot = spinBase * 0.60
+            for k in 0..<4 {
+                let a = rot + Double(k) * .pi / 2.0
+                var spoke = Path()
+                spoke.move(to: CGPoint(x: cx + CGFloat(cos(a)) * 42, y: cy + CGFloat(sin(a)) * 42))
+                spoke.addLine(to: CGPoint(x: cx + CGFloat(cos(a)) * 176, y: cy + CGFloat(sin(a)) * 176))
+                ctx.stroke(spoke, with: .color(p.ink.opacity(0.16 + Double(pulse) * 0.14)), lineWidth: 1.1)
             }
+            var arc1 = Path()
+            arc1.addArc(center: CGPoint(x: cx, y: cy), radius: 162 + pulse * 6, startAngle: .radians(rot), endAngle: .radians(rot + .pi * 0.72), clockwise: false)
+            ctx.stroke(arc1, with: .color(p.brass.opacity(0.60)), lineWidth: 3.0)
+            var arc2 = Path()
+            arc2.addArc(center: CGPoint(x: cx, y: cy), radius: 110 - pulse * 4, startAngle: .radians(-rot * 1.4), endAngle: .radians(-rot * 1.4 + .pi * 0.58), clockwise: false)
+            ctx.stroke(arc2, with: .color(p.micro.opacity(0.48)), lineWidth: 2.2)
+
+        case "bosphorus_day", "nile_papyrus":
+            // Ondas do Bósforo e Nilo: anel senoidal fluido em torno da roda + anéis de correnteza
+            var waveRing = Path()
+            let steps = 72
+            for i in 0...steps {
+                let t = Double(i) / Double(steps) * .pi * 2.0
+                let amp: CGFloat = 5.5 + pulse * 4.5
+                let r = 160 + CGFloat(sin(t * 8.0 + now * (isRunning ? 4.2 : 1.4))) * amp
+                let pt = CGPoint(x: cx + CGFloat(cos(t)) * r, y: cy + CGFloat(sin(t)) * r)
+                if i == 0 { waveRing.move(to: pt) } else { waveRing.addLine(to: pt) }
+            }
+            waveRing.closeSubpath()
+            ctx.stroke(waveRing, with: .color(p.accentBlue.opacity(0.44)), lineWidth: 1.6)
+            let breathe = CGFloat(sin(now * (isRunning ? 2.6 : 1.0))) * 3.5
+            ctx.stroke(Path(ellipseIn: CGRect(x: cx - (96 + breathe), y: cy - (96 + breathe), width: (96 + breathe) * 2, height: (96 + breathe) * 2)), with: .color(p.brass.opacity(0.26)), style: StrokeStyle(lineWidth: 1.0, dash: [4, 4]))
+
+        default:
+            // fez_ivory, tezhip_parchment e manuscritos iluminados: medalhão Shamsa de 12 lóbulos pulsantes
+            let rot = spinBase * 0.25
+            var shamsa = Path()
+            for i in 0..<24 {
+                let a = rot + Double(i) * (.pi / 12.0)
+                let r: CGFloat = (i % 2 == 0 ? 172 : 154) + pulse * 5
+                let pt = CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r)
+                if i == 0 { shamsa.move(to: pt) } else { shamsa.addLine(to: pt) }
+            }
+            shamsa.closeSubpath()
+            ctx.stroke(shamsa, with: .color(p.brass.opacity(0.42 + Double(fillActive ? 0.22 : 0.0))), lineWidth: 1.4)
+            let breathe = CGFloat(sin(now * (isRunning ? 2.4 : 0.9))) * 3.0 + pulse * 4.0
+            ctx.stroke(Path(ellipseIn: CGRect(x: cx - (102 + breathe), y: cy - (102 + breathe), width: (102 + breathe) * 2, height: (102 + breathe) * 2)), with: .color(p.micro.opacity(0.24)), style: StrokeStyle(lineWidth: 1.0, dash: [6, 4]))
         }
     }
 
-    // MARK: - Pauta Rítmica Interativa (Notação Dum / Tak / Ka / Es)
+    // MARK: - Pauta Rítmica v2 (Beaming, Anel 2 Polirrítmico & Exportação PDF/MusicXML)
 
     private func rhythmicStaffView(beats: [IqaBeatKind], iqa: IqaPattern, palette p: SayrPalette) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        let polyCount: Int = { switch state.iqaPolyrhythmLayer { case 1, 2: return max(2, beats.count / 2); case 3: return 3; default: return 0 } }()
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 Label("Pauta Rítmica · \(iqa.meterLabel)", systemImage: "music.note.list")
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(p.brass)
+                if polyCount > 0 {
+                    Text("ANEL 2: \(polyCount)x")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(p.accentBlue.opacity(0.20)))
+                        .foregroundStyle(p.accentBlue)
+                }
                 Spacer()
-                Text("Linha sup.: TAK · Centro: KA · Grave: DUM · Clique para editar")
+                Text("TAK (sup) · KA (meio) · DUM (inf)")
                     .font(.system(size: 9.5))
                     .foregroundStyle(p.muted)
+                Button {
+                    exportRhythmicStaffMusicXML(beats: beats, iqa: iqa)
+                } label: {
+                    Label("XML", systemImage: "doc.text")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(p.elevated))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+                Button {
+                    exportRhythmicStaffPDF(beats: beats, iqa: iqa)
+                } label: {
+                    Label("PDF", systemImage: "arrow.down.doc")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(p.brass.opacity(0.22)))
+                        .foregroundStyle(p.brass)
+                }
+                .buttonStyle(.plain)
             }
 
             ZStack(alignment: .leading) {
-                // 3 linhas horizontais da pauta percussiva
+                // 3 linhas horizontais da pauta percussiva (+ linha superior de polirritmia se ativa)
                 VStack(spacing: 14) {
+                    if polyCount > 0 {
+                        Rectangle().fill(p.accentBlue.opacity(0.38)).frame(height: 0.8)
+                    }
                     Rectangle().fill(p.line.opacity(0.55)).frame(height: 0.9)
                     Rectangle().fill(p.line.opacity(0.55)).frame(height: 0.9)
                     Rectangle().fill(p.line.opacity(0.55)).frame(height: 0.9)
@@ -1538,48 +1622,70 @@ struct IqaPortalView: View {
 
                     ForEach(Array(beats.enumerated()), id: \.offset) { idx, beat in
                         let isNow = state.transportRunning && state.currentIqaStep == idx
+                        let groupSize = (beats.count % 4 == 0) ? 4 : 2
+                        let inBeamGroup = (beat != .rest)
+                        let hasNextInBeam = inBeamGroup && ((idx + 1) % groupSize != 0) && (idx + 1 < beats.count) && (beats[idx + 1] != .rest)
+                        let isPolyHit = polyCount > 0 && ((idx * polyCount) % max(1, beats.count) < polyCount)
                         HStack(spacing: 0) {
-                            if idx > 0 && idx % 4 == 0 {
+                            if idx > 0 && idx % groupSize == 0 {
                                 Rectangle()
                                     .fill(p.line.opacity(0.65))
-                                    .frame(width: 1, height: 34)
+                                    .frame(width: 1, height: polyCount > 0 ? 48 : 36)
                             }
                             Button {
                                 state.cycleIqaBeat(at: idx)
                             } label: {
                                 VStack(spacing: 2) {
+                                    if polyCount > 0 {
+                                        Image(systemName: isPolyHit ? "diamond.fill" : "circle")
+                                            .font(.system(size: isPolyHit ? 6.5 : 4.5))
+                                            .foregroundStyle(isPolyHit ? p.accentBlue : p.muted.opacity(0.35))
+                                            .frame(height: 11)
+                                    }
                                     ZStack {
                                         if isNow {
                                             RoundedRectangle(cornerRadius: 6)
                                                 .fill(p.brass.opacity(0.22))
                                                 .frame(width: 26, height: 42)
                                         }
+                                        // Barra horizontal de ligadura (Beaming) no topo das hastes
+                                        if hasNextInBeam {
+                                            Rectangle()
+                                                .fill(p.ink.opacity(0.70))
+                                                .frame(height: 2.2)
+                                                .offset(x: 12, y: -17)
+                                        }
                                         switch beat {
                                         case .dum:
-                                            VStack(spacing: 0) {
-                                                Spacer().frame(height: 20)
-                                                Circle().fill(p.luthier.rootGem).frame(width: 10, height: 10)
+                                            ZStack {
+                                                Rectangle().fill(p.ink.opacity(0.65)).frame(width: 1.2, height: 26).offset(x: 4.5, y: -4)
+                                                Circle().fill(p.luthier.rootGem).frame(width: 10, height: 10).offset(y: 10)
                                             }
-                                            .frame(height: 36)
+                                            .frame(height: 38)
                                         case .tak:
-                                            VStack(spacing: 0) {
+                                            ZStack {
+                                                Rectangle().fill(p.ink.opacity(0.65)).frame(width: 1.2, height: 14).offset(x: 4.0, y: -11)
                                                 Rectangle()
                                                     .fill(p.micro)
                                                     .frame(width: 8.5, height: 8.5)
                                                     .rotationEffect(.degrees(45))
-                                                Spacer().frame(height: 22)
+                                                    .offset(y: -4)
                                             }
-                                            .frame(height: 36)
+                                            .frame(height: 38)
                                         case .ka:
-                                            Image(systemName: "xmark")
-                                                .font(.system(size: 10, weight: .bold))
-                                                .foregroundStyle(p.brass)
-                                                .frame(height: 36)
+                                            ZStack {
+                                                Rectangle().fill(p.ink.opacity(0.65)).frame(width: 1.2, height: 19).offset(x: 4.0, y: -8)
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .foregroundStyle(p.brass)
+                                                    .offset(y: 2)
+                                            }
+                                            .frame(height: 38)
                                         case .rest:
                                             Text("𝄾")
                                                 .font(.system(size: 13, weight: .medium))
                                                 .foregroundStyle(p.muted.opacity(0.65))
-                                                .frame(height: 36)
+                                                .frame(height: 38)
                                         }
                                     }
                                     Text("\(idx + 1)")
@@ -1597,6 +1703,97 @@ struct IqaPortalView: View {
             }
             .background(RoundedRectangle(cornerRadius: 12).fill(p.panel.opacity(p.isLight ? 0.78 : 0.56)))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.line.opacity(0.45), lineWidth: 0.9))
+        }
+    }
+
+    private func exportRhythmicStaffMusicXML(beats: [IqaBeatKind], iqa: IqaPattern) {
+        var xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <score-partwise version="3.1">
+          <work><work-title>\(iqa.name) (\(iqa.meterLabel)) — Sayr Iqa' Studio</work-title></work>
+          <part-list><score-part id="P1"><part-name>Percussão Iqa'</part-name></score-part></part-list>
+          <part id="P1">
+            <measure number="1">
+              <attributes>
+                <divisions>2</divisions>
+                <time><beats>\(max(1, beats.count))</beats><beat-type>8</beat-type></time>
+                <clef><sign>percussion</sign><line>2</line></clef>
+              </attributes>
+        """
+        for beat in beats {
+            switch beat {
+            case .dum:
+                xml += "      <note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><type>eighth</type><lyric><text>Dum</text></lyric></note>\n"
+            case .tak:
+                xml += "      <note><unpitched><display-step>E</display-step><display-octave>5</display-octave></unpitched><duration>1</duration><type>eighth</type><notehead>diamond</notehead><lyric><text>Tak</text></lyric></note>\n"
+            case .ka:
+                xml += "      <note><unpitched><display-step>B</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><type>eighth</type><notehead>x</notehead><lyric><text>Ka</text></lyric></note>\n"
+            case .rest:
+                xml += "      <note><rest/><duration>1</duration><type>eighth</type></note>\n"
+            }
+        }
+        xml += "    </measure>\n  </part>\n</score-partwise>\n"
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Sayr-Iqa-\(iqa.id).musicxml"
+        panel.allowedContentTypes = [.xml]
+        if panel.runModal() == .OK, let url = panel.url {
+            try? xml.write(to: url, atomically: true, encoding: .utf8)
+            state.whisper("Pauta rítmica exportada: \(url.lastPathComponent)")
+        }
+    }
+
+    private func exportRhythmicStaffPDF(beats: [IqaBeatKind], iqa: IqaPattern) {
+        let pageRect = CGRect(x: 0, y: 0, width: 792, height: 320)
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let pdfCtx = CGContext(consumer: consumer, mediaBox: nil, nil) else { return }
+        var box = pageRect
+        pdfCtx.beginPage(mediaBox: &box)
+        let nsCtx = NSGraphicsContext(cgContext: pdfCtx, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = nsCtx
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 18), .foregroundColor: NSColor.black]
+        let subAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.darkGray]
+        NSString(string: "Sayr Iqa' Studio — \(iqa.name) (\(iqa.meterLabel))").draw(at: CGPoint(x: 42, y: 268), withAttributes: titleAttrs)
+        NSString(string: "\(iqa.region) · \(state.bpm) BPM · \(state.percussionKit.label)").draw(at: CGPoint(x: 42, y: 248), withAttributes: subAttrs)
+        pdfCtx.setStrokeColor(NSColor.darkGray.cgColor)
+        pdfCtx.setLineWidth(1.0)
+        for l in 0..<3 {
+            let y = CGFloat(130 + l * 22)
+            pdfCtx.move(to: CGPoint(x: 42, y: y))
+            pdfCtx.addLine(to: CGPoint(x: 750, y: y))
+            pdfCtx.strokePath()
+        }
+        let count = max(1, beats.count)
+        let stepW = CGFloat(660) / CGFloat(count)
+        for (idx, beat) in beats.enumerated() {
+            let x = 76 + CGFloat(idx) * stepW
+            let label: String
+            let y: CGFloat
+            switch beat {
+            case .dum: label = "D"; y = 130
+            case .tak: label = "T"; y = 174
+            case .ka: label = "K"; y = 152
+            case .rest: label = "·"; y = 152
+            }
+            if beat != .rest {
+                pdfCtx.setFillColor(beat == .dum ? NSColor.systemRed.cgColor : (beat == .tak ? NSColor.systemIndigo.cgColor : NSColor.systemOrange.cgColor))
+                pdfCtx.fillEllipse(in: CGRect(x: x - 6, y: y - 6, width: 12, height: 12))
+                pdfCtx.move(to: CGPoint(x: x + 6, y: y))
+                pdfCtx.addLine(to: CGPoint(x: x + 6, y: 204))
+                pdfCtx.strokePath()
+            }
+            NSString(string: "\(idx + 1):\(label)").draw(at: CGPoint(x: x - 10, y: 98), withAttributes: subAttrs)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        pdfCtx.endPage()
+        pdfCtx.closePDF()
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Sayr-Iqa-\(iqa.id).pdf"
+        panel.allowedContentTypes = [.pdf]
+        if panel.runModal() == .OK, let url = panel.url {
+            try? (data as Data).write(to: url, options: .atomic)
+            state.whisper("Partitura PDF salva: \(url.lastPathComponent)")
         }
     }
 

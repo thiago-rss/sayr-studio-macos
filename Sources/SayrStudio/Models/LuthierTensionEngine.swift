@@ -172,10 +172,11 @@ public enum LuthierTensionEngine {
     }
 
     public static func defaultPack(forStringCount count: Int) -> LuthierGaugePack {
+        let fallback = LuthierGaugePack(id: "6_10_46_fallback", label: ".010–.046 Padrão", stringCount: 6, gauges: [0.010, 0.013, 0.017, 0.026, 0.036, 0.046])
         switch count {
-        case 8: return gaugePacks.first { $0.id == "8_10_74" } ?? gaugePacks.last!
-        case 7: return gaugePacks.first { $0.id == "7_10_59" } ?? gaugePacks.first!
-        default: return gaugePacks.first { $0.id == "6_10_46" } ?? gaugePacks.first!
+        case 8: return gaugePacks.first { $0.id == "8_10_74" } ?? gaugePacks.last ?? fallback
+        case 7: return gaugePacks.first { $0.id == "7_10_59" } ?? gaugePacks.first ?? fallback
+        default: return gaugePacks.first { $0.id == "6_10_46" } ?? gaugePacks.first ?? fallback
         }
     }
 

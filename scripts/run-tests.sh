@@ -656,15 +656,25 @@ expect(tamperedRejected, "SayrPackCodec must reject checksum-tampered .sayrpack 
 let guidedPlan = GuidedStudySessionEngine.buildPlan(entityName: "Rast", rootLabel: "C", iqaName: "Maqsum", baseBpm: 100)
 expect(guidedPlan.steps.count == 3 && guidedPlan.steps[0].suggestedBpm < guidedPlan.steps[2].suggestedBpm && guidedPlan.steps[2].enableIqa, "GuidedStudySessionEngine 3-phase plan invalid")
 
-// 16. Rhythm Catalog Expansion & Security Bounds QA
+// 16. Rhythm Catalog Expansion, 16 Themes, Force-Unwrap Safety & Security Bounds QA
 expect(MicrotonalTheory.iqaPatterns.count >= 80, "Expected >= 80 Iqa' rhythmic patterns")
 let iqaIds = Set(MicrotonalTheory.iqaPatterns.map(\.id))
 expect(iqaIds.count == MicrotonalTheory.iqaPatterns.count, "Duplicate Iqa' pattern IDs detected")
 let maliciousTunValues: [Double] = [.nan, .infinity, -.infinity, -50.0, 99999.0, 1200.0, 150.0]
 let validTunValues = maliciousTunValues.filter { $0.isFinite && $0 >= 0.0 && $0 <= 12000.0 }
 expect(validTunValues == [1200.0, 150.0], ".tun cents bounds filter must reject NaN/Inf/out-of-range values")
+let themeIds = Set(SayrPalette.all.map(\.id))
+expect(SayrPalette.all.count == 16 && themeIds.count == 16, "Expected 16 unique SayrPalette themes")
+let emptyTuning = InstrumentTuning(id: "empty_test", name: "Empty", shortName: "Empty", group: "Test", description: "Test", courses: [])
+expect(FretLabFingeringEngine.computeBoxes(system: .caged, tuning: emptyTuning, rootQ: 0, steps24: [0, 4, 8, 10, 14, 18, 22]).isEmpty, "Empty tuning must not crash FretLabFingeringEngine")
+let emptyFft = PolyCQTEngine.analyze(samples: [], sampleRate: 48000, a4Hz: 440, timestampSec: 0)
+expect(emptyFft.peaks.isEmpty, "Empty buffer must not crash PolyCQTEngine")
+for sc in [4, 6, 7, 8, 12] {
+    let pk = LuthierTensionEngine.defaultPack(forStringCount: sc)
+    expect(!pk.gauges.isEmpty, "LuthierTensionEngine.defaultPack must never fail for \(sc) strings")
+}
 
-print("PASS [Swift]: 24-TET math, zero duplicate IDs, 84+ Iqa' rhythms, DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
+print("PASS [Swift]: 24-TET math, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, zero-crash empty-input QA (FretLab/FFT/Luthier), DrumLab/QA bounds, ChordDictionaryEngine, vDSP YIN, MicAcousticProfile, BiquadHighpass, CoreAudioHAL, Scala/MusicXML security fuzzing, 6-Pillar Pro Engines, 7 Web Parity Pillars, Pre-Roadmap Patch, and 4-Front Roadmap verified.")
 EOF
 
 swiftc -O \
@@ -694,6 +704,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ExtendedRepertoireCatalog.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/FretLabPedagogyEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/LuthierTensionEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/StageAndWorkflowEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/AudioAnalysisProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrLocalization.swift" \

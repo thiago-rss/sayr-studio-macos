@@ -22,12 +22,13 @@ private final class ModalDiffAndTensionUIState: ObservableObject {
     @Published var compareMaqamId: String = "hijaz"
     @Published var etudePattern: EtudePatternKind = .brokenThirds
     @Published var isPlayingEtude: Bool = false
-    private var timer: Timer?
+    private var timer: DispatchSourceTimer?
+    private let timerQueue = DispatchQueue(label: "labs.sayraudio.etude.clock", qos: .userInteractive)
     private var stepIdx: Int = 0
     private var sequenceQ: [Int] = []
 
     func stopEtude() {
-        timer?.invalidate()
+        timer?.cancel()
         timer = nil
         isPlayingEtude = false
         stepIdx = 0
@@ -73,18 +74,24 @@ private final class ModalDiffAndTensionUIState: ObservableObject {
         stepIdx = 0
         playNote(sequenceQ[0])
         let interval = max(0.16, 60.0 / Double(max(40, bpm)) / 2.0)
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.stepIdx += 1
-            if self.stepIdx >= self.sequenceQ.count {
-                self.stopEtude()
-            } else {
-                playNote(self.sequenceQ[self.stepIdx])
+        let src = DispatchSource.makeTimerSource(flags: .strict, queue: timerQueue)
+        src.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(2))
+        src.setEventHandler { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.isPlayingEtude else { return }
+                self.stepIdx += 1
+                if self.stepIdx >= self.sequenceQ.count {
+                    self.stopEtude()
+                } else {
+                    playNote(self.sequenceQ[self.stepIdx])
+                }
             }
         }
+        src.resume()
+        timer = src
     }
 
-    deinit { timer?.invalidate() }
+    deinit { timer?.cancel() }
 }
 
 struct SayrModalDiffAndTensionView: View {

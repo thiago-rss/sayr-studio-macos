@@ -367,7 +367,8 @@ private final class MicroLabChordBuilderUIState: ObservableObject {
     ]
     @Published var isPlayingProg: Bool = false
     @Published var activeSlotIdx: Int = -1
-    private var timer: Timer?
+    private var timer: DispatchSourceTimer?
+    private let timerQueue = DispatchQueue(label: "labs.sayraudio.microprog.clock", qos: .userInteractive)
 
     func toggleInterval(_ q: Int) {
         if selectedIntervalsQ.contains(q) {
@@ -384,7 +385,7 @@ private final class MicroLabChordBuilderUIState: ObservableObject {
     }
 
     func stopProgression() {
-        timer?.invalidate()
+        timer?.cancel()
         timer = nil
         isPlayingProg = false
         activeSlotIdx = -1
@@ -399,19 +400,25 @@ private final class MicroLabChordBuilderUIState: ObservableObject {
         isPlayingProg = true
         activeSlotIdx = 0
         playSlot(progression[0])
-        timer = Timer.scheduledTimer(withTimeInterval: 1.35, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            guard !self.progression.isEmpty else {
-                self.stopProgression()
-                return
+        let src = DispatchSource.makeTimerSource(flags: .strict, queue: timerQueue)
+        src.schedule(deadline: .now() + 1.35, repeating: 1.35, leeway: .milliseconds(2))
+        src.setEventHandler { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.isPlayingProg else { return }
+                guard !self.progression.isEmpty else {
+                    self.stopProgression()
+                    return
+                }
+                self.activeSlotIdx = (self.activeSlotIdx + 1) % self.progression.count
+                playSlot(self.progression[self.activeSlotIdx])
             }
-            self.activeSlotIdx = (self.activeSlotIdx + 1) % self.progression.count
-            playSlot(self.progression[self.activeSlotIdx])
         }
+        src.resume()
+        timer = src
     }
 
     deinit {
-        timer?.invalidate()
+        timer?.cancel()
     }
 }
 
