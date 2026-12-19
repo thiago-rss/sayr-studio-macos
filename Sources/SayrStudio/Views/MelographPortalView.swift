@@ -74,7 +74,7 @@ struct MelographPortalView: View {
             if sigma >= 28.0 { return "Glissando" }
             return nil
         }()
-        let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !state.systemAudioTap.isCapturing && !isOffline && ui.dockMode == 0
+        let showIdleOverlay = activeSamples.isEmpty && !state.micListening && !isOffline && ui.dockMode == 0
 
         let targetAbsQ = 96 + state.rootQ + ui.targetStepQ
         let targetNoteLabel = MicrotonalTheory.noteLabel(forQuarterTone: targetAbsQ)
@@ -385,15 +385,15 @@ struct MelographPortalView: View {
                 .zIndex(40)
             }
 
-            // LAYER 4: Bottom Floating Liquid-Glass Dock (sayr-dock) + Reference Audio / Loopback Bar
+            // LAYER 4: Bottom Floating Liquid-Glass Dock (sayr-dock) + Reference Audio Bar
             VStack(spacing: 8) {
                 Spacer()
                 if ui.refDeckOpen {
-                    SayrReferenceLoopbackDeckView(
+                    SayrReferenceAudioDeckView(
                         state: state,
                         ref: state.referenceAudio,
                         palette: p,
-                        maxWidth: min(max(300, stageW - 32), 880)
+                        maxWidth: min(max(300, stageW - 32), 820)
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -1182,7 +1182,7 @@ struct MelographPortalView: View {
                 Button {
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.refDeckOpen.toggle() }
                 } label: {
-                    Label("Loopback", systemImage: "dot.radiowaves.left.and.right")
+                    Label("Referência", systemImage: "slowmo")
                         .font(.system(size: 10, weight: ui.refDeckOpen ? .bold : .semibold))
                         .lineLimit(1)
                         .padding(.horizontal, 9)
@@ -1193,7 +1193,7 @@ struct MelographPortalView: View {
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
-                .help("Player de referência 0.5x–1.0x, Loop A–B, Auto-Jins e Loopback Nativo")
+                .help("Áudio de referência (0.5x–1.0x), Loop A–B e Auto-Jins")
 
                 Button {
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.drawerOpen.toggle() }

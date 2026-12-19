@@ -699,7 +699,6 @@ public final class StudioState: ObservableObject {
     @Published public var smartCompanionSuggestedMaqam: String? = nil
     @Published public var cloudSyncStatus: String = ""
     public let referenceAudio = SayrReferenceAudioEngine()
-    public let systemAudioTap = SayrSystemAudioTapEngine()
     private var lastCompanionAutoSwitchAt: TimeInterval = 0
     private var melodicUndoStack: [MelodicEditSnapshot] = []
     private var melodicRedoStack: [MelodicEditSnapshot] = []
@@ -5272,69 +5271,4 @@ public final class StudioState: ObservableObject {
         }
     }
 
-    public func selectLoopbackDevice(_ device: LoopbackInputDevice) {
-        if systemAudioTap.isCapturing {
-            systemAudioTap.stop()
-        }
-        selectInputDevice(device.id)
-        if !micListening {
-            toggleMic()
-        }
-        whisper("Entrada Loopback ativa: \(device.name)")
-    }
-
-    public func toggleSystemAudioTap() {
-        if systemAudioTap.isCapturing {
-            systemAudioTap.stop()
-            whisper("Loopback nativo do sistema pausado")
-            return
-        }
-        if micListening {
-            toggleMic()
-        }
-        let currentA4 = self.a4Hz
-        systemAudioTap.onAnalysisFrame = { [weak self] monoSamples, sr in
-            var sumSq: Float = 0
-            for v in monoSamples { sumSq += v * v }
-            let rms = sqrt(sumSq / Float(max(1, monoSamples.count)))
-            let sample = monoSamples.withUnsafeBufferPointer { buf in
-                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.002, cmndfThreshold: 0.34)
-            }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.micInputRms = rms
-                if let s = sample {
-                    self.appendPitchSample(s)
-                }
-            }
-        }
-        systemAudioTap.refreshAudioApps()
-        systemAudioTap.start()
-        if let err = systemAudioTap.lastErrorMessage {
-            whisper(err)
-        } else {
-            whisper(systemAudioTap.statusMessage)
-        }
-    }
-
-    public func selectSystemAudioTapTarget(_ target: SystemAudioTargetApp?) {
-        let currentA4 = self.a4Hz
-        systemAudioTap.onAnalysisFrame = { [weak self] monoSamples, sr in
-            var sumSq: Float = 0
-            for v in monoSamples { sumSq += v * v }
-            let rms = sqrt(sumSq / Float(max(1, monoSamples.count)))
-            let sample = monoSamples.withUnsafeBufferPointer { buf in
-                SayrAudioEngine.detectYinPitch(samples: buf, sampleRate: sr, a4Hz: currentA4, rmsThreshold: 0.002, cmndfThreshold: 0.34)
-            }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.micInputRms = rms
-                if let s = sample {
-                    self.appendPitchSample(s)
-                }
-            }
-        }
-        systemAudioTap.selectTarget(target)
-        whisper("Alvo Loopback: \(target?.name ?? "Todo o Sistema (sem Sayr)")")
-    }
 }

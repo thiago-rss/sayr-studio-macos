@@ -80,13 +80,7 @@ struct SayrCommandPaletteView: View {
             icon: "sparkles",
             execute: { state.smartCompanionEnabled.toggle(); state.whisper(state.smartCompanionEnabled ? "Acompanhador Inteligente ativado" : "Acompanhador Inteligente desativado") }
         ))
-        items.append(PaletteActionItem(
-            id: "act_system_tap", category: "Ação",
-            title: state.systemAudioTap.isCapturing ? "Parar Loopback Nativo do Sistema" : "Capturar Áudio do Sistema (Loopback Nativo)",
-            subtitle: "Core Audio Process Tap macOS 14.2+ (sem driver virtual)",
-            icon: "dot.radiowaves.left.and.right",
-            execute: { state.toggleSystemAudioTap() }
-        ))
+
         items.append(PaletteActionItem(
             id: "act_wav", category: "Exportar",
             title: "Exportar Escala/Maqam em WAV Offline",
@@ -254,9 +248,9 @@ struct SayrCommandPaletteView: View {
     }
 }
 
-// MARK: - Isolated Reference Audio + Loopback Deck (Observes SayrReferenceAudioEngine)
+// MARK: - Isolated Reference Audio Deck (Slowdown 0.5x-1.0x, Loop A-B, Auto-Jins)
 
-struct SayrReferenceLoopbackDeckView: View {
+struct SayrReferenceAudioDeckView: View {
     @ObservedObject var state: StudioState
     @ObservedObject var ref: SayrReferenceAudioEngine
     let palette: SayrPalette
@@ -266,7 +260,7 @@ struct SayrReferenceLoopbackDeckView: View {
         let p = palette
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Label("REFERÊNCIA & LOOPBACK", systemImage: "waveform.and.magnifyingglass")
+                Label("ÁUDIO DE REFERÊNCIA", systemImage: "waveform.and.magnifyingglass")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.0)
                     .foregroundStyle(p.brass)
@@ -379,179 +373,12 @@ struct SayrReferenceLoopbackDeckView: View {
                         }
                     }
 
-                    if let firstLoopback = ref.detectedLoopbackDevices.first {
-                        Button {
-                            state.selectLoopbackDevice(firstLoopback)
-                        } label: {
-                            Label("Driver: \(firstLoopback.name)", systemImage: "cable.connector")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(p.ink.opacity(0.06)))
-                                .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
-                                .foregroundStyle(p.muted)
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
             }
-
-            Divider().opacity(0.22)
-
-            SayrSystemAudioTapControlRow(state: state, tap: state.systemAudioTap, palette: p)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: maxWidth)
         .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.68 : 0.58, shadowRadius: 14)
-    }
-}
-
-// MARK: - Isolated Native Core Audio Process Tap Control Row (macOS 14.2+)
-
-struct SayrSystemAudioTapControlRow: View {
-    @ObservedObject var state: StudioState
-    @ObservedObject var tap: SayrSystemAudioTapEngine
-    let palette: SayrPalette
-
-    var body: some View {
-        let p = palette
-        HStack(spacing: 10) {
-            // Start / Stop Native Loopback Capture
-            Button {
-                state.toggleSystemAudioTap()
-            } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(tap.isCapturing ? p.statusOk : p.muted.opacity(0.5))
-                        .frame(width: 7, height: 7)
-                    Text(tap.isCapturing ? "Parar Loopback Nativo" : "Capturar Áudio do Sistema")
-                        .font(.system(size: 10.5, weight: .bold))
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(tap.isCapturing ? p.statusOk.opacity(0.20) : p.brass.opacity(0.18)))
-                .overlay(Capsule().stroke(tap.isCapturing ? p.statusOk.opacity(0.65) : p.brass.opacity(0.55), lineWidth: 0.9))
-                .foregroundStyle(tap.isCapturing ? p.statusOk : p.brass)
-            }
-            .buttonStyle(.plain)
-            .disabled(!SayrSystemAudioTapEngine.isSupported)
-            .accessibilityLabel("Capturar áudio de outros aplicativos do macOS no Melograph")
-
-            // Target Application Selector Menu
-            Menu {
-                Button {
-                    state.selectSystemAudioTapTarget(nil)
-                } label: {
-                    if tap.selectedTarget == nil {
-                        Label("Todo o Sistema (exceto Sayr Studio)", systemImage: "checkmark")
-                    } else {
-                        Text("Todo o Sistema (exceto Sayr Studio)")
-                    }
-                }
-                Divider()
-                if tap.availableApps.isEmpty {
-                    Text("Nenhum app de áudio ativo detectado")
-                } else {
-                    ForEach(tap.availableApps) { app in
-                        Button {
-                            state.selectSystemAudioTapTarget(app)
-                        } label: {
-                            let label = app.isRunningOutput ? "\(app.name) (tocando)" : app.name
-                            if tap.selectedTarget?.id == app.id {
-                                Label(label, systemImage: "checkmark")
-                            } else {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "app.badge.checkmark")
-                        .font(.system(size: 9.5, weight: .semibold))
-                    Text(tap.selectedTarget?.name ?? "Todo o Sistema (sem Sayr)")
-                        .font(.system(size: 10, weight: .semibold))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4.5)
-                .background(Capsule().fill(p.ink.opacity(0.06)))
-                .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
-                .foregroundStyle(p.ink)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Escolher aplicativo-alvo (Google Chrome, Safari, Spotify, DAW) ou todo o sistema sem realimentação do Sayr Studio")
-
-            // Backend Selector (ScreenCaptureKit vs Core Audio Process Tap)
-            Button {
-                tap.setBackend(tap.backend == .screenCaptureKit ? .coreAudioProcessTap : .screenCaptureKit)
-            } label: {
-                Text(tap.backend == .screenCaptureKit ? "Motor: SCK" : "Motor: Tap")
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(p.ink.opacity(0.06)))
-                    .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
-                    .foregroundStyle(p.muted)
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help("Alternar entre ScreenCaptureKit (recomendado para Chrome/YouTube) e Core Audio Process Tap")
-
-            Button {
-                tap.refreshAudioApps()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(p.muted)
-            }
-            .buttonStyle(.plain)
-            .help("Atualizar lista de aplicativos de áudio em execução")
-
-            // Mini live input level bar when capturing
-            if tap.isCapturing {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(p.ink.opacity(0.10))
-                        Capsule()
-                            .fill(tap.liveLevel > 0.82 ? p.statusDanger : p.statusOk)
-                            .frame(width: max(3, geo.size.width * CGFloat(min(1.0, tap.liveLevel * 1.4))))
-                    }
-                }
-                .frame(width: 56, height: 5)
-            }
-
-            Spacer()
-
-            Text(tap.statusMessage)
-                .font(.system(size: 9.5, design: .monospaced))
-                .foregroundStyle(tap.lastErrorMessage != nil ? p.statusDanger : p.muted)
-                .lineLimit(1)
-                .truncationMode(.tail)
-
-            if tap.needsPermissionHint || tap.lastErrorMessage != nil {
-                Button {
-                    tap.openSystemAudioPrivacySettings()
-                } label: {
-                    Label("Ajustes", systemImage: "gearshape")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(Capsule().fill(p.brass.opacity(0.18)))
-                        .overlay(Capsule().stroke(p.brass.opacity(0.55), lineWidth: 0.8))
-                        .foregroundStyle(p.brass)
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
-                .help("Abrir Ajustes do Sistema → Privacidade → Áudio do Sistema")
-            }
-        }
     }
 }
