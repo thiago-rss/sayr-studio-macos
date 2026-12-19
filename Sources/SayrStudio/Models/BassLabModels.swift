@@ -21,6 +21,16 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
         }
     }
 
+    public var shortTitle: String {
+        switch self {
+        case .electric4: return "4c"
+        case .electric5: return "5c"
+        case .electric6: return "6c"
+        case .fretless24: return "Fretless"
+        case .upright34: return "3/4"
+        }
+    }
+
     public var subtitle: String {
         switch self {
         case .electric4: return "E1 · A1 · D2 · G2 · 21 trastes"
@@ -35,6 +45,10 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
         self == .fretless24 || self == .upright34
     }
 
+    public var isAcousticUpright: Bool {
+        self == .upright34
+    }
+
     public var defaultTimbre: AcousticTimbre {
         switch self {
         case .electric4, .electric5, .electric6: return .electricBass
@@ -45,40 +59,24 @@ public enum BassInstrumentKind: String, CaseIterable, Identifiable, Codable, Sen
 
     public var maxQuarterTones: Int {
         switch self {
-        case .upright34: return 36 // 18 semitones (incl. Thumb Position)
+        case .upright34: return 36 // 18 semitones (incl. Thumb Position at 12th)
         case .fretless24: return 42 // 21 semitones
         case .electric4, .electric5, .electric6: return 42 // 21 frets
         }
     }
 
-    /// Cordas ordenadas da mais aguda (topo visual) para a mais grave (base visual)
-    public var stringsTopToBottom: [BassStringSpec] {
+    public var defaultTuningId: String {
         switch self {
-        case .electric4, .fretless24, .upright34:
-            return [
-                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.5),
-                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.1),
-                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 2.8),
-                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 3.5)
-            ]
-        case .electric5:
-            return [
-                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.4),
-                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.0),
-                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 2.6),
-                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 3.2),
-                BassStringSpec(index: 4, label: "B0", openQ: 46, gauge: 4.0)
-            ]
-        case .electric6:
-            return [
-                BassStringSpec(index: 0, label: "C3", openQ: 96, gauge: 1.2),
-                BassStringSpec(index: 1, label: "G2", openQ: 86, gauge: 1.5),
-                BassStringSpec(index: 2, label: "D2", openQ: 76, gauge: 2.1),
-                BassStringSpec(index: 3, label: "A1", openQ: 66, gauge: 2.7),
-                BassStringSpec(index: 4, label: "E1", openQ: 56, gauge: 3.3),
-                BassStringSpec(index: 5, label: "B0", openQ: 46, gauge: 4.0)
-            ]
+        case .electric4, .fretless24: return "bass_4_std"
+        case .electric5: return "bass_5_std"
+        case .electric6: return "bass_6_std"
+        case .upright34: return "upright_orch"
         }
+    }
+
+    /// Cordas padrão ordenadas da mais aguda (topo visual) para a mais grave (base visual)
+    public var stringsTopToBottom: [BassStringSpec] {
+        BassTuningPreset.find(defaultTuningId).stringsTopToBottom
     }
 }
 
@@ -88,6 +86,188 @@ public struct BassStringSpec: Identifiable, Hashable, Sendable {
     public let label: String
     public let openQ: Int
     public let gauge: Double
+}
+
+public struct BassTuningPreset: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let shortName: String
+    public let stringCount: Int
+    public let signature: String
+    public let stringsTopToBottom: [BassStringSpec]
+
+    public static let all: [BassTuningPreset] = [
+        BassTuningPreset(
+            id: "bass_4_std",
+            name: "Padrão 4c (E1–A1–D2–G2)",
+            shortName: "E1 Padrão",
+            stringCount: 4,
+            signature: "E1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.7),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.3),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 3.0),
+                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 3.8)
+            ]
+        ),
+        BassTuningPreset(
+            id: "bass_4_dropd",
+            name: "Drop D 4c (D1–A1–D2–G2)",
+            shortName: "Drop D1",
+            stringCount: 4,
+            signature: "D1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.7),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.3),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 3.0),
+                BassStringSpec(index: 3, label: "D1", openQ: 52, gauge: 3.9)
+            ]
+        ),
+        BassTuningPreset(
+            id: "bass_4_dstd",
+            name: "D Standard 4c (D1–G1–C2–F2)",
+            shortName: "D1 Std",
+            stringCount: 4,
+            signature: "D1 · G1 · C2 · F2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "F2", openQ: 82, gauge: 1.7),
+                BassStringSpec(index: 1, label: "C2", openQ: 72, gauge: 2.3),
+                BassStringSpec(index: 2, label: "G1", openQ: 62, gauge: 3.0),
+                BassStringSpec(index: 3, label: "D1", openQ: 52, gauge: 3.9)
+            ]
+        ),
+        BassTuningPreset(
+            id: "bass_5_std",
+            name: "Padrão 5c (B0–E1–A1–D2–G2)",
+            shortName: "B0 Padrão",
+            stringCount: 5,
+            signature: "B0 · E1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.5),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.1),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 2.8),
+                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 3.5),
+                BassStringSpec(index: 4, label: "B0", openQ: 46, gauge: 4.3)
+            ]
+        ),
+        BassTuningPreset(
+            id: "bass_5_tenor",
+            name: "5c Tenor (E1–A1–D2–G2–C3)",
+            shortName: "Tenor C3",
+            stringCount: 5,
+            signature: "E1 · A1 · D2 · G2 · C3",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "C3", openQ: 96, gauge: 1.3),
+                BassStringSpec(index: 1, label: "G2", openQ: 86, gauge: 1.7),
+                BassStringSpec(index: 2, label: "D2", openQ: 76, gauge: 2.3),
+                BassStringSpec(index: 3, label: "A1", openQ: 66, gauge: 3.0),
+                BassStringSpec(index: 4, label: "E1", openQ: 56, gauge: 3.8)
+            ]
+        ),
+        BassTuningPreset(
+            id: "bass_6_std",
+            name: "Padrão 6c (B0–E1–A1–D2–G2–C3)",
+            shortName: "B0–C3",
+            stringCount: 6,
+            signature: "B0 · E1 · A1 · D2 · G2 · C3",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "C3", openQ: 96, gauge: 1.3),
+                BassStringSpec(index: 1, label: "G2", openQ: 86, gauge: 1.6),
+                BassStringSpec(index: 2, label: "D2", openQ: 76, gauge: 2.2),
+                BassStringSpec(index: 3, label: "A1", openQ: 66, gauge: 2.8),
+                BassStringSpec(index: 4, label: "E1", openQ: 56, gauge: 3.5),
+                BassStringSpec(index: 5, label: "B0", openQ: 46, gauge: 4.3)
+            ]
+        ),
+        BassTuningPreset(
+            id: "upright_orch",
+            name: "Orquestral 3/4 (E1–A1–D2–G2)",
+            shortName: "Orquestral",
+            stringCount: 4,
+            signature: "E1 · A1 · D2 · G2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "G2", openQ: 86, gauge: 1.9),
+                BassStringSpec(index: 1, label: "D2", openQ: 76, gauge: 2.6),
+                BassStringSpec(index: 2, label: "A1", openQ: 66, gauge: 3.3),
+                BassStringSpec(index: 3, label: "E1", openQ: 56, gauge: 4.1)
+            ]
+        ),
+        BassTuningPreset(
+            id: "upright_solo",
+            name: "Solo 3/4 (F#1–B1–E2–A2)",
+            shortName: "Solo F#1",
+            stringCount: 4,
+            signature: "F#1 · B1 · E2 · A2",
+            stringsTopToBottom: [
+                BassStringSpec(index: 0, label: "A2", openQ: 90, gauge: 1.8),
+                BassStringSpec(index: 1, label: "E2", openQ: 80, gauge: 2.5),
+                BassStringSpec(index: 2, label: "B1", openQ: 70, gauge: 3.2),
+                BassStringSpec(index: 3, label: "F#1", openQ: 60, gauge: 4.0)
+            ]
+        )
+    ]
+
+    public static func presets(for instrument: BassInstrumentKind) -> [BassTuningPreset] {
+        switch instrument {
+        case .electric4, .fretless24:
+            return all.filter { $0.id.hasPrefix("bass_4_") }
+        case .electric5:
+            return all.filter { $0.id.hasPrefix("bass_5_") }
+        case .electric6:
+            return all.filter { $0.id.hasPrefix("bass_6_") }
+        case .upright34:
+            return all.filter { $0.id.hasPrefix("upright_") }
+        }
+    }
+
+    public static func find(_ id: String) -> BassTuningPreset {
+        all.first { $0.id == id } ?? all[0]
+    }
+}
+
+public enum BassClarityMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case free
+    case position
+    case firstOctave
+    case fullNeck
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .free: return "Livre"
+        case .position: return "Posição"
+        case .firstOctave: return "1ª Oitava"
+        case .fullNeck: return "Braço Todo"
+        }
+    }
+}
+
+public struct BassStringVibration: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let stringIndex: Int
+    public let quarterToneOffset: Double
+    public let pitchClassQ: Int
+    public let startedAt: TimeInterval
+    public let amplitude: Double
+    public let isSympathetic: Bool
+
+    public init(
+        stringIndex: Int,
+        quarterToneOffset: Double,
+        pitchClassQ: Int,
+        startedAt: TimeInterval,
+        amplitude: Double = 1.0,
+        isSympathetic: Bool = false
+    ) {
+        self.id = UUID()
+        self.stringIndex = stringIndex
+        self.quarterToneOffset = quarterToneOffset
+        self.pitchClassQ = pitchClassQ
+        self.startedAt = startedAt
+        self.amplitude = amplitude
+        self.isSympathetic = isSympathetic
+    }
 }
 
 public enum BassTechnique: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -107,6 +287,17 @@ public enum BassTechnique: String, CaseIterable, Identifiable, Codable, Sendable
         case .slap: return "Slap"
         case .fretlessMwah: return "Mwah"
         case .pizzicato: return "Pizzicato"
+        case .arco: return "Arco"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .fingerstyle: return "Finger"
+        case .pick: return "Palheta"
+        case .slap: return "Slap"
+        case .fretlessMwah: return "Mwah"
+        case .pizzicato: return "Pizz"
         case .arco: return "Arco"
         }
     }
@@ -188,9 +379,9 @@ public enum BassGrooveStyle: String, CaseIterable, Identifiable, Codable, Sendab
     public var label: String {
         switch self {
         case .walkingJazz: return "Walking Bass 4/4"
-        case .modalMaqam: return "Baixo Modal 24-TET"
+        case .modalMaqam: return "Modal 24-TET"
         case .bossaGroove: return "Bossa / Baião"
-        case .uprightOstinato: return "Ostinato Acústico"
+        case .uprightOstinato: return "Ostinato 3/4"
         }
     }
 
@@ -213,7 +404,7 @@ public enum BassGrooveStyle: String, CaseIterable, Identifiable, Codable, Sendab
                 (Double(baseRoot + 24), 1.0, true),
                 (Double(baseRoot + fifth), 1.0, false),
                 (Double(baseRoot + fourth), 1.0, false),
-                (Double(baseRoot + 2), 1.0, false) // abordagem diatônica/cromática para a tônica
+                (Double(baseRoot + 2), 1.0, false)
             ]
         case .modalMaqam:
             return [

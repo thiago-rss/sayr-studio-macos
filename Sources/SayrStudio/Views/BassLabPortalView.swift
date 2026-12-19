@@ -1,22 +1,49 @@
 import SwiftUI
 
-// MARK: - Sayr BassLab UI State (StateObject)
+// MARK: - Hover & UI State (StateObject)
+
+struct BassHoverInfo {
+    let note: String
+    let positionLabel: String
+    let hz: Double
+    let finger: String
+    let role: String
+}
 
 @MainActor
 final class BassLabUIState: ObservableObject {
     @Published var instrument: BassInstrumentKind = .electric4
+    @Published var tuningId: String = "bass_4_std"
     @Published var technique: BassTechnique = .fingerstyle
     @Published var fingering: BassFingeringSystem = .onePerFret
+    @Published var clarityMode: BassClarityMode = .fullNeck
+    @Published var positionStartSemi: Int = 0
+    @Published var positionSpanSemi: Int = 5
     @Published var grooveStyle: BassGrooveStyle = .walkingJazz
     @Published var showQuarterToneGuides: Bool = true
+    @Published var showBassStaff: Bool = true
     @Published var lastPlayedNote: String = "E1"
     @Published var lastPlayedHz: Double = 41.20
+    @Published var lastPlayedQ: Int = 56
     @Published var lastPlayedString: String = "4ª · E1"
     @Published var lastPlayedFinger: String = "0"
+    @Published var lastPluckedStringIdx: Int = -1
+    @Published var lastPluckedPitchClassQ: Int = -1
     @Published var activeCellKey: String? = nil
+    @Published var vibrations: [BassStringVibration] = []
+    @Published var hoverInfo: BassHoverInfo? = nil
+    @Published var hoverPoint: CGPoint = .zero
+    @Published var activeGlissString: Int = -1
+    @Published var activeGlissCents: Double = 0.0
+    @Published var activeGlissVirtualPt: CGPoint = .zero
     @Published var isPlayingGroove: Bool = false
     @Published var activeGrooveStep: Int = -1
+    var dragOrigin: CGPoint? = nil
     var grooveTimer: Timer? = nil
+
+    var currentTuning: BassTuningPreset {
+        BassTuningPreset.find(tuningId)
+    }
 
     func stopGroove() {
         grooveTimer?.invalidate()
@@ -26,34 +53,465 @@ final class BassLabUIState: ObservableObject {
     }
 }
 
-// MARK: - Sayr BassLab Portal View (Option A — Dedicated Low-End & Fretless 24-TET Studio)
+// MARK: - Sayr BassLab Portal View (Sculptural Atelier Low-End & Fretless 24-TET Studio)
 
 public struct BassLabPortalView: View {
     @ObservedObject var state: StudioState
-    @StateObject private var ui = BassLabUIState()
+    @StateObject var ui = BassLabUIState()
+    @StateObject var capsule = SayrCapsuleController()
+
+    // Virtual Luthiery Stage Frame (1180 × 440 — long-scale bass proportions)
+    let vW: CGFloat = 1180.0
+    let vH: CGFloat = 440.0
+    let vNutX: CGFloat = 186.0
+    let vNeckEndX: CGFloat = 956.0
+    let vTopY: CGFloat = 118.0
+    let vBottomY: CGFloat = 326.0
+    let vCenterY: CGFloat = 222.0
+    let vTaperNutScale: CGFloat = 0.74
+    let vTaperEndScale: CGFloat = 1.06
+    let vFarX: CGFloat = 1164.0
+    let vBridgeX: CGFloat = 1044.0
 
     public init(state: StudioState) {
         self.state = state
+    }
+
+    var maxSemitones: Int {
+        ui.instrument.maxQuarterTones / 2
     }
 
     public var body: some View {
         let p = state.palette
         let arch = state.architecture
         let entity = state.activeEntity
+        let tuning = ui.currentTuning
 
-        VStack(spacing: 12) {
-            // Top Instrument & Technique Ribbon
-            bassControlHeader(entity: entity, palette: p, arch: arch)
+        VStack(spacing: 8) {
+            // 1. Central 4-Selector Floating Command Capsule (Atelier Parity with Oud & FretLab)
+            SayrCommandCapsuleBar(
+                palette: p,
+                architecture: arch,
+                segments: [
+                    SayrCommandSegment(
+                        id: 0,
+                        icon: "tuningfork",
+                        kicker: "BAIXO & AFINAÇÃO",
+                        value: "\(ui.instrument.title) · \(tuning.shortName) · \(Int(state.a4Hz))Hz",
+                        popoverWidth: 560,
+                        popoverMaxHeight: 560
+                    ),
+                    SayrCommandSegment(
+                        id: 1,
+                        icon: "music.note.list",
+                        kicker: "\(entity.mode.label) & \(SayrStrings.t("label.root", lang: state.appLanguage))",
+                        value: (state.showIntiqalOverlay && entity.mode == .maqam ? "\(entity.shortName) → \(state.intiqalTargetMaqam.name)" : entity.shortName) + " · \(state.currentRoot.label)",
+                        popoverWidth: 720,
+                        popoverMaxHeight: 620
+                    ),
+                    SayrCommandSegment(
+                        id: 2,
+                        icon: "hand.point.up.left",
+                        kicker: "BRAÇO, DEDILHADO & POSIÇÃO",
+                        value: "\(ui.fingering.label) · \(ui.clarityMode.label)" + (ui.instrument.isFretless && ui.showQuarterToneGuides ? " · 24-TET" : ""),
+                        popoverWidth: 520,
+                        popoverMaxHeight: 460
+                    ),
+                    SayrCommandSegment(
+                        id: 3,
+                        icon: "slider.horizontal.3",
+                        kicker: "ARTICULAÇÃO & EFEITOS",
+                        value: "\(ui.technique.label)" + (state.droneEnabled ? " · Drone" : ""),
+                        popoverWidth: 480,
+                        popoverMaxHeight: 540
+                    )
+                ],
+                controller: capsule
+            ) { idx in
+                bassPopoverContent(index: idx, palette: p)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .zIndex(60)
 
-            // Main Interactive Fingerboard (Electric 4/5/6c, Fretless 24-TET, Acoustic Upright 3/4)
-            bassFingerboardCard(entity: entity, palette: p, arch: arch)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // 2. Scrollable Open-Air Sculptural Bass Stage + Bass Clef Staff + Controls + Theory Deck
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 10) {
+                    // Interactive Bass Clef Staff (𝄢)
+                    if ui.showBassStaff {
+                        BassClefStaffView(
+                            entity: entity,
+                            rootQ: state.rootQ,
+                            activeQ: ui.lastPlayedQ,
+                            activeNoteLabel: ui.lastPlayedNote,
+                            activeHz: ui.lastPlayedHz,
+                            palette: p,
+                            arch: arch
+                        ) { tappedQ in
+                            playBassPitch(absQ: Double(tappedQ), stringIdx: -1, qOffset: 0, velocity: ui.technique.velocity)
+                        }
+                        .padding(.horizontal, 18)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
 
-            // Bottom Bass Clef Telemetry + Walking Bass / Groove Bar
-            bassBottomDock(entity: entity, palette: p, arch: arch)
+                    // Open-Air Sculptural Bass Protagonist (60fps Canvas + Metal Dream-Matter Aura)
+                    GeometryReader { geo in
+                        let normFocus = CGPoint(
+                            x: ui.hoverInfo != nil ? (ui.hoverPoint.x / max(1, geo.size.width)) : 0.50,
+                            y: ui.hoverInfo != nil ? (ui.hoverPoint.y / max(1, geo.size.height)) : 0.50
+                        )
+                        let stageEnergy = min(1.0, max(Double(state.telemetry.rmsLevel) * 2.4, state.droneEnabled ? 0.30 : 0.0))
+
+                        ZStack(alignment: .topLeading) {
+                            if SayrMetalRuntime.shared.isHarmonicFieldAvailable {
+                                SayrDreamFieldMetalView(
+                                    atmosphere: state.soundBodyAtmosphere,
+                                    nodalOverlay: state.showHarmonicNodesOverlay,
+                                    normalizedFocus: normFocus,
+                                    energy: stageEnergy,
+                                    palette: p
+                                )
+                                .frame(width: geo.size.width * 0.98, height: geo.size.height * 0.96)
+                                .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                                .allowsHitTesting(false)
+                            } else if SayrMetalRuntime.shared.isDreamMatterAvailable {
+                                SayrDreamMatterMetalView(
+                                    normalizedFocus: normFocus,
+                                    energy: stageEnergy,
+                                    palette: p
+                                )
+                                .frame(width: geo.size.width * 0.98, height: geo.size.height * 0.96)
+                                .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                                .allowsHitTesting(false)
+                            } else {
+                                Ellipse()
+                                    .fill(
+                                        RadialGradient(
+                                            colors: [p.stageSpot, p.stageSpot.opacity(0.20), Color.clear],
+                                            center: .center,
+                                            startRadius: 24,
+                                            endRadius: max(geo.size.width, geo.size.height) * 0.56
+                                        )
+                                    )
+                                    .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.94)
+                                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                                    .allowsHitTesting(false)
+                            }
+
+                            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                                let now = timeline.date.timeIntervalSinceReferenceDate
+                                Canvas { ctx, size in
+                                    let xf = virtualTransform(in: size)
+                                    ctx.translateBy(x: xf.offsetX, y: xf.offsetY)
+                                    ctx.scaleBy(x: xf.scale, y: xf.scale)
+                                    if state.leftHandedMode {
+                                        ctx.translateBy(x: vW, y: 0)
+                                        ctx.scaleBy(x: -1, y: 1)
+                                    }
+                                    let hoverVirt = ui.hoverInfo != nil ? screenToVirtual(ui.hoverPoint, in: size) : nil
+                                    drawVirtualBass(
+                                        ctx: &ctx,
+                                        now: now,
+                                        palette: p,
+                                        entity: entity,
+                                        tuning: tuning,
+                                        hoverVirtual: hoverVirt
+                                    )
+                                }
+                                .drawingGroup()
+                                .shadow(color: p.stageShadow, radius: 22, y: 12)
+                                .contentShape(Rectangle())
+                                .onContinuousHover { phase in
+                                    switch phase {
+                                    case .active(let loc):
+                                        ui.hoverPoint = loc
+                                        let vPt = screenToVirtual(loc, in: geo.size)
+                                        ui.hoverInfo = computeHoverInfo(at: vPt, tuning: tuning, entity: entity)
+                                    case .ended:
+                                        ui.hoverInfo = nil
+                                    }
+                                }
+                                .gesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { val in
+                                            let vPt = screenToVirtual(val.location, in: geo.size)
+                                            handleVirtualDrag(at: vPt, screenLoc: val.location, tuning: tuning)
+                                        }
+                                        .onEnded { _ in
+                                            ui.dragOrigin = nil
+                                            ui.activeCellKey = nil
+                                            ui.activeGlissString = -1
+                                            ui.activeGlissCents = 0.0
+                                            state.audio.setPitchBend(cents: 0.0)
+                                        }
+                                )
+                            }
+
+                            // Floating Frosted Hover Telemetry Pill
+                            if let info = ui.hoverInfo {
+                                HStack(spacing: 8) {
+                                    Text(info.note)
+                                        .font(.system(size: 12, weight: .bold, design: .serif))
+                                        .foregroundStyle(p.brass)
+                                    Text(info.positionLabel)
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(p.ink)
+                                    Text(String(format: "%.2f Hz", info.hz))
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(p.micro)
+                                    if !info.finger.isEmpty {
+                                        Text("Dedo \(info.finger)")
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(p.statusOk)
+                                    }
+                                    Text(info.role)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(p.muted)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 5.5)
+                                .sayrSmokeGlass(
+                                    palette: p,
+                                    cornerRadius: 999,
+                                    material: .popover,
+                                    tintOpacity: p.isLight ? 0.74 : 0.66,
+                                    borderAccent: p.brass.opacity(0.48),
+                                    shadowRadius: 10
+                                )
+                                .position(
+                                    x: min(max(150, ui.hoverPoint.x), max(150, geo.size.width - 150)),
+                                    y: max(22, ui.hoverPoint.y - 28)
+                                )
+                                .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                    .frame(height: state.workbenchOpen ? 378 : 458)
+                    .clipped()
+                    .sayrStageWell(palette: p, arch: arch)
+                    .padding(.horizontal, 14)
+
+                    // 3. Centered Single-Row Stage Strip (Adaptive with Horizontal Scroll on Narrow Windows)
+                    let stageStrip = HStack(spacing: 6) {
+                        // Quick Instrument Switcher
+                        ForEach(BassInstrumentKind.allCases) { kind in
+                            SayrStageToolbarPill(title: kind.shortTitle, isActive: ui.instrument == kind, palette: p, arch: arch) {
+                                selectInstrument(kind)
+                            }
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        // Clarity Modes
+                        ForEach(BassClarityMode.allCases) { cm in
+                            let active = (cm == .free && entity.mode == .free) || (entity.mode != .free && ui.clarityMode == cm)
+                            SayrStageToolbarPill(title: cm.label, isActive: active, palette: p, arch: arch) {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    applyClarityMode(cm)
+                                }
+                            }
+                        }
+
+                        if entity.mode != .free && ui.clarityMode == .position {
+                            HStack(spacing: 3) {
+                                Button {
+                                    ui.positionStartSemi = max(0, ui.positionStartSemi - 1)
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(p.brass)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(p.brass.opacity(0.14)))
+                                }
+                                .buttonStyle(.plain)
+                                let winEnd = min(maxSemitones, ui.positionStartSemi + ui.positionSpanSemi)
+                                Text("\(ui.positionStartSemi)–\(winEnd)")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.ink)
+                                Button {
+                                    ui.positionStartSemi = min(max(0, maxSemitones - ui.positionSpanSemi), ui.positionStartSemi + 1)
+                                } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(p.brass)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(p.brass.opacity(0.14)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        // Fingering Toggle
+                        ForEach(BassFingeringSystem.allCases) { sys in
+                            SayrStageToolbarPill(title: sys.label, isActive: ui.fingering == sys, accent: p.micro, palette: p, arch: arch) {
+                                ui.fingering = sys
+                            }
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        // Staff & Quarter-tone guides
+                        SayrStageToolbarPill(title: "Pauta 𝄢", icon: "music.quarternote.3", isActive: ui.showBassStaff, palette: p, arch: arch) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) { ui.showBassStaff.toggle() }
+                        }
+
+                        if ui.instrument.isFretless {
+                            SayrStageToolbarPill(title: "Guias ¼", icon: "line.3.horizontal.decrease", isActive: ui.showQuarterToneGuides, accent: p.micro, palette: p, arch: arch) {
+                                ui.showQuarterToneGuides.toggle()
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.56 : 0.44,
+                        shadowRadius: 10
+                    )
+
+                    ViewThatFits(in: .horizontal) {
+                        stageStrip.frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            stageStrip.padding(.horizontal, 14)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+
+                    // 4. Compact Centered Groove & Live Low-End Telemetry Dock
+                    let grooveDock = HStack(spacing: 10) {
+                        // Bass Clef Telemetry
+                        HStack(spacing: 6) {
+                            Text("𝄢")
+                                .font(.system(size: 18))
+                                .foregroundStyle(p.brass)
+                            Text(ui.lastPlayedNote)
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.ink)
+                            Text(String(format: "%.2f Hz", ui.lastPlayedHz))
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                            Text("· \(ui.technique.shortLabel)")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(p.muted)
+                        }
+
+                        Divider().frame(height: 16).overlay(p.line)
+
+                        // Groove Styles
+                        ForEach(BassGrooveStyle.allCases) { style in
+                            let active = ui.grooveStyle == style
+                            Button {
+                                ui.grooveStyle = style
+                                if ui.isPlayingGroove {
+                                    ui.stopGroove()
+                                    toggleGroovePlayback(entity: entity)
+                                }
+                            } label: {
+                                Text(style.label)
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .foregroundStyle(active ? p.ground : p.ink.opacity(0.84))
+                                    .padding(.horizontal, 8.5)
+                                    .padding(.vertical, 4.5)
+                                    .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            toggleGroovePlayback(entity: entity)
+                        } label: {
+                            Label(ui.isPlayingGroove ? "Parar" : "Tocar Linha", systemImage: ui.isPlayingGroove ? "stop.fill" : "play.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(p.ground)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(ui.isPlayingGroove ? p.micro : p.statusOk))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5.5)
+                    .sayrSmokeGlass(
+                        palette: p,
+                        cornerRadius: 999,
+                        material: .hudWindow,
+                        tintOpacity: p.isLight ? 0.56 : 0.44,
+                        shadowRadius: 10
+                    )
+
+                    ViewThatFits(in: .horizontal) {
+                        grooveDock.frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            grooveDock.padding(.horizontal, 14)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+
+                    // 5. Quiet Centered Legend Strip (matching Oud & FretLab)
+                    if entity.mode == .free {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 10))
+                                .foregroundStyle(p.brass)
+                            Text(ui.instrument.isFretless ? "Modo Livre Fretless · Arraste horizontalmente para glissando 24-TET ou escolha um Maqam no topo" : "Modo Livre · Toque no braço ou selecione uma escala no menu superior")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(p.muted)
+                        }
+                        .opacity(0.84)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, 18)
+                    } else {
+                        let cb = state.colorblindMode.isEnabled
+                        let legend = HStack(spacing: 14) {
+                            SayrLegendBadge(color: p.luthier.rootGem, label: SayrStrings.t("legend.root", lang: state.appLanguage), glyph: .root, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.ghammazGem, label: SayrStrings.t("legend.dominant", lang: state.appLanguage), glyph: .ghammaz, colorblindActive: cb, palette: p)
+                            SayrLegendBadge(color: p.luthier.microGem, label: ui.instrument.isFretless ? "Quarto de Tom (-50¢)" : "Bend -50¢", glyph: .micro, colorblindActive: cb, palette: p)
+                            if state.showIntiqalOverlay && entity.mode == .maqam {
+                                SayrLegendBadge(color: p.statusOk, label: SayrStrings.t("legend.pivot", lang: state.appLanguage), glyph: .standard, colorblindActive: cb, palette: p)
+                                SayrLegendBadge(color: p.accentBlue, label: "→ \(state.intiqalTargetMaqam.name)", glyph: .modulation, colorblindActive: cb, palette: p)
+                            }
+                            if ui.instrument.isAcousticUpright {
+                                SayrLegendBadge(color: p.brass, label: "Simandl 1–2–4 · Thumb 12ª", glyph: .standard, colorblindActive: cb, palette: p)
+                            }
+                        }
+                        .opacity(0.82)
+
+                        ViewThatFits(in: .horizontal) {
+                            legend.frame(maxWidth: .infinity, alignment: .center)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                legend.padding(.horizontal, 18)
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                    }
+
+                    // 6. Floating Bottom Workbench Deck (Theory, Neighbors, Study Guide, Chords, Tools)
+                    if state.workbenchOpen {
+                        SayrWorkbenchResizeHandle(palette: p) { delta in
+                            state.workbenchHeight = min(440, max(195, state.workbenchHeight - delta * 0.25))
+                        }
+                        StudioWorkbenchView(state: state, instrumentKind: .basslab)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    } else {
+                        StudioWorkbenchCollapsedPill(state: state) { tab in
+                            state.activeWorkbenchTab = tab
+                            if tab == .earTrainer && state.earQuestion == nil {
+                                state.nextEarQuestion()
+                            }
+                            state.workbenchOpen = true
+                        }
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
+                    }
+                }
+            }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
         .onAppear {
             syncBassTimbre()
         }
@@ -62,378 +520,520 @@ public struct BassLabPortalView: View {
         }
     }
 
-    // MARK: - Header Controls
+    // MARK: - 4-Selector Popover Contents
 
-    private func bassControlHeader(entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        HStack(spacing: 10) {
-            // Instrument Selector
-            HStack(spacing: 4) {
-                ForEach(BassInstrumentKind.allCases) { kind in
-                    let active = ui.instrument == kind
-                    Button {
-                        ui.instrument = kind
-                        switch kind {
-                        case .electric4, .electric5, .electric6:
-                            ui.technique = .fingerstyle
-                            ui.fingering = .onePerFret
-                        case .fretless24:
-                            ui.technique = .fretlessMwah
-                            ui.fingering = .onePerFret
-                            ui.showQuarterToneGuides = true
-                        case .upright34:
-                            ui.technique = .pizzicato
-                            ui.fingering = .simandl
+    @ViewBuilder
+    private func bassPopoverContent(index: Int, palette p: SayrPalette) -> some View {
+        switch index {
+        case 0: // Baixo, Afinação, Diapasão A4 & Afinador de Cordas Soltas em Hz
+            let presets = BassTuningPreset.presets(for: ui.instrument)
+            let tuning = ui.currentTuning
+            VStack(alignment: .leading, spacing: 11) {
+                SayrPopoverField("Modelo de Baixo", palette: p) {
+                    HStack(spacing: 5) {
+                        ForEach(BassInstrumentKind.allCases) { kind in
+                            let active = ui.instrument == kind
+                            Button {
+                                selectInstrument(kind)
+                            } label: {
+                                Text(kind.title)
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5.5)
+                                    .background(Capsule().fill(active ? p.brass.opacity(p.isLight ? 0.22 : 0.24) : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
+                                    .overlay(Capsule().stroke(active ? p.brass.opacity(0.68) : p.line.opacity(0.35), lineWidth: 0.9))
+                                    .foregroundStyle(active ? p.brass : p.ink)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        syncBassTimbre()
-                        state.whisper("BassLab: \(kind.title) (\(kind.subtitle))")
-                    } label: {
-                        Text(kind.title)
-                            .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                            .foregroundStyle(active ? p.ground : p.ink.opacity(0.88))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
                     }
-                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 12) {
+                    SayrPopoverField("Afinação (\(tuning.stringCount) Cordas)", palette: p) {
+                        Picker("Afinação", selection: $ui.tuningId) {
+                            ForEach(presets) { preset in
+                                Text(preset.name).tag(preset.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SayrPopoverField("Referência A4 (\(Int(state.a4Hz)) Hz)", palette: p) {
+                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                            .tint(p.brass)
+                            .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
+                    }
+                }
+
+                // Inline Bass Open-String Tuner & YIN Strobe
+                bassInlineTunerPanel(tuning: tuning, palette: p)
+            }
+
+        case 1: // Catálogo completo de Maqamat, Blocos, Escalas, Acordes, Cadências & Tônica
+            SayrEntityCatalogBrowser(
+                state: state,
+                showModulation: true,
+                showRootControls: true,
+                onSelect: { capsule.close() }
+            )
+
+        case 2: // Braço, Dedilhado, Posição & Visualização
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
+                    SayrPopoverField("Sistema de Dedilhado", palette: p) {
+                        Picker("Dedilhado", selection: $ui.fingering) {
+                            ForEach(BassFingeringSystem.allCases) { sys in
+                                Text(sys.label).tag(sys)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SayrPopoverField("Clareza / Janela", palette: p) {
+                        Picker("Clareza", selection: Binding(
+                            get: { ui.clarityMode },
+                            set: { applyClarityMode($0) }
+                        )) {
+                            ForEach(BassClarityMode.allCases) { cm in
+                                Text(cm.label).tag(cm)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SayrPopoverField("Rótulos no Braço", palette: p) {
+                        Picker("Rótulos", selection: Binding(
+                            get: { state.neckLabelMode },
+                            set: { state.neckLabelMode = $0; state.persistPrefs() }
+                        )) {
+                            ForEach(NeckLabelMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SayrPopoverField("Pauta & Guias", palette: p) {
+                        HStack(spacing: 6) {
+                            SayrPopoverChip("Pauta 𝄢", isActive: ui.showBassStaff, palette: p) {
+                                ui.showBassStaff.toggle()
+                            }
+                            SayrPopoverChip("Guias ¼ Tom", isActive: ui.showQuarterToneGuides, palette: p, accent: p.micro) {
+                                ui.showQuarterToneGuides.toggle()
+                            }
+                        }
+                    }
+                }
+
+                SayrPopoverField("Ergonomia", palette: p) {
+                    HStack(spacing: 6) {
+                        SayrPopoverChip("Modo Canhoto", isActive: state.leftHandedMode, palette: p) {
+                            state.leftHandedMode.toggle(); state.persistPrefs()
+                        }
+                        SayrPopoverChip("Comparar Intiqal", isActive: state.showIntiqalOverlay, palette: p, accent: p.accentBlue) {
+                            state.showIntiqalOverlay.toggle(); state.persistPrefs()
+                        }
+                    }
                 }
             }
-            .padding(4)
-            .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.48)
 
-            Spacer(minLength: 6)
-
-            // Articulation / Technique Picker
-            HStack(spacing: 4) {
-                ForEach(BassTechnique.allCases) { tech in
-                    let active = ui.technique == tech
-                    Button {
-                        ui.technique = tech
-                        syncBassTimbre()
-                    } label: {
-                        Text(tech.label)
-                            .font(.system(size: 10, weight: active ? .bold : .medium))
-                            .foregroundStyle(active ? p.ground : p.ink.opacity(0.82))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4.5)
-                            .background(Capsule().fill(active ? p.micro : Color.clear))
-                            .overlay(Capsule().stroke(active ? p.micro : p.line.opacity(0.30), lineWidth: 0.8))
+        default: // Articulação + Timbre & Efeitos
+            VStack(alignment: .leading, spacing: 10) {
+                SayrPopoverField("Articulação & Mão Direita", palette: p) {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                        ForEach(BassTechnique.allCases) { tech in
+                            let active = ui.technique == tech
+                            Button {
+                                ui.technique = tech
+                                syncBassTimbre()
+                            } label: {
+                                Text(tech.label)
+                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(active ? p.micro.opacity(0.22) : p.ink.opacity(0.05)))
+                                    .overlay(Capsule().stroke(active ? p.micro.opacity(0.65) : p.line.opacity(0.32), lineWidth: 0.85))
+                                    .foregroundStyle(active ? p.micro : p.ink)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
+                }
+
+                SayrToneAndEffectsPopoverView(state: state, portal: .basslab) {
+                    capsule.close()
                 }
             }
-            .padding(4)
-            .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.48)
-
-            // Fingering Overlay Selector
-            HStack(spacing: 4) {
-                ForEach(BassFingeringSystem.allCases) { sys in
-                    let active = ui.fingering == sys
-                    Button {
-                        ui.fingering = sys
-                    } label: {
-                        Text(sys.label)
-                            .font(.system(size: 10, weight: active ? .bold : .medium))
-                            .foregroundStyle(active ? p.brass : p.muted)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4.5)
-                            .background(Capsule().fill(active ? p.brass.opacity(0.16) : Color.clear))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(4)
-            .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.62 : 0.48)
         }
     }
 
-    // MARK: - Interactive Fingerboard Canvas
-
-    private func bassFingerboardCard(entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        let strings = ui.instrument.stringsTopToBottom
-        let isFretless = ui.instrument.isFretless
-        let maxSemi = ui.instrument.maxQuarterTones / 2
-        let scaleSteps = Set(entity.steps24)
+    private func bassInlineTunerPanel(tuning: BassTuningPreset, palette p: SayrPalette) -> some View {
+        let latest = state.pitchHistory.last
+        let cents = latest?.centsDeviation ?? 0.0
+        let accent: Color = latest == nil ? p.muted : (abs(cents) <= 4.0 ? p.statusOk : (abs(cents) <= 15.0 ? p.brass : p.micro))
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ui.instrument.title.uppercased() + " · " + entity.title)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.brass)
-                    Text(ui.instrument.subtitle + (isFretless ? " · Arraste horizontalmente para glissando 24-TET" : " · Clique nas notas da escala ou toque livremente"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(p.muted)
-                }
-                Spacer()
-                if isFretless {
-                    Button {
-                        ui.showQuarterToneGuides.toggle()
-                    } label: {
-                        Label("Guias ¼ Tom", systemImage: ui.showQuarterToneGuides ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(ui.showQuarterToneGuides ? p.micro : p.muted)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4.5)
-                            .background(Capsule().fill(ui.showQuarterToneGuides ? p.micro.opacity(0.16) : p.control))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-
-            GeometryReader { geo in
-                let padL: CGFloat = 58
-                let padR: CGFloat = 18
-                let padT: CGFloat = 24
-                let padB: CGFloat = 26
-                let boardW = max(200, geo.size.width - padL - padR)
-                let boardH = max(140, geo.size.height - padT - padB)
-                let stringSpacing = boardH / CGFloat(max(1, strings.count))
-
-                ZStack(alignment: .topLeading) {
-                    Canvas { ctx, _ in
-                        // Fingerboard ebony / rosewood backdrop
-                        let boardRect = CGRect(x: padL, y: padT, width: boardW, height: boardH)
-                        let boardGrad = Gradient(colors: [
-                            p.isLight ? Color(red: 0.16, green: 0.13, blue: 0.11) : Color(red: 0.10, green: 0.09, blue: 0.08),
-                            p.isLight ? Color(red: 0.11, green: 0.09, blue: 0.08) : Color(red: 0.06, green: 0.05, blue: 0.05)
-                        ])
-                        ctx.fill(Path(roundedRect: boardRect, cornerRadius: 10), with: .linearGradient(boardGrad, startPoint: CGPoint(x: padL, y: padT), endPoint: CGPoint(x: padL, y: padT + boardH)))
-                        ctx.stroke(Path(roundedRect: boardRect, cornerRadius: 10), with: .color(p.brass.opacity(0.32)), lineWidth: 1.2)
-
-                        // Nut (Pestana)
-                        let nutRect = CGRect(x: padL, y: padT, width: 6, height: boardH)
-                        ctx.fill(Path(nutRect), with: .color(p.brass.opacity(0.88)))
-
-                        // Frets or Fretless guides
-                        for semi in 1...maxSemi {
-                            let x = padL + boardW * CGFloat(semi) / CGFloat(maxSemi)
-                            var line = Path()
-                            line.move(to: CGPoint(x: x, y: padT))
-                            line.addLine(to: CGPoint(x: x, y: padT + boardH))
-                            if isFretless {
-                                ctx.stroke(line, with: .color(Color.white.opacity(semi == 12 ? 0.34 : 0.14)), style: StrokeStyle(lineWidth: semi == 12 ? 1.4 : 0.8, dash: [3, 4]))
-                            } else {
-                                ctx.stroke(line, with: .color(Color.white.opacity(semi == 12 ? 0.55 : 0.28)), lineWidth: semi == 12 ? 1.8 : 1.1)
-                            }
-
-                            // Quarter-tone intermediate guide for fretless 24-TET
-                            if isFretless && ui.showQuarterToneGuides {
-                                let qx = padL + boardW * (CGFloat(semi) - 0.5) / CGFloat(maxSemi)
-                                var qLine = Path()
-                                qLine.move(to: CGPoint(x: qx, y: padT + 4))
-                                qLine.addLine(to: CGPoint(x: qx, y: padT + boardH - 4))
-                                ctx.stroke(qLine, with: .color(p.micro.opacity(0.22)), style: StrokeStyle(lineWidth: 0.7, dash: [2, 5]))
-                            }
-
-                            // Fret / Position markers (3, 5, 7, 9, 12, 15, 17, 19)
-                            if [3, 5, 7, 9, 12, 15, 17, 19].contains(semi) {
-                                let labelX = padL + boardW * (CGFloat(semi) - 0.5) / CGFloat(maxSemi)
-                                let posText = (ui.instrument == .upright34 && semi == 12) ? "12 (Thumb)" : "\(semi)"
-                                ctx.draw(
-                                    Text(posText)
-                                        .font(.system(size: 9, weight: semi == 12 ? .bold : .medium, design: .monospaced))
-                                        .foregroundStyle(semi == 12 ? p.brass : p.muted),
-                                    at: CGPoint(x: labelX, y: padT + boardH + 13)
-                                )
-                            }
-                        }
-
-                        // Strings (thick wound bass strings)
-                        for (idx, str) in strings.enumerated() {
-                            let y = padT + (CGFloat(idx) + 0.5) * stringSpacing
-                            var sPath = Path()
-                            sPath.move(to: CGPoint(x: padL, y: y))
-                            sPath.addLine(to: CGPoint(x: padL + boardW, y: y))
-                            ctx.stroke(sPath, with: .color(p.brass.opacity(0.55 + Double(idx) * 0.06)), lineWidth: CGFloat(str.gauge))
-
-                            // Open string badge on the left
-                            let badgeRect = CGRect(x: 8, y: y - 11, width: 42, height: 22)
-                            ctx.fill(Path(roundedRect: badgeRect, cornerRadius: 7), with: .color(p.panel.opacity(0.92)))
-                            ctx.stroke(Path(roundedRect: badgeRect, cornerRadius: 7), with: .color(p.brass.opacity(0.45)), lineWidth: 0.9)
-                            ctx.draw(
-                                Text(str.label)
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(p.brass),
-                                at: CGPoint(x: 29, y: y)
-                            )
-
-                            // Scale / Maqam nodes along the string
-                            let stepIncrement = isFretless ? 1 : 2 // 1q on fretless, 2q (1 semitone) on fretted
-                            var qOffset = 0
-                            while qOffset <= ui.instrument.maxQuarterTones {
-                                let absQ = str.openQ + qOffset
-                                let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
-                                let inScale = scaleSteps.isEmpty || scaleSteps.contains(relQ)
-                                if inScale {
-                                    let isRoot = (relQ == 0)
-                                    let isGhammaz = (relQ == entity.ghammazQ && entity.ghammazQ > 0)
-                                    let isMicro = (relQ % 2 == 1)
-                                    let nx: CGFloat = qOffset == 0
-                                        ? padL - 1
-                                        : padL + boardW * (CGFloat(qOffset) / 2.0 - 0.35) / CGFloat(maxSemi)
-                                    let r: CGFloat = isRoot ? 11.5 : (isGhammaz ? 10.5 : (isMicro ? 9.5 : 8.5))
-                                    let nodeColor: Color = isRoot ? p.brass : (isGhammaz ? p.accentBlue : (isMicro ? p.micro : Color.white.opacity(0.86)))
-                                    let cellKey = "\(idx)_\(qOffset)"
-                                    let isActive = (ui.activeCellKey == cellKey)
-
-                                    let circleRect = CGRect(x: nx - r, y: y - r, width: r * 2, height: r * 2)
-                                    ctx.fill(Path(ellipseIn: circleRect), with: .color(isActive ? p.statusOk : nodeColor.opacity(isRoot || isGhammaz || isMicro ? 0.92 : 0.24)))
-                                    ctx.stroke(Path(ellipseIn: circleRect), with: .color(nodeColor.opacity(0.95)), lineWidth: isActive ? 2.0 : 1.0)
-
-                                    let semi = qOffset / 2
-                                    let finger = ui.fingering.fingerLabel(forSemitone: semi)
-                                    let labelText = (ui.fingering != .none && !finger.isEmpty)
-                                        ? finger
-                                        : MicrotonalTheory.noteLabel(forQuarterTone: absQ)
-                                    ctx.draw(
-                                        Text(labelText)
-                                            .font(.system(size: isRoot ? 8.5 : 7.8, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(isRoot || isGhammaz || isMicro || isActive ? Color.black : Color.white),
-                                        at: CGPoint(x: nx, y: y)
-                                    )
-                                }
-                                qOffset += stepIncrement
-                            }
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                handleFingerboardTouch(
-                                    at: value.location,
-                                    padL: padL,
-                                    padT: padT,
-                                    boardW: boardW,
-                                    boardH: boardH,
-                                    strings: strings,
-                                    isFretless: isFretless
-                                )
-                            }
-                    )
-                }
-            }
-            .padding(.bottom, 8)
-        }
-        .sayrSmokeGlass(palette: p, cornerRadius: 20, material: .hudWindow, tintOpacity: p.isLight ? 0.68 : 0.56, borderAccent: p.brass.opacity(0.26))
-    }
-
-    // MARK: - Bottom Telemetry & Walking Bass / Groove Dock
-
-    private func bassBottomDock(entity: ActiveEntitySnapshot, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        HStack(spacing: 12) {
-            // Bass Clef Live Telemetry Pod
-            HStack(spacing: 10) {
-                Text("𝄢")
-                    .font(.system(size: 26, weight: .regular))
+                Label("AFINADOR DE BAIXO · CORDA SOLTA (28 Hz+)", systemImage: "tuningfork")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.0)
                     .foregroundStyle(p.brass)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(ui.lastPlayedNote)
-                            .font(.system(size: 14, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.ink)
-                        Text(String(format: "%.2f Hz", ui.lastPlayedHz))
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(p.brass)
-                    }
-                    Text("\(ui.lastPlayedString) · Dedo \(ui.lastPlayedFinger) · \(ui.technique.label)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(p.muted)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.65 : 0.52)
-
-            Spacer()
-
-            // Walking Bass / Groove / Maqam Line Generator
-            HStack(spacing: 6) {
-                ForEach(BassGrooveStyle.allCases) { style in
-                    let active = ui.grooveStyle == style
-                    Button {
-                        ui.grooveStyle = style
-                    } label: {
-                        Text(style.label)
-                            .font(.system(size: 10, weight: active ? .bold : .medium))
-                            .foregroundStyle(active ? p.ground : p.ink.opacity(0.85))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(active ? p.brass : p.ink.opacity(p.isLight ? 0.05 : 0.07)))
-                    }
-                    .buttonStyle(.plain)
-                }
-
+                Spacer()
                 Button {
-                    toggleGroovePlayback(entity: entity)
+                    state.toggleMic()
                 } label: {
-                    Label(ui.isPlayingGroove ? "Parar Linha" : "Tocar Linha", systemImage: ui.isPlayingGroove ? "stop.fill" : "play.fill")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(p.ground)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(ui.isPlayingGroove ? p.micro : p.statusOk))
+                    HStack(spacing: 4) {
+                        Circle().fill(state.micListening ? p.statusDanger : p.muted.opacity(0.6)).frame(width: 6, height: 6)
+                        Text(state.micListening ? "Mic Ativo (YIN)" : "Ativar Mic")
+                            .font(.system(size: 9.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill(state.micListening ? p.statusDanger.opacity(0.18) : p.ink.opacity(0.06)))
+                    .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(5)
-            .sayrSmokeGlass(palette: p, cornerRadius: 16, material: .hudWindow, tintOpacity: p.isLight ? 0.65 : 0.52)
+
+            HStack(spacing: 5) {
+                ForEach(tuning.stringsTopToBottom.reversed()) { str in
+                    let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(str.openQ), a4Hz: state.a4Hz)
+                    Button {
+                        triggerBassPluck(stringIndex: str.index, qOffset: 0, absQ: Double(str.openQ), velocity: ui.technique.velocity)
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text(str.label)
+                                .font(.system(size: 11.5, weight: .bold, design: .serif))
+                                .foregroundStyle(p.ink)
+                            Text(String(format: "%.1f Hz", hz))
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.brass.opacity(0.28), lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let cur = latest {
+                HStack {
+                    Text("Leitura YIN: \(cur.noteLabel)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(accent)
+                    Spacer()
+                    Text(String(format: "%+.1f¢ · %.2f Hz", cents, cur.frequencyHz))
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(accent)
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.panel.opacity(p.isLight ? 0.45 : 0.34)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.brass.opacity(0.28), lineWidth: 0.85))
+    }
+
+    // MARK: - Virtual Frame Geometry (1180 × 440)
+
+    func virtualTransform(in size: CGSize) -> (scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
+        let padX: CGFloat = 12
+        let padY: CGFloat = 8
+        let availW = max(100, size.width - padX * 2)
+        let availH = max(80, size.height - padY * 2)
+        let scale = min(availW / vW, availH / vH)
+        let drawW = vW * scale
+        let drawH = vH * scale
+        return (scale, (size.width - drawW) * 0.5, (size.height - drawH) * 0.5)
+    }
+
+    func screenToVirtual(_ pt: CGPoint, in size: CGSize) -> CGPoint {
+        let xf = virtualTransform(in: size)
+        var vx = (pt.x - xf.offsetX) / max(0.001, xf.scale)
+        let vy = (pt.y - xf.offsetY) / max(0.001, xf.scale)
+        if state.leftHandedMode {
+            vx = vW - vx
+        }
+        return CGPoint(x: vx, y: vy)
+    }
+
+    /// Progressive geometric fret spacing (long-scale 34" bass feel)
+    func vSemiX(_ semi: Double) -> CGFloat {
+        if semi <= 0 { return vNutX }
+        let clamped = min(Double(maxSemitones), max(0.0, semi))
+        let decay = 0.958
+        let sumAll = (1.0 - pow(decay, Double(maxSemitones))) / (1.0 - decay)
+        let sumPart = (1.0 - pow(decay, clamped)) / (1.0 - decay)
+        let ratio = sumPart / max(0.0001, sumAll)
+        return vNutX + CGFloat(ratio) * (vNeckEndX - vNutX)
+    }
+
+    func vSemiCenterX(_ semi: Int) -> CGFloat {
+        if semi <= 0 { return vNutX - 18 }
+        return (vSemiX(Double(semi - 1)) + vSemiX(Double(semi))) * 0.5
+    }
+
+    func vQuarterToneX(_ qOffset: Int) -> CGFloat {
+        if qOffset <= 0 { return vNutX - 18 }
+        if ui.instrument.isFretless {
+            return vSemiX(Double(qOffset) * 0.5)
+        }
+        let semi = qOffset / 2
+        return vSemiCenterX(semi)
+    }
+
+    func vHalfH(atX x: CGFloat, stringCount: Int) -> CGFloat {
+        let t = max(0, min(1, (x - vNutX) / max(1, vNeckEndX - vNutX)))
+        let countScale: CGFloat = stringCount >= 6 ? 1.18 : (stringCount == 5 ? 1.08 : 0.96)
+        let halfSpan = (vBottomY - vTopY) * 0.5 * countScale
+        let scale = vTaperNutScale + (vTaperEndScale - vTaperNutScale) * t
+        return halfSpan * scale
+    }
+
+    func vStringY(index: Int, total: Int, atX x: CGFloat) -> CGFloat {
+        let spread: CGFloat = total >= 6 ? 0.84 : (total == 5 ? 0.81 : 0.76)
+        let hh = vHalfH(atX: x, stringCount: total) * spread
+        let frac = total > 1 ? CGFloat(index) / CGFloat(total - 1) : 0.5
+        return vCenterY - hh + frac * (hh * 2.0)
+    }
+
+    func semiInFocusRange(_ semi: Int) -> Bool {
+        switch ui.clarityMode {
+        case .free: return false
+        case .fullNeck: return true
+        case .firstOctave: return semi <= 12
+        case .position:
+            let end = min(maxSemitones, ui.positionStartSemi + ui.positionSpanSemi)
+            return semi >= ui.positionStartSemi && semi <= end
         }
     }
 
-    // MARK: - Audio & Interaction Helpers
+    // MARK: - Interaction, Selection & Audio Physics
+
+    private func selectInstrument(_ kind: BassInstrumentKind) {
+        ui.instrument = kind
+        ui.tuningId = kind.defaultTuningId
+        ui.vibrations.removeAll()
+        switch kind {
+        case .electric4, .electric5, .electric6:
+            ui.technique = .fingerstyle
+            ui.fingering = .onePerFret
+        case .fretless24:
+            ui.technique = .fretlessMwah
+            ui.fingering = .onePerFret
+            ui.showQuarterToneGuides = true
+        case .upright34:
+            ui.technique = .pizzicato
+            ui.fingering = .simandl
+        }
+        syncBassTimbre()
+        state.whisper("BassLab: \(kind.title) (\(ui.currentTuning.signature))")
+    }
+
+    private func applyClarityMode(_ mode: BassClarityMode) {
+        ui.clarityMode = mode
+        if mode == .free {
+            state.entityMode = .free
+        } else if state.entityMode == .free {
+            state.entityMode = .maqam
+        }
+    }
 
     private func syncBassTimbre() {
         state.audio.updateAcousticModel(
             timbre: ui.technique.timbre,
             rishaPosition: ui.technique.brightness,
             roomAmbience: state.roomAmbience,
-            irMix: 0.45
+            irMix: ui.instrument.isAcousticUpright ? 0.62 : 0.42
         )
     }
 
-    private func handleFingerboardTouch(
-        at loc: CGPoint,
-        padL: CGFloat,
-        padT: CGFloat,
-        boardW: CGFloat,
-        boardH: CGFloat,
-        strings: [BassStringSpec],
-        isFretless: Bool
-    ) {
-        let relY = (loc.y - padT) / max(1, boardH)
-        let strIdx = max(0, min(strings.count - 1, Int(relY * CGFloat(strings.count))))
-        let str = strings[strIdx]
-
-        let maxSemi = ui.instrument.maxQuarterTones / 2
-        let normX = max(0.0, min(1.0, (loc.x - padL) / max(1, boardW)))
-        let rawQ = normX * Double(ui.instrument.maxQuarterTones)
-        let qOffset: Int
-        if loc.x < padL + 8 {
-            qOffset = 0
-        } else if isFretless {
-            qOffset = max(0, min(ui.instrument.maxQuarterTones, Int(rawQ.rounded())))
+    private func resolveQuarterToneOffset(atVirtualX vx: CGFloat, isFretless: Bool) -> Double {
+        if vx <= vNutX + 4 { return 0.0 }
+        let ratio = max(0.0, min(1.0, Double((vx - vNutX) / max(1, vNeckEndX - vNutX))))
+        let decay = 0.958
+        let sumAll = (1.0 - pow(decay, Double(maxSemitones))) / (1.0 - decay)
+        let targetSum = ratio * sumAll
+        let inner = max(0.0001, 1.0 - targetSum * (1.0 - decay))
+        let semiFloat = max(0.0, min(Double(maxSemitones), log(inner) / log(decay)))
+        if isFretless {
+            return min(Double(ui.instrument.maxQuarterTones), (semiFloat * 2.0).rounded())
         } else {
-            let semi = max(1, min(maxSemi, Int((normX * Double(maxSemi)).rounded(.up))))
-            qOffset = semi * 2
+            let fret = max(1, min(maxSemitones, Int(ceil(semiFloat))))
+            return Double(fret * 2)
+        }
+    }
+
+    private func computeHoverInfo(at vPt: CGPoint, tuning: BassTuningPreset, entity: ActiveEntitySnapshot) -> BassHoverInfo? {
+        guard vPt.x >= vNutX - 24 && vPt.x <= vNeckEndX + 14 else { return nil }
+        let strings = tuning.stringsTopToBottom
+        let cx = max(vNutX, min(vNeckEndX, vPt.x))
+        var bestIdx = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for i in 0..<strings.count {
+            let d = abs(vPt.y - vStringY(index: i, total: strings.count, atX: cx))
+            if d < bestDist { bestDist = d; bestIdx = i }
+        }
+        guard bestDist < 28 else { return nil }
+
+        let qOffset = Int(resolveQuarterToneOffset(atVirtualX: vPt.x, isFretless: ui.instrument.isFretless))
+        let absQ = strings[bestIdx].openQ + qOffset
+        let relQ = ((absQ - state.rootQ) % 24 + 24) % 24
+        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(absQ), rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
+        let steps24 = Set(entity.steps24)
+        let role: String
+        if entity.mode == .free { role = "Livre" }
+        else if relQ == entity.activeRootOffsetQ { role = "Tônica" }
+        else if steps24.contains(relQ) { role = entity.mode.label }
+        else if steps24.contains((relQ + 1) % 24) { role = "Quarto de Tom" }
+        else { role = "Fora do modo" }
+
+        let semi = qOffset / 2
+        let posLbl = qOffset == 0 ? "Solta" : (ui.instrument.isFretless ? String(format: "%.1f st", Double(qOffset) * 0.5) : "Casa \(semi)")
+        let finger = ui.fingering.fingerLabel(forSemitone: semi)
+        return BassHoverInfo(
+            note: MicrotonalTheory.noteLabel(forQuarterTone: absQ),
+            positionLabel: posLbl,
+            hz: hz,
+            finger: finger,
+            role: role
+        )
+    }
+
+    private func handleVirtualDrag(at vPt: CGPoint, screenLoc: CGPoint, tuning: BassTuningPreset) {
+        let strings = tuning.stringsTopToBottom
+        let count = strings.count
+        guard count > 0 else { return }
+
+        // 1. Check headstock tuning pegs (left of nut)
+        if vPt.x < vNutX - 18 {
+            if ui.dragOrigin == nil {
+                ui.dragOrigin = screenLoc
+                for i in 0..<count {
+                    let pegPt = headstockPegPoint(index: i, total: count)
+                    if hypot(vPt.x - pegPt.x, vPt.y - pegPt.y) < 26 {
+                        triggerBassPluck(stringIndex: i, qOffset: 0, absQ: Double(strings[i].openQ), velocity: ui.technique.velocity)
+                        return
+                    }
+                }
+            }
+            return
         }
 
-        let cellKey = "\(strIdx)_\(qOffset)"
-        if ui.activeCellKey == cellKey { return }
-        ui.activeCellKey = cellKey
+        // 2. Check body / pickup click -> preview active bass groove/scale
+        if vPt.x > vNeckEndX + 20 && ui.dragOrigin == nil {
+            ui.dragOrigin = screenLoc
+            toggleGroovePlayback(entity: state.activeEntity)
+            return
+        }
 
-        let absQ = Double(str.openQ + qOffset)
+        let cx = max(vNutX, min(vNeckEndX, vPt.x))
+        var bestIdx = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for i in 0..<count {
+            let d = abs(vPt.y - vStringY(index: i, total: count, atX: cx))
+            if d < bestDist { bestDist = d; bestIdx = i }
+        }
+        guard bestDist < 42 else { return }
+
+        let qOffset = resolveQuarterToneOffset(atVirtualX: vPt.x, isFretless: ui.instrument.isFretless)
+        let cellKey = "\(bestIdx)_\(Int(qOffset))"
+
+        if ui.dragOrigin == nil {
+            ui.dragOrigin = screenLoc
+            ui.activeCellKey = cellKey
+            ui.activeGlissString = bestIdx
+            ui.activeGlissVirtualPt = vPt
+            let absQ = Double(strings[bestIdx].openQ) + qOffset
+            triggerBassPluck(stringIndex: bestIdx, qOffset: qOffset, absQ: absQ, velocity: ui.technique.velocity)
+        } else if ui.instrument.isFretless {
+            // Continuous horizontal fretless 24-TET glissando
+            ui.activeGlissVirtualPt = vPt
+            if ui.activeCellKey != cellKey {
+                ui.activeCellKey = cellKey
+                let absQ = Double(strings[bestIdx].openQ) + qOffset
+                triggerBassPluck(stringIndex: bestIdx, qOffset: qOffset, absQ: absQ, velocity: ui.technique.velocity * 0.88)
+            }
+            let dy = Double((ui.dragOrigin?.y ?? screenLoc.y) - screenLoc.y)
+            let vibratoCents = max(-50.0, min(50.0, dy * 1.1))
+            ui.activeGlissCents = vibratoCents
+            state.audio.setPitchBend(cents: vibratoCents)
+        } else if let origin = ui.dragOrigin {
+            // Vertical microtonal string bend on fretted electric bass
+            let dy = Double(origin.y - screenLoc.y)
+            let rawCents = max(-50.0, min(100.0, dy * 1.35))
+            ui.activeGlissCents = rawCents
+            ui.activeGlissVirtualPt = vPt
+            state.audio.setPitchBend(cents: rawCents)
+        }
+    }
+
+    func triggerBassPluck(stringIndex: Int, qOffset: Double, absQ: Double, velocity: Double) {
+        let now = Date().timeIntervalSinceReferenceDate
+        let pc = ((Int(absQ.rounded()) % 24) + 24) % 24
+        let strings = ui.currentTuning.stringsTopToBottom
+
+        ui.lastPluckedStringIdx = stringIndex
+        ui.lastPluckedPitchClassQ = pc
+        if stringIndex >= 0 && stringIndex < strings.count {
+            ui.lastPlayedString = "\(stringIndex + 1)ª · \(strings[stringIndex].label)"
+        }
+        ui.lastPlayedFinger = ui.fingering.fingerLabel(forSemitone: Int(qOffset / 2.0))
+
+        // Primary string vibration
+        ui.vibrations.removeAll { now - $0.startedAt > 2.8 || $0.stringIndex == stringIndex }
+        if stringIndex >= 0 {
+            ui.vibrations.append(BassStringVibration(
+                stringIndex: stringIndex,
+                quarterToneOffset: qOffset,
+                pitchClassQ: pc,
+                startedAt: now,
+                amplitude: velocity,
+                isSympathetic: false
+            ))
+
+            // Sympathetic low-end resonance on open strings (octave/fifth)
+            if state.sympatheticResonance > 0.05 {
+                for other in strings where other.index != stringIndex {
+                    let openPc = ((other.openQ % 24) + 24) % 24
+                    let diff = (openPc - pc + 24) % 24
+                    guard openPc == pc || diff == 14 || diff == 10 else { continue }
+                    ui.vibrations.removeAll { $0.isSympathetic && $0.stringIndex == other.index }
+                    ui.vibrations.append(BassStringVibration(
+                        stringIndex: other.index,
+                        quarterToneOffset: 0,
+                        pitchClassQ: openPc,
+                        startedAt: now,
+                        amplitude: min(0.72, state.sympatheticResonance * velocity * 0.52),
+                        isSympathetic: true
+                    ))
+                }
+            }
+        }
+
+        playBassPitch(absQ: absQ, stringIdx: stringIndex, qOffset: qOffset, velocity: velocity)
+    }
+
+    private func playBassPitch(absQ: Double, stringIdx: Int, qOffset: Double, velocity: Double) {
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: absQ, rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
-        let label = MicrotonalTheory.noteLabel(forQuarterTone: Int(absQ.rounded()))
+        let qInt = Int(absQ.rounded())
+        let label = MicrotonalTheory.noteLabel(forQuarterTone: qInt)
         ui.lastPlayedNote = label
         ui.lastPlayedHz = hz
-        ui.lastPlayedString = "\(strIdx + 1)ª · \(str.label)"
-        ui.lastPlayedFinger = ui.fingering.fingerLabel(forSemitone: qOffset / 2)
+        ui.lastPlayedQ = qInt
 
         syncBassTimbre()
-        state.audio.playPluck(frequencyHz: hz, velocity: ui.technique.velocity)
+        state.audio.playPluck(frequencyHz: hz, velocity: velocity)
         state.lastPlayedLabel = label
         state.lastPlayedHz = hz
     }
@@ -449,16 +1049,30 @@ public struct BassLabPortalView: View {
         ui.isPlayingGroove = true
         ui.activeGrooveStep = 0
         let beatSec = 60.0 / Double(max(40, state.bpm))
+        let strings = ui.currentTuning.stringsTopToBottom
         var idx = 0
 
         func playCurrent() {
             let step = line[idx % line.count]
-            let hz = MicrotonalTheory.frequencyHz(forQuarterTone: step.q, rootQ: state.rootQ, temperament: state.temperament, a4Hz: state.a4Hz)
-            let label = MicrotonalTheory.noteLabel(forQuarterTone: Int(step.q.rounded()))
+            let qInt = Int(step.q.rounded())
+            // Find best bass string & offset to animate visually
+            var chosenStr = strings.count - 1
+            var chosenOffset = 0.0
+            for s in strings.reversed() {
+                let diff = qInt - s.openQ
+                if diff >= 0 && diff <= ui.instrument.maxQuarterTones {
+                    chosenStr = s.index
+                    chosenOffset = Double(diff)
+                    break
+                }
+            }
             ui.activeGrooveStep = idx % line.count
-            ui.lastPlayedNote = label
-            ui.lastPlayedHz = hz
-            state.audio.playPluck(frequencyHz: hz, velocity: step.accent ? ui.technique.velocity : ui.technique.velocity * 0.78)
+            triggerBassPluck(
+                stringIndex: chosenStr,
+                qOffset: chosenOffset,
+                absQ: step.q,
+                velocity: step.accent ? ui.technique.velocity : ui.technique.velocity * 0.78
+            )
             idx += 1
         }
 
@@ -469,5 +1083,127 @@ public struct BassLabPortalView: View {
                 playCurrent()
             }
         }
+    }
+}
+
+// MARK: - Interactive Bass Clef Staff View (𝄢)
+
+struct BassClefStaffView: View {
+    let entity: ActiveEntitySnapshot
+    let rootQ: Int
+    let activeQ: Int
+    let activeNoteLabel: String
+    let activeHz: Double
+    let palette: SayrPalette
+    let arch: SayrArchitecture
+    let onTapNote: (Int) -> Void
+
+    var body: some View {
+        let p = palette
+        let baseQ = 56 + ((rootQ % 24) + 24) % 24 // E1..D#2 bass octave
+        let scaleNotes: [Int] = {
+            if entity.mode == .free || entity.orderedIntervalsQ.isEmpty {
+                return [56, 60, 64, 66, 70, 74, 78, 80] // E1–E2 diatonic reference
+            }
+            return entity.orderedIntervalsQ.prefix(8).map { baseQ + $0 }
+        }()
+
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Text("𝄢")
+                    .font(.system(size: 24))
+                    .foregroundStyle(p.brass)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("CLAVE DE FÁ")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(p.brass)
+                    Text("\(activeNoteLabel) · \(String(format: "%.1f Hz", activeHz))")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(p.ink)
+                }
+            }
+            .frame(width: 126, alignment: .leading)
+
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let lineSpacing: CGFloat = 7.5
+                let topLineY = (h - lineSpacing * 4) * 0.5
+
+                ZStack(alignment: .topLeading) {
+                    Canvas { ctx, _ in
+                        // 5 crisp staff lines (G2, B2, D3, F3, A3 — bass clef sounds octave lower)
+                        for i in 0..<5 {
+                            let y = topLineY + CGFloat(i) * lineSpacing
+                            var line = Path()
+                            line.move(to: CGPoint(x: 6, y: y))
+                            line.addLine(to: CGPoint(x: w - 6, y: y))
+                            ctx.stroke(line, with: .color(p.ink.opacity(p.isLight ? 0.24 : 0.28)), lineWidth: 0.85)
+                        }
+
+                        // Scale / active notes positioned proportionally by pitch
+                        let count = max(1, scaleNotes.count)
+                        let stepW = (w - 56) / CGFloat(count)
+                        for (idx, q) in scaleNotes.enumerated() {
+                            let x = 28 + stepW * (CGFloat(idx) + 0.5)
+                            // Map q=56 (E1) near bottom ledger, q=86 (G2) near top line
+                            let norm = max(0.0, min(1.0, Double(q - 52) / 36.0))
+                            let y = (topLineY + lineSpacing * 4.5) - CGFloat(norm) * (lineSpacing * 5.0)
+                            let isCurrent = (q % 24) == (activeQ % 24)
+                            let isMicro = (q % 2) != 0
+                            let col: Color = isCurrent ? p.brass : (isMicro ? p.micro : p.ink.opacity(0.84))
+
+                            // Ledger line if below staff
+                            if y > topLineY + lineSpacing * 4.2 {
+                                var led = Path()
+                                led.move(to: CGPoint(x: x - 9, y: topLineY + lineSpacing * 5))
+                                led.addLine(to: CGPoint(x: x + 9, y: topLineY + lineSpacing * 5))
+                                ctx.stroke(led, with: .color(p.ink.opacity(0.32)), lineWidth: 0.9)
+                            }
+
+                            let oval = Path(ellipseIn: CGRect(x: x - 5.2, y: y - 3.6, width: 10.4, height: 7.2))
+                            ctx.fill(oval, with: .color(col))
+                            if isCurrent {
+                                ctx.stroke(Path(ellipseIn: CGRect(x: x - 8.5, y: y - 6.5, width: 17, height: 13)), with: .color(p.brass.opacity(0.65)), lineWidth: 1.4)
+                            }
+
+                            if isMicro {
+                                ctx.draw(
+                                    Text("𝄳")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(p.micro),
+                                    at: CGPoint(x: x - 11, y: y)
+                                )
+                            }
+
+                            ctx.draw(
+                                Text(MicrotonalTheory.pitchClassLabel(forQuarterTone: q))
+                                    .font(.system(size: 8.5, weight: isCurrent ? .bold : .medium, design: .monospaced))
+                                    .foregroundStyle(isCurrent ? p.brass : p.muted),
+                                at: CGPoint(x: x, y: h - 7)
+                            )
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { loc in
+                        let count = max(1, scaleNotes.count)
+                        let stepW = (w - 56) / CGFloat(count)
+                        let idx = max(0, min(count - 1, Int((loc.x - 28) / max(1, stepW))))
+                        onTapNote(scaleNotes[idx])
+                    }
+                }
+            }
+            .frame(height: 58)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: 16,
+            material: .hudWindow,
+            tintOpacity: p.isLight ? 0.56 : 0.42,
+            shadowRadius: 8
+        )
     }
 }
