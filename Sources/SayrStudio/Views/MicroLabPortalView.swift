@@ -290,8 +290,8 @@ struct MicroLabPortalView: View {
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 2)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
         .padding(.bottom, 12)
         .onAppear { installMicroLabQwertyHandler() }
         .onDisappear {

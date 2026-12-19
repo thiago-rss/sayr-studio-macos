@@ -67,8 +67,8 @@ struct FretLabPortalView: View {
             ) { idx in
                 fretPopoverContent(index: idx, palette: p)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 2)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
             .zIndex(60)
 
             // Scrollable Guitar Stage + Staff + Stage Clarity Pill + Collapsed/Expanded Theory Deck
@@ -641,6 +641,21 @@ struct FretLabPortalView: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
+
+            SayrInlineInstrumentTunerView(
+                state: state,
+                instrumentKind: .fretlab,
+                palette: p,
+                onOpenFullTuner: {
+                    capsule.close()
+                    state.workbenchOpen = true
+                    state.activeWorkbenchTab = .tuner
+                },
+                onOpenMelograph: {
+                    capsule.close()
+                    state.enterPortal(.melograph)
+                }
+            )
         }
     }
 
@@ -1439,6 +1454,47 @@ struct FretLabPortalView: View {
                         )
                     }
                 }
+            }
+        }
+
+        // Fase 2: Projeção do Ouvido Global (Melograph YIN) ao vivo no braço do FretLab
+        if state.micListening, let live = state.pitchHistory.last {
+            let liveQ = live.quarterTone
+            let cents = live.centsDeviation
+            let liveCol = abs(cents) <= 15.0 ? p.statusOk : (abs(cents) <= 30.0 ? p.brass : p.micro)
+            var bestHit: (str: Int, fret: Int)? = nil
+            var bestDist = Double.greatestFiniteMagnitude
+            for i in 0..<count {
+                let openQ = Double(tuning.openQuarterTones[i])
+                let fretD = (liveQ - openQ) / 2.0
+                let fretInt = Int(round(fretD))
+                if fretInt >= 0 && fretInt <= fretCount && abs(fretD - Double(fretInt)) <= 0.45 {
+                    let dist = abs(Double(fretInt) - 5.0)
+                    if dist < bestDist {
+                        bestDist = dist
+                        bestHit = (i, fretInt)
+                    }
+                }
+            }
+            if let hit = bestHit {
+                let px = vFretCenterX(hit.fret)
+                let py = vStringY(index: hit.str, total: count, atX: max(vNutX, px))
+                let pt = CGPoint(x: px, y: py)
+                let rHalo: CGFloat = 22.0 + CGFloat(sin(now * 6.0)) * 2.5
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: pt.x - rHalo, y: pt.y - rHalo, width: rHalo * 2, height: rHalo * 2)),
+                    with: .radialGradient(Gradient(colors: [liveCol.opacity(0.45), Color.clear]), center: pt, startRadius: 3, endRadius: rHalo)
+                )
+                ctx.stroke(
+                    Path(ellipseIn: CGRect(x: pt.x - 15.5, y: pt.y - 15.5, width: 31, height: 31)),
+                    with: .color(liveCol),
+                    lineWidth: 2.2
+                )
+                let badgePt = CGPoint(x: pt.x, y: pt.y - 23.0)
+                let badgeRect = CGRect(x: badgePt.x - 22, y: badgePt.y - 7.5, width: 44, height: 15)
+                ctx.fill(Path(roundedRect: badgeRect, cornerRadius: 7.5), with: .color(p.ground.opacity(0.92)))
+                ctx.stroke(Path(roundedRect: badgeRect, cornerRadius: 7.5), with: .color(liveCol.opacity(0.85)), lineWidth: 1.0)
+                drawUnflippedText(ctx: &ctx, text: String(format: "%+.0f¢", cents), font: .system(size: 8.5, weight: .bold, design: .monospaced), color: liveCol, at: badgePt)
             }
         }
 

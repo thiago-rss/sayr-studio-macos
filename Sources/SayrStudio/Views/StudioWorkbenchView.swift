@@ -27,10 +27,11 @@ struct StudioWorkbenchView: View {
                     .frame(width: 1, height: 18)
                     .padding(.horizontal, 4)
 
-                // Compact Tools Menu (ghost glass pill)
+                // Compact Tools Menu (ghost glass pill; Tuner moved to Tuning Selector)
+                let secondaryTools = WorkbenchTab.allCases.filter { !$0.isCoreTheory && $0 != .tuner }
                 let isToolActive = !state.activeWorkbenchTab.isCoreTheory
                 Menu {
-                    ForEach(WorkbenchTab.allCases.filter { !$0.isCoreTheory }) { tab in
+                    ForEach(secondaryTools) { tab in
                         Button {
                             state.activeWorkbenchTab = tab
                             if tab == .earTrainer && state.earQuestion == nil {
@@ -44,7 +45,7 @@ struct StudioWorkbenchView: View {
                     HStack(spacing: 5) {
                         Image(systemName: isToolActive ? state.activeWorkbenchTab.icon : "wrench.and.screwdriver")
                             .font(.system(size: 10.5))
-                        Text(isToolActive ? state.activeWorkbenchTab.title : "Ferramentas")
+                        Text(isToolActive ? state.activeWorkbenchTab.title : SayrStrings.t("workbench.tools", lang: state.appLanguage))
                             .font(.system(size: 11.5, weight: isToolActive ? .semibold : .medium))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 8.5, weight: .semibold))
@@ -161,6 +162,16 @@ struct StudioWorkbenchView: View {
         )
     }
 
+    private func localizedTabTitle(_ tab: WorkbenchTab) -> String {
+        switch tab {
+        case .about: return SayrStrings.t("workbench.about", lang: state.appLanguage)
+        case .neighbors: return SayrStrings.t("workbench.neighbors", lang: state.appLanguage)
+        case .guide: return SayrStrings.t("workbench.guide", lang: state.appLanguage)
+        case .repertoire: return SayrStrings.t("workbench.repertoire", lang: state.appLanguage)
+        default: return tab.title
+        }
+    }
+
     private func tabPill(_ tab: WorkbenchTab, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let active = state.activeWorkbenchTab == tab
         let pillRadius: CGFloat = arch.controlRadius == 999 ? 999 : max(6, arch.controlRadius)
@@ -176,7 +187,7 @@ struct StudioWorkbenchView: View {
                 Image(systemName: tab.icon)
                     .font(.system(size: 10.5))
                     .foregroundStyle(active ? p.brass : p.muted.opacity(0.85))
-                Text(tab.title)
+                Text(localizedTabTitle(tab))
                     .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                     .lineLimit(1)
             }
@@ -1122,10 +1133,25 @@ struct StudioWorkbenchView: View {
 
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("REPERTÓRIO EXECUTÁVEL · FRASES, IMPROVISAÇÃO & FUSÃO")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(1.3)
-                    .foregroundStyle(p.brass)
+                HStack {
+                    Text("REPERTÓRIO EXECUTÁVEL · FRASES, IMPROVISAÇÃO & FUSÃO")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(p.brass)
+                    Spacer()
+                    Button {
+                        state.classroomVaultSheetOpen = true
+                    } label: {
+                        Label("Acervo Completo (27 Peças)", systemImage: "books.vertical")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(p.brass.opacity(0.16)))
+                            .overlay(Capsule().stroke(p.brass.opacity(0.48), lineWidth: 0.8))
+                            .foregroundStyle(p.brass)
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 9) {

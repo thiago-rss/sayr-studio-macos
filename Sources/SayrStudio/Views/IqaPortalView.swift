@@ -113,8 +113,8 @@ struct IqaPortalView: View {
             ) { idx in
                 iqaPopoverContent(index: idx, palette: p)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 2)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
             .zIndex(60)
 
             ScrollView(.vertical, showsIndicators: true) {

@@ -66,8 +66,8 @@ struct OudPortalView: View {
             ) { idx in
                 oudPopoverContent(index: idx, palette: p)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 2)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
             .zIndex(60)
 
             // Scrollable Instrument Stage + Staff + Stage Clarity Pill + Collapsed/Expanded Theory Deck
@@ -584,6 +584,21 @@ struct OudPortalView: View {
                         .frame(maxWidth: 280)
                         .onChange(of: state.a4Hz) { _, _ in state.syncDrone() }
                 }
+
+                SayrInlineInstrumentTunerView(
+                    state: state,
+                    instrumentKind: .oud,
+                    palette: p,
+                    onOpenFullTuner: {
+                        capsule.close()
+                        state.workbenchOpen = true
+                        state.activeWorkbenchTab = .tuner
+                    },
+                    onOpenMelograph: {
+                        capsule.close()
+                        state.enterPortal(.melograph)
+                    }
+                )
             }
 
         case 1: // Catálogo de Maqamat, Blocos, Escalas, Acordes, Cadências & Tônica
@@ -1611,6 +1626,46 @@ struct OudPortalView: View {
                     ctx.fill(Path(roundedRect: aRect, cornerRadius: 4.0), with: .color(p.accentBlue.opacity(0.92)))
                     drawUnflippedText(ctx: &ctx, text: tag, font: .system(size: 7.5, weight: .heavy, design: .monospaced), color: Color.white, at: aCenter)
                 }
+            }
+        }
+
+        // Fase 2: Projeção do Ouvido Global (Melograph YIN) ao vivo no braço do Oud
+        if state.micListening, let live = state.pitchHistory.last {
+            let liveQ = live.quarterTone
+            let cents = live.centsDeviation
+            let liveCol = abs(cents) <= 15.0 ? p.statusOk : (abs(cents) <= 30.0 ? p.brass : p.micro)
+            var bestPos: (c: Int, stepQ: Double)? = nil
+            var bestDist = Double.greatestFiniteMagnitude
+            for c in 0..<courses {
+                let openQ = Double(tuning.openQuarterTones[c])
+                let step = liveQ - openQ
+                if step >= -0.4 && step <= Double(maxQuarterSteps) + 0.4 {
+                    let dist = abs(step - 4.0)
+                    if dist < bestDist {
+                        bestDist = dist
+                        bestPos = (c, max(0.0, min(Double(maxQuarterSteps), step)))
+                    }
+                }
+            }
+            if let hit = bestPos {
+                let px = vXForQuarterStep(hit.stepQ)
+                let py = vStringY(courseIdx: hit.c, totalCourses: courses, atX: max(vNutX, px))
+                let pt = CGPoint(x: px, y: py)
+                let rHalo: CGFloat = 22.0 + CGFloat(sin(now * 6.0)) * 2.5
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: pt.x - rHalo, y: pt.y - rHalo, width: rHalo * 2, height: rHalo * 2)),
+                    with: .radialGradient(Gradient(colors: [liveCol.opacity(0.45), Color.clear]), center: pt, startRadius: 3, endRadius: rHalo)
+                )
+                ctx.stroke(
+                    Path(ellipseIn: CGRect(x: pt.x - 15.5, y: pt.y - 15.5, width: 31, height: 31)),
+                    with: .color(liveCol),
+                    lineWidth: 2.2
+                )
+                let badgePt = CGPoint(x: pt.x, y: pt.y - 23.0)
+                let badgeRect = CGRect(x: badgePt.x - 22, y: badgePt.y - 7.5, width: 44, height: 15)
+                ctx.fill(Path(roundedRect: badgeRect, cornerRadius: 7.5), with: .color(p.ground.opacity(0.92)))
+                ctx.stroke(Path(roundedRect: badgeRect, cornerRadius: 7.5), with: .color(liveCol.opacity(0.85)), lineWidth: 1.0)
+                drawUnflippedText(ctx: &ctx, text: String(format: "%+.0f¢", cents), font: .system(size: 8.5, weight: .bold, design: .monospaced), color: liveCol, at: badgePt)
             }
         }
     }

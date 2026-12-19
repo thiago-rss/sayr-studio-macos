@@ -117,9 +117,9 @@ struct SayrCommandCapsuleBar<PopoverContent: View>: View {
                             .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(isOpen ? p.brass : p.muted.opacity(0.65))
                     }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                     .background(
                         RoundedRectangle(cornerRadius: segCorner, style: .continuous)
                             .fill(isOpen ? p.brass.opacity(p.isLight ? 0.14 : 0.17) : Color.clear)

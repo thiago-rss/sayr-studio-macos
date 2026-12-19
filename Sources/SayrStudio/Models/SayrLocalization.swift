@@ -83,7 +83,20 @@ public enum SayrStrings {
         "status.playing": [.ptBR: "Tocando", .en: "Playing", .es: "Reproduciendo", .fr: "En lecture", .ar: "قيد التشغيل", .tr: "Çalıyor"],
         "label.root": [.ptBR: "Tônica", .en: "Root", .es: "Tónica", .fr: "Tonique", .ar: "القرار", .tr: "Karar"],
         "label.bpm": [.ptBR: "Andamento", .en: "Tempo", .es: "Tempo", .fr: "Tempo", .ar: "السرعة", .tr: "Tempo"],
-        "label.tuning": [.ptBR: "Afinação", .en: "Tuning", .es: "Afinación", .fr: "Accordage", .ar: "الدوزان", .tr: "Akort"]
+        "label.tuning": [.ptBR: "Afinação", .en: "Tuning", .es: "Afinación", .fr: "Accordage", .ar: "الدوزان", .tr: "Akort"],
+        "sidebar.studios": [.ptBR: "Estúdios", .en: "Studios", .es: "Estudios", .fr: "Studios", .ar: "الاستوديوهات", .tr: "Stüdyolar"],
+        "sidebar.study_ref": [.ptBR: "Estudo & Referência", .en: "Study & Reference", .es: "Estudio y Referencia", .fr: "Étude & Référence", .ar: "الدراسة والمرجع", .tr: "Çalışma ve Referans"],
+        "sidebar.stage_session": [.ptBR: "Palco & Sessão", .en: "Stage & Session", .es: "Escenario y Sesión", .fr: "Scène & Session", .ar: "المسرح والجلسة", .tr: "Sahne ve Oturum"],
+        "sidebar.connectivity": [.ptBR: "Conectividade & Espaço", .en: "Connectivity & Space", .es: "Conectividad y Espacio", .fr: "Connectivité & Espace", .ar: "الاتصال والمساحة", .tr: "Bağlantı ve Alan"],
+        "sidebar.settings": [.ptBR: "Ajustes", .en: "Settings", .es: "Ajustes", .fr: "Réglages", .ar: "الإعدادات", .tr: "Ayarlar"],
+        "header.play_scale": [.ptBR: "Tocar Escala", .en: "Play Scale", .es: "Tocar Escala", .fr: "Jouer la Gamme", .ar: "عزف المقام", .tr: "Diziyi Çal"],
+        "header.zen_exit": [.ptBR: "Sair do Zen", .en: "Exit Zen", .es: "Salir de Zen", .fr: "Quitter Zen", .ar: "خروج من الزن", .tr: "Zen'den Çık"],
+        "workbench.about": [.ptBR: "Sobre a Escala", .en: "About Scale", .es: "Sobre la Escala", .fr: "À Propos", .ar: "عن المقام", .tr: "Makam Hakkında"],
+        "workbench.neighbors": [.ptBR: "Escalas Vizinhas", .en: "Neighbor Scales", .es: "Escalas Vecinas", .fr: "Gammes Voisines", .ar: "المقامات المجاورة", .tr: "Komşu Makamlar"],
+        "workbench.guide": [.ptBR: "Guia de Estudos", .en: "Study Guide", .es: "Guía de Estudio", .fr: "Guide d'Étude", .ar: "دليل الدراسة", .tr: "Çalışma Rehberi"],
+        "workbench.repertoire": [.ptBR: "Repertório", .en: "Repertoire", .es: "Repertorio", .fr: "Répertoire", .ar: "المرجع الموسيقي", .tr: "Repertuvar"],
+        "workbench.tools": [.ptBR: "Ferramentas", .en: "Tools", .es: "Herramientas", .fr: "Outils", .ar: "الأدوات", .tr: "Araçlar"],
+        "tuner.title": [.ptBR: "Afinador de Instrumento", .en: "Instrument Tuner", .es: "Afinador de Instrumento", .fr: "Accordeur d'Instrument", .ar: "مضبط الآلة", .tr: "Enstrüman Akort Cihazı"]
     ]
 
     public static func t(_ key: String, lang: SayrLanguage) -> String {

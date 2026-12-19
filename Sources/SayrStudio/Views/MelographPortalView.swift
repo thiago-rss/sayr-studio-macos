@@ -2,9 +2,9 @@ import Combine
 import CoreAudio
 import SwiftUI
 
-private final class MelographPortalUI: ObservableObject {
+final class MelographPortalUI: ObservableObject {
     @Published var lens: Int = 0 // 0 = Linear, 1 = Polar 360°, 2 = Microscópio ±105¢
-    @Published var dockMode: Int = 0 // 0 = Ao Vivo, 1 = Ouvir e Cravar
+    @Published var dockMode: Int = 0 // 0 = Ao Vivo, 1 = Ouvir e Cravar, 2 = Referência & Takes
     @Published var drawerOpen: Bool = false
     @Published var showLoupe: Bool = true
     @Published var showGhostSayr: Bool = false
@@ -19,7 +19,7 @@ private final class MelographPortalUI: ObservableObject {
 struct MelographPortalView: View {
     @ObservedObject var state: StudioState
     @StateObject private var capsule = SayrCapsuleController()
-    @StateObject private var ui = MelographPortalUI()
+    @StateObject var ui = MelographPortalUI()
 
     var body: some View {
         let p = state.palette
@@ -80,7 +80,10 @@ struct MelographPortalView: View {
         let targetNoteLabel = MicrotonalTheory.noteLabel(forQuarterTone: targetAbsQ)
         let targetLocked: Bool = {
             guard ui.dockMode == 1, let cur = cursorSample else { return false }
-            return abs(cur.quarterTone - Double(targetAbsQ)) <= 0.30
+            var diff = (cur.quarterTone - Double(targetAbsQ)).truncatingRemainder(dividingBy: 24.0)
+            if diff > 12.0 { diff -= 24.0 }
+            if diff < -12.0 { diff += 24.0 }
+            return abs(diff) <= 0.30
         }()
 
         // CELESTIAL V7: Full-Bleed Edge-to-Edge Optical Sanctuary (Strictly Viewport-Bounded)
@@ -186,9 +189,9 @@ struct MelographPortalView: View {
                         .fixedSize()
                     }
                 }
-                .frame(maxWidth: max(280, stageW - 24))
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
+                .frame(maxWidth: max(280, stageW - 40))
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
                 .zIndex(60)
 
                 // Contextual Floating Smoked-Mirror Strobe HUD + Compact Secondary Actions
@@ -215,7 +218,7 @@ struct MelographPortalView: View {
                                 let steps = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10] : Array(entity.orderedIntervalsQ.prefix(4))
                                 for (i, q) in steps.enumerated() {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.28) {
-                                        state.playNote(quarterTone: 48 + state.rootQ + q, velocity: 0.78, recordToMotif: false)
+                                        state.playNote(quarterTone: 96 + state.rootQ + q, velocity: 0.78, recordToMotif: false)
                                     }
                                 }
                                 state.whisper("Listen & See ativo · repita a frase de \(entity.shortName) (precisão: \(accuracyPct)%)")
@@ -236,11 +239,11 @@ struct MelographPortalView: View {
                         .fixedSize()
 
                         Button {
-                            exportMelographContour(samples: activeSamples, title: entity.shortName)
+                            state.exportMelographSVGPanel()
                         } label: {
                             HStack(spacing: 4) {
                                 SayrIcon(.melograph, size: 12, palette: p, active: false)
-                                Text("CSV/SVG")
+                                Text("SVG")
                                     .font(.system(size: 10, weight: .semibold))
                                     .lineLimit(1)
                             }
@@ -888,6 +891,13 @@ struct MelographPortalView: View {
                             .background(Capsule().fill(p.accentBlue.opacity(0.18)))
                             .foregroundStyle(p.accentBlue)
                             .buttonStyle(.plain)
+                        Button("→ Motif") { state.sendMelographTranscriptionToMotifAndLooper() }
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(p.statusOk.opacity(0.18)))
+                            .foregroundStyle(p.statusOk)
+                            .buttonStyle(.plain)
                         Spacer()
                     }
                 }
@@ -1091,6 +1101,13 @@ struct MelographPortalView: View {
                         ui.dockMode = 1
                         pickNextCallAndLockTarget(entity: entity)
                     }
+                    lensPill("Ref. & Takes", icon: "slowmo", active: ui.dockMode == 2, palette: p) {
+                        ui.dockMode = 2
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                            ui.refDeckOpen = true
+                            ui.drawerOpen = true
+                        }
+                    }
                 }
 
                 if ui.lens == 0 {
@@ -1231,590 +1248,6 @@ struct MelographPortalView: View {
         ui.lastCountedTargetQ = nil
         let targetQ = 96 + state.rootQ + chosen
         state.playNote(quarterTone: targetQ, velocity: 0.88, recordToMotif: false)
-    }
-
-    // MARK: - Dynamic Intonation Color Helper
-
-    private func intonationColor(forCents cents: Double, palette p: SayrPalette) -> Color {
-        let absC = abs(cents)
-        if absC <= 15.0 { return p.statusOk }
-        if absC <= 30.0 { return p.brass }
-        return p.micro
-    }
-
-    // MARK: - Lens 0: Full-Bleed Linear Corridors (Metal GPU + Smooth Bezier + Intonation Glow)
-
-    private func linearLensView(
-        entity: ActiveEntitySnapshot,
-        activeSamples: [PitchSample],
-        isOffline: Bool,
-        highlightedTargetQ: Int?,
-        palette p: SayrPalette
-    ) -> some View {
-        let useMetalSpec = SayrMetalRuntime.shared.isAvailable
-        return GeometryReader { geo in
-            let showHistogram = ui.showHistogram && activeSamples.count >= 4
-            let histW: CGFloat = showHistogram ? 82 : 0
-            let padL: CGFloat = 58
-            let padR: CGFloat = 20 + histW
-            let padTop: CGFloat = 122
-            let padBot: CGFloat = 72
-            let plotW = max(10, geo.size.width - padL - padR)
-            let plotH = max(10, geo.size.height - padTop - padBot)
-            let rmsBoost = CGFloat(min(1.0, max(0.0, state.micInputRms * 4.5)))
-
-            ZStack(alignment: .topLeading) {
-                // Fase 3: GPU-Accelerated Fluid Bilinear Harmonic Spectrogram (Metal Shader)
-                if useMetalSpec && state.melographShowSpectrogram && !state.melographSpectrumHistory.isEmpty {
-                    SayrSpectrogramMetalView(history: state.melographSpectrumHistory, palette: p)
-                        .frame(width: plotW, height: plotH)
-                        .offset(x: padL, y: padTop)
-                        .allowsHitTesting(false)
-                }
-
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                    let now = timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { ctx, size in
-                        let minQ = 96.0 + Double(state.rootQ)
-                        let maxQ = minQ + 36.0
-                        let bandH = max(4, plotH * CGFloat(0.60 / (maxQ - minQ))) // ±15¢ corridor
-                        let tightBandH = max(2.5, plotH * CGFloat(0.48 / (maxQ - minQ))) // ±12¢ precision zone
-
-                        // Pre-bucket samples by nearest quarter-tone for the live intonation histogram
-                        var degreeCounts: [Int: Int] = [:]
-                        var degreeAvgAbs: [Int: Double] = [:]
-                        if showHistogram {
-                            var sumAbs: [Int: Double] = [:]
-                            for s in activeSamples {
-                                let qKey = Int(round(s.quarterTone))
-                                degreeCounts[qKey, default: 0] += 1
-                                sumAbs[qKey, default: 0.0] += abs(s.centsDeviation)
-                            }
-                            for (k, cnt) in degreeCounts where cnt > 0 {
-                                degreeAvgAbs[k] = (sumAbs[k] ?? 0.0) / Double(cnt)
-                            }
-                        }
-                        let maxHistCount = max(1, degreeCounts.values.max() ?? 1)
-
-                        // Fallback 2D spectrogram if Metal is unavailable
-                        if !useMetalSpec && state.melographShowSpectrogram && !state.melographSpectrumHistory.isEmpty {
-                            let slices = state.melographSpectrumHistory
-                            let colW = plotW / CGFloat(max(1, slices.count))
-                            for (sIdx, bands) in slices.enumerated() {
-                                let bandCount = max(1, bands.count)
-                                let cellH = plotH / CGFloat(bandCount)
-                                let x = padL + CGFloat(sIdx) * colW
-                                for (bIdx, mag) in bands.enumerated() where mag > 0.03 {
-                                    let norm = Double(min(1.0, mag))
-                                    let y = padTop + plotH - CGFloat(bIdx + 1) * cellH
-                                    let cellColor = norm > 0.55 ? p.brass : (norm > 0.25 ? p.micro : p.accentBlue)
-                                    let alpha = norm * (p.isLight ? 0.24 : 0.30)
-                                    ctx.fill(Path(CGRect(x: x, y: y, width: colW + 0.6, height: cellH + 0.5)), with: .color(cellColor.opacity(alpha)))
-                                }
-                            }
-                        }
-
-                // Subtle archival vertical time-grid hairlines
-                for col in 1...5 {
-                    let gx = padL + plotW * CGFloat(col) / 6.0
-                    var vLine = Path()
-                    vLine.move(to: CGPoint(x: gx, y: padTop))
-                    vLine.addLine(to: CGPoint(x: gx, y: padTop + plotH))
-                    ctx.stroke(vLine, with: .color(p.line.opacity(p.isLight ? 0.16 : 0.14)), style: StrokeStyle(lineWidth: 0.7, dash: [2, 5]))
-                }
-
-                // Right-margin live intonation histogram divider & header
-                if showHistogram {
-                    let histX = padL + plotW + 10
-                    var div = Path()
-                    div.move(to: CGPoint(x: histX - 4, y: padTop))
-                    div.addLine(to: CGPoint(x: histX - 4, y: padTop + plotH))
-                    ctx.stroke(div, with: .color(p.line.opacity(0.32)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 4]))
-                    ctx.draw(
-                        Text("HIST.")
-                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(p.muted.opacity(0.85)),
-                        at: CGPoint(x: histX + (histW - 14) * 0.5, y: padTop - 10)
-                    )
-                }
-
-                for qInt in Int(minQ)...Int(maxQ) {
-                    let rel = ((qInt - state.rootQ) % 24 + 24) % 24
-                    guard entity.contains(quarterToneFromRoot: rel) else { continue }
-                    let normY = (Double(qInt) - minQ) / (maxQ - minQ)
-                    let y = padTop + plotH * CGFloat(1.0 - normY)
-                    let isRoot = rel == entity.activeRootOffsetQ
-                    let isMicro = rel % 2 != 0
-                    let isTarget = (highlightedTargetQ == qInt)
-
-                    let corridorColor = isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.accentBlue))
-                    let corridor = Path(CGRect(x: padL, y: y - bandH / 2, width: plotW, height: bandH))
-                    ctx.fill(corridor, with: .color(corridorColor.opacity(isTarget ? 0.24 : (p.isLight ? 0.11 : 0.075))))
-
-                    // Inner ±12¢ microtonal sweet-spot zone
-                    let innerZone = Path(CGRect(x: padL, y: y - tightBandH / 2, width: plotW, height: tightBandH))
-                    ctx.fill(innerZone, with: .color(p.statusOk.opacity(isTarget ? 0.18 : (p.isLight ? 0.07 : 0.05))))
-
-                    var line = Path()
-                    line.move(to: CGPoint(x: padL, y: y))
-                    line.addLine(to: CGPoint(x: padL + plotW, y: y))
-                    ctx.stroke(
-                        line,
-                        with: .color(isTarget ? p.statusOk : (isRoot ? p.brass.opacity(0.72) : (isMicro ? p.micro.opacity(0.46) : p.ink.opacity(0.18)))),
-                        style: StrokeStyle(lineWidth: (isTarget || isRoot) ? 1.5 : 0.9, dash: isMicro ? [4, 4] : [])
-                    )
-
-                    if let cmp = state.melographCompareTemperament {
-                        let deltaCents = cmp.centsOffset(forRelativeQ: rel) - state.temperament.centsOffset(forRelativeQ: rel)
-                        if abs(deltaCents) >= 1.0 {
-                            let cmpQ = Double(qInt) + deltaCents / 50.0
-                            let cmpNormY = (cmpQ - minQ) / (maxQ - minQ)
-                            let cmpY = padTop + plotH * CGFloat(1.0 - cmpNormY)
-                            var cmpLine = Path()
-                            cmpLine.move(to: CGPoint(x: padL, y: cmpY))
-                            cmpLine.addLine(to: CGPoint(x: padL + plotW, y: cmpY))
-                            ctx.stroke(cmpLine, with: .color(p.accentBlue.opacity(0.75)), style: StrokeStyle(lineWidth: 1.15, dash: [2, 3]))
-                            ctx.draw(
-                                Text(String(format: "%+.0f¢", deltaCents))
-                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(p.accentBlue),
-                                at: CGPoint(x: padL + plotW - 18, y: cmpY - 6)
-                            )
-                        }
-                    }
-
-                    // Crisp frosted Y-axis note pill badge
-                    let pillRect = CGRect(x: 8, y: y - 8.5, width: 42, height: 17)
-                    let pillPath = Path(roundedRect: pillRect, cornerRadius: 8.5)
-                    let pillAccent = isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.line))
-                    ctx.fill(pillPath, with: .color(p.panel.opacity(isRoot || isTarget ? 0.88 : 0.68)))
-                    ctx.stroke(pillPath, with: .color(pillAccent.opacity(isRoot || isTarget || isMicro ? 0.62 : 0.28)), lineWidth: (isRoot || isTarget) ? 1.1 : 0.7)
-                    ctx.draw(
-                        Text(MicrotonalTheory.noteLabel(forQuarterTone: qInt))
-                            .font(.system(size: 9.0, weight: (isRoot || isTarget) ? .bold : .semibold, design: .monospaced))
-                            .foregroundStyle(isTarget ? p.statusOk : (isRoot ? p.brass : (isMicro ? p.micro : p.ink.opacity(0.84)))),
-                        at: CGPoint(x: 29, y: y)
-                    )
-
-                    // Live intonation distribution bar aligned to this degree corridor
-                    if showHistogram, let cnt = degreeCounts[qInt], cnt > 0 {
-                        let histX = padL + plotW + 10
-                        let maxBarW = max(16, histW - 34)
-                        let barW = max(4, maxBarW * CGFloat(cnt) / CGFloat(maxHistCount))
-                        let barH = max(5.0, min(11.0, bandH * 0.72))
-                        let avgErr = degreeAvgAbs[qInt] ?? 0.0
-                        let barColor = intonationColor(forCents: avgErr, palette: p)
-                        let barRect = CGRect(x: histX, y: y - barH / 2, width: barW, height: barH)
-                        ctx.fill(Path(roundedRect: barRect, cornerRadius: barH / 2), with: .color(barColor.opacity(0.82)))
-                        ctx.draw(
-                            Text("\(cnt)")
-                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(p.muted),
-                            at: CGPoint(x: histX + barW + 11, y: y)
-                        )
-                    }
-                }
-
-                let totalCount = activeSamples.count
-                guard totalCount >= 1 else { return }
-                let visibleCount = max(2, Int(round(Double(totalCount) / max(1.0, state.melographZoom))))
-                let maxStart = max(0, totalCount - visibleCount)
-                let startIdx = Int(round(Double(maxStart) * state.melographScroll))
-                let endIdx = min(totalCount, startIdx + visibleCount)
-                let pts = Array(activeSamples[startIdx..<endIdx])
-                guard !pts.isEmpty else { return }
-
-                let coords: [CGPoint] = pts.enumerated().map { i, sample in
-                    let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
-                    let clampedQ = max(minQ, min(maxQ, sample.quarterTone))
-                    let y = padTop + plotH * CGFloat(1.0 - (clampedQ - minQ) / (maxQ - minQ))
-                    return CGPoint(x: x, y: y)
-                }
-
-                // Smooth quadratic area fill
-                var area = Path()
-                area.move(to: CGPoint(x: coords[0].x, y: padTop + plotH))
-                area.addLine(to: coords[0])
-                if coords.count > 1 {
-                    for i in 1..<coords.count {
-                        let prev = coords[i - 1]
-                        let curr = coords[i]
-                        let mid = CGPoint(x: (prev.x + curr.x) * 0.5, y: (prev.y + curr.y) * 0.5)
-                        area.addQuadCurve(to: mid, control: prev)
-                    }
-                    area.addLine(to: coords[coords.count - 1])
-                }
-                area.addLine(to: CGPoint(x: coords[coords.count - 1].x, y: padTop + plotH))
-                area.closeSubpath()
-
-                ctx.fill(area, with: .linearGradient(
-                    Gradient(colors: [p.brass.opacity(0.24), Color.clear]),
-                    startPoint: CGPoint(x: 0, y: padTop),
-                    endPoint: CGPoint(x: 0, y: padTop + plotH)
-                ))
-
-                        // Fase 3: Confidence + RMS-modulated glowing pitch ribbon + incandescent ±4¢ core
-                        if coords.count > 1 {
-                            for i in 1..<coords.count {
-                                let p0 = coords[i - 1]
-                                let p1 = coords[i]
-                                var seg = Path()
-                                seg.move(to: p0)
-                                if i < coords.count - 1 {
-                                    let p2 = coords[i + 1]
-                                    let mid = CGPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5)
-                                    seg.addQuadCurve(to: mid, control: p1)
-                                } else {
-                                    seg.addLine(to: p1)
-                                }
-                                let centsDev = pts[i].centsDeviation
-                                let absC = abs(centsDev)
-                                let isEmeraldLock = absC <= 4.0
-                                let confAlpha = max(0.32, min(1.0, pts[i].confidence))
-                                let tailWeight: CGFloat = i > coords.count - 12 ? (1.0 + rmsBoost * 0.42) : 1.0
-                                let widthBoost: CGFloat = (0.85 + CGFloat(confAlpha) * 0.35) * tailWeight
-                                let segColor = intonationColor(forCents: centsDev, palette: p)
-
-                                ctx.stroke(seg, with: .color(segColor.opacity((isEmeraldLock ? 0.22 : 0.14) * confAlpha)), style: StrokeStyle(lineWidth: 13.5 * widthBoost, lineCap: .round, lineJoin: .round))
-                                ctx.stroke(seg, with: .color(segColor.opacity((isEmeraldLock ? 0.44 : 0.32) * confAlpha)), style: StrokeStyle(lineWidth: 6.2 * widthBoost, lineCap: .round, lineJoin: .round))
-                                ctx.stroke(seg, with: .color(segColor.opacity(confAlpha)), style: StrokeStyle(lineWidth: 2.4 * widthBoost, lineCap: .round, lineJoin: .round))
-                                if absC <= 12.0 {
-                                    ctx.stroke(seg, with: .color(Color(hex: 0xFFFDF8).opacity((isEmeraldLock ? 0.88 : 0.55) * confAlpha)), style: StrokeStyle(lineWidth: isEmeraldLock ? 1.25 : 0.9, lineCap: .round, lineJoin: .round))
-                                }
-                            }
-                        }
-
-                        // Ghost Sayr Reference Track (ascending/descending modal guide contour)
-                        if ui.showGhostSayr && !entity.steps24.isEmpty {
-                            let seq = entity.steps24 + entity.steps24.reversed().dropFirst()
-                            var ghost = Path()
-                            for (idx, st) in seq.enumerated() {
-                                let gx = padL + plotW * CGFloat(idx) / CGFloat(max(1, seq.count - 1))
-                                let gq = 108.0 + Double(state.rootQ + st)
-                                let gy = padTop + plotH * CGFloat(1.0 - (max(minQ, min(maxQ, gq)) - minQ) / (maxQ - minQ))
-                                let pt = CGPoint(x: gx, y: gy)
-                                if idx == 0 { ghost.move(to: pt) } else { ghost.addLine(to: pt) }
-                            }
-                            ctx.stroke(ghost, with: .color(p.brass.opacity(0.42)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [6, 5]))
-                        }
-
-                        // v31.0 Intiqal v2 Modulation Timeline Strip along bottom of Linear stage
-                        if let rep = state.intiqalReport, !rep.segments.isEmpty, rep.totalDurationSec > 0.1 {
-                            let stripY = padTop + plotH - 22
-                            for (sIdx, seg) in rep.segments.enumerated() {
-                                let x0 = padL + plotW * CGFloat(max(0.0, min(1.0, seg.startSec / rep.totalDurationSec)))
-                                let x1 = padL + plotW * CGFloat(max(0.0, min(1.0, seg.endSec / rep.totalDurationSec)))
-                                let segW = max(18, x1 - x0)
-                                let segColor = seg.isModulation ? p.micro : (sIdx % 2 == 0 ? p.brass : p.accentBlue)
-                                let segRect = CGRect(x: x0 + 1, y: stripY, width: segW - 2, height: 18)
-                                ctx.fill(Path(roundedRect: segRect, cornerRadius: 5), with: .color(segColor.opacity(0.24)))
-                                ctx.stroke(Path(roundedRect: segRect, cornerRadius: 5), with: .color(segColor.opacity(0.70)), lineWidth: 0.9)
-                                ctx.draw(
-                                    Text("\(seg.maqamName) (\(seg.confidencePct)%)")
-                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(p.ink),
-                                    at: CGPoint(x: segRect.midX, y: segRect.midY)
-                                )
-                                if seg.isModulation {
-                                    var modLine = Path()
-                                    modLine.move(to: CGPoint(x: x0, y: padTop))
-                                    modLine.addLine(to: CGPoint(x: x0, y: stripY))
-                                    ctx.stroke(modLine, with: .color(p.micro.opacity(0.65)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
-                                    ctx.draw(
-                                        Text("INTIQAL")
-                                            .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(p.micro),
-                                        at: CGPoint(x: x0 + 22, y: padTop + 10)
-                                    )
-                                }
-                            }
-                        }
-
-                        if isOffline, let firstT = pts.first?.timestamp, let lastT = pts.last?.timestamp, lastT > firstT {
-                            let normC = (state.melographCursorSec - firstT) / (lastT - firstT)
-                            if normC >= 0.0 && normC <= 1.0 {
-                                let cx = padL + plotW * CGFloat(normC)
-                                var curLine = Path()
-                                curLine.move(to: CGPoint(x: cx, y: padTop))
-                                curLine.addLine(to: CGPoint(x: cx, y: padTop + plotH))
-                                ctx.stroke(curLine, with: .color(p.micro), style: StrokeStyle(lineWidth: 1.6, dash: [4, 3]))
-                                ctx.draw(
-                                    Text(String(format: "%.2fs", state.melographCursorSec))
-                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(p.micro),
-                                    at: CGPoint(x: min(size.width - padR - 20, max(padL + 24, cx)), y: padTop - 10)
-                                )
-                            }
-                        } else if let last = pts.last, let lastPt = coords.last {
-                            let isEmeraldLock = abs(last.centsDeviation) <= 4.0
-                            let headColor = intonationColor(forCents: last.centsDeviation, palette: p)
-                            let haloR: CGFloat = isEmeraldLock ? (24.0 + CGFloat(sin(now * 7.0)) * 3.5) : 16.0
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: lastPt.x - haloR, y: lastPt.y - haloR, width: haloR * 2, height: haloR * 2)),
-                                with: .radialGradient(Gradient(colors: [headColor.opacity(isEmeraldLock ? 0.65 : 0.48), Color.clear]), center: lastPt, startRadius: 2, endRadius: haloR)
-                            )
-                            if isEmeraldLock {
-                                let phase = (now * 1.4).truncatingRemainder(dividingBy: 1.0)
-                                let convR = 26.0 - CGFloat(phase) * 18.0
-                                ctx.stroke(
-                                    Path(ellipseIn: CGRect(x: lastPt.x - convR, y: lastPt.y - convR, width: convR * 2, height: convR * 2)),
-                                    with: .color(p.statusOk.opacity((1.0 - phase) * 0.85)),
-                                    lineWidth: 1.6
-                                )
-                            }
-                            let burstAge = now - ui.lastLockBurstAt
-                            if burstAge >= 0 && burstAge < 0.85 {
-                                for ptcl in SayrVisualPhysics.lockInBurstParticles(age: burstAge, count: 16, maxRadius: 56) {
-                                    let px = lastPt.x + ptcl.dx
-                                    let py = lastPt.y + ptcl.dy
-                                    let pr = ptcl.radius
-                                    let pCol = ptcl.isGold ? p.brass : p.statusOk
-                                    ctx.fill(
-                                        Path(ellipseIn: CGRect(x: px - pr, y: py - pr, width: pr * 2, height: pr * 2)),
-                                        with: .color(pCol.opacity(ptcl.opacity))
-                                    )
-                                }
-                            }
-                            let head = Path(ellipseIn: CGRect(x: lastPt.x - 5.5, y: lastPt.y - 5.5, width: 11, height: 11))
-                            ctx.fill(head, with: .color(Color(hex: 0xFFFDF8)))
-                            ctx.stroke(head, with: .color(headColor), lineWidth: 2.4)
-                        }
-                    }
-                    .drawingGroup()
-                }
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { val in
-                        handleCanvasScrub(at: val.location, in: geo.size, samples: activeSamples, audition: false)
-                    }
-                    .onEnded { val in
-                        handleCanvasScrub(at: val.location, in: geo.size, samples: activeSamples, audition: true)
-                    }
-            )
-        }
-    }
-
-    // MARK: - Lens 1: Polar 360° 24-TET Optical Compass (Metal GPU)
-
-    private func polarLensView(
-        entity: ActiveEntitySnapshot,
-        activeSamples: [PitchSample],
-        cursorSample: PitchSample?,
-        palette p: SayrPalette
-    ) -> some View {
-        Canvas { ctx, sz in
-            let center = CGPoint(x: sz.width / 2, y: sz.height / 2 + 20)
-            let radius = max(40, min(sz.width, sz.height - 180) * 0.41)
-
-            // Ambient radial halo
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: center.x - radius * 1.15, y: center.y - radius * 1.15, width: radius * 2.3, height: radius * 2.3)),
-                with: .radialGradient(
-                    Gradient(colors: [p.brass.opacity(0.14), p.stageSpot.opacity(0.18), Color.clear]),
-                    center: center,
-                    startRadius: radius * 0.15,
-                    endRadius: radius * 1.15
-                )
-            )
-
-            // Subtle inner cardinal crosshairs
-            var cross = Path()
-            cross.move(to: CGPoint(x: center.x - radius * 0.96, y: center.y))
-            cross.addLine(to: CGPoint(x: center.x + radius * 0.96, y: center.y))
-            cross.move(to: CGPoint(x: center.x, y: center.y - radius * 0.96))
-            cross.addLine(to: CGPoint(x: center.x, y: center.y + radius * 0.96))
-            ctx.stroke(cross, with: .color(p.line.opacity(0.24)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 4]))
-
-            for frac in [0.55, 0.78, 1.0] {
-                let r = max(20, radius * frac)
-                let ring = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
-                ctx.stroke(ring, with: .color(p.lineStrong.opacity(frac == 1.0 ? 0.75 : 0.32)), style: StrokeStyle(lineWidth: frac == 1.0 ? 1.4 : 0.9, dash: frac < 1.0 ? [4, 4] : []))
-            }
-
-            // 24-TET perimeter compass graduation ticks (12-TET major vs 24-TET minor)
-            for tick in 0..<24 {
-                let a = -Double.pi / 2.0 + (Double(tick) / 24.0) * 2.0 * Double.pi
-                let isSemi = (tick % 2 == 0)
-                let r0 = radius + (isSemi ? 2.0 : 4.0)
-                let r1 = radius + (isSemi ? 9.0 : 6.5)
-                var tp = Path()
-                tp.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
-                tp.addLine(to: CGPoint(x: center.x + cos(a) * r1, y: center.y + sin(a) * r1))
-                ctx.stroke(tp, with: .color((isSemi ? p.brass : p.micro).opacity(isSemi ? 0.54 : 0.30)), lineWidth: isSemi ? 1.2 : 0.75)
-            }
-
-            var poly = Path()
-            for (idx, step) in entity.steps24.enumerated() {
-                let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
-                let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
-                if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
-            }
-            poly.closeSubpath()
-            ctx.fill(poly, with: .color(p.brass.opacity(0.10)))
-            ctx.stroke(poly, with: .color(p.brass.opacity(0.60)), lineWidth: 1.4)
-
-            for step in 0..<24 {
-                let angle = -Double.pi / 2.0 + (Double(step) / 24.0) * 2.0 * Double.pi
-                let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
-                let inScale = entity.contains(quarterToneFromRoot: step)
-                let isRoot = step == entity.activeRootOffsetQ
-                let isMicro = step % 2 != 0
-                let dotR: CGFloat = isRoot ? 7.5 : (inScale ? 5.5 : 2.5)
-                let dot = Path(ellipseIn: CGRect(x: pt.x - dotR, y: pt.y - dotR, width: dotR * 2, height: dotR * 2))
-                ctx.fill(dot, with: .color(isRoot ? p.luthier.rootGem : (inScale ? (isMicro ? p.luthier.microGem : p.ink) : p.muted.opacity(0.32))))
-
-                if inScale {
-                    let lblPt = CGPoint(x: center.x + cos(angle) * (radius + 18), y: center.y + sin(angle) * (radius + 18))
-                    let lbl = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + step)
-                    ctx.draw(Text(lbl).font(.system(size: 10, weight: .bold)).foregroundStyle(isRoot ? p.brass : (isMicro ? p.micro : p.ink)), at: lblPt)
-                }
-            }
-
-            for (idx, s) in activeSamples.suffix(24).enumerated() {
-                let relQ = (s.quarterTone - Double(state.rootQ)).truncatingRemainder(dividingBy: 24.0)
-                let normQ = relQ < 0 ? relQ + 24.0 : relQ
-                let angle = -Double.pi / 2.0 + (normQ / 24.0) * 2.0 * Double.pi
-                let rTrail = radius * (0.62 + 0.30 * CGFloat(idx) / 24.0)
-                let pt = CGPoint(x: center.x + cos(angle) * rTrail, y: center.y + sin(angle) * rTrail)
-                let alpha = Double(idx + 1) / 25.0
-                let trailColor = intonationColor(forCents: s.centsDeviation, palette: p)
-                ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 3.2, y: pt.y - 3.2, width: 6.4, height: 6.4)), with: .color(trailColor.opacity(alpha * 0.78)))
-            }
-
-            if let cur = cursorSample {
-                let relQ = (cur.quarterTone - Double(state.rootQ)).truncatingRemainder(dividingBy: 24.0)
-                let normQ = relQ < 0 ? relQ + 24.0 : relQ
-                let angle = -Double.pi / 2.0 + (normQ / 24.0) * 2.0 * Double.pi
-                let tip = CGPoint(x: center.x + cos(angle) * (radius * 0.94), y: center.y + sin(angle) * (radius * 0.94))
-                let rayColor = intonationColor(forCents: cur.centsDeviation, palette: p)
-
-                var ray = Path()
-                ray.move(to: center)
-                ray.addLine(to: tip)
-                ctx.stroke(ray, with: .color(rayColor.opacity(0.28)), lineWidth: 7.0)
-                ctx.stroke(ray, with: .color(rayColor), lineWidth: 2.6)
-                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 14, y: tip.y - 14, width: 28, height: 28)), with: .radialGradient(Gradient(colors: [rayColor.opacity(0.42), Color.clear]), center: tip, startRadius: 2, endRadius: 14))
-                ctx.fill(Path(ellipseIn: CGRect(x: tip.x - 6, y: tip.y - 6, width: 12, height: 12)), with: .color(rayColor))
-            }
-
-            ctx.draw(
-                Text(cursorSample?.noteLabel ?? entity.shortName)
-                    .font(.system(size: 16, weight: .bold, design: .serif))
-                    .foregroundStyle(p.brass),
-                at: CGPoint(x: center.x, y: center.y - 7)
-            )
-            ctx.draw(
-                Text(cursorSample != nil ? String(format: "%+.1f¢", cursorSample!.centsDeviation) : "POLAR 24-TET")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(p.muted),
-                at: CGPoint(x: center.x, y: center.y + 13)
-            )
-        }
-        .drawingGroup()
-    }
-
-    // MARK: - Lens 2: Sub-Cent Microscope (±105¢ Scope, Metal GPU + Smooth Intonation Glow)
-
-    private func microscopeLensView(
-        activeSamples: [PitchSample],
-        cursorSample: PitchSample?,
-        palette p: SayrPalette
-    ) -> some View {
-        Canvas { ctx, sz in
-            let padL: CGFloat = 58
-            let padR: CGFloat = 20
-            let padTop: CGFloat = 122
-            let padBot: CGFloat = 72
-            let plotW = max(10, sz.width - padL - padR)
-            let plotH = max(10, sz.height - padTop - padBot)
-            let maxRange = 105.0
-
-            // Subtle vertical time-grid hairlines
-            for col in 1...5 {
-                let gx = padL + plotW * CGFloat(col) / 6.0
-                var vLine = Path()
-                vLine.move(to: CGPoint(x: gx, y: padTop))
-                vLine.addLine(to: CGPoint(x: gx, y: padTop + plotH))
-                ctx.stroke(vLine, with: .color(p.line.opacity(p.isLight ? 0.16 : 0.14)), style: StrokeStyle(lineWidth: 0.7, dash: [2, 5]))
-            }
-
-            let yTop15 = padTop + plotH * CGFloat(0.5 - 15.0 / (2.0 * maxRange))
-            let yBot15 = padTop + plotH * CGFloat(0.5 + 15.0 / (2.0 * maxRange))
-            ctx.fill(
-                Path(CGRect(x: padL, y: yTop15, width: plotW, height: yBot15 - yTop15)),
-                with: .color(p.statusOk.opacity(p.isLight ? 0.16 : 0.12))
-            )
-
-            // Soft luminous glow along the 0¢ axis
-            let yZero = padTop + plotH * 0.5
-            ctx.fill(
-                Path(CGRect(x: padL, y: yZero - 6, width: plotW, height: 12)),
-                with: .linearGradient(
-                    Gradient(colors: [Color.clear, p.statusOk.opacity(0.18), Color.clear]),
-                    startPoint: CGPoint(x: 0, y: yZero - 6),
-                    endPoint: CGPoint(x: 0, y: yZero + 6)
-                )
-            )
-
-            for tick in [100.0, 50.0, 15.0, 0.0, -15.0, -50.0, -100.0] {
-                let y = padTop + plotH * CGFloat(0.5 - tick / (2.0 * maxRange))
-                var line = Path()
-                line.move(to: CGPoint(x: padL, y: y))
-                line.addLine(to: CGPoint(x: padL + plotW, y: y))
-                let isZero = tick == 0.0
-                let isTol = abs(tick) == 15.0
-                ctx.stroke(
-                    line,
-                    with: .color(isZero ? p.statusOk : (isTol ? p.statusOk.opacity(0.45) : p.line)),
-                    style: StrokeStyle(lineWidth: isZero ? 1.8 : 0.9, dash: isZero ? [] : [4, 4])
-                )
-                let pillRect = CGRect(x: 6, y: y - 8.5, width: 46, height: 17)
-                let pillPath = Path(roundedRect: pillRect, cornerRadius: 8.5)
-                ctx.fill(pillPath, with: .color(p.panel.opacity(isZero ? 0.90 : 0.66)))
-                ctx.stroke(pillPath, with: .color((isZero ? p.statusOk : (isTol ? p.statusOk.opacity(0.42) : p.line)).opacity(0.65)), lineWidth: isZero ? 1.1 : 0.7)
-                ctx.draw(
-                    Text(String(format: "%+.0f¢", tick))
-                        .font(.system(size: 9.0, weight: isZero ? .bold : .semibold, design: .monospaced))
-                        .foregroundStyle(isZero ? p.statusOk : p.muted),
-                    at: CGPoint(x: 29, y: y)
-                )
-            }
-
-            let pts = Array(activeSamples.suffix(80))
-            guard !pts.isEmpty else { return }
-
-            let coords: [CGPoint] = pts.enumerated().map { i, sample in
-                let x = padL + plotW * CGFloat(i) / CGFloat(max(1, pts.count - 1))
-                let clamped = max(-maxRange, min(maxRange, sample.centsDeviation))
-                let y = padTop + plotH * CGFloat(0.5 - clamped / (2.0 * maxRange))
-                return CGPoint(x: x, y: y)
-            }
-
-            if coords.count > 1 {
-                for i in 1..<coords.count {
-                    var seg = Path()
-                    seg.move(to: coords[i - 1])
-                    seg.addLine(to: coords[i])
-                    let segColor = intonationColor(forCents: pts[i].centsDeviation, palette: p)
-                    ctx.stroke(seg, with: .color(segColor.opacity(0.28)), style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
-                    ctx.stroke(seg, with: .color(segColor), style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
-                }
-            }
-
-            if let cur = cursorSample {
-                let clamped = max(-maxRange, min(maxRange, cur.centsDeviation))
-                let y = padTop + plotH * CGFloat(0.5 - clamped / (2.0 * maxRange))
-                let headPt = CGPoint(x: padL + plotW, y: y)
-                let headColor = intonationColor(forCents: cur.centsDeviation, palette: p)
-                ctx.fill(Path(ellipseIn: CGRect(x: headPt.x - 14, y: headPt.y - 14, width: 28, height: 28)), with: .radialGradient(Gradient(colors: [headColor.opacity(0.45), Color.clear]), center: headPt, startRadius: 2, endRadius: 14))
-                let head = Path(ellipseIn: CGRect(x: headPt.x - 6, y: headPt.y - 6, width: 12, height: 12))
-                ctx.fill(head, with: .color(headColor))
-                ctx.stroke(head, with: .color(Color(hex: 0xFFFDF8)), lineWidth: 1.6)
-            }
-        }
-        .drawingGroup()
     }
 
     // MARK: - 4 Floating Popovers (5-Entity Parity)
@@ -2091,7 +1524,7 @@ struct MelographPortalView: View {
         .fixedSize()
     }
 
-    private func handleCanvasScrub(at loc: CGPoint, in size: CGSize, samples: [PitchSample], audition: Bool) {
+    func handleCanvasScrub(at loc: CGPoint, in size: CGSize, samples: [PitchSample], audition: Bool) {
         guard !samples.isEmpty else { return }
         let padL: CGFloat = 58
         let padR: CGFloat = 20
@@ -2109,35 +1542,4 @@ struct MelographPortalView: View {
             state.audio.playPluck(frequencyHz: sample.frequencyHz, velocity: 0.80)
         }
     }
-    private func exportMelographContour(samples: [PitchSample], title: String) {
-        let safe = title.replacingOccurrences(of: " ", with: "_")
-        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        var csv = "timestamp_sec,hz,quarter_tone,cents_deviation\n"
-        for smp in samples {
-            csv += String(format: "%.4f,%.2f,%.3f,%.2f\n", smp.timestamp, smp.frequencyHz, smp.quarterTone, smp.centsDeviation)
-        }
-        var polyPts: [String] = []
-        let n = max(1, samples.count - 1)
-        for (idx, smp) in samples.enumerated() {
-            let x = Double(idx) / Double(n) * 760.0 + 20.0
-            let normY = max(0.0, min(1.0, (smp.quarterTone - 48.0) / 48.0))
-            let y = 260.0 - normY * 220.0
-            polyPts.append(String(format: "%.1f,%.1f", x, y))
-        }
-        let svg = """
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300">
-          <rect width="800" height="300" fill="#141210"/>
-          <text x="20" y="26" fill="#d8b46c" font-family="monospace" font-size="13">Sayr Melograph · \(title) (\(samples.count) amostras)</text>
-          <polyline fill="none" stroke="#e4c27a" stroke-width="2" points="\(polyPts.joined(separator: " "))"/>
-        </svg>
-        """
-        do {
-            try csv.write(to: desktop.appendingPathComponent("Sayr_Melograph_\(safe).csv"), atomically: true, encoding: .utf8)
-            try svg.write(to: desktop.appendingPathComponent("Sayr_Melograph_\(safe).svg"), atomically: true, encoding: .utf8)
-            state.whisper("Contorno Melograph (CSV + SVG) exportado para a Mesa")
-        } catch {
-            state.whisper("Erro ao exportar contorno Melograph")
-        }
-    }
-
 }

@@ -402,4 +402,77 @@ extension StudioState {
         }
     }
 
+    /// Exporta contorno de pitch do Melograph como SVG vetorial via NSSavePanel,
+    /// com faixa vertical dinâmica ajustada às notas realmente registradas.
+    public func exportMelographSVGPanel() {
+        let samples = offlineAnalysis?.samples ?? pitchHistory
+        guard !samples.isEmpty else {
+            whisper("Nenhuma amostra de pitch disponível para exportar SVG")
+            return
+        }
+        let title = offlineAnalysis?.fileName ?? activeEntity.shortName
+        let minQ = (samples.map(\.quarterTone).min() ?? 96.0) - 2.0
+        let maxQ = max(minQ + 12.0, (samples.map(\.quarterTone).max() ?? 144.0) + 2.0)
+        let spanQ = max(1.0, maxQ - minQ)
+        let n = max(1, samples.count - 1)
+        var polyPts: [String] = []
+        polyPts.reserveCapacity(samples.count)
+        for (idx, smp) in samples.enumerated() {
+            let x = Double(idx) / Double(n) * 760.0 + 20.0
+            let normY = max(0.0, min(1.0, (smp.quarterTone - minQ) / spanQ))
+            let y = 264.0 - normY * 224.0
+            polyPts.append(String(format: "%.1f,%.1f", x, y))
+        }
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300">
+          <rect width="800" height="300" fill="#141210"/>
+          <text x="20" y="26" fill="#d8b46c" font-family="monospace" font-size="12">Sayr Melograph · \(title) (\(samples.count) amostras · A4=\(Int(a4Hz))Hz)</text>
+          <polyline fill="none" stroke="#e4c27a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="\(polyPts.joined(separator: " "))"/>
+        </svg>
+        """
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-melograph-\(StudioState.safeFilenameSlug(title, fallback: "contorno")).svg"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            try? svg.write(to: url, atomically: true, encoding: .utf8)
+            whisper("Contorno vetorial SVG salvo: \(url.lastPathComponent)")
+        }
+    }
+
+    /// Ponte criativa Melograph -> Motif Studio & Looper 4x:
+    /// Converte a frase transcrita (offline ou ao vivo) em Motif 24-TET e popula a pista 1 do Looper.
+    public func sendMelographTranscriptionToMotifAndLooper() {
+        let notes: [TranscribedMicrotonalNote]
+        if let off = offlineAnalysis, !off.transcribedNotes.isEmpty {
+            notes = off.transcribedNotes
+        } else {
+            notes = MicrotonalTranscriptionEngine.transcribe(samples: pitchHistory)
+        }
+        guard !notes.isEmpty else {
+            whisper("Grave uma frase ou analise um áudio no Melograph antes de enviar para o Motif/Looper")
+            return
+        }
+        let steps = MicrotonalTranscriptionEngine.toMotifSteps(notes: notes, rootQ: rootQ, bpm: bpm)
+        motifSteps = Array(steps.prefix(32))
+
+        // Também injeta como eventos na Pista 1 do Looper sincronizado ao ciclo ativo
+        let cycleSteps = max(1, currentIqa.beats.count)
+        let totalSteps = cycleSteps * max(1, looper.tracks.first?.cycleMultiplier ?? 1)
+        if !looper.tracks.isEmpty {
+            var newEvents: [LooperNoteEvent] = []
+            for (idx, note) in notes.prefix(totalSteps).enumerated() {
+                newEvents.append(LooperNoteEvent(
+                    stepIndex: idx % totalSteps,
+                    quarterTone: note.quarterTone,
+                    velocity: 0.86,
+                    durationBeats: max(0.25, min(2.0, note.durationSec * (Double(bpm) / 60.0)))
+                ))
+            }
+            looper.tracks[0].events = newEvents
+        }
+        workbenchOpen = true
+        activeWorkbenchTab = .motif
+        whisper("Transcrição enviada: \(motifSteps.count) notas no Motif Studio e Pista 1 do Looper")
+    }
+
 }

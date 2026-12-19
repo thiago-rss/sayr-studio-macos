@@ -80,7 +80,7 @@ public enum WorkbenchTab: String, CaseIterable, Identifiable {
 
     public var isCoreTheory: Bool {
         switch self {
-        case .about, .neighbors, .guide: return true
+        case .about, .neighbors, .guide, .repertoire: return true
         default: return false
         }
     }
