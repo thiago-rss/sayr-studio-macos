@@ -566,6 +566,13 @@ public final class SayrAudioEngine {
         sayr_dsp_enqueue_drum(k, Int32(SAYR_DRUM_DRUMLAB_HAT.rawValue), velocity)
     }
 
+    /// Dispara qualquer um dos 28 timbres percussivos C++20 por código `SayrDrumKind` (1...28).
+    public func triggerDrumCode(_ code: Int32, velocity: Double = 0.88) {
+        guard code > 0, let k = dspKernel else { return }
+        ensureStarted()
+        sayr_dsp_enqueue_drum(k, code, max(0.05, min(1.0, velocity)))
+    }
+
     public func setDrone(enabled: Bool, rootQ: Int, a4Hz: Double, volume: Double) {
         if enabled { ensureStarted() }
         guard let k = dspKernel else { return }

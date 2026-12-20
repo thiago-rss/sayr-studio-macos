@@ -907,6 +907,7 @@ public final class StudioState: ObservableObject {
     public let analytics = StudyAnalyticsStore()
     public let looper = MultitrackLooperEngine()
     public let ensemble = EnsembleSessionController()
+    public let drumLab = DrumLabSessionController()
 
     // v29–v34 Pro Studio State
     @Published public var hybridPickAttack: Double = 0.32
@@ -2058,56 +2059,63 @@ public final class StudioState: ObservableObject {
                     else if kind == .tak { self.audio.triggerDaf(velocity: baseVel * 0.88); self.audio.triggerDrum(.tak, velocity: baseVel * 0.48) }
                     else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.74) }
                 case .tablaBaya:
-                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.95) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.88) }
-                    else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.65) }
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.96) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_TABLA_DAYAN.rawValue), velocity: baseVel * 0.94) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_TABLA_DAYAN.rawValue), velocity: baseVel * 0.56) }
                 case .mridangam:
-                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.92); self.audio.triggerDaf(velocity: baseVel * 0.35) }
-                    else if kind == .tak { self.audio.triggerDrum(.tak, velocity: baseVel * 0.95) }
-                    else { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.62) }
+                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.92); self.audio.triggerDrumCode(Int32(SAYR_DRUM_SURDO_ZABUMBA.rawValue), velocity: baseVel * 0.36) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_TABLA_DAYAN.rawValue), velocity: baseVel * 0.95) }
+                    else { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.66) }
                 case .cajonPalmas:
-                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.86) }
-                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.88) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * 0.48) }
+                    if kind == .dum { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CAJON_BASS.rawValue), velocity: baseVel * 0.96) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CAJON_SNARE.rawValue), velocity: baseVel * 0.92) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CLAP.rawValue), velocity: baseVel * 0.72) }
                 case .pandeiroZabumba:
-                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.92); self.audio.triggerRiqq(velocity: baseVel * 0.25) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.82); self.audio.triggerRiqq(velocity: baseVel * 0.52) }
-                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.68) }
+                    if kind == .dum { self.audio.triggerDrumCode(Int32(SAYR_DRUM_SURDO_ZABUMBA.rawValue), velocity: baseVel * 0.98); self.audio.triggerRiqq(velocity: baseVel * 0.24) }
+                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.86); self.audio.triggerRiqq(velocity: baseVel * 0.54) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_SHAKER_CAXIXI.rawValue), velocity: baseVel * 0.78) }
                 case .atabaqueAgogo:
-                    if kind == .dum { self.audio.triggerBendir(velocity: baseVel * 0.98) }
-                    else if kind == .tak { self.audio.triggerDrum(.tak, velocity: baseVel * 0.96) }
-                    else { self.audio.triggerRiqq(velocity: baseVel * 0.66) }
+                    if kind == .dum { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_OPEN.rawValue), velocity: baseVel * 0.96); self.audio.triggerBendir(velocity: baseVel * 0.38) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_SLAP.rawValue), velocity: baseVel * 0.94) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_AGOGO_BELL.rawValue), velocity: baseVel * 0.80) }
                 case .congaClave:
-                    if kind == .dum { self.audio.triggerDaf(velocity: baseVel * 0.95) }
-                    else if kind == .tak { self.audio.triggerDarbukaSlap(velocity: baseVel * 0.94) }
-                    else { self.audio.triggerDrum(.ka, velocity: baseVel * 0.70) }
+                    if kind == .dum { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_OPEN.rawValue), velocity: baseVel * 0.96) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_SLAP.rawValue), velocity: baseVel * 0.94) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CLAVE_WOOD.rawValue), velocity: baseVel * 0.84) }
                 case .drumLabAcoustic:
                     if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.98) }
                     else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.92) }
-                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.74) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.76) }
                 case .drumLabJazzBrush:
                     if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel * 0.68) }
-                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.64); self.audio.triggerDrumLabHat(velocity: baseVel * 0.52) }
-                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.58) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_RIMSHOT.rawValue), velocity: baseVel * 0.76); self.audio.triggerDrumCode(Int32(SAYR_DRUM_RIDE.rawValue), velocity: baseVel * 0.52) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_RIDE.rawValue), velocity: baseVel * 0.70) }
                 case .drumLabFunkDry:
                     if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel) }
-                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.98) }
-                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.66) }
+                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel * 0.98); self.audio.triggerDrumCode(Int32(SAYR_DRUM_RIMSHOT.rawValue), velocity: baseVel * 0.36) }
+                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.74) }
                 case .drumLabElectronic:
-                    if kind == .dum { self.audio.triggerDrumLabKick(velocity: baseVel); self.audio.triggerDrum(.dum, velocity: baseVel * 0.35) }
-                    else if kind == .tak { self.audio.triggerDrumLabSnare(velocity: baseVel); self.audio.triggerDarbukaSlap(velocity: baseVel * 0.42) }
-                    else { self.audio.triggerDrumLabHat(velocity: baseVel * 0.85) }
+                    if kind == .dum { self.audio.triggerDrumCode(Int32(SAYR_DRUM_808_SUB.rawValue), velocity: baseVel); self.audio.triggerDrumLabKick(velocity: baseVel * 0.55) }
+                    else if kind == .tak { self.audio.triggerDrumCode(Int32(SAYR_DRUM_CLAP.rawValue), velocity: baseVel * 0.92); self.audio.triggerDrumLabSnare(velocity: baseVel * 0.52) }
+                    else { self.audio.triggerDrumCode(Int32(SAYR_DRUM_OPEN_HAT.rawValue), velocity: baseVel * 0.76) }
                 }
             }
             if playDrumLabLayer && dlGain > 0.02 {
-                if kind == .dum && dlKick > 0.02 {
-                    self.audio.triggerDrumLabKick(velocity: min(1.0, 0.94 * velMult * dlGain * dlKick))
-                } else if kind == .tak && dlSnare > 0.02 {
-                    self.audio.triggerDrumLabSnare(velocity: min(1.0, 0.88 * velMult * dlGain * dlSnare))
-                }
-                if dlHat > 0.02 {
-                    let hatAccent = (idx % 2 == 0) ? 0.68 : 0.38
-                    self.audio.triggerDrumLabHat(velocity: min(1.0, hatAccent * dlGain * dlHat))
+                let customHits = self.drumLab.eventsToTrigger(atStep: idx, masterGain: dlGain, velMult: velMult)
+                if !customHits.isEmpty {
+                    for hit in customHits {
+                        self.audio.triggerDrumCode(hit.voice.dspCode, velocity: hit.velocity)
+                    }
+                } else if !self.drumLab.tracks.contains(where: { $0.steps.contains(where: { $0 != DrumLabStepLevel.off.rawValue }) }) {
+                    if kind == .dum && dlKick > 0.02 {
+                        self.audio.triggerDrumLabKick(velocity: min(1.0, 0.94 * velMult * dlGain * dlKick))
+                    } else if kind == .tak && dlSnare > 0.02 {
+                        self.audio.triggerDrumLabSnare(velocity: min(1.0, 0.88 * velMult * dlGain * dlSnare))
+                    }
+                    if dlHat > 0.02 {
+                        let hatAccent = (idx % 2 == 0) ? 0.68 : 0.38
+                        self.audio.triggerDrumLabHat(velocity: min(1.0, hatAccent * dlGain * dlHat))
+                    }
                 }
             }
             if self.modalBackingTrackEnabled {

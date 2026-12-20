@@ -657,171 +657,12 @@ struct IqaPortalView: View {
         return path
     }
 
-    // MARK: - Modo Alternativo de Palco: Matriz DrumLab & Pads 1–4 (1:1 Web)
+    // MARK: - Modo Alternativo de Palco: DrumLab Multipistas (1–16 pistas · 28 timbres C++20)
 
     func drumLabMatrixStage(palette p: SayrPalette, iqa: IqaPattern) -> some View {
-        let beats = state.activeIqaBeats
-        let rows: [(label: String, kind: IqaBeatKind, color: Color)] = [
-            ("DUM", .dum, p.luthier.rootGem),
-            ("TAK", .tak, p.micro),
-            ("KA", .ka, p.brass)
-        ]
-
-        return VStack(spacing: 14) {
-            // 4 Pads Principais (Teclas 1–4) + 3 Pads Estendidos (5: Bendir, 6: Slap, 7: Daf)
-            HStack(spacing: 10) {
-                drumPadCard(key: "1", title: "DUM", sub: "Grave · Centro", color: p.luthier.rootGem, palette: p) {
-                    state.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
-                    state.lastDrumHitKind = .dum
-                    state.audio.triggerDrum(.dum, velocity: 0.96)
-                }
-                drumPadCard(key: "2", title: "TAK", sub: "Borda · Agudo", color: p.micro, palette: p) {
-                    state.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
-                    state.lastDrumHitKind = .tak
-                    state.audio.triggerDrum(.tak, velocity: 0.92)
-                }
-                drumPadCard(key: "3", title: "KA", sub: "Ornamento", color: p.brass, palette: p) {
-                    state.lastDrumHitAt = Date().timeIntervalSinceReferenceDate
-                    state.lastDrumHitKind = .ka
-                    state.audio.triggerDrum(.ka, velocity: 0.86)
-                }
-                drumPadCard(key: "4", title: "RIQQ", sub: "Platinelas", color: p.accentBlue, palette: p) {
-                    state.lastRiqqHitAt = Date().timeIntervalSinceReferenceDate
-                    state.audio.triggerRiqq(velocity: 0.85)
-                }
-            }
-
-            HStack(spacing: 10) {
-                drumPadCard(key: "5", title: "BENDIR", sub: "Snare Frame", color: p.brass, palette: p) {
-                    state.triggerBendir()
-                }
-                drumPadCard(key: "6", title: "SLAP", sub: "Darbuka Seco", color: p.micro, palette: p) {
-                    state.triggerDarbukaSlap()
-                }
-                drumPadCard(key: "7", title: "DAF", sub: "Anéis Metálicos", color: p.statusOk, palette: p) {
-                    state.triggerDaf()
-                }
-            }
-
-            // Pads Dedicados DrumLab (Vozes C++20 Kick / Snare / Hi-Hat) + Seletor de Motor
-            HStack(spacing: 10) {
-                drumPadCard(key: "K", title: "KICK", sub: "Bumbo DrumLab", color: p.luthier.rootGem, palette: p) {
-                    state.audio.triggerDrumLabKick(velocity: 0.96)
-                }
-                drumPadCard(key: "S", title: "SNARE", sub: "Caixa DrumLab", color: p.micro, palette: p) {
-                    state.audio.triggerDrumLabSnare(velocity: 0.92)
-                }
-                drumPadCard(key: "H", title: "HI-HAT", sub: "Chimbal DrumLab", color: p.accentBlue, palette: p) {
-                    state.audio.triggerDrumLabHat(velocity: 0.86)
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("MOTOR ATIVO")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                    HStack(spacing: 4) {
-                        ForEach(IqaDrumMixMode.allCases) { mode in
-                            let active = state.iqaDrumMixMode == mode
-                            Button {
-                                state.setIqaDrumMixMode(mode)
-                            } label: {
-                                Text(mode.label)
-                                    .font(.system(size: 9.5, weight: active ? .bold : .semibold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 5)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(active ? p.brass : p.elevated.opacity(0.75)))
-                                    .foregroundStyle(active ? p.ground : p.ink)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 10).fill(p.elevated.opacity(0.60)))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.line.opacity(0.42), lineWidth: 0.9))
-            }
-
-            // Grade Matricial 3×N interativa com Estilização Temática 1:1 para os 16 temas
-            let cellRadius: CGFloat = {
-                switch p.id {
-                case "chiaroscuro", "kufic_linen", "levant_marble", "cordoba_stone": return 3
-                case "damascus_oud", "andalus_sand", "isfahan_lapis", "samarqand_teal": return 9
-                case "bosphorus_day", "nile_papyrus", "fez_ivory", "tezhip_parchment": return 7
-                default: return 5
-                }
-            }()
-            VStack(spacing: 8) {
-                HStack {
-                    Text("MATRIZ DRUMLAB · \(p.name.uppercased())")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .tracking(1.1)
-                        .foregroundStyle(p.brass)
-                    Spacer()
-                    Text("\(iqa.meterLabel) · \(state.iqaDrumMixMode.label.uppercased())")
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(p.muted)
-                }
-                .padding(.bottom, 2)
-
-                ForEach(rows, id: \.label) { row in
-                    HStack(spacing: 6) {
-                        Text(row.label)
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(row.color)
-                            .frame(width: 44, alignment: .leading)
-                        ForEach(Array(beats.enumerated()), id: \.offset) { idx, beat in
-                            let isHit = (beat == row.kind)
-                            let isNow = (state.transportRunning && state.currentIqaStep == idx)
-                            let isDownbeat = (idx == 0)
-                            Button {
-                                state.activeIqaBeats[idx] = isHit ? .rest : row.kind
-                                if !isHit { state.audio.triggerDrum(row.kind, velocity: 0.90) }
-                            } label: {
-                                RoundedRectangle(cornerRadius: cellRadius)
-                                    .fill(isHit ? row.color.opacity(isNow ? 1.0 : 0.82) : p.elevated.opacity(isNow ? 0.92 : (isDownbeat ? 0.62 : 0.40)))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: cellRadius)
-                                            .stroke(isNow ? p.brass : (isHit ? row.color : (isDownbeat ? p.brass.opacity(0.45) : p.line.opacity(0.38))), lineWidth: isNow ? 2.0 : (isDownbeat ? 1.2 : 0.8))
-                                    )
-                                    .shadow(color: isNow ? row.color.opacity(0.55) : .clear, radius: 6)
-                                    .frame(height: 36)
-                                    .overlay(
-                                        VStack(spacing: 1) {
-                                            Text("\(idx + 1)")
-                                                .font(.system(size: 9.5, weight: isDownbeat ? .bold : .semibold, design: .monospaced))
-                                                .foregroundStyle(isHit ? Color.white : (isDownbeat ? p.brass : p.muted.opacity(0.75)))
-                                            if isHit {
-                                                Circle()
-                                                    .fill(Color.white.opacity(0.85))
-                                                    .frame(width: 3.5, height: 3.5)
-                                            }
-                                        }
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: cellRadius + 10)
-                    .fill(
-                        LinearGradient(
-                            colors: [p.panel.opacity(p.isLight ? 0.88 : 0.72), p.elevated.opacity(p.isLight ? 0.72 : 0.56)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cellRadius + 10)
-                    .stroke(p.brass.opacity(0.42), lineWidth: 1.1)
-            )
-            .shadow(color: p.brass.opacity(p.isLight ? 0.10 : 0.16), radius: 14, y: 4)
-        }
-        .padding(.horizontal, 24)
-        .frame(minHeight: 330)
+        DrumLabWorkbenchView(state: state, drumLab: state.drumLab, iqa: iqa, palette: p)
+            .padding(.horizontal, 24)
+            .frame(minHeight: 360)
     }
 
     func drumPadCard(key: String, title: String, sub: String, color: Color, palette p: SayrPalette, action: @escaping () -> Void) -> some View {
@@ -1193,7 +1034,7 @@ struct IqaPortalView: View {
                     Text("BIBLIOTECA DE TIMBRES PERCUSSIVOS")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.brass)
-                    Text("16 kits temáticos + motor híbrido DrumLab C++20")
+                    Text("16 kits temáticos + 28 timbres C++20 + DrumLab (1–16 pistas)")
                         .font(.system(size: 11))
                         .foregroundStyle(p.muted)
                 }
@@ -1280,7 +1121,11 @@ struct IqaPortalView: View {
                     Spacer()
                     Button("Kick") { state.audio.triggerDrumLabKick(velocity: 0.92) }.buttonStyle(.bordered).controlSize(.mini)
                     Button("Snare") { state.audio.triggerDrumLabSnare(velocity: 0.90) }.buttonStyle(.bordered).controlSize(.mini)
-                    Button("Hat") { state.audio.triggerDrumLabHat(velocity: 0.85) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("Ride") { state.audio.triggerDrumCode(Int32(SAYR_DRUM_RIDE.rawValue), velocity: 0.85) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("808") { state.audio.triggerDrumCode(Int32(SAYR_DRUM_808_SUB.rawValue), velocity: 0.92) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("Cajón") { state.audio.triggerDrumCode(Int32(SAYR_DRUM_CAJON_BASS.rawValue), velocity: 0.92) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("Conga") { state.audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_OPEN.rawValue), velocity: 0.90) }.buttonStyle(.bordered).controlSize(.mini)
+                    Button("Agogô") { state.audio.triggerDrumCode(Int32(SAYR_DRUM_AGOGO_BELL.rawValue), velocity: 0.86) }.buttonStyle(.bordered).controlSize(.mini)
                 }
                 HStack(spacing: 10) {
                     Text("Geral").font(.system(size: 10)).foregroundStyle(p.muted).frame(width: 38, alignment: .leading)

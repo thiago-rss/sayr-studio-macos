@@ -1178,45 +1178,45 @@ public final class EnsembleSessionController: ObservableObject {
             else if stroke == .tak { audio.triggerDaf(velocity: v * 0.86); audio.triggerDrum(.tak, velocity: v * 0.48) }
             else { audio.triggerDrum(.ka, velocity: v * 0.74) }
         case .tablaBaya:
-            if stroke == .dum { audio.triggerBendir(velocity: v * 0.95) }
-            else if stroke == .tak { audio.triggerDarbukaSlap(velocity: v * 0.88) }
-            else { audio.triggerDrum(.ka, velocity: v * 0.65) }
+            if stroke == .dum { audio.triggerBendir(velocity: v * 0.96) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_TABLA_DAYAN.rawValue), velocity: v * 0.94) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_TABLA_DAYAN.rawValue), velocity: v * 0.56) }
         case .mridangam:
-            if stroke == .dum { audio.triggerBendir(velocity: v * 0.92); audio.triggerDaf(velocity: v * 0.35) }
-            else if stroke == .tak { audio.triggerDrum(.tak, velocity: v * 0.95) }
-            else { audio.triggerDarbukaSlap(velocity: v * 0.62) }
+            if stroke == .dum { audio.triggerBendir(velocity: v * 0.92); audio.triggerDrumCode(Int32(SAYR_DRUM_SURDO_ZABUMBA.rawValue), velocity: v * 0.36) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_TABLA_DAYAN.rawValue), velocity: v * 0.95) }
+            else { audio.triggerDarbukaSlap(velocity: v * 0.66) }
         case .cajonPalmas:
-            if stroke == .dum { audio.triggerDrumLabKick(velocity: v * 0.86) }
-            else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v * 0.88) }
-            else { audio.triggerRiqq(velocity: v * 0.48) }
+            if stroke == .dum { audio.triggerDrumCode(Int32(SAYR_DRUM_CAJON_BASS.rawValue), velocity: v * 0.96) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_CAJON_SNARE.rawValue), velocity: v * 0.92) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_CLAP.rawValue), velocity: v * 0.72) }
         case .pandeiroZabumba:
-            if stroke == .dum { audio.triggerDrumLabKick(velocity: v * 0.92); audio.triggerRiqq(velocity: v * 0.25) }
-            else if stroke == .tak { audio.triggerDarbukaSlap(velocity: v * 0.82); audio.triggerRiqq(velocity: v * 0.52) }
-            else { audio.triggerDrumLabHat(velocity: v * 0.68) }
+            if stroke == .dum { audio.triggerDrumCode(Int32(SAYR_DRUM_SURDO_ZABUMBA.rawValue), velocity: v * 0.98); audio.triggerRiqq(velocity: v * 0.24) }
+            else if stroke == .tak { audio.triggerDarbukaSlap(velocity: v * 0.86); audio.triggerRiqq(velocity: v * 0.54) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_SHAKER_CAXIXI.rawValue), velocity: v * 0.78) }
         case .atabaqueAgogo:
-            if stroke == .dum { audio.triggerBendir(velocity: v * 0.98) }
-            else if stroke == .tak { audio.triggerDrum(.tak, velocity: v * 0.96) }
-            else { audio.triggerRiqq(velocity: v * 0.66) }
+            if stroke == .dum { audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_OPEN.rawValue), velocity: v * 0.96); audio.triggerBendir(velocity: v * 0.38) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_SLAP.rawValue), velocity: v * 0.94) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_AGOGO_BELL.rawValue), velocity: v * 0.80) }
         case .congaClave:
-            if stroke == .dum { audio.triggerDaf(velocity: v * 0.95) }
-            else if stroke == .tak { audio.triggerDarbukaSlap(velocity: v * 0.94) }
-            else { audio.triggerDrum(.ka, velocity: v * 0.70) }
+            if stroke == .dum { audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_OPEN.rawValue), velocity: v * 0.96) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_CONGA_SLAP.rawValue), velocity: v * 0.94) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_CLAVE_WOOD.rawValue), velocity: v * 0.84) }
         case .drumLabAcoustic:
             if stroke == .dum { audio.triggerDrumLabKick(velocity: v * 0.98) }
             else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v * 0.92) }
-            else { audio.triggerDrumLabHat(velocity: v * 0.74) }
+            else { audio.triggerDrumLabHat(velocity: v * 0.76) }
         case .drumLabJazzBrush:
             if stroke == .dum { audio.triggerDrumLabKick(velocity: v * 0.68) }
-            else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v * 0.64); audio.triggerDrumLabHat(velocity: v * 0.52) }
-            else { audio.triggerDrumLabHat(velocity: v * 0.58) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_RIMSHOT.rawValue), velocity: v * 0.76); audio.triggerDrumCode(Int32(SAYR_DRUM_RIDE.rawValue), velocity: v * 0.52) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_RIDE.rawValue), velocity: v * 0.70) }
         case .drumLabFunkDry:
             if stroke == .dum { audio.triggerDrumLabKick(velocity: v) }
-            else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v * 0.98) }
-            else { audio.triggerDrumLabHat(velocity: v * 0.66) }
+            else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v * 0.98); audio.triggerDrumCode(Int32(SAYR_DRUM_RIMSHOT.rawValue), velocity: v * 0.36) }
+            else { audio.triggerDrumLabHat(velocity: v * 0.74) }
         case .drumLabElectronic:
-            if stroke == .dum { audio.triggerDrumLabKick(velocity: v); audio.triggerDrum(.dum, velocity: v * 0.35) }
-            else if stroke == .tak { audio.triggerDrumLabSnare(velocity: v); audio.triggerDarbukaSlap(velocity: v * 0.42) }
-            else { audio.triggerDrumLabHat(velocity: v * 0.85) }
+            if stroke == .dum { audio.triggerDrumCode(Int32(SAYR_DRUM_808_SUB.rawValue), velocity: v); audio.triggerDrumLabKick(velocity: v * 0.55) }
+            else if stroke == .tak { audio.triggerDrumCode(Int32(SAYR_DRUM_CLAP.rawValue), velocity: v * 0.92); audio.triggerDrumLabSnare(velocity: v * 0.52) }
+            else { audio.triggerDrumCode(Int32(SAYR_DRUM_OPEN_HAT.rawValue), velocity: v * 0.76) }
         }
     }
 }

@@ -223,19 +223,21 @@ int main() {
         require(std::isfinite(silL[i]) && std::isfinite(silR[i]), "Non-finite sample after panic");
     }
 
-    // 7. Dedicated C++20 DrumLab voices (Kick=8, Snare=9, Hi-Hat=10) produce finite non-silent audio
-    const int drumLabKinds[3] = { SAYR_DRUM_DRUMLAB_KICK, SAYR_DRUM_DRUMLAB_SNARE, SAYR_DRUM_DRUMLAB_HAT };
-    for (int d = 0; d < 3; ++d) {
+    // 7. All 28 C++20 Percussion & DrumLab voices (1..28) produce finite non-silent audio
+    for (int d = SAYR_DRUM_DUM; d <= SAYR_DRUM_CLAVE_WOOD; ++d) {
         sayr_dsp_panic(k);
-        sayr_dsp_enqueue_drum(k, drumLabKinds[d], 0.92);
-        std::vector<float> dL(512, 0.0f), dR(512, 0.0f);
-        sayr_dsp_render(k, dL.data(), dR.data(), 512);
+        sayr_dsp_enqueue_drum(k, d, 0.92);
+        std::vector<float> dL(1024, 0.0f), dR(1024, 0.0f);
+        sayr_dsp_render(k, dL.data(), dR.data(), 1024);
         double energy = 0.0;
-        for (int i = 0; i < 512; ++i) {
-            require(std::isfinite(dL[i]) && std::isfinite(dR[i]), "Non-finite sample in DrumLab voice");
+        for (int i = 0; i < 1024; ++i) {
+            require(std::isfinite(dL[i]) && std::isfinite(dR[i]), "Non-finite sample in Percussion/DrumLab voice");
             energy += double(dL[i]) * double(dL[i]) + double(dR[i]) * double(dR[i]);
         }
-        require(energy > 1e-5, "DrumLab dedicated voice produced silence");
+        if (energy <= 1e-5) {
+            std::fprintf(stderr, "FAIL [DSP]: Percussion voice ID %d produced silence (energy=%.8f)\n", d, energy);
+            return 1;
+        }
     }
 
     // 8. Velocity-Coupled Risha Dynamics + Percussion Round-Robin Variation + Wind Breath Chiff
@@ -1112,7 +1114,32 @@ let legacySyncJson = """
 let legacySyncDecoded = try JSONDecoder().decode(SayrSyncPayload.self, from: legacySyncJson)
 expect(legacySyncDecoded.senderId == "old" && legacySyncDecoded.portalKind == nil && legacySyncDecoded.ensembleBarIndex == nil, "SayrSyncPayload legacy decoding must default new fields to nil")
 
-print("PASS [Swift]: 24-TET math, v39.0 BassLab + Sayr Ensemble (MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 26. DrumLab Multi-Track (1-16) & 28 C++20 Percussion Voices QA
+expect(DrumLabVoiceID.allCases.count == 28, "Expected 28 DrumLabVoiceID cases, got \(DrumLabVoiceID.allCases.count)")
+let drumDspCodes = Set(DrumLabVoiceID.allCases.map(\.dspCode))
+expect(drumDspCodes.count == 28 && drumDspCodes.min() == 1 && drumDspCodes.max() == 28, "DrumLabVoiceID dspCodes must uniquely cover 1..28")
+expect(DrumLabPreset.curated.count >= 6, "Expected >= 6 curated DrumLab presets")
+MainActor.assumeIsolated {
+    let dl = DrumLabSessionController()
+    dl.applyPreset(DrumLabPreset.curated[0])
+    let initialCount = dl.tracks.count
+    expect(initialCount >= 4 && initialCount <= DrumLabSessionController.maxTracks, "Preset track count out of range")
+    _ = dl.addTrack(voice: .sub808)
+    expect(dl.tracks.count == initialCount + 1, "addTrack must increment track count")
+    let newId = dl.tracks.last!.id
+    _ = dl.cycleStep(trackId: newId, stepIndex: 0)
+    let evs = dl.eventsToTrigger(atStep: 0, masterGain: 1.0, velMult: 1.0)
+    expect(evs.contains(where: { $0.voice == .sub808 }), "eventsToTrigger must emit newly programmed Sub 808 step")
+    dl.toggleSolo(trackId: newId)
+    let soloEvs = dl.eventsToTrigger(atStep: 0, masterGain: 1.0, velMult: 1.0)
+    expect(soloEvs.count == 1 && soloEvs[0].voice == .sub808, "Solo must isolate only the soloed track")
+    dl.toggleMute(trackId: newId)
+    expect(dl.eventsToTrigger(atStep: 0, masterGain: 1.0, velMult: 1.0).isEmpty, "Mute must silence track even when soloed")
+    dl.removeTrack(id: newId)
+    expect(dl.tracks.count == initialCount, "removeTrack must restore track count")
+}
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble (MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1153,6 +1180,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrEcosystemEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrVocalCompanionEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/BassLabModels.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/DrumLabModels.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/TakhtArrangerModels.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/EnsembleExporter.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrSyncBridge.swift" \
