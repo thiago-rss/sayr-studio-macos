@@ -68,6 +68,14 @@ SAYR_WASM_KEEP void wasm_sayr_percussion_physics(SayrDSPKernel* k, double tensio
     sayr_dsp_set_percussion_physics(k, tension, strikePos);
 }
 
+SAYR_WASM_KEEP void wasm_sayr_set_fx_v2(SayrDSPKernel* k, int32_t svfMode, double svfCutoffHz, double svfResonance, double phaserMix, double tremoloDepth, double tremoloRateHz, double springMix) {
+    sayr_dsp_set_fx_rack_v2(k, svfMode, svfCutoffHz, svfResonance, phaserMix, tremoloDepth, tremoloRateHz, springMix);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_modulation(SayrDSPKernel* k, double lfoRateHz, double lfoToFilter, double envToFilter, double tremoloStereoSpread, double duckShimmer) {
+    sayr_dsp_set_modulation(k, lfoRateHz, lfoToFilter, envToFilter, tremoloStereoSpread, duckShimmer);
+}
+
 SAYR_WASM_KEEP void wasm_sayr_process_effect(SayrDSPKernel* k, const float* inL, const float* inR, float* outL, float* outR, int32_t frames, double dryWetMix) {
     sayr_dsp_process_effect(k, inL, inR, outL, outR, frames, dryWetMix);
 }

@@ -619,8 +619,54 @@ int main() {
         require(drumDiff > 10.0, "Parametric percussion tension & strike position must audibly shape drum synthesis");
     }
 
+    // 17. Phase 7B QA: Cytomic ZDF SVF Filter (LP/BP/HP), 4-Stage Optical Phaser, Stereo Tremolo/Auto-Pan, 3-Tank Spring Reverb, Envelope/LFO Modulation & Shimmer Ducking
+    {
+        auto renderFXv2 = [](int32_t svfMode, double cutoff, double res, double phaser, double tremDepth, double tremRate, double spring, double lfoAmt, double envAmt, double duck) {
+            SayrDSPKernel* fk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(fk, SAYR_TIMBRE_OUD, 0.48, 0.0, 0.35);
+            sayr_dsp_set_fx_rack(fk, 0.0, 320.0, 0.3, 0.0, 0.0, duck > 0.0 ? 0.55 : 0.0);
+            sayr_dsp_set_fx_rack_v2(fk, svfMode, cutoff, res, phaser, tremDepth, tremRate, spring);
+            sayr_dsp_set_modulation(fk, 1.8, lfoAmt, envAmt, 0.85, duck);
+            sayr_dsp_enqueue_pluck(fk, 261.63, 0.90);
+            std::vector<float> bL(8192, 0.0f), bR(8192, 0.0f);
+            sayr_dsp_render(fk, bL.data(), bR.data(), 8192);
+            for (int i = 0; i < 8192; ++i) {
+                require(std::isfinite(bL[i]) && std::isfinite(bR[i]), "Non-finite sample in Phase 7B FX v2 / Modulation");
+                require(std::fabs(bL[i]) <= 0.90f && std::fabs(bR[i]) <= 0.90f, "Phase 7B FX v2 breached -1.0 dBTP ceiling");
+            }
+            sayr_dsp_destroy(fk);
+            return std::make_pair(bL, bR);
+        };
+        auto [dryL, dryR] = renderFXv2(0, 6200.0, 1.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 0.0);
+        auto [svfL, svfR] = renderFXv2(1, 650.0, 3.5, 0.0, 0.0, 4.0, 0.0, 0.5, 0.6, 0.0);
+        auto [phaL, phaR] = renderFXv2(0, 6200.0, 1.0, 0.80, 0.0, 4.0, 0.0, 0.0, 0.0, 0.0);
+        auto [trmL, trmR] = renderFXv2(0, 6200.0, 1.0, 0.0, 0.85, 6.5, 0.0, 0.0, 0.0, 0.0);
+        auto [sprL, sprR] = renderFXv2(0, 6200.0, 1.0, 0.0, 0.0, 4.0, 0.75, 0.0, 0.0, 0.0);
+        auto [dckL, dckR] = renderFXv2(0, 6200.0, 1.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 0.80);
+
+        auto bufDelta = [](const std::vector<float>& a, const std::vector<float>& b) {
+            double s = 0.0;
+            for (size_t i = 0; i < a.size(); ++i) s += std::fabs(static_cast<double>(a[i]) - static_cast<double>(b[i]));
+            return s;
+        };
+        require(bufDelta(dryL, svfL) > 15.0, "Phase 7B SVF Filter + LFO/Env modulation must audibly shape signal");
+        require(bufDelta(dryL, phaL) > 10.0, "Phase 7B 4-Stage Optical Phaser must audibly modulate signal");
+        require(bufDelta(dryL, trmL) > 10.0 && bufDelta(trmL, trmR) > 5.0, "Phase 7B Stereo Tremolo/Auto-Pan must modulate amplitude and stereo width");
+        require(bufDelta(dryL, sprL) > 10.0, "Phase 7B 3-Tank Spring Reverb must add audible dispersive tail");
+        require(bufDelta(dryL, dckL) > 5.0, "Phase 7B Shimmer Ducking must render cleanly");
+
+        // Fuzz NaN/Inf into Phase 7B setters
+        sayr_dsp_set_fx_rack_v2(k, 99, nanVal, infVal, negInf, nanVal, infVal, negInf);
+        sayr_dsp_set_modulation(k, nanVal, infVal, negInf, nanVal, infVal);
+        std::vector<float> fzL(512, 0.0f), fzR(512, 0.0f);
+        sayr_dsp_render(k, fzL.data(), fzR.data(), 512);
+        for (int i = 0; i < 512; ++i) {
+            require(std::isfinite(fzL[i]) && std::isfinite(fzR[i]), "Non-finite sample after Phase 7B NaN/Inf fuzz");
+        }
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 28 models + Phase 1-6 (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, -1.0 dBTP limiter), zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + Phase 1-7B (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring/Modulation, -1.0 dBTP limiter), zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -1498,7 +1544,28 @@ for preset in TakhtArrangementPreset.builtInPresets {
     expect(rms > 0.005, "Ensemble preset '\(preset.id)' rendered silent audio (RMS=\(rms))")
 }
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble (all builtInPresets audio verified + MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 28. Phase 7A & 7B QA: SayrFXRackSettings v2 Backward-Compatible Codable + ExternalAUv3SlotState Codable + SayrAUv3PluginHost Discovery
+let legacyFxJson = """
+{"delayMix":0.25,"delayTimeMs":380,"delayFeedback":0.4,"chorusMix":0.2,"saturationDrive":0.15,"shimmerMix":0.3}
+""".data(using: .utf8)!
+let decodedLegacyFx = try JSONDecoder().decode(SayrFXRackSettings.self, from: legacyFxJson)
+expect(decodedLegacyFx.delayMix == 0.25 && decodedLegacyFx.svfMode == 0 && decodedLegacyFx.phaserMix == 0.0 && decodedLegacyFx.springMix == 0.0, "Legacy SayrFXRackSettings JSON must default Phase 7B fields safely")
+
+let fullFxV2 = SayrFXRackSettings(delayMix: 0.2, chorusMix: 0.15, saturationDrive: 0.1, shimmerMix: 0.3, svfMode: 1, svfCutoffHz: 1450.0, svfResonance: 2.8, phaserMix: 0.45, tremoloDepth: 0.50, tremoloRateHz: 5.5, springMix: 0.35, lfoRateHz: 1.2, lfoToFilter: 0.4, envToFilter: 0.5, tremoloStereoSpread: 0.8, duckShimmer: 0.6)
+let roundTrippedFxV2 = try JSONDecoder().decode(SayrFXRackSettings.self, from: JSONEncoder().encode(fullFxV2))
+expect(roundTrippedFxV2 == fullFxV2, "SayrFXRackSettings Phase 7B Codable round-trip failed")
+
+let sampleAuInfo = ExternalAUv3PluginInfo(name: "AUDistortion", manufacturer: "Apple", componentType: 0x61756678, componentSubType: 0x64697374, componentManufacturer: 0x6170706C, versionString: "1.0")
+let sampleSlot = ExternalAUv3SlotState(slotIndex: 0, plugin: sampleAuInfo, bypassed: true, fullStatePlistData: Data([0x01, 0x02]))
+let decodedSlot = try JSONDecoder().decode(ExternalAUv3SlotState.self, from: JSONEncoder().encode(sampleSlot))
+expect(decodedSlot == sampleSlot && decodedSlot.plugin.displayLabel == "Apple: AUDistortion", "ExternalAUv3SlotState Codable round-trip failed")
+MainActor.assumeIsolated {
+    let host = SayrAUv3PluginHost()
+    host.refreshAvailableEffects()
+    expect(host.slots.count == SayrAUv3PluginHost.maxSlots && !host.isScanning, "SayrAUv3PluginHost initialization & scan failed")
+}
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A AUv3 Host + Phase 7B FX v2 Codable, v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1508,6 +1575,7 @@ swiftc -O \
   -framework AVFoundation \
   -framework CoreAudio \
   -framework AudioToolbox \
+  -framework CoreAudioKit \
   -framework Accelerate \
   -framework AppKit \
   -framework SwiftUI \
@@ -1545,6 +1613,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/EnsembleExporter.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrSyncBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAUv3PluginHost.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine+OfflineRender.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
@@ -1589,6 +1658,11 @@ grep -q "dockShortLabel" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView
 grep -q "popoverMaxHeight" "$MACOS_DIR/Sources/SayrStudio/Views/SayrCommandCapsuleBar.swift"
 grep -q "SayrVocalCompanionView" "$MACOS_DIR/Sources/SayrStudio/Views/MelographPortalView.swift"
 grep -q "VocalRegister" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryOverlaysView.swift"
+grep -q "SayrExternalAUv3RackSection" "$MACOS_DIR/Sources/SayrStudio/Views/SayrToneAndEffectsPopoverView.swift"
+grep -q "sayr_dsp_set_fx_rack_v2" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_modulation" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "em++" "$MACOS_DIR/scripts/build-wasm.sh"
+grep -q "sayr_dsp_kernel.wasm" "$MACOS_DIR/.github/workflows/build-wasm.yml"
 
 echo "▸ [QA] Verificando contextualização por instrumento, isolamento de registro e ausência do bug de trítono 24-TET (108 +)..."
 grep -q "struct PortalMusicalContext" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"

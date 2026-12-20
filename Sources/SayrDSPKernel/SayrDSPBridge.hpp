@@ -313,6 +313,32 @@ void sayr_dsp_process_effect(SayrDSPKernel* kernel, const float* inLeft, const f
     kernel->processEffect(inLeft, inRight, outLeft, outRight, frameCount, finiteOr(dryWetMix, 0.65));
 }
 
+void sayr_dsp_set_fx_rack_v2(SayrDSPKernel* kernel, int32_t svfMode, double svfCutoffHz, double svfResonance, double phaserMix, double tremoloDepth, double tremoloRateHz, double springMix) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::FXRackV2;
+    ev.iArg = svfMode;
+    ev.d1 = finiteOr(svfCutoffHz, 6200.0);
+    ev.d2 = finiteOr(svfResonance, 1.1);
+    ev.d3 = finiteOr(phaserMix, 0.0);
+    ev.d4 = finiteOr(tremoloDepth, 0.0);
+    ev.d5 = finiteOr(tremoloRateHz, 4.2);
+    ev.d6 = finiteOr(springMix, 0.0);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_modulation(SayrDSPKernel* kernel, double lfoRateHz, double lfoToFilter, double envToFilter, double tremoloStereoSpread, double duckShimmer) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Modulation;
+    ev.d1 = finiteOr(lfoRateHz, 0.65);
+    ev.d2 = finiteOr(lfoToFilter, 0.0);
+    ev.d3 = finiteOr(envToFilter, 0.0);
+    ev.d4 = finiteOr(tremoloStereoSpread, 0.65);
+    ev.d5 = finiteOr(duckShimmer, 0.0);
+    kernel->pushEvent(ev);
+}
+
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount) {
     if (!kernel) return;
     kernel->render(outLeft, outRight, frameCount);

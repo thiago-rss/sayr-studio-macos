@@ -253,6 +253,13 @@ public struct SayrToneAndEffectsPopoverView: View {
                             state.fxRack.chorusMix = 0
                             state.fxRack.delayMix = 0
                             state.fxRack.shimmerMix = 0
+                            state.fxRack.svfMode = 0
+                            state.fxRack.phaserMix = 0
+                            state.fxRack.tremoloDepth = 0
+                            state.fxRack.springMix = 0
+                            state.fxRack.lfoToFilter = 0
+                            state.fxRack.envToFilter = 0
+                            state.fxRack.duckShimmer = 0
                             state.syncFXRack()
                         }
                         .buttonStyle(.plain)
@@ -290,6 +297,116 @@ public struct SayrToneAndEffectsPopoverView: View {
                         ), p: p)
                     }
                 }
+
+                Divider().overlay(p.line.opacity(0.5))
+
+                // 4b. Fase 7B: Rack FX v2 (Filtro SVF, Optical Phaser, Tremolo/Auto-Pan, Spring Reverb) & Modulação
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("FX v2 & MODULAÇÃO (DSP C++20)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(p.muted)
+                        Spacer()
+                        HStack(spacing: 4) {
+                            ForEach([(0, "Off"), (1, "LP"), (2, "BP"), (3, "HP")], id: \.0) { modeId, label in
+                                let active = state.fxRack.svfMode == modeId
+                                Button(label) {
+                                    state.fxRack.svfMode = modeId
+                                    state.syncFXRack()
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(active ? p.brass : p.panel.opacity(0.65), in: RoundedRectangle(cornerRadius: 4))
+                                .foregroundStyle(active ? p.ground : p.ink)
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(active ? p.brass : p.line, lineWidth: 1))
+                            }
+                        }
+                    }
+
+                    if state.fxRack.svfMode != 0 {
+                        HStack(spacing: 8) {
+                            Text("Corte SVF")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(p.ink)
+                                .frame(width: 118, alignment: .leading)
+                            Slider(value: Binding(
+                                get: { state.fxRack.svfCutoffHz },
+                                set: { state.fxRack.svfCutoffHz = $0; state.syncFXRack() }
+                            ), in: 120...14000)
+                            .tint(p.brass)
+                            Text("\(Int(state.fxRack.svfCutoffHz.rounded()))Hz")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                        HStack(spacing: 8) {
+                            Text("Ressonância Q")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(p.ink)
+                                .frame(width: 118, alignment: .leading)
+                            Slider(value: Binding(
+                                get: { state.fxRack.svfResonance },
+                                set: { state.fxRack.svfResonance = $0; state.syncFXRack() }
+                            ), in: 0.5...8.0)
+                            .tint(p.brass)
+                            Text(String(format: "%.1f", state.fxRack.svfResonance))
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                        fxRow(title: "LFO -> Filtro", value: Binding(
+                            get: { state.fxRack.lfoToFilter },
+                            set: { state.fxRack.lfoToFilter = $0; state.syncFXRack() }
+                        ), p: p)
+                        fxRow(title: "Env -> Filtro", value: Binding(
+                            get: { state.fxRack.envToFilter },
+                            set: { state.fxRack.envToFilter = $0; state.syncFXRack() }
+                        ), p: p)
+                    }
+
+                    fxRow(title: "Phaser Óptico (4x)", value: Binding(
+                        get: { state.fxRack.phaserMix },
+                        set: { state.fxRack.phaserMix = $0; state.syncFXRack() }
+                    ), p: p)
+                    fxRow(title: "Tremolo / Auto-Pan", value: Binding(
+                        get: { state.fxRack.tremoloDepth },
+                        set: { state.fxRack.tremoloDepth = $0; state.syncFXRack() }
+                    ), p: p)
+                    if state.fxRack.tremoloDepth > 0.01 {
+                        HStack(spacing: 8) {
+                            Text("Taxa Tremolo")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(p.ink)
+                                .frame(width: 118, alignment: .leading)
+                            Slider(value: Binding(
+                                get: { state.fxRack.tremoloRateHz },
+                                set: { state.fxRack.tremoloRateHz = $0; state.syncFXRack() }
+                            ), in: 0.5...14.0)
+                            .tint(p.accentBlue)
+                            Text(String(format: "%.1fHz", state.fxRack.tremoloRateHz))
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.muted)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                    }
+                    fxRow(title: "Spring Reverb", value: Binding(
+                        get: { state.fxRack.springMix },
+                        set: { state.fxRack.springMix = $0; state.syncFXRack() }
+                    ), p: p)
+                    if state.fxRack.shimmerMix > 0.01 {
+                        fxRow(title: "Ducking Shimmer", value: Binding(
+                            get: { state.fxRack.duckShimmer },
+                            set: { state.fxRack.duckShimmer = $0; state.syncFXRack() }
+                        ), p: p)
+                    }
+                }
+
+                Divider().overlay(p.line.opacity(0.5))
+
+                // 4c. Fase 7A: Host Nativo de Plugins Externos AUv3 / AU (3 slots seriais)
+                SayrExternalAUv3RackSection(state: state, host: state.auv3Host, p: p)
 
                 Divider().overlay(p.line.opacity(0.5))
 
@@ -391,6 +508,122 @@ public struct SayrToneAndEffectsPopoverView: View {
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(p.muted)
                 .frame(width: 34, alignment: .trailing)
+        }
+    }
+}
+
+/// Fase 7A: Seção dedicada para 3 slots de Insert AUv3/AU externos no motor nativo macOS.
+private struct SayrExternalAUv3RackSection: View {
+    @ObservedObject var state: StudioState
+    @ObservedObject var host: SayrAUv3PluginHost
+    let p: SayrPalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("PLUGINS EXTERNOS (AUv3 / AU)")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(p.muted)
+                Spacer()
+                Button(host.isScanning ? "Escaneando..." : "Escanear (\(host.availableEffects.count))") {
+                    state.refreshExternalAUv3Effects()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(p.brass)
+                .disabled(host.isScanning)
+            }
+
+            ForEach(0..<SayrAUv3PluginHost.maxSlots, id: \.self) { slotIdx in
+                let slotState = host.slots[slotIdx]
+                HStack(spacing: 6) {
+                    Text("S\(slotIdx + 1)")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 20, alignment: .leading)
+
+                    if let st = slotState {
+                        Text(st.plugin.name)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(st.bypassed ? p.muted : p.ink)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Button(st.bypassed ? "BYP" : "ON") {
+                            state.toggleExternalAUv3Bypass(slot: slotIdx)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(st.bypassed ? p.panel : p.accentBlue.opacity(0.22), in: RoundedRectangle(cornerRadius: 4))
+                        .foregroundStyle(st.bypassed ? p.muted : p.accentBlue)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(st.bypassed ? p.line : p.accentBlue, lineWidth: 1))
+
+                        Button("UI") {
+                            state.openExternalAUv3UI(slot: slotIdx)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(p.brass.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                        .foregroundStyle(p.brass)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(p.brass.opacity(0.5), lineWidth: 1))
+
+                        Button {
+                            state.removeExternalAUv3(slot: slotIdx)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(p.muted)
+                                .padding(4)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Menu {
+                            if host.availableEffects.isEmpty {
+                                Button("Escanear efeitos instalados no macOS") {
+                                    state.refreshExternalAUv3Effects()
+                                }
+                            } else {
+                                ForEach(host.availableEffects) { plugin in
+                                    Button(plugin.displayLabel) {
+                                        state.loadExternalAUv3(plugin, intoSlot: slotIdx)
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Text("Inserir efeito AUv3 / AU...")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(p.muted)
+                                Spacer()
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(p.muted)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(p.panel.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(p.line, lineWidth: 1))
+                        }
+                        .menuStyle(.borderlessButton)
+                    }
+                }
+            }
+
+            if !host.lastStatus.isEmpty {
+                Text(host.lastStatus)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(p.muted)
+                    .lineLimit(1)
+            }
+        }
+        .onAppear {
+            if host.availableEffects.isEmpty && !host.isScanning {
+                host.refreshAvailableEffects()
+            }
         }
     }
 }

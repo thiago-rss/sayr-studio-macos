@@ -1012,6 +1012,7 @@ public final class StudioState: ObservableObject {
     ]
 
     public let audio = SayrAudioEngine()
+    public let auv3Host = SayrAUv3PluginHost()
     public let midi = SayrMidiEngine()
     public let analytics = StudyAnalyticsStore()
     public let looper = MultitrackLooperEngine()

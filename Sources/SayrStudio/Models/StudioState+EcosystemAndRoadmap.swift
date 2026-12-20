@@ -30,6 +30,56 @@ extension StudioState {
             saturationDrive: fxRack.saturationDrive,
             shimmerMix: fxRack.shimmerMix
         )
+        audio.setFXRackV2(
+            svfMode: fxRack.svfMode,
+            svfCutoffHz: fxRack.svfCutoffHz,
+            svfResonance: fxRack.svfResonance,
+            phaserMix: fxRack.phaserMix,
+            tremoloDepth: fxRack.tremoloDepth,
+            tremoloRateHz: fxRack.tremoloRateHz,
+            springMix: fxRack.springMix
+        )
+        audio.setModulation(
+            lfoRateHz: fxRack.lfoRateHz,
+            lfoToFilter: fxRack.lfoToFilter,
+            envToFilter: fxRack.envToFilter,
+            tremoloStereoSpread: fxRack.tremoloStereoSpread,
+            duckShimmer: fxRack.duckShimmer
+        )
+    }
+
+    // MARK: - Phase 7A: Native AUv3 External Effects Host Actions
+
+    public func refreshExternalAUv3Effects() {
+        auv3Host.refreshAvailableEffects()
+        whisper(auv3Host.lastStatus)
+    }
+
+    public func loadExternalAUv3(_ info: ExternalAUv3PluginInfo, intoSlot slot: Int) {
+        auv3Host.loadPlugin(info, intoSlot: slot) { [weak self] units in
+            self?.audio.setInsertAudioUnits(units)
+            if let status = self?.auv3Host.lastStatus, !status.isEmpty {
+                self?.whisper(status)
+            }
+        }
+    }
+
+    public func toggleExternalAUv3Bypass(slot: Int) {
+        auv3Host.toggleBypass(slot: slot)
+        if !auv3Host.lastStatus.isEmpty { whisper(auv3Host.lastStatus) }
+    }
+
+    public func openExternalAUv3UI(slot: Int) {
+        auv3Host.openPluginUI(slot: slot)
+    }
+
+    public func removeExternalAUv3(slot: Int) {
+        auv3Host.removePlugin(slot: slot) { [weak self] units in
+            self?.audio.setInsertAudioUnits(units)
+            if let status = self?.auv3Host.lastStatus, !status.isEmpty {
+                self?.whisper(status)
+            }
+        }
     }
 
     public func triggerBendir(velocity: Double = 0.88) {

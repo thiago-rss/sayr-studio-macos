@@ -788,6 +788,19 @@ public struct SayrFXRackSettings: Codable, Hashable, Sendable {
     public var chorusMix: Double
     public var saturationDrive: Double
     public var shimmerMix: Double
+    // Phase 7B: Rack FX v2 + Modulation Engine (backward-compatible defaults)
+    public var svfMode: Int // 0=Off, 1=LP, 2=BP, 3=HP
+    public var svfCutoffHz: Double
+    public var svfResonance: Double
+    public var phaserMix: Double
+    public var tremoloDepth: Double
+    public var tremoloRateHz: Double
+    public var springMix: Double
+    public var lfoRateHz: Double
+    public var lfoToFilter: Double
+    public var envToFilter: Double
+    public var tremoloStereoSpread: Double
+    public var duckShimmer: Double
 
     public init(
         delayMix: Double = 0.0,
@@ -795,7 +808,19 @@ public struct SayrFXRackSettings: Codable, Hashable, Sendable {
         delayFeedback: Double = 0.36,
         chorusMix: Double = 0.0,
         saturationDrive: Double = 0.0,
-        shimmerMix: Double = 0.0
+        shimmerMix: Double = 0.0,
+        svfMode: Int = 0,
+        svfCutoffHz: Double = 6200.0,
+        svfResonance: Double = 1.1,
+        phaserMix: Double = 0.0,
+        tremoloDepth: Double = 0.0,
+        tremoloRateHz: Double = 4.2,
+        springMix: Double = 0.0,
+        lfoRateHz: Double = 0.65,
+        lfoToFilter: Double = 0.0,
+        envToFilter: Double = 0.0,
+        tremoloStereoSpread: Double = 0.65,
+        duckShimmer: Double = 0.0
     ) {
         self.delayMix = delayMix
         self.delayTimeMs = delayTimeMs
@@ -803,6 +828,40 @@ public struct SayrFXRackSettings: Codable, Hashable, Sendable {
         self.chorusMix = chorusMix
         self.saturationDrive = saturationDrive
         self.shimmerMix = shimmerMix
+        self.svfMode = svfMode
+        self.svfCutoffHz = svfCutoffHz
+        self.svfResonance = svfResonance
+        self.phaserMix = phaserMix
+        self.tremoloDepth = tremoloDepth
+        self.tremoloRateHz = tremoloRateHz
+        self.springMix = springMix
+        self.lfoRateHz = lfoRateHz
+        self.lfoToFilter = lfoToFilter
+        self.envToFilter = envToFilter
+        self.tremoloStereoSpread = tremoloStereoSpread
+        self.duckShimmer = duckShimmer
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        delayMix = try c.decodeIfPresent(Double.self, forKey: .delayMix) ?? 0.0
+        delayTimeMs = try c.decodeIfPresent(Double.self, forKey: .delayTimeMs) ?? 340.0
+        delayFeedback = try c.decodeIfPresent(Double.self, forKey: .delayFeedback) ?? 0.36
+        chorusMix = try c.decodeIfPresent(Double.self, forKey: .chorusMix) ?? 0.0
+        saturationDrive = try c.decodeIfPresent(Double.self, forKey: .saturationDrive) ?? 0.0
+        shimmerMix = try c.decodeIfPresent(Double.self, forKey: .shimmerMix) ?? 0.0
+        svfMode = try c.decodeIfPresent(Int.self, forKey: .svfMode) ?? 0
+        svfCutoffHz = try c.decodeIfPresent(Double.self, forKey: .svfCutoffHz) ?? 6200.0
+        svfResonance = try c.decodeIfPresent(Double.self, forKey: .svfResonance) ?? 1.1
+        phaserMix = try c.decodeIfPresent(Double.self, forKey: .phaserMix) ?? 0.0
+        tremoloDepth = try c.decodeIfPresent(Double.self, forKey: .tremoloDepth) ?? 0.0
+        tremoloRateHz = try c.decodeIfPresent(Double.self, forKey: .tremoloRateHz) ?? 4.2
+        springMix = try c.decodeIfPresent(Double.self, forKey: .springMix) ?? 0.0
+        lfoRateHz = try c.decodeIfPresent(Double.self, forKey: .lfoRateHz) ?? 0.65
+        lfoToFilter = try c.decodeIfPresent(Double.self, forKey: .lfoToFilter) ?? 0.0
+        envToFilter = try c.decodeIfPresent(Double.self, forKey: .envToFilter) ?? 0.0
+        tremoloStereoSpread = try c.decodeIfPresent(Double.self, forKey: .tremoloStereoSpread) ?? 0.65
+        duckShimmer = try c.decodeIfPresent(Double.self, forKey: .duckShimmer) ?? 0.0
     }
 }
 

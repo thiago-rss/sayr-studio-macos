@@ -4,6 +4,7 @@
 #include "SayrHybridSampler.hpp"
 #include "SayrBodyAndFX.hpp"
 #include "SayrPercussionSynth.hpp"
+#include "SayrFXModulation.hpp"
 
 struct SayrDSPKernel {
     double sampleRate = 48000.0;
@@ -73,6 +74,7 @@ struct SayrDSPKernel {
     StereoTapeDelay tapeDelay;
     BBDChorus bbdChorus;
     ShimmerReverb shimmerFx;
+    SayrFXModulationEngine fxMod;
     double fxDelayMix = 0.0;
     double fxDelayTimeMs = 340.0;
     double fxDelayFeedback = 0.36;
@@ -139,6 +141,7 @@ struct SayrDSPKernel {
         tapeDelay.configure(sampleRate);
         bbdChorus.configure(sampleRate);
         shimmerFx.configure(sampleRate);
+        fxMod.configure(sampleRate);
         buildBodyImpulseResponses();
         customIRSlots[0].fill(0.0f);
         customIRSlots[1].fill(0.0f);
@@ -799,6 +802,24 @@ struct SayrDSPKernel {
                     percStrikePosition = std::clamp(ev.d2, 0.0, 1.0);
                     break;
                 }
+                case EventType::FXRackV2: {
+                    fxMod.svfMode = std::clamp(ev.iArg, 0, 3);
+                    fxMod.svfCutoffHz = std::clamp(ev.d1, 45.0, 18000.0);
+                    fxMod.svfResonance = std::clamp(ev.d2, 0.5, 8.5);
+                    fxMod.phaserMix = std::clamp(ev.d3, 0.0, 1.0);
+                    fxMod.tremoloDepth = std::clamp(ev.d4, 0.0, 1.0);
+                    fxMod.tremoloRateHz = std::clamp(ev.d5, 0.2, 16.0);
+                    fxMod.springMix = std::clamp(ev.d6, 0.0, 1.0);
+                    break;
+                }
+                case EventType::Modulation: {
+                    fxMod.lfoRateHz = std::clamp(ev.d1, 0.05, 12.0);
+                    fxMod.lfoToFilter = std::clamp(ev.d2, -1.0, 1.0);
+                    fxMod.envToFilter = std::clamp(ev.d3, -1.0, 1.0);
+                    fxMod.tremoloStereoSpread = std::clamp(ev.d4, 0.0, 1.0);
+                    fxMod.duckShimmer = std::clamp(ev.d5, 0.0, 1.0);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -811,6 +832,7 @@ struct SayrDSPKernel {
                     for (auto& v : voices) v.active = false;
                     hybridSampler.panic();
                     for (auto& d : drums) d.active = false;
+                    fxMod.reset();
                     break;
                 }
             }
@@ -929,12 +951,14 @@ struct SayrDSPKernel {
                 procL = (std::tanh(procL * drv + 0.05 * fxSaturationDrive) - std::tanh(0.05 * fxSaturationDrive)) * comp;
                 procR = (std::tanh(procR * drv + 0.05 * fxSaturationDrive) - std::tanh(0.05 * fxSaturationDrive)) * comp;
             }
+            const double shimmerDuck = fxMod.processPreReverb(procL, procR, procL, procR);
             float fxL = static_cast<float>(procL), fxR = static_cast<float>(procR);
             bbdChorus.process(fxL, fxR, static_cast<float>(fxChorusMix), fxL, fxR);
             tapeDelay.process(fxL, fxR, static_cast<float>(fxDelayMix), fxDelayTimeMs, fxDelayFeedback, fxL, fxR);
             float rL = 0.0f, rR = 0.0f;
             reverb.process(fxL, fxR, revWet, rL, rR);
-            shimmerFx.process(rL, rR, static_cast<float>(fxShimmerMix), rL, rR);
+            fxMod.processSpring(rL, rR, rL, rR);
+            shimmerFx.process(rL, rR, static_cast<float>(fxShimmerMix * shimmerDuck), rL, rR);
 
             const double dcOutL = static_cast<double>(rL) - dcPrevInL + dcR * dcPrevOutL;
             const double dcOutR = static_cast<double>(rR) - dcPrevInR + dcR * dcPrevOutR;
@@ -1241,6 +1265,9 @@ struct SayrDSPKernel {
                 mixR = (std::tanh(mixR * drv + 0.06 * fxSaturationDrive) - std::tanh(0.06 * fxSaturationDrive)) * comp;
             }
 
+            // Post-FX Rack v2 (Phase 7B): Resonant SVF + 4-Stage Optical Phaser + Stereo Tremolo / Auto-Pan + LFO/Envelope Modulation
+            const double shimmerDuck = fxMod.processPreReverb(mixL, mixR, mixL, mixR);
+
             // Post-FX Rack Stage 2: BBD Stereo Chorus
             float fxL = static_cast<float>(mixL), fxR = static_cast<float>(mixR);
             bbdChorus.process(fxL, fxR, static_cast<float>(fxChorusMix), fxL, fxR);
@@ -1248,10 +1275,11 @@ struct SayrDSPKernel {
             // Post-FX Rack Stage 3: Stereo Tape Delay
             tapeDelay.process(fxL, fxR, static_cast<float>(fxDelayMix), fxDelayTimeMs, fxDelayFeedback, fxL, fxR);
 
-            // Stage 4: Chamber Reverb + Shimmer Reverb
+            // Stage 4: Chamber Reverb + Dispersive Spring Reverb + Ducked Shimmer Reverb
             float wetL = 0.0f, wetR = 0.0f;
             reverb.process(fxL, fxR, wetAmt, wetL, wetR);
-            shimmerFx.process(wetL, wetR, static_cast<float>(fxShimmerMix), wetL, wetR);
+            fxMod.processSpring(wetL, wetR, wetL, wetR);
+            shimmerFx.process(wetL, wetR, static_cast<float>(fxShimmerMix * shimmerDuck), wetL, wetR);
 
             // Master Stereo DC Blocker (~12 Hz) + 3-Band Master EQ + Soft-Knee Compressor + Soft Limiter
             const double dcInL = static_cast<double>(wetL);

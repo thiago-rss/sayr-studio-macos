@@ -15,7 +15,7 @@ on:
 
 jobs:
   build-wasm:
-    name: Compile sayr-dsp.wasm (Emscripten C++20)
+    name: Compile sayr_dsp_kernel.wasm (Emscripten C++20)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,8 +31,8 @@ jobs:
 
       - name: Verify generated WASM bundle
         run: |
-          test -s build/wasm/sayr-dsp.wasm
-          test -s build/wasm/sayr-dsp.js
+          test -s build/wasm/sayr_dsp_kernel.wasm
+          test -s build/wasm/sayr_dsp_kernel.mjs
           ls -lh build/wasm/
 
       - name: Upload WASM artifact
@@ -40,6 +40,6 @@ jobs:
         with:
           name: sayr-dsp-wasm
           path: |
-            build/wasm/sayr-dsp.wasm
-            build/wasm/sayr-dsp.js
+            build/wasm/sayr_dsp_kernel.wasm
+            build/wasm/sayr_dsp_kernel.mjs
           retention-days: 30

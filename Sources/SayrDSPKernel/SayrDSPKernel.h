@@ -135,6 +135,10 @@ void sayr_dsp_set_spectral_freeze(SayrDSPKernel* kernel, int32_t enabled, double
 void sayr_dsp_set_percussion_physics(SayrDSPKernel* kernel, double membraneTension, double strikePosition);
 void sayr_dsp_process_effect(SayrDSPKernel* kernel, const float* inLeft, const float* inRight, float* outLeft, float* outRight, int32_t frameCount, double dryWetMix);
 
+/* Phase 7B: Rack FX v2 (SVF Resonant Filter, 4-Stage Optical Phaser, Stereo Tremolo/Auto-Pan, Spring Reverb) & Modulation Engine */
+void sayr_dsp_set_fx_rack_v2(SayrDSPKernel* kernel, int32_t svfMode, double svfCutoffHz, double svfResonance, double phaserMix, double tremoloDepth, double tremoloRateHz, double springMix);
+void sayr_dsp_set_modulation(SayrDSPKernel* kernel, double lfoRateHz, double lfoToFilter, double envToFilter, double tremoloStereoSpread, double duckShimmer);
+
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);

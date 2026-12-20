@@ -57,7 +57,9 @@ enum class EventType : uint8_t {
     VoicePitchBend = 25,
     VoiceExpression = 26,
     SpectralFreeze = 27,
-    PercussionPhysics = 28
+    PercussionPhysics = 28,
+    FXRackV2 = 29,
+    Modulation = 30
 };
 
 struct DSPEvent {

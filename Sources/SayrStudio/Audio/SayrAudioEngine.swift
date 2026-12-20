@@ -194,6 +194,8 @@ public final class SayrAudioEngine {
     var micEngine: AVAudioEngine?
     var micSinkNode: AVAudioSinkNode?
     var sourceNode: AVAudioSourceNode?
+    var renderFormat: AVAudioFormat?
+    var attachedInsertUnits: [AVAudioUnit] = []
     var dspKernel: OpaquePointer?
     var micRing: OpaquePointer?
     let recorderLock = OSAllocatedUnfairLock(initialState: RecorderState())
@@ -301,9 +303,48 @@ public final class SayrAudioEngine {
             return noErr
         }
 
+        self.renderFormat = renderFormat
         sourceNode = node
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: renderFormat)
+    }
+
+    /// Phase 7A: Rebuilds the serial AUv3 external effect insert chain (`sourceNode -> unit0 -> ... -> mainMixerNode`).
+    public func setInsertAudioUnits(_ units: [AVAudioUnit]) {
+        guard let src = sourceNode, let fmt = renderFormat else { return }
+        let wasRunning = engine.isRunning
+        if wasRunning {
+            engine.pause()
+        }
+        engine.disconnectNodeOutput(src)
+        for old in attachedInsertUnits {
+            engine.disconnectNodeInput(old)
+            engine.disconnectNodeOutput(old)
+            if old.engine === engine {
+                engine.detach(old)
+            }
+        }
+        attachedInsertUnits = units
+
+        var previous: AVAudioNode = src
+        for unit in units {
+            if unit.engine !== engine {
+                engine.attach(unit)
+            }
+            engine.connect(previous, to: unit, format: fmt)
+            previous = unit
+        }
+        engine.connect(previous, to: engine.mainMixerNode, format: fmt)
+
+        if wasRunning {
+            do {
+                engine.prepare()
+                try engine.start()
+                isStarted = true
+            } catch {
+                isStarted = false
+            }
+        }
     }
 
     public func ensureStarted() {
@@ -487,6 +528,46 @@ public final class SayrAudioEngine {
             max(0.0, min(1.0, chorusMix)),
             max(0.0, min(1.0, saturationDrive)),
             max(0.0, min(1.0, shimmerMix))
+        )
+    }
+
+    public func setFXRackV2(
+        svfMode: Int,
+        svfCutoffHz: Double,
+        svfResonance: Double,
+        phaserMix: Double,
+        tremoloDepth: Double,
+        tremoloRateHz: Double,
+        springMix: Double
+    ) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_fx_rack_v2(
+            k,
+            Int32(max(0, min(3, svfMode))),
+            max(45.0, min(18000.0, svfCutoffHz)),
+            max(0.5, min(8.5, svfResonance)),
+            max(0.0, min(1.0, phaserMix)),
+            max(0.0, min(1.0, tremoloDepth)),
+            max(0.2, min(16.0, tremoloRateHz)),
+            max(0.0, min(1.0, springMix))
+        )
+    }
+
+    public func setModulation(
+        lfoRateHz: Double,
+        lfoToFilter: Double,
+        envToFilter: Double,
+        tremoloStereoSpread: Double,
+        duckShimmer: Double
+    ) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_modulation(
+            k,
+            max(0.05, min(12.0, lfoRateHz)),
+            max(-1.0, min(1.0, lfoToFilter)),
+            max(-1.0, min(1.0, envToFilter)),
+            max(0.0, min(1.0, tremoloStereoSpread)),
+            max(0.0, min(1.0, duckShimmer))
         )
     }
 

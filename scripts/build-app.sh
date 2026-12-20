@@ -41,7 +41,9 @@ build_arch() {
     -framework AppKit \
     -framework SwiftUI \
     -framework AVFoundation \
+    -framework AudioToolbox \
     -framework CoreAudio \
+    -framework CoreAudioKit \
     -framework CoreMIDI \
     -framework CoreBluetooth \
     -framework Network \
@@ -183,10 +185,10 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Frente 6: Embutir extensões AUv3 em Contents/PlugIns/ se já tiverem sido compiladas
-if [[ -d "$BUILD_DIR/auv3/SayrAUv3.appex" || -d "$BUILD_DIR/auv3/SayrRetunerAUv3.appex" ]]; then
+# Frente 6 + Fase 6: Embutir extensões AUv3 em Contents/PlugIns/ se já tiverem sido compiladas
+if [[ -d "$BUILD_DIR/auv3/SayrAUv3.appex" || -d "$BUILD_DIR/auv3/SayrRetunerAUv3.appex" || -d "$BUILD_DIR/auv3/SayrResonatorAUv3.appex" ]]; then
   mkdir -p "$APP_BUNDLE/Contents/PlugIns"
-  for appex in "$BUILD_DIR/auv3/SayrAUv3.appex" "$BUILD_DIR/auv3/SayrRetunerAUv3.appex"; do
+  for appex in "$BUILD_DIR/auv3/SayrAUv3.appex" "$BUILD_DIR/auv3/SayrRetunerAUv3.appex" "$BUILD_DIR/auv3/SayrResonatorAUv3.appex"; do
     if [[ -d "$appex" ]]; then
       rm -rf "$APP_BUNDLE/Contents/PlugIns/$(basename "$appex")"
       cp -R "$appex" "$APP_BUNDLE/Contents/PlugIns/"
@@ -197,7 +199,7 @@ fi
 # Assinatura ad-hoc inside-out com entitlements (Microfone, BLE-MIDI, Rede Local OSC)
 if command -v codesign >/dev/null 2>&1; then
   echo "==> Assinando bundle macOS (ad-hoc + entitlements)..."
-  for embedded in "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex"; do
+  for embedded in "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrResonatorAUv3.appex"; do
     if [[ -d "$embedded" ]]; then
       codesign --force --sign - \
         --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" \
