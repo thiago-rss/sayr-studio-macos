@@ -310,7 +310,7 @@ int main() {
             SayrDSPKernel* sk = sayr_dsp_create(48000.0);
             sayr_dsp_set_acoustic_model(sk, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.35);
             sayr_dsp_set_sympathetic(sk, sympAmt);
-            sayr_dsp_enqueue_pluck(sk, 220.0, 0.90);
+            sayr_dsp_enqueue_pluck(sk, 261.63, 0.90); // C4 resonates sympathetically with default C3/G3/C4 bank
             std::vector<float> bL(24000, 0.0f), bR(24000, 0.0f);
             sayr_dsp_render(sk, bL.data(), bR.data(), 24000);
             sayr_dsp_render(sk, bL.data(), bR.data(), 24000);
@@ -344,8 +344,60 @@ int main() {
         require(micDiff > 0.5, "Close vs Room stereoMicPos must produce audible acoustic delta");
     }
 
+    // 14. Golden Audio / Determinism & Zero-DC-Offset Gate across all 22 physical/modal/keyboard models
+    {
+        for (int m = 0; m < 22; ++m) {
+            SayrDSPKernel* k1 = sayr_dsp_create(48000.0);
+            SayrDSPKernel* k2 = sayr_dsp_create(48000.0);
+            require(k1 != nullptr && k2 != nullptr, "Golden determinism kernel allocation failed");
+            sayr_dsp_set_acoustic_model(k1, m, 0.45, 0.20, 0.50);
+            sayr_dsp_set_acoustic_model(k2, m, 0.45, 0.20, 0.50);
+            sayr_dsp_set_drone(k1, 0, 146.83, 0.0);
+            sayr_dsp_set_drone(k2, 0, 146.83, 0.0);
+            sayr_dsp_enqueue_pluck(k1, 261.63, 0.88);
+            sayr_dsp_enqueue_pluck(k2, 261.63, 0.88);
+
+            std::vector<float> l1(4096, 0.0f), r1(4096, 0.0f);
+            std::vector<float> l2(4096, 0.0f), r2(4096, 0.0f);
+            double sumL = 0.0, sumR = 0.0, sq = 0.0;
+            float maxDiff = 0.0f, peak = 0.0f;
+            constexpr int kBlocks = 4;
+            constexpr int kTotal = kBlocks * 4096;
+            for (int b = 0; b < kBlocks; ++b) {
+                sayr_dsp_render(k1, l1.data(), r1.data(), 4096);
+                sayr_dsp_render(k2, l2.data(), r2.data(), 4096);
+                for (int i = 0; i < 4096; ++i) {
+                    require(std::isfinite(l1[i]) && std::isfinite(r1[i]) && std::isfinite(l2[i]) && std::isfinite(r2[i]),
+                            "Non-finite sample in golden determinism gate");
+                    maxDiff = std::fmax(maxDiff, std::fmax(std::fabs(l1[i] - l2[i]), std::fabs(r1[i] - r2[i])));
+                    peak = std::fmax(peak, std::fmax(std::fabs(l1[i]), std::fabs(r1[i])));
+                    sumL += static_cast<double>(l1[i]);
+                    sumR += static_cast<double>(r1[i]);
+                    sq += static_cast<double>(l1[i]) * l1[i] + static_cast<double>(r1[i]) * r1[i];
+                }
+            }
+            sayr_dsp_destroy(k1);
+            sayr_dsp_destroy(k2);
+            double meanL = sumL / static_cast<double>(kTotal);
+            double meanR = sumR / static_cast<double>(kTotal);
+            double rms = std::sqrt(sq / static_cast<double>(2 * kTotal));
+            if (maxDiff >= 1e-6f) {
+                std::fprintf(stderr, "FAIL [DSP Golden]: Model %d non-deterministic (maxDiff=%.8f)\n", m, maxDiff);
+                return 1;
+            }
+            if (std::fabs(meanL) >= 0.01 || std::fabs(meanR) >= 0.01) {
+                std::fprintf(stderr, "FAIL [DSP Golden]: Model %d DC offset out of bounds (meanL=%.6f, meanR=%.6f)\n", m, meanL, meanR);
+                return 1;
+            }
+            if (rms <= 0.005 || peak > 1.05f) {
+                std::fprintf(stderr, "FAIL [DSP Golden]: Model %d RMS/peak out of bounds (rms=%.6f, peak=%.6f)\n", m, rms, peak);
+                return 1;
+            }
+        }
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 22 models + Frente 1 MPE continuous sustain + sympathetic waveguide + close/room mic + velocity risha + drum round-robin + 5 IRs, zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 22 models + 22-model golden determinism + zero-DC + Frente 1 MPE continuous sustain + sympathetic waveguide + close/room mic + velocity risha + drum round-robin + 5 IRs, zero NaN/Inf.\n");
     return 0;
 }
 EOF
