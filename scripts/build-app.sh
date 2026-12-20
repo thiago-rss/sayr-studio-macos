@@ -77,9 +77,11 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/SayrStudio"
 chmod +x "$APP_BUNDLE/Contents/MacOS/SayrStudio"
 
-ICON_SRC="$ROOT_DIR/desktop-tauri/src-tauri/icons/icon.icns"
+ICON_SRC="$MACOS_DIR/Resources/AppIcon.icns"
 if [[ -f "$ICON_SRC" ]]; then
   cp "$ICON_SRC" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+else
+  echo "Aviso: AppIcon.icns não encontrado em $ICON_SRC" >&2
 fi
 
 SHADER_SRC="$MACOS_DIR/Sources/SayrStudio/Shaders/SayrShaders.metal"

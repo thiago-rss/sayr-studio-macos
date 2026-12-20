@@ -18,6 +18,7 @@ require_file() {
 
 require_file "$APP_BUNDLE/Contents/Info.plist"
 require_file "$APP_BUNDLE/Contents/MacOS/SayrStudio"
+require_file "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 require_file "$AUV3_BUNDLE/Contents/Info.plist"
 require_file "$AUV3_BUNDLE/Contents/MacOS/SayrAUv3"
 require_file "$RETUNER_BUNDLE/Contents/Info.plist"
