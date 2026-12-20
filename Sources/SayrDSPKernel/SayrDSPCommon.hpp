@@ -3,7 +3,9 @@
 
 #include "SayrDSPKernel.h"
 
+#ifdef __APPLE__
 #include <Accelerate/Accelerate.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -19,11 +21,13 @@ constexpr double kTwoPi = 6.28318530717958647692;
 constexpr int kMaxVoices = 24;
 constexpr int kMaxDrums = 32;
 constexpr int kMaxDelaySamples = 2048;
-constexpr int kBuiltInIRLength = 192;
+constexpr int kBuiltInIRLength = 512;
+constexpr int kBuiltInIRSlots = 8;
 constexpr int kMaxIRLength = 8192;
 constexpr int kMaxBlockFrames = 2048;
 constexpr int kScopeSize = 256;
 constexpr uint32_t kEventQueueSize = 256; // power of 2
+constexpr double kTruePeakCeiling = 0.8912509381337456; // -1.0 dBTP linear ceiling
 
 enum class EventType : uint8_t {
     Pluck = 1,
@@ -60,6 +64,5 @@ struct DSPEvent {
     double d5 = 0.0;
     double d6 = 0.0;
 };
-
 
 } // namespace

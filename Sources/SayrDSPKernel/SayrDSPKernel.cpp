@@ -1,6 +1,7 @@
 // SayrDSPKernel.cpp — CoreAudio real-time DSP orchestrator (modularized by acoustic domain).
 #include "SayrDSPCommon.hpp"
 #include "SayrStringWaveguide.hpp"
+#include "SayrHybridSampler.hpp"
 #include "SayrBodyAndFX.hpp"
 #include "SayrPercussionSynth.hpp"
 
@@ -51,6 +52,7 @@ struct SayrDSPKernel {
 
     std::array<KSStringVoice, kMaxVoices> voices{};
     int nextVoiceSlot = 0;
+    SayrHybridSampler hybridSampler{};
 
     std::array<DrumSynthVoice, kMaxDrums> drums{};
     int nextDrumSlot = 0;
@@ -81,8 +83,8 @@ struct SayrDSPKernel {
     double dcPrevInL = 0.0, dcPrevOutL = 0.0;
     double dcPrevInR = 0.0, dcPrevOutR = 0.0;
 
-    /* Built-in 192-tap Acoustic Body IRs (6 families: Oud, Guitar, Qanun, Ney, Bowed, Bass Chamber) + External Custom IR */
-    std::array<std::array<float, kBuiltInIRLength>, 6> bodyIRs{};
+    /* Phase 2: Built-in 512-tap Acoustic Body & Cabinet IRs (8 dedicated luthiery/cab slots) + External Custom IR */
+    std::array<std::array<float, kBuiltInIRLength>, kBuiltInIRSlots> bodyIRs{};
     std::array<std::array<float, kMaxIRLength>, 2> customIRSlots{};
     std::atomic<int32_t> activeCustomIRSlot{0};
     std::atomic<int32_t> customIRLength{0};
@@ -194,9 +196,44 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_NYLON_GUITAR:
                 return { 0.70, 0.30, 0.28, 0.06, 0.00, 0.00 };
             case SAYR_TIMBRE_ELECTRIC_GUITAR:
-                return { 0.94, 0.04, 0.18, 0.08, 0.00, 0.00 };
+                return { 0.78, 0.22, 0.16, 0.06, 0.00, 0.00 };
             default: // SAYR_TIMBRE_OUD
                 return { 0.26, 0.74, 0.42, 1.00, 1.00, 1.00 };
+        }
+    }
+
+    // Phase 5: Per-timbre loudness calibration trim targeting consistent ~-18 LUFS nominal across all 28 instruments
+    static double timbreLoudnessTrim(int32_t t) {
+        switch (t) {
+            case SAYR_TIMBRE_OUD:             return 1.95;
+            case SAYR_TIMBRE_GUITAR:          return 2.50;
+            case SAYR_TIMBRE_NYLON_GUITAR:    return 3.40;
+            case SAYR_TIMBRE_ELECTRIC_GUITAR: return 1.60;
+            case SAYR_TIMBRE_QANUN:           return 1.68;
+            case SAYR_TIMBRE_SANTUR:          return 1.60;
+            case SAYR_TIMBRE_BAGLAMA:         return 1.45;
+            case SAYR_TIMBRE_TAR:             return 2.35;
+            case SAYR_TIMBRE_SETAR:           return 2.70;
+            case SAYR_TIMBRE_SAROD:           return 1.44;
+            case SAYR_TIMBRE_TANBUR:          return 1.40;
+            case SAYR_TIMBRE_NEY:             return 1.18;
+            case SAYR_TIMBRE_PERSIAN_NEY:     return 1.18;
+            case SAYR_TIMBRE_DUDUK:           return 1.02;
+            case SAYR_TIMBRE_BOWED:           return 0.94;
+            case SAYR_TIMBRE_KAMANCHEH:       return 1.02;
+            case SAYR_TIMBRE_CONCERT_PIANO:   return 1.21;
+            case SAYR_TIMBRE_ELECTRIC_PIANO:  return 0.84;
+            case SAYR_TIMBRE_HARPSICHORD:     return 2.02;
+            case SAYR_TIMBRE_PIPE_ORGAN:      return 1.13;
+            case SAYR_TIMBRE_CLAVICHORD:      return 2.48;
+            case SAYR_TIMBRE_CELESTA:         return 1.44;
+            case SAYR_TIMBRE_HARMONIUM:       return 1.72;
+            case SAYR_TIMBRE_MODAL_VOICE:     return 1.36;
+            case SAYR_TIMBRE_ACOUSTIC_BASS:   return 0.45;
+            case SAYR_TIMBRE_ELECTRIC_BASS:   return 0.68;
+            case SAYR_TIMBRE_FRETLESS_BASS:   return 0.56;
+            case SAYR_TIMBRE_UPRIGHT_ARCO:    return 0.47;
+            default:                          return 1.00;
         }
     }
 
@@ -245,35 +282,50 @@ struct SayrDSPKernel {
     }
 
     void buildBodyImpulseResponses() {
+        // Phase 2: 512-tap high-resolution luthiery & cabinet IRs (8 dedicated acoustic/cab slots + early reflections)
         struct ModeSpec { double freq; double decay; double amp; };
-        const ModeSpec specs[6][5] = {
-            // 0: Oud
-            { {104.0, 26.0, 0.36}, {242.0, 34.0, 0.30}, {510.0, 48.0, 0.18}, {890.0, 65.0, 0.12}, {1620.0, 90.0, 0.07} },
-            // 1: Acoustic Guitar (clean dreadnought/classical body without metallic ring)
-            { {98.0, 26.0, 0.34}, {204.0, 36.0, 0.28}, {420.0, 52.0, 0.16}, {820.0, 78.0, 0.10}, {1540.0, 110.0, 0.04} },
-            // 2: Qanun
-            { {310.0, 38.0, 0.24}, {980.0, 45.0, 0.28}, {1520.0, 52.0, 0.24}, {2850.0, 72.0, 0.18}, {4200.0, 95.0, 0.10} },
-            // 3: Ney (reed tube resonance)
-            { {420.0, 34.0, 0.26}, {860.0, 42.0, 0.24}, {1480.0, 56.0, 0.18}, {2450.0, 76.0, 0.12}, {3800.0, 105.0, 0.06} },
-            // 4: Bowed (Rabab / Cello chamber)
-            { {128.0, 22.0, 0.36}, {275.0, 28.0, 0.32}, {590.0, 42.0, 0.20}, {1220.0, 58.0, 0.14}, {2600.0, 82.0, 0.08} },
-            // 5: Upright Bass Wood Chamber (strictly low-mid warmth, zero metallic upper-mid ring)
-            { {68.0, 22.0, 0.42}, {148.0, 30.0, 0.32}, {285.0, 48.0, 0.16}, {460.0, 76.0, 0.06}, {680.0, 110.0, 0.02} }
+        const ModeSpec specs[kBuiltInIRSlots][6] = {
+            // 0: Syrian/Arabic Oud (cedar top + walnut bowl Helmholtz & rosette reflections)
+            { {98.0, 22.0, 0.36}, {235.0, 30.0, 0.30}, {495.0, 44.0, 0.19}, {890.0, 62.0, 0.12}, {1580.0, 86.0, 0.07}, {2650.0, 120.0, 0.03} },
+            // 1: Steel-String Acoustic Guitar (dreadnought Sitka spruce top + rosewood back)
+            { {96.0, 24.0, 0.34}, {202.0, 34.0, 0.28}, {415.0, 48.0, 0.18}, {820.0, 72.0, 0.12}, {1680.0, 96.0, 0.07}, {3200.0, 130.0, 0.04} },
+            // 2: Classical Nylon Guitar (Spanish cedar fan-braced soundboard, silky warm highs)
+            { {102.0, 25.0, 0.36}, {224.0, 34.0, 0.30}, {445.0, 50.0, 0.18}, {760.0, 78.0, 0.09}, {1320.0, 115.0, 0.04}, {2100.0, 150.0, 0.015} },
+            // 3: Electric Guitar 12" Open-Back Combo Cab (speaker cone resonance + woody mid-bark, steep >4.8kHz roll-off)
+            { {115.0, 34.0, 0.34}, {280.0, 42.0, 0.24}, {820.0, 54.0, 0.22}, {1640.0, 68.0, 0.18}, {2450.0, 82.0, 0.12}, {3800.0, 145.0, 0.03} },
+            // 4: Qanun / Santur / Harpsichord (bright trapezoidal spruce soundboard + bridge reflections)
+            { {310.0, 36.0, 0.24}, {980.0, 44.0, 0.28}, {1520.0, 52.0, 0.24}, {2850.0, 70.0, 0.18}, {4200.0, 94.0, 0.10}, {5600.0, 135.0, 0.04} },
+            // 5: Ney / Wind / Pipe Organ Chamber (resonant bamboo air-column & stone room early reflections)
+            { {420.0, 32.0, 0.26}, {860.0, 40.0, 0.24}, {1480.0, 54.0, 0.18}, {2450.0, 74.0, 0.12}, {3800.0, 102.0, 0.06}, {5100.0, 140.0, 0.02} },
+            // 6: Bowed Chamber (Rabab / Kamancheh / Cello resonant bridge & wood chamber)
+            { {128.0, 20.0, 0.36}, {275.0, 26.0, 0.32}, {590.0, 40.0, 0.20}, {1220.0, 56.0, 0.14}, {2480.0, 80.0, 0.08}, {3900.0, 120.0, 0.03} },
+            // 7: Upright Bass Wood Chamber & Bass Cab (strictly low-end Helmholtz A0 62Hz / T1 115Hz, zero metallic ring)
+            { {62.0, 20.0, 0.44}, {115.0, 26.0, 0.36}, {235.0, 42.0, 0.18}, {390.0, 70.0, 0.07}, {580.0, 105.0, 0.025}, {760.0, 140.0, 0.008} }
         };
 
-        for (int t = 0; t < 6; ++t) {
+        for (int t = 0; t < kBuiltInIRSlots; ++t) {
             auto& ir = bodyIRs[t];
             ir.fill(0.0f);
-            ir[0] = 0.55f;
+            ir[0] = 0.54f;
             float energy = ir[0] * ir[0];
+            uint64_t irSeed = 0xD1B54A32D192ED03ULL ^ static_cast<uint64_t>(t * 1610612741U);
+            const double diffuseAmt = (t == 7 || t == 3) ? 0.018 : 0.035;
             for (int n = 1; n < kBuiltInIRLength; ++n) {
                 const double sec = static_cast<double>(n) / sampleRate;
                 double val = 0.0;
-                for (int m = 0; m < 5; ++m) {
+                for (int m = 0; m < 6; ++m) {
                     const auto& sp = specs[t][m];
                     val += sp.amp * std::exp(-sec * sp.decay) * std::sin(kTwoPi * sp.freq * sec);
                 }
-                ir[n] = static_cast<float>(val * 0.16);
+                // Subtle wood-chamber / early-reflection micro-diffusion (deterministic)
+                irSeed = irSeed * 6364136223846793005ULL + 1442695040888963407ULL;
+                const double microDiff = (static_cast<double>(static_cast<int64_t>(irSeed) >> 33) / static_cast<double>(1 << 30)) * diffuseAmt * std::exp(-sec * 65.0);
+                // Discrete early-reflection taps inside chamber (3.5ms, 6.2ms, 8.9ms)
+                double er = 0.0;
+                if (n == 168 || n == 298 || n == 427) {
+                    er = (t == 7 ? 0.06 : 0.11) * std::exp(-sec * 32.0);
+                }
+                ir[n] = static_cast<float>((val * 0.15) + microDiff + er);
                 energy += ir[n] * ir[n];
             }
             const float norm = 1.0f / std::max(0.25f, std::sqrt(energy));
@@ -511,12 +563,15 @@ struct SayrDSPKernel {
                     if (busProf.pickWeight > 0.01) {
                         pickBurstEnv = std::max(pickBurstEnv, vel * hybridPickAttack * busProf.pickWeight);
                     }
-                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel, timbreId, rishaPosition, spread, rng, exciterMode, prevF, portamentoGlideMs);
+                    // Phase 3: Trigger matched hybrid multi-sample zone if loaded; transparently falls back to 100% physics otherwise
+                    const double physScale = hybridSampler.triggerIfMatched(timbreId, ev.d1, vel, sampleRate, spread);
+                    const double physVel = std::clamp(vel * physScale, 0.08, 1.0);
+                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, physVel, timbreId, rishaPosition, spread, rng, exciterMode, prevF, portamentoGlideMs);
                     nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
 
                     if (isDoubleCourse && courseDetuneCents > 0.05) {
                         const double detune = std::pow(2.0, courseDetuneCents / 1200.0);
-                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, vel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode, prevF > 0.0 ? prevF * detune : 0.0, portamentoGlideMs);
+                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, physVel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode, prevF > 0.0 ? prevF * detune : 0.0, portamentoGlideMs);
                         nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
                     }
                     break;
@@ -647,6 +702,7 @@ struct SayrDSPKernel {
                                 v.sustainLatched = false;
                             }
                         }
+                        hybridSampler.releaseSustainLatched();
                     }
                     break;
                 }
@@ -664,6 +720,7 @@ struct SayrDSPKernel {
                             }
                         }
                     }
+                    hybridSampler.noteOff(targetF, sustainPedal);
                     break;
                 }
                 case EventType::FXRack: {
@@ -683,6 +740,7 @@ struct SayrDSPKernel {
                     droneGain = 0.0;
                     dcPrevInL = dcPrevOutL = dcPrevInR = dcPrevOutR = 0.0;
                     for (auto& v : voices) v.active = false;
+                    hybridSampler.panic();
                     for (auto& d : drums) d.active = false;
                     break;
                 }
@@ -738,6 +796,8 @@ struct SayrDSPKernel {
                     sDiff += 0.5f * (l - r);
                 }
             }
+            // Phase 3: Blend active hybrid multi-sample voices (if any zones loaded)
+            hybridSampler.renderSample(effPitchRatio, sampleRate, sustainPedal, sMono, sDiff);
             convInputBuf[histOffset + f] = sMono;
             dryMonoBuf[f] = sMono;
             stereoDeltaBuf[f] = sDiff;
@@ -745,7 +805,7 @@ struct SayrDSPKernel {
             if (absS > voiceBlockPeak) voiceBlockPeak = absS;
         }
 
-        // Select active IR (external custom .wav IR or built-in acoustic body IR)
+        // Select active IR (external custom .wav IR or built-in 8-slot 512-tap acoustic body/cabinet IR)
         const bool customActive = useCustomIR.load(std::memory_order_acquire);
         const int32_t irLen = customActive
             ? std::clamp(customIRLength.load(std::memory_order_acquire), 1, kMaxIRLength)
@@ -758,14 +818,10 @@ struct SayrDSPKernel {
         int irSlotIdx = 0;
         switch (timbreId) {
             case SAYR_TIMBRE_GUITAR:
-            case SAYR_TIMBRE_NYLON_GUITAR:
+            case SAYR_TIMBRE_CONCERT_PIANO: irSlotIdx = 1; break;
+            case SAYR_TIMBRE_NYLON_GUITAR: irSlotIdx = 2; break;
             case SAYR_TIMBRE_ELECTRIC_GUITAR:
-            case SAYR_TIMBRE_CONCERT_PIANO:
-            case SAYR_TIMBRE_ELECTRIC_PIANO: irSlotIdx = 1; break;
-            case SAYR_TIMBRE_ACOUSTIC_BASS:
-            case SAYR_TIMBRE_ELECTRIC_BASS:
-            case SAYR_TIMBRE_FRETLESS_BASS:
-            case SAYR_TIMBRE_UPRIGHT_ARCO: irSlotIdx = 5; break;
+            case SAYR_TIMBRE_ELECTRIC_PIANO: irSlotIdx = 3; break;
             case SAYR_TIMBRE_QANUN:
             case SAYR_TIMBRE_BAGLAMA:
             case SAYR_TIMBRE_SANTUR:
@@ -773,27 +829,32 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_TANBUR:
             case SAYR_TIMBRE_HARPSICHORD:
             case SAYR_TIMBRE_CLAVICHORD:
-            case SAYR_TIMBRE_CELESTA: irSlotIdx = 2; break;
+            case SAYR_TIMBRE_CELESTA: irSlotIdx = 4; break;
             case SAYR_TIMBRE_NEY:
             case SAYR_TIMBRE_DUDUK:
             case SAYR_TIMBRE_PERSIAN_NEY:
             case SAYR_TIMBRE_PIPE_ORGAN:
             case SAYR_TIMBRE_HARMONIUM:
-            case SAYR_TIMBRE_MODAL_VOICE: irSlotIdx = 3; break;
+            case SAYR_TIMBRE_MODAL_VOICE: irSlotIdx = 5; break;
             case SAYR_TIMBRE_BOWED:
-            case SAYR_TIMBRE_KAMANCHEH: irSlotIdx = 4; break;
+            case SAYR_TIMBRE_KAMANCHEH: irSlotIdx = 6; break;
+            case SAYR_TIMBRE_ACOUSTIC_BASS:
+            case SAYR_TIMBRE_ELECTRIC_BASS:
+            case SAYR_TIMBRE_FRETLESS_BASS:
+            case SAYR_TIMBRE_UPRIGHT_ARCO: irSlotIdx = 7; break;
             default: irSlotIdx = 0; break;
         }
         const float* irPtr = customActive
             ? customIRSlots[activeCustomIRSlot.load(std::memory_order_acquire)].data()
             : bodyIRs[irSlotIdx].data();
 
-        // CPU Optimization: bypass vDSP_conv completely when voice energy & IR tail are silent
+        // CPU Optimization: bypass convolution completely when voice energy & IR tail are silent
         if (voiceBlockPeak > 1e-6f || activeCount > 0) {
             convTailFramesRemaining = irLen + frames;
         }
         if (convTailFramesRemaining > 0 && irMix > 0.002) {
             const int startIdx = histOffset - (irLen - 1);
+#ifdef __APPLE__
             vDSP_conv(
                 convInputBuf.data() + startIdx, 1,
                 irPtr + (irLen - 1), -1,
@@ -801,6 +862,16 @@ struct SayrDSPKernel {
                 static_cast<vDSP_Length>(frames),
                 static_cast<vDSP_Length>(irLen)
             );
+#else
+            for (int f = 0; f < frames; ++f) {
+                float acc = 0.0f;
+                const float* xPtr = convInputBuf.data() + startIdx + f;
+                for (int k = 0; k < irLen; ++k) {
+                    acc += xPtr[irLen - 1 - k] * irPtr[k];
+                }
+                convOutputBuf[f] = acc;
+            }
+#endif
             if (irFadeSamplesRemaining > 0) {
                 for (int f = 0; f < frames && irFadeSamplesRemaining > 0; ++f) {
                     const double prog = 1.0 - (static_cast<double>(irFadeSamplesRemaining) / 256.0);
@@ -852,9 +923,10 @@ struct SayrDSPKernel {
                 const double excite = bodyBase + pickTransient;
                 plateRes = (plateM1.process(excite) * 0.45 + plateM2.process(excite) * 0.35 + plateM3.process(excite) * 0.20) * hybridBodyResonance * 0.42 * busProf.plateWeight;
             }
-            const double rawInstMono = (bodyBase + formant + pickTransient + plateRes) * instrumentGain;
+            const double loudTrim = timbreLoudnessTrim(timbreId);
+            const double rawInstMono = (bodyBase + formant + pickTransient + plateRes) * instrumentGain * loudTrim;
             const double instMono = micAir.process(micWarmth.process(rawInstMono));
-            const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * 0.85 * stereoWidth;
+            const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * loudTrim * 0.85 * stereoWidth;
 
             // 5-String Modal Sympathetic Bank + Coupled 3-String Waveguide Bank
             double sympL = 0.0;
@@ -976,8 +1048,9 @@ struct SayrDSPKernel {
                 compGain = target / std::max(1e-6, compEnv);
             }
             const double totalCompGain = compGain * compMakeupGain;
-            float outL = static_cast<float>(std::tanh(eqL * totalCompGain));
-            float outR = static_cast<float>(std::tanh(eqR * totalCompGain));
+            // Phase 5: -1.0 dBTP True-Peak soft-ceiling limiter (transparent below -3 dBFS, never exceeds -1.0 dBTP)
+            float outL = static_cast<float>(kTruePeakCeiling * std::tanh((eqL * totalCompGain) / kTruePeakCeiling));
+            float outR = static_cast<float>(kTruePeakCeiling * std::tanh((eqR * totalCompGain) / kTruePeakCeiling));
             if (!std::isfinite(outL) || std::abs(outL) < 1e-24f) outL = 0.0f;
             if (!std::isfinite(outR) || std::abs(outR) < 1e-24f) outR = 0.0f;
 

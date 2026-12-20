@@ -121,6 +121,11 @@ int32_t sayr_dsp_load_custom_ir(SayrDSPKernel* kernel, const float* samples, int
 int32_t sayr_dsp_load_ir_preset(SayrDSPKernel* kernel, int32_t presetId);
 void sayr_dsp_reset_ir(SayrDSPKernel* kernel);
 
+/* Phase 3 Hybrid Multi-Sample Layer (RT-safe cubic Hermite microtonal pitch-shift, transparent fallback to physics) */
+int32_t sayr_dsp_load_sample_zone(SayrDSPKernel* kernel, int32_t timbreId, double rootFreqHz, double minFreqHz, double maxFreqHz, double minVel, double maxVel, double blendMix, const float* samples, int32_t sampleCount, double sampleRate);
+void sayr_dsp_clear_sample_zones(SayrDSPKernel* kernel, int32_t timbreId);
+int32_t sayr_dsp_get_sample_zone_count(SayrDSPKernel* kernel, int32_t timbreId);
+
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);

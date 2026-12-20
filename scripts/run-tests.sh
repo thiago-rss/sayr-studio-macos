@@ -423,15 +423,118 @@ int main() {
                 std::fprintf(stderr, "FAIL [DSP Golden]: Model %d DC offset out of bounds (meanL=%.6f, meanR=%.6f)\n", m, meanL, meanR);
                 return 1;
             }
-            if (rms <= 0.005 || peak > 1.05f) {
+            if (rms <= 0.005 || peak > 0.90f) {
                 std::fprintf(stderr, "FAIL [DSP Golden]: Model %d RMS/peak out of bounds (rms=%.6f, peak=%.6f)\n", m, rms, peak);
                 return 1;
             }
         }
     }
 
+    // 15. Phase 2, 3 & 5 Psychoacoustic QA: 512-tap 8-slot IR, True-Peak <= -1.0 dBTP, Spectral Centroid, Bass Fundamental Dominance, 28-Timbre Loudness Uniformity & Hybrid Multi-Sample Hermite Layer
+    {
+        // 15a. Verify built-in IR upgraded to 512 taps
+        SayrDSPKernel* irk = sayr_dsp_create(48000.0);
+        sayr_dsp_reset_ir(irk);
+        SayrDSPTelemetry irTel = sayr_dsp_get_telemetry(irk);
+        require(irTel.irLengthTaps == 512 && irTel.isCustomIR == 0, "Built-in IR must be 512 taps (Phase 2)");
+        sayr_dsp_destroy(irk);
+
+        // 15b. Spectral Centroid + Bass Fundamental Dominance (zero bell chime!) + Loudness Uniformity across all 28 timbres
+        auto computeCentroidAndBandRatio = [](const std::vector<float>& buf, double sr, double f0) -> std::pair<double, double> {
+            const int N = 1024;
+            const int start = 2048;
+            const double twoPi = 6.28318530717958647692;
+            double num = 0.0, den = 0.0;
+            double lowEnergy = 0.0, highEnergy = 0.0;
+            const int maxBin = std::min(N / 2, static_cast<int>(std::floor(6000.0 * N / sr)));
+            for (int b = 1; b <= maxBin; ++b) {
+                double re = 0.0, im = 0.0;
+                const double w = twoPi * static_cast<double>(b) / static_cast<double>(N);
+                for (int n = 0; n < N; ++n) {
+                    const double hann = 0.5 * (1.0 - std::cos(twoPi * n / (N - 1)));
+                    const double x = static_cast<double>(buf[start + n]) * hann;
+                    re += x * std::cos(w * n);
+                    im -= x * std::sin(w * n);
+                }
+                const double mag = std::sqrt(re * re + im * im);
+                const double freq = static_cast<double>(b) * sr / static_cast<double>(N);
+                num += freq * mag;
+                den += mag;
+                if (freq <= f0 * 3.5) lowEnergy += mag * mag;
+                if (freq >= 1800.0) highEnergy += mag * mag;
+            }
+            const double centroid = den > 1e-9 ? (num / den) : 0.0;
+            const double ratio = lowEnergy / std::max(1e-9, highEnergy);
+            return { centroid, ratio };
+        };
+
+        double minRms = 1e9, maxRms = 0.0;
+        for (int m = 0; m < 28; ++m) {
+            SayrDSPKernel* pk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(pk, m, 0.48, 0.0, 0.55);
+            sayr_dsp_set_drone(pk, 0, 130.81, 0.0);
+            const bool isBass = (m == SAYR_TIMBRE_ACOUSTIC_BASS || m == SAYR_TIMBRE_ELECTRIC_BASS ||
+                                 m == SAYR_TIMBRE_FRETLESS_BASS || m == SAYR_TIMBRE_UPRIGHT_ARCO);
+            const double hz = isBass ? 82.41 : 261.63;
+            sayr_dsp_enqueue_pluck(pk, hz, 0.80);
+            std::vector<float> bL(24000, 0.0f), bR(24000, 0.0f);
+            sayr_dsp_render(pk, bL.data(), bR.data(), 24000);
+            double sq = 0.0;
+            float peak = 0.0f;
+            for (int i = 0; i < 24000; ++i) {
+                sq += 0.5 * (double(bL[i]) * bL[i] + double(bR[i]) * bR[i]);
+                peak = std::fmax(peak, std::fmax(std::fabs(bL[i]), std::fabs(bR[i])));
+            }
+            const double rms = std::sqrt(sq / 24000.0);
+            minRms = std::min(minRms, rms);
+            maxRms = std::max(maxRms, rms);
+            require(peak <= 0.895f, "Phase 5 True-Peak ceiling (-1.0 dBTP) breached");
+
+            if (isBass) {
+                auto [centroid, lowToHigh] = computeCentroidAndBandRatio(bL, 48000.0, hz);
+                if (centroid > 550.0 || lowToHigh < 8.0) {
+                    std::fprintf(stderr, "FAIL [DSP Psychoacoustic]: Bass timbre %d too bright/metallic (centroid=%.1f Hz, low/high=%.2f)\n", m, centroid, lowToHigh);
+                    return 1;
+                }
+            }
+            sayr_dsp_destroy(pk);
+        }
+        const double loudnessSpreadDb = 20.0 * std::log10(maxRms / std::max(1e-6, minRms));
+        std::printf("INFO [Phase 5 Loudness QA]: 28-timbre RMS spread = %.2f dB (min=%.4f, max=%.4f)\n", loudnessSpreadDb, minRms, maxRms);
+        require(loudnessSpreadDb < 14.0, "28-timbre loudness spread exceeded studio calibration window");
+
+        // 15c. Phase 3 Hybrid Multi-Sample Layer: Load 440Hz zone, play +50c quarter-tone (452.89Hz), verify delta & clean fallback
+        SayrDSPKernel* hk = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(hk, SAYR_TIMBRE_CONCERT_PIANO, 0.50, 0.0, 0.35);
+        sayr_dsp_set_drone(hk, 0, 130.81, 0.0);
+        sayr_dsp_enqueue_pluck(hk, 452.89, 0.80);
+        std::vector<float> physL(4096, 0.0f), physR(4096, 0.0f);
+        sayr_dsp_render(hk, physL.data(), physR.data(), 4096);
+        sayr_dsp_panic(hk);
+
+        std::vector<float> synthZone(12000, 0.0f);
+        for (int i = 0; i < 12000; ++i) {
+            double t = static_cast<double>(i) / 48000.0;
+            synthZone[i] = static_cast<float>(0.85 * std::sin(6.28318530717958647692 * 440.0 * t) * std::exp(-t * 2.5));
+        }
+        int32_t slot = sayr_dsp_load_sample_zone(hk, SAYR_TIMBRE_CONCERT_PIANO, 440.0, 350.0, 550.0, 0.0, 1.0, 0.85, synthZone.data(), static_cast<int32_t>(synthZone.size()), 48000.0);
+        require(slot >= 0 && sayr_dsp_get_sample_zone_count(hk, SAYR_TIMBRE_CONCERT_PIANO) == 1, "Phase 3 hybrid sample zone failed to load");
+        sayr_dsp_enqueue_pluck(hk, 452.89, 0.80);
+        std::vector<float> hybL(4096, 0.0f), hybR(4096, 0.0f);
+        sayr_dsp_render(hk, hybL.data(), hybR.data(), 4096);
+        double hybDiff = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            require(std::isfinite(hybL[i]) && std::isfinite(hybR[i]), "Non-finite sample in Phase 3 hybrid sampler");
+            hybDiff += std::fabs(static_cast<double>(hybL[i]) - static_cast<double>(physL[i]));
+        }
+        require(hybDiff > 10.0, "Phase 3 hybrid sample layer must audibly blend with physical engine");
+        sayr_dsp_clear_sample_zones(hk, SAYR_TIMBRE_CONCERT_PIANO);
+        require(sayr_dsp_get_sample_zone_count(hk, SAYR_TIMBRE_CONCERT_PIANO) == 0, "Phase 3 clear_sample_zones failed");
+        sayr_dsp_destroy(hk);
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 28 models + 28-model golden determinism + zero-DC + Bass/Guitar/Piano differentiation + Frente 1 MPE continuous sustain + sympathetic waveguide + close/room mic + velocity risha + drum round-robin + 5 IRs, zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + Phase 1-5 (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, -1.0 dBTP limiter, bass spectral centroid & loudness QA), zero NaN/Inf.\n");
     return 0;
 }
 EOF

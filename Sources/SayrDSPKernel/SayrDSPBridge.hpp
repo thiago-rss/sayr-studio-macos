@@ -238,6 +238,21 @@ void sayr_dsp_reset_ir(SayrDSPKernel* kernel) {
     kernel->resetIR();
 }
 
+int32_t sayr_dsp_load_sample_zone(SayrDSPKernel* kernel, int32_t timbreId, double rootFreqHz, double minFreqHz, double maxFreqHz, double minVel, double maxVel, double blendMix, const float* samples, int32_t sampleCount, double sampleRate) {
+    if (!kernel) return -1;
+    return kernel->hybridSampler.loadZone(timbreId, rootFreqHz, minFreqHz, maxFreqHz, minVel, maxVel, blendMix, samples, sampleCount, sampleRate);
+}
+
+void sayr_dsp_clear_sample_zones(SayrDSPKernel* kernel, int32_t timbreId) {
+    if (!kernel) return;
+    kernel->hybridSampler.clearZones(timbreId);
+}
+
+int32_t sayr_dsp_get_sample_zone_count(SayrDSPKernel* kernel, int32_t timbreId) {
+    if (!kernel) return 0;
+    return kernel->hybridSampler.zoneCountForTimbre(timbreId);
+}
+
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount) {
     if (!kernel) return;
     kernel->render(outLeft, outRight, frameCount);

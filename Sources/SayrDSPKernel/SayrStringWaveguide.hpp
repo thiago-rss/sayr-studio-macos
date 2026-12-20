@@ -32,6 +32,9 @@ struct KSStringVoice {
     double breathLP = 0.0;
     double svfLow = 0.0;    // Per-voice 2-pole State-Variable Filter (Bass LPF sweep, Guitar cab, Mwah formant)
     double svfBand = 0.0;
+    double dispX1 = 0.0;    // Phase 1: 1st-order allpass string stiffness dispersion filter
+    double dispY1 = 0.0;
+    double dispCoeff = 0.0;
     double rishaBrightness = 0.45;
     double glideRatio = 1.0;
     double glideCoeff = 1.0;
@@ -72,6 +75,9 @@ struct KSStringVoice {
         breathLP = 0.0;
         svfLow = 0.0;
         svfBand = 0.0;
+        dispX1 = 0.0;
+        dispY1 = 0.0;
+        dispCoeff = 0.0;
         released = false;
         sustainLatched = false;
         releaseGain = 1.0;
@@ -214,29 +220,35 @@ struct KSStringVoice {
         // Frequency-adaptive sustain for guitars so bass strings ring full and treble strings sing naturally
         const double guitarFreqFB = (clamped < 120.0) ? 0.9986 : ((clamped < 280.0) ? 0.9978 : ((clamped < 560.0) ? 0.9968 : 0.9952));
 
+        // Phase 1: Material-dependent string stiffness dispersion (steel vs nylon/gut)
         switch (timbreId) {
             case SAYR_TIMBRE_SANTUR:
-                damping = 0.16; decayFeedback = 0.9974; gain = 0.36; maxSamples = static_cast<int>(sr * 3.6); break;
+                damping = 0.16; decayFeedback = 0.9974; dispCoeff = 0.20; gain = 0.36; maxSamples = static_cast<int>(sr * 3.6); break;
             case SAYR_TIMBRE_SAROD:
-                damping = 0.20; decayFeedback = 0.9978; gain = 0.42; maxSamples = static_cast<int>(sr * 3.8); break;
+                damping = 0.20; decayFeedback = 0.9978; dispCoeff = 0.08; gain = 0.42; maxSamples = static_cast<int>(sr * 3.8); break;
             case SAYR_TIMBRE_TANBUR:
-                damping = 0.19; decayFeedback = 0.9975; gain = 0.38; maxSamples = static_cast<int>(sr * 3.6); break;
+                damping = 0.19; decayFeedback = 0.9975; dispCoeff = 0.18; gain = 0.38; maxSamples = static_cast<int>(sr * 3.6); break;
             case SAYR_TIMBRE_TAR:
-                damping = 0.25; decayFeedback = 0.9958; gain = 0.41; maxSamples = static_cast<int>(sr * 2.7); break;
+                damping = 0.25; decayFeedback = 0.9958; dispCoeff = 0.14; gain = 0.41; maxSamples = static_cast<int>(sr * 2.7); break;
             case SAYR_TIMBRE_SETAR:
-                damping = 0.28; decayFeedback = 0.9964; gain = 0.39; maxSamples = static_cast<int>(sr * 3.0); break;
+                damping = 0.28; decayFeedback = 0.9964; dispCoeff = 0.15; gain = 0.39; maxSamples = static_cast<int>(sr * 3.0); break;
             case SAYR_TIMBRE_BAGLAMA:
-                damping = 0.26; decayFeedback = 0.9962; gain = 0.40; maxSamples = static_cast<int>(sr * 2.9); break;
+                damping = 0.26; decayFeedback = 0.9962; dispCoeff = 0.16; gain = 0.40; maxSamples = static_cast<int>(sr * 2.9); break;
             case SAYR_TIMBRE_QANUN:
-                damping = 0.24; decayFeedback = 0.9968; gain = 0.38; maxSamples = static_cast<int>(sr * 3.2); break;
-            case SAYR_TIMBRE_GUITAR: // Steel-String Acoustic Guitar
-                damping = 0.23; decayFeedback = guitarFreqFB; gain = 0.46; maxSamples = static_cast<int>(sr * 3.4); break;
-            case SAYR_TIMBRE_NYLON_GUITAR: // Classical Nylon Guitar
-                damping = 0.45; decayFeedback = std::min(0.9972, guitarFreqFB - 0.0008); gain = 0.48; maxSamples = static_cast<int>(sr * 3.0); break;
-            case SAYR_TIMBRE_ELECTRIC_GUITAR: // Clean / Jazz Electric Guitar
-                damping = 0.27; decayFeedback = std::min(0.9990, guitarFreqFB + 0.0007); gain = 0.48; maxSamples = static_cast<int>(sr * 4.0); break;
-            default: // Oud
-                damping = 0.46; decayFeedback = 0.9946; gain = 0.44; maxSamples = static_cast<int>(sr * 2.6); break;
+                damping = 0.24; decayFeedback = 0.9968; dispCoeff = 0.10; gain = 0.38; maxSamples = static_cast<int>(sr * 3.2); break;
+            case SAYR_TIMBRE_GUITAR: // Steel-String Acoustic Guitar (phosphor-bronze stiffness)
+                damping = 0.22; decayFeedback = guitarFreqFB; dispCoeff = 0.18; gain = 0.46; maxSamples = static_cast<int>(sr * 3.5); break;
+            case SAYR_TIMBRE_NYLON_GUITAR: // Classical Nylon Guitar (low-stiffness warm nylon)
+                damping = 0.46; decayFeedback = std::min(0.9972, guitarFreqFB - 0.0008); dispCoeff = 0.03; gain = 0.48; maxSamples = static_cast<int>(sr * 3.0); break;
+            case SAYR_TIMBRE_ELECTRIC_GUITAR: // Clean / Jazz Electric Guitar (nickel-wound steel)
+                damping = 0.26; decayFeedback = std::min(0.9990, guitarFreqFB + 0.0007); dispCoeff = 0.15; gain = 0.48; maxSamples = static_cast<int>(sr * 4.0); break;
+            default: // Oud (warm nylon/pvdf low-tension course)
+                damping = 0.46; decayFeedback = 0.9946; dispCoeff = 0.04; gain = 0.44; maxSamples = static_cast<int>(sr * 2.6); break;
+        }
+        // Compensate 1st-order allpass DC phase delay (1-a)/(1+a) so 24-TET / 53-TET pitch remains sub-cent accurate
+        if (dispCoeff > 0.001) {
+            const double apPhaseDelay = (1.0 - dispCoeff) / (1.0 + dispCoeff);
+            delayLength = std::clamp(exactDelay - apPhaseDelay, 6.0, static_cast<double>(bufLen - 2));
         }
     }
 
@@ -319,8 +331,10 @@ struct KSStringVoice {
                     + breathLP * breathAmt + airTurb;
             }
 
-            const double chiffTransient = breathLP * (0.14 + 0.16 * velocity) * std::exp(-t * 42.0);
-            tone += chiffTransient;
+            // Phase 1: Turbulent breath chiff + embouchure-coupled overblowing harmonic bloom
+            const double chiffTransient = breathLP * (0.16 + 0.20 * velocity) * std::exp(-t * 38.0);
+            const double embouchureEdge = std::tanh(tone * (1.12 + 0.32 * pressureSustain + 0.18 * slideBloom)) * 0.92;
+            tone = embouchureEdge + chiffTransient;
 
             ++ageSamples;
             if ((ageSamples > effMaxSamples && (released || pressureSustain < 0.15)) || effEnvDecay < 0.0005) active = false;
@@ -362,11 +376,14 @@ struct KSStringVoice {
             const double rosinBite = 1.0 + pressureSustain * 0.55 + slideBloom * 0.35;
             const double rosin = breathLP * ((isUprightArco ? 0.050 : (isKam ? 0.075 : 0.045)) + 0.045 * bright) * attack * rosinBite;
 
-            double tone = (s1 + s2 + s3 + s4 + s5) * 0.48 + rosin;
+            // Phase 1: Helmholtz stick-slip bow friction nonlinearity coupled to MPE pressure
+            const double rawBow = (s1 + s2 + s3 + s4 + s5) * 0.48;
+            const double stickSlipDrive = 1.12 + 0.45 * pressureSustain + 0.22 * velocity;
+            double tone = std::tanh(rawBow * stickSlipDrive) * 0.88 + rosin;
             if (isUprightArco) {
-                // Deep wooden upright chamber low-pass warmth (eliminates harsh upper sheen)
-                const double bowCutoff = std::clamp(instFreq * (3.2 + 2.8 * effBright), 240.0, 920.0);
-                tone = processSVFLow(tone, bowCutoff, 0.95) * 1.18;
+                // Deep wooden upright chamber low-pass warmth + Helmholtz A0/T1 body weight
+                const double bowCutoff = std::clamp(instFreq * (3.2 + 2.6 * effBright), 230.0, 880.0);
+                tone = processSVFLow(tone, bowCutoff, 0.96) * 1.18;
             }
 
             ++ageSamples;
@@ -393,10 +410,11 @@ struct KSStringVoice {
             const double B = 0.00016 * std::pow(pitchRatio261, 1.32);
 
             double sum = 0.0;
-            // Two-stage amplitude envelope: fast initial hammer bloom + long warm soundboard sustain
+            // Phase 1: Two-stage envelope + progressive trichord unison detune (0.8c..1.6c across registers)
             const double fastBloom = std::exp(-t * (4.2 + 2.2 * pitchRatio261));
-            const double unisonBeat1 = 1.00038; // +0.66¢ second string in trichord
-            const double unisonBeat2 = 0.99968; // -0.55¢ third string in trichord
+            const double trichordCents = std::clamp(0.82 + 0.35 * std::log2(std::max(0.25, pitchRatio261)), 0.78, 1.58);
+            const double unisonBeat1 = std::pow(2.0, trichordCents / 1200.0);
+            const double unisonBeat2 = std::pow(2.0, -(trichordCents * 0.86) / 1200.0);
 
             for (int k = 1; k <= 12; ++k) {
                 const double kd = static_cast<double>(k);
@@ -469,9 +487,10 @@ struct KSStringVoice {
 
             // Subtle warm stereo suitcase tremolo (gentle amplitude breathing)
             const double trem = 0.92 + 0.08 * std::sin(vibPhase);
-            // Warm preamp tube soft-saturation
+            // Phase 1: Velocity-driven asymmetric Rhodes bark preamp nonlinearity
             const double raw = (body + tine) * 0.72 * trem;
-            const double tone = std::tanh(raw * (1.15 + 0.45 * bark)) * 0.88;
+            const double asymBias = 0.075 * bark;
+            const double tone = (std::tanh(raw * (1.18 + 0.62 * bark) + asymBias) - std::tanh(asymBias)) * 0.88;
 
             ++ageSamples;
             if (ageSamples > effMaxSamples || eBody < 0.0005) active = false;
@@ -562,17 +581,19 @@ struct KSStringVoice {
                 strSig += hAmp[k - 1] * hDec * std::sin(phase * k);
             }
 
-            // Soft woody finger-on-ebony thump (heavily low-passed noise in first 18ms)
+            // Soft woody finger-on-ebony thump + Helmholtz double-bass body resonance (A0 ~62 Hz, T1 ~115 Hz)
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             breathLP = breathLP * 0.92 + white * 0.08;
-            const double woodThump = breathLP * (0.28 + 0.16 * velocity) * std::exp(-t * 68.0);
+            const double woodThump = breathLP * (0.26 + 0.16 * velocity) * std::exp(-t * 68.0);
+            const double helmBody = (0.14 * std::sin(kTwoPi * 62.0 * t) * std::exp(-t * 16.0)
+                                   + 0.09 * std::sin(kTwoPi * 115.0 * t) * std::exp(-t * 24.0)) * velocity;
 
-            // Dynamic 2-pole SVF lowpass pluck sweep: opens to 340-620Hz on pluck, settles warm to 150-220Hz
+            // Dynamic 2-pole SVF lowpass pluck sweep: opens to 340-600Hz on pluck, settles warm to 145-220Hz
             const double sweepEnv = std::exp(-t * 10.5);
-            const double baseCut = std::clamp(instFreq * 2.6, 130.0, 290.0);
-            const double peakCut = baseCut + (190.0 + 340.0 * effBright * velocity) * sweepEnv;
-            const double filtered = processSVFLow(strSig * 0.68 + woodThump, peakCut, 1.05);
+            const double baseCut = std::clamp(instFreq * 2.55, 130.0, 285.0);
+            const double peakCut = baseCut + (185.0 + 320.0 * effBright * velocity) * sweepEnv;
+            const double filtered = processSVFLow(strSig * 0.68 + woodThump + helmBody, peakCut, 1.05);
             // Warm wooden-chamber soft saturation
             const double tone = std::tanh(filtered * 1.25) * 0.92;
 
@@ -609,19 +630,20 @@ struct KSStringVoice {
                 strSig += baseW * hDec * std::sin(phase * kd);
             }
 
-            // Crisp finger/pick/slap attack transient (band-limited string click, NOT a bell sine!)
+            // Crisp finger/pick attack transient + P/J inductive pickup warm low-mid punch (zero bell sine!)
             rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
-            breathLP = breathLP * 0.72 + white * 0.28;
-            const double stringClick = breathLP * (0.12 + 0.22 * effBright * velocity) * std::exp(-t * 95.0);
+            breathLP = breathLP * 0.74 + white * 0.26;
+            const double stringClick = breathLP * (0.11 + 0.20 * effBright * velocity) * std::exp(-t * 95.0);
 
-            // Authentic electric bass amp + tone knob LPF sweep: punchy mid-growl attack settling into solid low end
-            const double sweepEnv = std::exp(-t * (8.5 - 2.0 * effBright));
-            const double baseCut = std::clamp(instFreq * (2.8 + 2.0 * effBright), 185.0, 520.0);
-            const double peakCut = baseCut + (380.0 + 1350.0 * effBright * velocity) * sweepEnv;
-            const double filtered = processSVFLow(strSig * 0.60 + stringClick, peakCut, 1.15 + 0.35 * effBright);
-            // Warm tube bass preamp drive
-            const double tone = std::tanh(filtered * (1.28 + 0.24 * effBright)) * 0.90;
+            // Authentic P/J electric bass amp + inductive pickup resonance settling into tight sub-fundamental
+            const double sweepEnv = std::exp(-t * (8.5 - 1.8 * effBright));
+            const double baseCut = std::clamp(instFreq * (2.75 + 1.85 * effBright), 180.0, 490.0);
+            const double peakCut = baseCut + (360.0 + 1280.0 * effBright * velocity) * sweepEnv;
+            const double filtered = processSVFLow(strSig * 0.62 + stringClick, peakCut, 1.22 + 0.38 * effBright);
+            // Warm analog tube bass preamp drive (subtle even-harmonic warmth)
+            const double asym = 0.045 * velocity;
+            const double tone = (std::tanh(filtered * (1.30 + 0.24 * effBright) + asym) - std::tanh(asym)) * 0.90;
 
             ++ageSamples;
             if (ageSamples > effMaxSamples || envBody < 0.0006) active = false;
@@ -655,11 +677,15 @@ struct KSStringVoice {
                 strSig += baseW * hDec * std::sin(phase * kd);
             }
 
-            // Resonant SVF sweep creates the unmistakable ebony-fingerboard 'mwah' vocal peak
-            const double mwahCut = std::clamp(instFreq * (2.6 + 2.4 * mwahEnv) + 190.0 * effBright, 210.0, 1050.0);
-            const double qRes = 1.45 + 1.15 * mwahEnv;
-            const double filtered = processSVFLow(strSig * 0.60, mwahCut, qRes);
-            const double tone = std::tanh(filtered * 1.22) * 0.90;
+            // Phase 1: Resonant SVF 'mwah' vocal formant sweep + subtle ebony fingerboard micro-buzz
+            rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+            const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+            breathLP = breathLP * 0.86 + white * 0.14;
+            const double fingerboardBuzz = breathLP * mwahEnv * (0.045 + 0.055 * velocity) * std::abs(std::sin(phase));
+            const double mwahCut = std::clamp(instFreq * (2.55 + 2.45 * mwahEnv) + 185.0 * effBright, 210.0, 1020.0);
+            const double qRes = 1.50 + 1.25 * mwahEnv;
+            const double filtered = processSVFLow(strSig * 0.60 + fingerboardBuzz, mwahCut, qRes);
+            const double tone = std::tanh(filtered * 1.24) * 0.90;
 
             ++ageSamples;
             if (ageSamples > effMaxSamples || envBody < 0.0006) active = false;
@@ -681,6 +707,8 @@ struct KSStringVoice {
             const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
             breathLP = breathLP * 0.68 + white * 0.32;
             const double chiff = breathLP * (0.14 + 0.10 * effBright) * std::exp(-t * 32.0);
+            // Phase 1: Subtle mechanical pallet/key-click impulse (< 6ms)
+            const double keyClick = (white - breathLP) * 0.075 * std::exp(-t * 260.0);
 
             const double bright = 0.40 + 0.60 * effBright;
             const double rank16 = 0.30 * std::sin(phase);
@@ -689,7 +717,7 @@ struct KSStringVoice {
             const double rankNazard = (0.20 * bright) * std::sin(phase * 6.0);
             const double rank2  = (0.18 * bright) * std::sin(phase * 8.0);
             const double rankTierce = (0.10 * bright) * std::sin(phase * 10.0);
-            const double tone = (rank16 + rank8 + rank4 + rankNazard + rank2 + rankTierce) * 0.58 + chiff;
+            const double tone = (rank16 + rank8 + rank4 + rankNazard + rank2 + rankTierce) * 0.58 + chiff + keyClick;
 
             ++ageSamples;
             if (ageSamples > effMaxSamples || sustainDecay < 0.0005) active = false;
@@ -798,18 +826,29 @@ struct KSStringVoice {
         const double effDamp = std::clamp(sustainHeld ? (baseDamp * 0.62) : baseDamp, 0.05, 0.82);
         const double effFeedback = sustainHeld ? (decayFeedback + (0.99945 - decayFeedback) * 0.72) : decayFeedback;
         lpState = lpState * effDamp + static_cast<double>(delayed) * (1.0 - effDamp);
-        buf[writeIdx] = static_cast<float>(lpState * effFeedback);
+        // Phase 1: 1st-order allpass dispersion filter for steel vs nylon string stiffness
+        double loopSample = lpState;
+        if (dispCoeff > 0.001) {
+            const double apOut = dispCoeff * (loopSample - dispY1) + dispX1;
+            dispX1 = loopSample;
+            dispY1 = apOut;
+            loopSample = apOut;
+        }
+        buf[writeIdx] = static_cast<float>(loopSample * effFeedback);
 
         double outSample = static_cast<double>(delayed);
 
         if (timbreMode == SAYR_TIMBRE_ELECTRIC_GUITAR) {
-            // Real magnetic pickup comb tapping ~22% along the string delay line + warm tube/cabinet LPF
-            double puPos = readPos + effDelay * 0.22;
-            while (puPos >= static_cast<double>(bufLen)) puPos -= static_cast<double>(bufLen);
-            const int puIdx = static_cast<int>(puPos) % bufLen;
-            const double pickupSig = 0.76 * outSample - 0.24 * static_cast<double>(buf[puIdx]);
-            const double cabCut = 2600.0 + 1700.0 * effBright;
-            outSample = std::tanh(processSVFLow(pickupSig, cabCut, 0.82) * 1.42) * 0.88;
+            // Phase 1: Dual magnetic pickup comb (neck/bridge blend) + asymmetric tube preamp + 12" open-back cab LPF
+            double puPos1 = readPos + effDelay * (0.19 + 0.08 * (1.0 - effBright));
+            while (puPos1 >= static_cast<double>(bufLen)) puPos1 -= static_cast<double>(bufLen);
+            double puPos2 = readPos + effDelay * 0.31;
+            while (puPos2 >= static_cast<double>(bufLen)) puPos2 -= static_cast<double>(bufLen);
+            const double pickupSig = 0.72 * outSample - 0.20 * static_cast<double>(buf[static_cast<int>(puPos1) % bufLen]) - 0.08 * static_cast<double>(buf[static_cast<int>(puPos2) % bufLen]);
+            const double cabCut = 2450.0 + 1750.0 * effBright;
+            const double preCab = processSVFLow(pickupSig, cabCut, 0.88);
+            const double asym = 0.05 * velocity;
+            outSample = (std::tanh(preCab * (1.45 + 0.30 * effBright) + asym) - std::tanh(asym)) * 0.86;
         } else if (timbreMode == SAYR_TIMBRE_NYLON_GUITAR) {
             // Classical cedar/nylon warmth: smooth gentle upper-treble roll-off, zero Oud metallic/plate edge
             const double nylonCut = 1850.0 + 1350.0 * effBright;
