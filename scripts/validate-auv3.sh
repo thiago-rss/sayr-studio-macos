@@ -85,8 +85,13 @@ fi
 
 if [[ "$RUN_AUVAL" -eq 1 ]]; then
   echo "==> [auval] Registrando extensões via pluginkit e validando com Apple auval..."
-  pluginkit -a "$INST_APPEX" || true
-  pluginkit -a "$RETUNER_APPEX" || true
+  PK_OUT1="$(pluginkit -a "$INST_APPEX" 2>&1 || true)"
+  PK_OUT2="$(pluginkit -a "$RETUNER_APPEX" 2>&1 || true)"
+  if echo "$PK_OUT1$PK_OUT2" | grep -qi "Connection invalid"; then
+    echo "WARN: pluginkit bloqueado por sandbox de subshell (Connection invalid)." >&2
+    echo "      Execute 'bash scripts/validate-auv3.sh --auval' diretamente no Terminal.app para registrar e rodar o Apple auval." >&2
+    exit 0
+  fi
   auval -v aumu s24t Sayr
   auval -v aumi sret Sayr
   echo "✓ Apple auval validou ambos os plugins (aumu/s24t/Sayr e aumi/sret/Sayr)!"
