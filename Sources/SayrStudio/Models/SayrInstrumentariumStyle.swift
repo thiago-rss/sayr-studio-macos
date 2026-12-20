@@ -367,19 +367,46 @@ public struct SayrTopbarGildedRule: View {
     }
 }
 
-// MARK: - Engraved Brand Rosette / Astrolabe Medallion (Hover Rotate + Float Animation)
+// MARK: - Unified Flat Brand Mark (assets/icon.svg geometry) & Animated Octagonal Phase Rosette
 
-private final class MedallionAnimState: ObservableObject {
-    @Published var isHovered: Bool = false
-    @Published var floatPhase: Bool = false
+private func sayrRegularOctagonPath(center: CGPoint, radius: CGFloat, rotationRadians: Double = .pi / 8.0) -> Path {
+    var path = Path()
+    for i in 0..<8 {
+        let angle = rotationRadians + Double(i) * (.pi / 4.0)
+        let pt = CGPoint(
+            x: center.x + CGFloat(cos(angle)) * radius,
+            y: center.y + CGFloat(sin(angle)) * radius
+        )
+        if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+    }
+    path.closeSubpath()
+    return path
 }
 
+private func sayrWaveCurvePath(center: CGPoint, halfWidth: CGFloat, amplitude: CGFloat, yOffset: CGFloat = 0) -> Path {
+    var path = Path()
+    let cy = center.y + yOffset
+    let x0 = center.x - halfWidth
+    let x3 = center.x + halfWidth
+    let c1 = CGPoint(x: center.x - halfWidth * 0.36, y: cy - amplitude)
+    let c2 = CGPoint(x: center.x + halfWidth * 0.36, y: cy + amplitude)
+    path.move(to: CGPoint(x: x0, y: cy + amplitude * 0.24))
+    path.addCurve(to: CGPoint(x: x3, y: cy - amplitude * 0.24), control1: c1, control2: c2)
+    return path
+}
+
+private final class MedallionHoverState: ObservableObject {
+    @Published var isHovered: Bool = false
+}
+
+/// Marca flat unificada Sayr (octógono flat-top + curva contínua em S, idêntica a assets/icon.svg).
+/// Usada no cabeçalho, barra lateral, galeria de temas e exportações (100% flat, sem brilho/sombra metálica).
 public struct SayrBrandMedallionView: View {
     public let palette: SayrPalette
     public var size: CGFloat = 28
     public var animateFloat: Bool = false
 
-    @StateObject private var anim = MedallionAnimState()
+    @StateObject private var hover = MedallionHoverState()
 
     public init(palette: SayrPalette, size: CGFloat = 28, animateFloat: Bool = false) {
         self.palette = palette
@@ -389,64 +416,149 @@ public struct SayrBrandMedallionView: View {
 
     public var body: some View {
         Canvas { ctx, sz in
-            let cx = sz.width * 0.5
-            let cy = sz.height * 0.5
+            let center = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
             let r = min(sz.width, sz.height) * 0.44
+            let strokeW = max(1.3, size * 0.068)
 
+            let oct = sayrRegularOctagonPath(center: center, radius: r, rotationRadians: .pi / 8.0)
             ctx.stroke(
-                Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                oct,
                 with: .color(palette.brass),
-                lineWidth: max(1.0, size * 0.05)
+                style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round)
             )
-            let r2 = r * 0.72
+
+            let wave = sayrWaveCurvePath(
+                center: center,
+                halfWidth: r * 0.54,
+                amplitude: r * 0.46
+            )
             ctx.stroke(
-                Path(ellipseIn: CGRect(x: cx - r2, y: cy - r2, width: r2 * 2, height: r2 * 2)),
-                with: .color(palette.brass.opacity(0.55)),
-                lineWidth: max(0.7, size * 0.03)
-            )
-
-            for rot in [0.0, Double.pi / 4.0] {
-                var sq = Path()
-                for i in 0..<4 {
-                    let a = rot + Double(i) * (Double.pi / 2.0)
-                    let pt = CGPoint(x: cx + cos(a) * r * 0.86, y: cy + sin(a) * r * 0.86)
-                    if i == 0 { sq.move(to: pt) } else { sq.addLine(to: pt) }
-                }
-                sq.closeSubpath()
-                ctx.stroke(sq, with: .color(palette.brass.opacity(0.92)), lineWidth: max(0.9, size * 0.04))
-            }
-
-            let cr = r * 0.22
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: cx - cr, y: cy - cr, width: cr * 2, height: cr * 2)),
-                with: .color(palette.micro.opacity(0.9))
+                wave,
+                with: .color(palette.brass),
+                style: StrokeStyle(lineWidth: max(1.3, strokeW * 1.04), lineCap: .round, lineJoin: .round)
             )
         }
         .frame(width: size, height: size)
-        .shadow(color: palette.brass.opacity(anim.isHovered ? 0.55 : 0.30), radius: anim.isHovered ? 10 : 6)
-        .rotationEffect(.degrees(anim.isHovered ? 22.5 : (animateFloat && anim.floatPhase ? 1.8 : 0.0)))
-        .scaleEffect(anim.isHovered ? 1.06 : 1.0)
-        .offset(y: animateFloat && anim.floatPhase ? -4.0 : 0.0)
-        .animation(.spring(response: 0.45, dampingFraction: 0.75), value: anim.isHovered)
-        .onHover { hovering in anim.isHovered = hovering }
-        .onAppear {
-            if animateFloat {
-                withAnimation(.easeInOut(duration: 8.0).repeatForever(autoreverses: true)) {
-                    anim.floatPhase = true
+        .scaleEffect(hover.isHovered ? 1.05 : 1.0)
+        .animation(.easeOut(duration: 0.18), value: hover.isHovered)
+        .onHover { hovering in hover.isHovered = hovering }
+    }
+}
+
+/// Roseta Octogonal de Fases (Opção A) — 100% flat, com animação polirrítmica pseudo-aleatória
+/// baseada em períodos primos mutuamente incomensuráveis (11s–47s) e suporte a Reduce Motion.
+public struct SayrPhaseRosetteView: View {
+    public let palette: SayrPalette
+    public var size: CGFloat = 120
+    public var animated: Bool = true
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(palette: SayrPalette, size: CGFloat = 120, animated: Bool = true) {
+        self.palette = palette
+        self.size = size
+        self.animated = animated
+    }
+
+    public var body: some View {
+        let shouldAnimate = animated && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
+            let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 0.0
+            Canvas { ctx, sz in
+                let center = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
+                let unit = min(sz.width, sz.height) * 0.5
+                let baseStroke = max(1.0, size * 0.0125)
+                let twoPi = Double.pi * 2.0
+
+                // 1. Octógono externo (períodos primos 29s / 47s / 31s)
+                let outerAngle = (.pi / 8.0) + (sin(twoPi * t / 29.0) * 2.4 + cos(twoPi * t / 47.0) * 1.1) * (.pi / 180.0)
+                let outerScale = CGFloat(1.0 + 0.014 * sin(twoPi * t / 31.0))
+                let outerOpacity = 0.88 + 0.12 * (0.5 + 0.5 * sin(twoPi * t / 23.0 + 0.7))
+                let outerR = unit * 0.89 * outerScale
+                ctx.stroke(
+                    sayrRegularOctagonPath(center: center, radius: outerR, rotationRadians: outerAngle),
+                    with: .color(palette.brass.opacity(outerOpacity)),
+                    style: StrokeStyle(lineWidth: baseStroke * 1.15, lineJoin: .round)
+                )
+
+                // 2. Octógono intermediário em defasagem de 22.5° (períodos 23s / 37s / 19s)
+                let midAngle = (sin(twoPi * t / 23.0 + 1.2) * -3.8 + cos(twoPi * t / 37.0) * 1.6) * (.pi / 180.0)
+                let midScale = CGFloat(1.0 + 0.020 * cos(twoPi * t / 19.0))
+                let midOpacity = 0.68 + 0.24 * (0.5 + 0.5 * cos(twoPi * t / 29.0 + 1.5))
+                let midR = unit * 0.71 * midScale
+                ctx.stroke(
+                    sayrRegularOctagonPath(center: center, radius: midR, rotationRadians: midAngle),
+                    with: .color(palette.brass.opacity(midOpacity)),
+                    style: StrokeStyle(lineWidth: baseStroke * 0.92, lineJoin: .round)
+                )
+
+                // 3. 8 raios construtivos sutis (período 19s)
+                let spokesAngle = (.pi / 8.0) + (sin(twoPi * t / 19.0 + 2.3) * 1.7) * (.pi / 180.0)
+                let spokesOpacity = 0.20 + 0.18 * (0.5 + 0.5 * sin(twoPi * t / 17.0 + 0.4))
+                let spokeInnerR = unit * 0.44
+                let spokeOuterR = unit * 0.88
+                var spokes = Path()
+                for i in 0..<8 {
+                    let a = spokesAngle + Double(i) * (.pi / 4.0)
+                    let p0 = CGPoint(x: center.x + CGFloat(cos(a)) * spokeInnerR, y: center.y + CGFloat(sin(a)) * spokeInnerR)
+                    let p1 = CGPoint(x: center.x + CGFloat(cos(a)) * spokeOuterR, y: center.y + CGFloat(sin(a)) * spokeOuterR)
+                    spokes.move(to: p0)
+                    spokes.addLine(to: p1)
+                }
+                ctx.stroke(
+                    spokes,
+                    with: .color(palette.brass.opacity(spokesOpacity)),
+                    style: StrokeStyle(lineWidth: max(0.75, baseStroke * 0.65), lineCap: .round)
+                )
+
+                // 4. Octógono nuclear (períodos 31s / 43s)
+                let innerAngle = (.pi / 8.0) + (sin(twoPi * t / 31.0 + 0.9) * -1.8 + sin(twoPi * t / 43.0) * 0.9) * (.pi / 180.0)
+                let innerScale = CGFloat(1.0 + 0.015 * sin(twoPi * t / 23.0 + 2.0))
+                let innerR = unit * 0.44 * innerScale
+                ctx.stroke(
+                    sayrRegularOctagonPath(center: center, radius: innerR, rotationRadians: innerAngle),
+                    with: .color(palette.brass.opacity(0.92)),
+                    style: StrokeStyle(lineWidth: baseStroke * 1.05, lineJoin: .round)
+                )
+
+                // 5. Curva contínua Sayr em S no núcleo (períodos 17s / 29s)
+                let waveY = CGFloat(sin(twoPi * t / 17.0 + 0.5) * Double(unit) * 0.024)
+                let waveAmpScale = CGFloat(1.0 + 0.045 * cos(twoPi * t / 29.0))
+                let wave = sayrWaveCurvePath(
+                    center: center,
+                    halfWidth: unit * 0.25,
+                    amplitude: unit * 0.21 * waveAmpScale,
+                    yOffset: waveY
+                )
+                ctx.stroke(
+                    wave,
+                    with: .color(palette.brass),
+                    style: StrokeStyle(lineWidth: max(1.5, baseStroke * 1.55), lineCap: .round, lineJoin: .round)
+                )
+
+                // 6. 6 nós orbitais dos estúdios com pulsações em períodos primos independentes
+                let nodePeriods: [Double] = [11.0, 13.0, 17.0, 19.0, 23.0, 29.0]
+                let nodePhases: [Double] = [0.8, 2.1, 3.7, 1.4, 4.9, 2.8]
+                let orbitR = outerR
+                let baseNodeR = max(2.2, unit * 0.048)
+
+                for i in 0..<6 {
+                    let baseAng = (-Double.pi / 2.0) + Double(i) * (Double.pi / 3.0)
+                    let microDrift = sin(twoPi * t / nodePeriods[i] + nodePhases[i]) * 0.032
+                    let ang = baseAng + microDrift
+                    let pulse = 0.5 + 0.5 * sin(twoPi * t / nodePeriods[i] + nodePhases[i] * 1.3)
+                    let nr = baseNodeR * CGFloat(0.78 + 0.46 * pulse)
+                    let nOpacity = 0.48 + 0.52 * pulse
+                    let nx = center.x + CGFloat(cos(ang)) * orbitR
+                    let ny = center.y + CGFloat(sin(ang)) * orbitR
+                    let dotColor = (i % 2 == 0) ? palette.brass : palette.micro
+                    let rect = CGRect(x: nx - nr, y: ny - nr, width: nr * 2, height: nr * 2)
+                    ctx.fill(Path(ellipseIn: rect), with: .color(dotColor.opacity(nOpacity)))
                 }
             }
+            .frame(width: size, height: size)
         }
-        .onChange(of: animateFloat) { _, active in
-            if active {
-                withAnimation(.easeInOut(duration: 8.0).repeatForever(autoreverses: true)) {
-                    anim.floatPhase = true
-                }
-            } else {
-                withAnimation(.easeOut(duration: 0.35)) {
-                    anim.floatPhase = false
-                }
-            }
-        }
+        .accessibilityHidden(true)
     }
 }
 

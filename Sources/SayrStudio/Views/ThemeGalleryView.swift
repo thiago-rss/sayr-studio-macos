@@ -125,9 +125,8 @@ struct ThemeGalleryView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    // Circular Emblem Badge (32×32)
+                    // Flat Brand Emblem Badge (30×30)
                     SayrBrandMedallionView(palette: theme, size: 30)
-                        .shadow(color: theme.brass.opacity(0.32), radius: 6)
 
                     Spacer()
 

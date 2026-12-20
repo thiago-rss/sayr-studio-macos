@@ -862,10 +862,9 @@ struct SanctuaryShellView: View {
         let entity = state.activeEntity
 
         return HStack(spacing: 14) {
-            // Left: Glowing 38×38 Brand Medallion + SAYR AUDIO LABS Kicker + Serif Display Title (Zero box)
+            // Left: Unified Flat 34×34 Brand Mark + SAYR AUDIO LABS Kicker + Serif Display Title
             HStack(spacing: 11) {
-                SayrBrandMedallionView(palette: p, size: 36, animateFloat: state.droneEnabled || state.transportRunning)
-                    .shadow(color: p.brass.opacity(state.droneEnabled ? 0.42 : 0.18), radius: 10)
+                SayrBrandMedallionView(palette: p, size: 34)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("SAYR AUDIO LABS")

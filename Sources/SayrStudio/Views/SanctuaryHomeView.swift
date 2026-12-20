@@ -107,18 +107,10 @@ struct SanctuaryHomeView: View {
 
             ScrollView {
                 VStack(spacing: 24) {
-                    // Open-Air Editorial Hero (Zero Box, Floating Rosette + Native Vibrancy Status Pill)
+                    // Open-Air Editorial Hero (Zero Box, Animated Flat Octagonal Phase Rosette)
                     VStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .stroke(p.brass.opacity(0.18), lineWidth: 0.9)
-                                .frame(width: 96, height: 96)
-                            Circle()
-                                .stroke(p.brass.opacity(0.10), style: StrokeStyle(lineWidth: 0.8, dash: [3, 5]))
-                                .frame(width: 124, height: 124)
-                            SayrBrandMedallionView(palette: p, size: 60, animateFloat: true)
-                        }
-                        .padding(.bottom, 2)
+                        SayrPhaseRosetteView(palette: p, size: 124, animated: true)
+                            .padding(.bottom, 2)
 
                         Text("SAYR AUDIO LABS · ATELIÊ ACÚSTICO & MICROTONAL")
                             .font(.system(size: 9.5, weight: .bold))
