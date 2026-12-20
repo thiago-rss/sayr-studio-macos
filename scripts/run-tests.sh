@@ -1152,8 +1152,22 @@ expect(BassInstrumentKind.allCases.count == 6 && BassInstrumentKind.allCases.con
 expect(BassTuningPreset.all.count >= 8, "Expected >= 8 BassTuningPreset entries")
 let bassEntity = ActiveEntitySnapshot(mode: .maqam, title: rast.name, shortName: rast.name, subtitle: rast.arabicName, description: rast.character, steps24: rast.steps24, orderedIntervalsQ: rast.steps24, degrees: ["1", "2", "3-", "4", "5", "6", "7-"], ghammazQ: rast.ghammazQ, traditionalRootQ: 0, centsDev: [:], bridgeMaqamId: nil, bridgeText: rast.character, cadence: nil, activeCadenceStep: nil, activeRootOffsetQ: 0)
 for gStyle in BassGrooveStyle.allCases {
-    let gLine = gStyle.generateLine(entity: bassEntity, rootQ: 0)
-    expect(!gLine.isEmpty, "BassGrooveStyle \(gStyle.rawValue) produced empty line")
+    let gLineC = gStyle.generateLine(entity: bassEntity, rootQ: 0)
+    expect(!gLineC.isEmpty, "BassGrooveStyle \(gStyle.rawValue) produced empty line")
+    if let firstC = gLineC.first {
+        let qC = Int(firstC.q.rounded())
+        expect(qC == 72 && (qC % 24) == 0, "BassGrooveStyle \(gStyle.rawValue) on C must start at C2 (q=72, 65.4Hz), got q=\(firstC.q)")
+        let hzC = MicrotonalTheory.frequencyHz(forQuarterTone: firstC.q, a4Hz: 440.0)
+        expect(hzC > 60.0 && hzC < 70.0, "BassGrooveStyle \(gStyle.rawValue) C2 frequency out of bass register: \(hzC) Hz")
+    }
+    let gLineE = gStyle.generateLine(entity: bassEntity, rootQ: 8)
+    if let firstE = gLineE.first {
+        let qE = Int(firstE.q.rounded())
+        expect(qE == 56 && (qE % 24) == 8, "BassGrooveStyle \(gStyle.rawValue) on E must start at E1 (q=56, 41.2Hz) without major-third shift, got q=\(firstE.q)")
+        let hzE = MicrotonalTheory.frequencyHz(forQuarterTone: firstE.q, a4Hz: 440.0)
+        expect(hzE > 39.0 && hzE < 44.0, "BassGrooveStyle \(gStyle.rawValue) E1 frequency out of bass register: \(hzE) Hz")
+    }
+    expect(gLineC.allSatisfy { $0.q < 108 } && gLineE.allSatisfy { $0.q < 108 }, "BassGrooveStyle \(gStyle.rawValue) leaked into high register (>= 108)")
 }
 
 let openChamber = TakhtArrangementPreset.openChamberPreset(maqamId: "rast", maqamName: "Rast", rootQ: 0, rootLabel: "C", bpm: 100, barCount: 4)
@@ -1382,5 +1396,18 @@ grep -q "dockShortLabel" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView
 grep -q "popoverMaxHeight" "$MACOS_DIR/Sources/SayrStudio/Views/SayrCommandCapsuleBar.swift"
 grep -q "SayrVocalCompanionView" "$MACOS_DIR/Sources/SayrStudio/Views/MelographPortalView.swift"
 grep -q "VocalRegister" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryOverlaysView.swift"
+
+echo "▸ [QA] Verificando contextualização por instrumento, isolamento de registro e ausência do bug de trítono 24-TET (108 +)..."
+grep -q "struct PortalMusicalContext" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"
+grep -q "func playbackBaseOctaveQ" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+IqaAndMixer.swift"
+grep -q "func droneBaseOctaveQ" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+IqaAndMixer.swift"
+grep -q "preserveCurrentInstrument" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+Pedagogy.swift"
+grep -q "orderedEntityModes" "$MACOS_DIR/Sources/SayrStudio/Views/SayrCatalogBrowserView.swift"
+grep -q "currentBassTuning" "$MACOS_DIR/Sources/SayrStudio/Views/StudioWorkbenchView.swift"
+if grep -rnE "108(\.0)? \+" "$MACOS_DIR/Sources/" >/dev/null 2>&1; then
+  echo "FAIL [QA]: Bug de trítono 24-TET (108 +) detectado em Sources/!"
+  grep -rnE "108(\.0)? \+" "$MACOS_DIR/Sources/"
+  exit 1
+fi
 
 echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança/Ecossistema) passou 100%!"

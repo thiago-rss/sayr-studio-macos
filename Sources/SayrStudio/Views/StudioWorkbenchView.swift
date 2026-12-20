@@ -385,7 +385,7 @@ struct StudioWorkbenchView: View {
                             let dev = entity.centsDev[q] ?? 0
                             let isMicro = q % 2 != 0
                             Button {
-                                state.playNote(quarterTone: 120 + state.rootQ + q, velocity: 0.85, recordToMotif: false)
+                                state.playNote(quarterTone: state.playbackBaseOctaveQ(for: instrumentKind) + state.rootQ + q, velocity: 0.85, recordToMotif: false)
                             } label: {
                                 VStack(spacing: 1.5) {
                                     Text(deg)
@@ -562,13 +562,16 @@ struct StudioWorkbenchView: View {
     // MARK: - Core Tab 3: Guia de Estudos (Interactive Playable Sayr Phrases)
 
     private func studyGuidePanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let entity = state.activeEntity
         let m = state.currentMaqam
-        let phrases = m.sayrPhrases
+        let isMaqam = entity.mode == .maqam
+        let phrases = isMaqam ? m.sayrPhrases : []
         let nextLesson = StudyDossierLibrary.all.first { !state.analytics.progress(for: $0.id).completed } ?? StudyDossierLibrary.all.first
+        let domLabel = MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + (entity.ghammazQ >= 0 ? entity.ghammazQ : 14))
 
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                Text("GUIA DE ESTUDOS & FRASEADO · \(m.name.uppercased()) (\(state.currentRoot.label))")
+                Text("GUIA DE ESTUDOS · \(entity.title.uppercased()) (\(state.currentRoot.label)) · \(instrumentKind.shortTitle.uppercased())")
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(p.brass)
@@ -608,10 +611,12 @@ struct StudioWorkbenchView: View {
                 glassSubCard(palette: p, arch: arch) {
                     HStack(spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Estudo guiado de \(m.name)")
+                            Text("Estudo guiado de \(entity.title) no \(instrumentKind.shortTitle)")
                                 .font(.system(size: 15, weight: .semibold, design: arch.headingDesign))
                                 .foregroundStyle(p.ink)
-                            Text("Explore a estrutura \(m.lowerJins). Comece ouvindo a escala completa e depois pratique a improvisação em torno do grau dominante (\(MicrotonalTheory.pitchClassLabel(forQuarterTone: state.rootQ + m.ghammazQ))).")
+                            Text(isMaqam
+                                ? "Explore a estrutura \(m.lowerJins). Comece ouvindo a escala completa e depois pratique a improvisação em torno do grau dominante (\(domLabel))."
+                                : "\(entity.description) Pratique no registro do \(instrumentKind.shortTitle) articulando a tônica (\(state.currentRoot.label)) e o ponto de apoio (\(domLabel)).")
                                 .font(.system(size: 12))
                                 .foregroundStyle(p.muted)
                                 .lineSpacing(2.5)
@@ -845,7 +850,27 @@ struct StudioWorkbenchView: View {
     // MARK: - Secondary Tab: Tuner, Temperament & SayrDSP Core
 
     private func tunerAndTemperamentPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
-        let tuning = instrumentKind == .fretlab ? state.currentGuitarTuning : state.currentOudTuning
+        let bassTuning = state.currentBassTuning
+        let tuningTitle: String = {
+            switch instrumentKind {
+            case .basslab: return bassTuning.name
+            case .fretlab: return state.currentGuitarTuning.name
+            case .microlab: return "Referência MicroLab (A4 = \(Int(state.a4Hz)) Hz)"
+            default: return state.currentOudTuning.name
+            }
+        }()
+        let refNotes: [(id: Int, name: String, openQ: Int)] = {
+            switch instrumentKind {
+            case .basslab:
+                return bassTuning.stringsTopToBottom.reversed().map { ($0.index, $0.label, $0.openQ) }
+            case .fretlab:
+                return state.currentGuitarTuning.courses.map { ($0.id, $0.name, $0.openQ) }
+            case .microlab:
+                return [(0, "C2", 72), (1, "C3", 96), (2, "A3", 114), (3, "C4", 120), (4, "A4", 138)]
+            default:
+                return state.currentOudTuning.courses.map { ($0.id, $0.name, $0.openQ) }
+            }
+        }()
         let latest = state.pitchHistory.last
         let cents = latest?.centsDeviation ?? 0.0
         let hw = state.audioHardware
@@ -853,7 +878,7 @@ struct StudioWorkbenchView: View {
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text("AFINADOR · \(tuning.name.uppercased())")
+                    Text("AFINADOR · \(tuningTitle.uppercased())")
                         .font(.system(size: 9.5, weight: .bold))
                         .tracking(1.2)
                         .foregroundStyle(p.brass)
@@ -873,17 +898,19 @@ struct StudioWorkbenchView: View {
                 }
 
                 HStack(spacing: 5) {
-                    ForEach(tuning.courses) { course in
-                        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(course.openQ), a4Hz: state.a4Hz)
+                    ForEach(refNotes, id: \.id) { item in
+                        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(item.openQ), a4Hz: state.a4Hz)
                         Button {
                             if instrumentKind == .fretlab {
-                                state.triggerGuitarPluck(stringIndex: course.id, fret: 0, quarterTone: course.openQ)
+                                state.triggerGuitarPluck(stringIndex: item.id, fret: 0, quarterTone: item.openQ)
+                            } else if instrumentKind == .oud {
+                                state.triggerOudPluck(courseIndex: item.id, stepQ: 0, quarterTone: item.openQ)
                             } else {
-                                state.triggerOudPluck(courseIndex: course.id, stepQ: 0, quarterTone: course.openQ)
+                                state.playNote(quarterTone: item.openQ, velocity: 0.88, recordToMotif: false)
                             }
                         } label: {
                             VStack(spacing: 1) {
-                                Text(course.name)
+                                Text(item.name)
                                     .font(.system(size: 11.5, weight: .bold, design: arch.headingDesign))
                                     .foregroundStyle(p.ink)
                                 Text(String(format: "%.0f", hz))
@@ -1230,7 +1257,7 @@ struct StudioWorkbenchView: View {
 
     private func motifStudioPanel(palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let durations: [(val: Double, glyph: String)] = [(0.5, "♪"), (1.0, "♩"), (1.5, "♩."), (2.0, "𝅗𝅥")]
-        let baseQ = 120 + state.rootQ
+        let baseQ = state.playbackBaseOctaveQ(for: instrumentKind) + state.rootQ
 
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {

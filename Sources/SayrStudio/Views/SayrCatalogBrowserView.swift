@@ -49,6 +49,17 @@ struct SayrEntityCatalogBrowser: View {
         ui.searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    private var orderedEntityModes: [EntityMode] {
+        switch state.effectiveInstrumentPortal() {
+        case .fretlab, .basslab:
+            return [.free, .scale, .chord, .maqam, .cadence, .jins]
+        case .microlab:
+            return [.free, .maqam, .scale, .jins, .chord, .cadence]
+        default:
+            return [.free, .maqam, .jins, .scale, .chord, .cadence]
+        }
+    }
+
     private func countForMode(_ mode: EntityMode) -> Int {
         switch mode {
         case .free: return 0
@@ -66,9 +77,9 @@ struct SayrEntityCatalogBrowser: View {
         let q = normalizedQuery
 
         VStack(alignment: .leading, spacing: 10) {
-            // 1. Entity Mode Category Bar with Live Counts
+            // 1. Entity Mode Category Bar with Live Counts (ordem idiomática por instrumento)
             HStack(spacing: 5) {
-                ForEach(EntityMode.allCases) { mode in
+                ForEach(orderedEntityModes) { mode in
                     let active = state.entityMode == mode
                     Button {
                         withAnimation(.easeInOut(duration: 0.16)) {
@@ -157,7 +168,7 @@ struct SayrEntityCatalogBrowser: View {
                         .foregroundStyle(p.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 7) {
-                        ForEach([EntityMode.maqam, .scale, .chord, .jins, .cadence], id: \.self) { quickMode in
+                        ForEach(orderedEntityModes.filter { $0 != .free }, id: \.self) { quickMode in
                             Button {
                                 withAnimation(.easeInOut(duration: 0.16)) {
                                     state.entityMode = quickMode

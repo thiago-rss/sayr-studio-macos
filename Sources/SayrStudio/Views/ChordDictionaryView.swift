@@ -474,7 +474,7 @@ struct ChordDictionaryView: View {
 
                             Button {
                                 vm.togglePitchClass(relQ)
-                                state.playNote(quarterTone: 108 + vm.localRootQ + relQ, velocity: 0.80, recordToMotif: false)
+                                state.playNote(quarterTone: state.playbackBaseOctaveQ(rootQ: vm.localRootQ, isChord: true) + vm.localRootQ + relQ, velocity: 0.80, recordToMotif: false)
                             } label: {
                                 VStack(spacing: 2) {
                                     Text(ivLbl)

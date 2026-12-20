@@ -577,10 +577,10 @@ public final class SayrAudioEngine {
         sayr_dsp_enqueue_drum(k, code, max(0.05, min(1.0, velocity)))
     }
 
-    public func setDrone(enabled: Bool, rootQ: Int, a4Hz: Double, volume: Double) {
+    public func setDrone(enabled: Bool, rootQ: Int, baseOctaveQ: Int = 96, a4Hz: Double, volume: Double) {
         if enabled { ensureStarted() }
         guard let k = dspKernel else { return }
-        let droneQ = 96.0 + Double(rootQ)
+        let droneQ = Double(baseOctaveQ + rootQ)
         let hz = MicrotonalTheory.frequencyHz(forQuarterTone: droneQ, a4Hz: a4Hz)
         sayr_dsp_set_drone(k, enabled ? 1 : 0, hz, max(0.0, min(1.0, volume)))
     }

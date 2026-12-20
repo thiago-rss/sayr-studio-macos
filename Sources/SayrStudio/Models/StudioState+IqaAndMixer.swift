@@ -253,26 +253,146 @@ extension StudioState {
         persistPrefs()
     }
 
+    public func isInstrumentPortal(_ portal: PortalKind) -> Bool {
+        switch portal {
+        case .oud, .fretlab, .basslab, .microlab: return true
+        case .melograph, .iqa, .takht: return false
+        }
+    }
+
+    public func effectiveInstrumentPortal(for portal: PortalKind? = nil) -> PortalKind {
+        let target = portal ?? activePortal
+        return isInstrumentPortal(target) ? target : lastInstrumentPortal
+    }
+
+    /// Oitava base em 24-TET (múltiplo exato de 24: C1=48, C2=72, C3=96, C4=120) adequada ao registro físico de cada instrumento.
+    public func playbackBaseOctaveQ(for portal: PortalKind? = nil, rootQ customRootQ: Int? = nil, isChord: Bool = false) -> Int {
+        let normRoot = (((customRootQ ?? rootQ) % 24) + 24) % 24
+        switch effectiveInstrumentPortal(for: portal) {
+        case .basslab:
+            // E1–B1 (56–70, 41.2–61.7 Hz) e C2–Eb2 (72–78, 65.4–77.8 Hz)
+            return normRoot >= 8 ? 48 : 72
+        case .fretlab:
+            // Violão/Guitarra: acordes em E2–Eb3 (72/96), escalas/melodias em C3 (96)
+            return isChord ? (normRoot >= 8 ? 72 : 96) : 96
+        case .microlab:
+            return isChord ? max(72, microOctaveBaseQ - 24) : microOctaveBaseQ
+        case .oud, .melograph, .iqa, .takht:
+            // Oud: acordes em C3 (96, corrigindo 108 que era F#3) e melodias em C4 (120)
+            return isChord ? 96 : 120
+        }
+    }
+
+    /// Oitava base do Drone 3:2 e cordas simpáticas de acordo com a tessitura do instrumento ativo.
+    public func droneBaseOctaveQ(for portal: PortalKind? = nil, rootQ customRootQ: Int? = nil) -> Int {
+        let normRoot = (((customRootQ ?? rootQ) % 24) + 24) % 24
+        switch effectiveInstrumentPortal(for: portal) {
+        case .basslab:
+            return normRoot >= 8 ? 48 : 72
+        case .fretlab:
+            return normRoot >= 8 ? 72 : 96
+        case .microlab:
+            return max(72, microOctaveBaseQ - 24)
+        case .oud, .melograph, .iqa, .takht:
+            return 96
+        }
+    }
+
+    public var currentBassTuning: BassTuningPreset {
+        BassTuningPreset.find(bassTuningId)
+    }
+
+    public func seedMissingPortalContexts() {
+        for portal in [PortalKind.oud, .fretlab, .basslab, .microlab] {
+            if portalContexts[portal] == nil {
+                portalContexts[portal] = PortalMusicalContext.idiomaticDefault(for: portal)
+            }
+        }
+    }
+
+    public func captureCurrentPortalContext(for portal: PortalKind? = nil) {
+        let target = portal ?? activePortal
+        guard isInstrumentPortal(target) else { return }
+        portalContexts[target] = PortalMusicalContext(
+            entityMode: entityMode,
+            maqamId: maqamId == "custom_scala" ? "rast" : maqamId,
+            selectedJinsId: selectedJinsId,
+            selectedScaleId: selectedScaleId,
+            selectedChordId: selectedChordId,
+            selectedCadenceId: selectedCadenceId,
+            activeCadenceStepIndex: activeCadenceStepIndex,
+            rootQ: rootQ,
+            temperament: temperament,
+            showIntiqalOverlay: showIntiqalOverlay,
+            intiqalTargetMaqamId: intiqalTargetMaqamId
+        )
+    }
+
+    public func restorePortalContext(for portal: PortalKind) {
+        guard isInstrumentPortal(portal) else { return }
+        seedMissingPortalContexts()
+        let ctx = portalContexts[portal] ?? PortalMusicalContext.idiomaticDefault(for: portal)
+        entityMode = ctx.entityMode
+        if allMaqamat.contains(where: { $0.id == ctx.maqamId }) { maqamId = ctx.maqamId }
+        selectedJinsId = ctx.selectedJinsId
+        selectedScaleId = ctx.selectedScaleId
+        selectedChordId = ctx.selectedChordId
+        selectedCadenceId = ctx.selectedCadenceId
+        activeCadenceStepIndex = ctx.activeCadenceStepIndex
+        rootQ = max(0, min(22, ctx.rootQ))
+        temperament = ctx.temperament
+        showIntiqalOverlay = ctx.showIntiqalOverlay
+        intiqalTargetMaqamId = ctx.intiqalTargetMaqamId
+        lastInstrumentPortal = portal
+    }
+
     public func enterPortal(_ portal: PortalKind) {
+        let previous = activePortal
+        if !inSanctuary && isInstrumentPortal(previous) {
+            captureCurrentPortalContext(for: previous)
+        }
         activePortal = portal
         inSanctuary = false
+        if isInstrumentPortal(portal) {
+            if previous != portal || portalContexts[portal] != nil {
+                restorePortalContext(for: portal)
+            }
+            lastInstrumentPortal = portal
+        }
         if mirrorOpen && mirrorPortal == portal {
             mirrorPortal = portal == .melograph ? .iqa : .melograph
         }
+        clearChordHighlight()
         coerceTimbreForActivePortal(silent: true)
+        syncDrone()
+        syncSympatheticScale()
         persistPrefs()
     }
 
     public func showSanctuary() {
+        if !inSanctuary && isInstrumentPortal(activePortal) {
+            captureCurrentPortalContext(for: activePortal)
+        }
         inSanctuary = true
     }
 
     public func launchRitual(_ ritual: MirrorRitual) {
+        let previous = activePortal
+        if !inSanctuary && isInstrumentPortal(previous) {
+            captureCurrentPortalContext(for: previous)
+        }
         activePortal = ritual.primary
         mirrorPortal = ritual.mirror
         mirrorOpen = true
         inSanctuary = false
+        if isInstrumentPortal(ritual.primary) {
+            restorePortalContext(for: ritual.primary)
+            lastInstrumentPortal = ritual.primary
+        }
+        clearChordHighlight()
         coerceTimbreForActivePortal(silent: true)
+        syncDrone()
+        syncSympatheticScale()
         whisper("Tela dividida ativa: \(ritual.title)")
     }
 
@@ -294,13 +414,14 @@ extension StudioState {
         let label = MicrotonalTheory.noteLabel(forQuarterTone: q)
         lastPlayedLabel = label
         lastPlayedHz = hz
+        let baseRefQ = playbackBaseOctaveQ() + rootQ
         if recordToMotif && motifRecording {
-            let relQ = q - (120 + rootQ)
+            let relQ = q - baseRefQ
             motifSteps.append(MotifStep(offsetQ: relQ, beats: motifStepDuration, velocity: velocity))
             if motifSteps.count > 64 { motifSteps.removeFirst() }
         }
         if recordToMotif && riffRecorderActive {
-            let relQ = q - (120 + rootQ)
+            let relQ = q - baseRefQ
             riffRecorderNotes.append(MotifStep(offsetQ: relQ, beats: 0.5, velocity: velocity))
             if riffRecorderNotes.count > 64 { riffRecorderNotes.removeFirst() }
         }
@@ -359,7 +480,7 @@ extension StudioState {
 
     public func syncSympatheticScale() {
         let steps = activeEntity.steps24
-        let baseQ = 96 + rootQ
+        let baseQ = droneBaseOctaveQ() + rootQ
         let picks: [Int]
         if steps.isEmpty {
             picks = [0, 7, 14, 24, 38]
@@ -441,7 +562,7 @@ extension StudioState {
     }
 
     public func syncDrone() {
-        audio.setDrone(enabled: droneEnabled, rootQ: rootQ, a4Hz: a4Hz, volume: droneVolume)
+        audio.setDrone(enabled: droneEnabled, rootQ: rootQ, baseOctaveQ: droneBaseOctaveQ(), a4Hz: a4Hz, volume: droneVolume)
         syncSympatheticScale()
         persistPrefs()
     }

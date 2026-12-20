@@ -186,7 +186,7 @@ extension StudioState {
                 guard !steps.isEmpty else { return event }
                 let octaveOffset = ((degIdx / steps.count) + (isUpperRow ? 1 : 0)) * 24
                 let stepQ = steps[degIdx % steps.count]
-                let absQ = 120 + self.rootQ + (self.qwertyOctaveShift * 24) + octaveOffset + stepQ
+                let absQ = self.playbackBaseOctaveQ() + self.rootQ + (self.qwertyOctaveShift * 24) + octaveOffset + stepQ
                 self.playNote(quarterTone: absQ, velocity: isUpperRow ? 0.82 : 0.88)
                 self.activeStaffPitchQ = absQ
                 let pc = ((absQ % 24) + 24) % 24
@@ -503,6 +503,13 @@ extension StudioState {
     }
 
     public func persistPrefs() {
+        if !inSanctuary && isInstrumentPortal(activePortal) {
+            captureCurrentPortalContext(for: activePortal)
+        }
+        var serializedContexts: [String: PortalMusicalContext] = [:]
+        for (portal, ctx) in portalContexts {
+            serializedContexts[portal.rawValue] = ctx
+        }
         let prefs = PersistedPrefs(
             maqamId: maqamId == "custom_scala" ? "rast" : maqamId,
             rootQ: rootQ,
@@ -516,6 +523,8 @@ extension StudioState {
             leftHandedMode: leftHandedMode,
             oudTuningId: oudTuningId,
             guitarTuningId: guitarTuningId,
+            bassTuningId: bassTuningId,
+            portalContexts: serializedContexts,
             scenes: scenes,
             lastPortalId: activePortal.rawValue,
             workbenchHeight: Double(workbenchHeight),
@@ -586,6 +595,14 @@ extension StudioState {
         if let lh = prefs.leftHandedMode { leftHandedMode = lh }
         if MicrotonalTheory.oudTunings.contains(where: { $0.id == prefs.oudTuningId }) { oudTuningId = prefs.oudTuningId }
         if MicrotonalTheory.guitarTunings.contains(where: { $0.id == prefs.guitarTuningId }) { guitarTuningId = prefs.guitarTuningId }
+        if let bt = prefs.bassTuningId, BassTuningPreset.all.contains(where: { $0.id == bt }) { bassTuningId = bt }
+        if let savedContexts = prefs.portalContexts {
+            for (key, ctx) in savedContexts {
+                if let p = PortalKind(rawValue: key), isInstrumentPortal(p) {
+                    portalContexts[p] = ctx
+                }
+            }
+        }
         if !prefs.scenes.isEmpty { scenes = prefs.scenes }
         if let pId = prefs.lastPortalId, let p = PortalKind(rawValue: pId) { activePortal = p }
         if let wh = prefs.workbenchHeight { workbenchHeight = CGFloat(max(175, min(460, wh))) }
@@ -1005,7 +1022,7 @@ extension StudioState {
                     totalSteps: self.activeIqaBeats.count,
                     ghammazQ: ghammazQ
                 ) {
-                    let bassAbsQ = 96 + self.rootQ + bassOffsetQ
+                    let bassAbsQ = self.droneBaseOctaveQ() + self.rootQ + bassOffsetQ
                     self.playNote(quarterTone: bassAbsQ, velocity: 0.54, recordToMotif: false)
                 }
             }
@@ -1044,14 +1061,15 @@ extension StudioState {
             }
             if self.takhtEnsembleEnabled {
                 let steps = self.activeEntity.steps24
+                let ensBaseQ = self.playbackBaseOctaveQ(isChord: true) + self.rootQ
                 switch kind {
                 case .dum:
-                    self.playNote(quarterTone: 108 + self.rootQ, velocity: 0.50, recordToMotif: false)
+                    self.playNote(quarterTone: ensBaseQ, velocity: 0.50, recordToMotif: false)
                 case .tak:
-                    self.playNote(quarterTone: 108 + self.rootQ + self.activeEntity.ghammazQ, velocity: 0.45, recordToMotif: false)
+                    self.playNote(quarterTone: ensBaseQ + self.activeEntity.ghammazQ, velocity: 0.45, recordToMotif: false)
                 case .ka where idx % 2 == 1:
                     let colorStep = steps.isEmpty ? 4 : steps[min(2, steps.count - 1)]
-                    self.playNote(quarterTone: 108 + self.rootQ + colorStep, velocity: 0.40, recordToMotif: false)
+                    self.playNote(quarterTone: ensBaseQ + colorStep, velocity: 0.40, recordToMotif: false)
                 default:
                     break
                 }

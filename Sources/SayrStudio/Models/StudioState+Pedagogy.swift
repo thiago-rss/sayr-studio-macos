@@ -60,7 +60,21 @@ extension StudioState {
         selectColorblindMode(colorblindMode.isEnabled ? .off : .universal)
     }
 
-    public func applyDossier(_ dossier: StudyDossier, playPreview: Bool = true, keepDrawerOpen: Bool = false) {
+    public func applyDossier(_ dossier: StudyDossier, playPreview: Bool = true, keepDrawerOpen: Bool = false, preserveCurrentInstrument: Bool = true) {
+        let keepActiveStudio = preserveCurrentInstrument && !inSanctuary && isInstrumentPortal(activePortal)
+        if !keepActiveStudio {
+            let targetPortal = PortalKind(rawValue: dossier.portal) ?? .oud
+            if activePortal != targetPortal {
+                if !inSanctuary && isInstrumentPortal(activePortal) {
+                    captureCurrentPortalContext(for: activePortal)
+                }
+                activePortal = targetPortal
+                if isInstrumentPortal(targetPortal) {
+                    lastInstrumentPortal = targetPortal
+                }
+            }
+        }
+        inSanctuary = false
         switch dossier.entityMode.lowercased() {
         case "jins":
             entityMode = .jins
@@ -85,10 +99,11 @@ extension StudioState {
         }
         rootQ = dossier.rootQ
         bpm = dossier.bpm
-        oudTuningId = dossier.oudTuningId
+        if activePortal == .oud {
+            oudTuningId = dossier.oudTuningId
+        }
         selectIqa(dossier.iqaId)
-        activePortal = PortalKind(rawValue: dossier.portal) ?? .oud
-        inSanctuary = false
+        captureCurrentPortalContext(for: activePortal)
         coerceTimbreForActivePortal(silent: true)
         activeLessonValidationId = dossier.id
         lessonValidatedDegrees.removeAll()
@@ -100,7 +115,7 @@ extension StudioState {
         syncSympatheticScale()
         rescheduleTransportIfRunning()
         analytics.recordLessonPractice(dossier.id, avgCents: nil, addMinutes: 2)
-        whisper("Lição #\(dossier.number) aplicada: \(dossier.title)")
+        whisper("Lição #\(dossier.number) aplicada em \(activePortal.shortTitle): \(dossier.title)")
         if playPreview {
             playSayrPreview()
         }
@@ -139,7 +154,7 @@ extension StudioState {
     public func playActiveCadence() {
         previewTask?.cancel()
         let cad = currentCadence
-        let baseQ = 108 + rootQ
+        let baseQ = playbackBaseOctaveQ(isChord: true) + rootQ
         previewTask = Task {
             for (idx, step) in cad.steps.enumerated() {
                 if Task.isCancelled { return }
@@ -176,7 +191,7 @@ extension StudioState {
         playingPhraseId = nil
         activePhraseStepIndex = -1
         let entity = activeEntity
-        let baseQ = (entity.mode == .chord ? 108 : 120) + rootQ
+        let baseQ = playbackBaseOctaveQ(isChord: entity.mode == .chord) + rootQ
         let ordered = entity.orderedIntervalsQ
         let sequence: [Int]
         if entity.mode == .chord {
@@ -206,7 +221,7 @@ extension StudioState {
         previewTask?.cancel()
         playingPhraseId = phrase.id
         activePhraseStepIndex = 0
-        let baseQ = 120 + rootQ
+        let baseQ = playbackBaseOctaveQ() + rootQ
         whisper("Fraseado: \(phrase.title)")
         previewTask = Task {
             for (idx, step) in phrase.steps.enumerated() {
@@ -256,7 +271,8 @@ extension StudioState {
     public func playChordArpeggio(intervalsQ: [Int], rootQ customRootQ: Int? = nil) {
         let notes = intervalsQ.isEmpty ? [0] : intervalsQ
         previewTask?.cancel()
-        let baseQ = 108 + (customRootQ ?? rootQ)
+        let targetRoot = customRootQ ?? rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: targetRoot, isChord: true) + targetRoot
         previewTask = Task {
             for (i, off) in notes.enumerated() {
                 if Task.isCancelled { return }
@@ -273,7 +289,8 @@ extension StudioState {
     public func playChordStrum(intervalsQ: [Int], rootQ customRootQ: Int? = nil) {
         let notes = intervalsQ.isEmpty ? [0] : intervalsQ
         previewTask?.cancel()
-        let baseQ = 108 + (customRootQ ?? rootQ)
+        let targetRoot = customRootQ ?? rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: targetRoot, isChord: true) + targetRoot
         previewTask = Task {
             for (i, off) in notes.enumerated() {
                 if Task.isCancelled { return }
@@ -313,7 +330,7 @@ extension StudioState {
         activePhraseStepIndex = 0
         whisper("Tocando: \(phrase.title)")
 
-        let baseQ = 108 + phrase.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: phrase.rootQ) + phrase.rootQ
         let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
         let beatSec = (60.0 / Double(max(40, phrase.bpm))) / spd
         previewTask = Task {
@@ -343,7 +360,7 @@ extension StudioState {
 
     public func nextEarQuestion() {
         earFeedback = nil
-        let baseQ = 120 + rootQ
+        let baseQ = playbackBaseOctaveQ() + rootQ
         if earTrainerMode == "maqam" {
             let pool = Array(MicrotonalTheory.maqamat.prefix(10))
             let chosen = pool.shuffled().prefix(4)
@@ -423,7 +440,7 @@ extension StudioState {
         followAlongSession = FollowAlongSession(etude: etude)
         followAlongActive = true
         if let first = etude.notes.first {
-            activeStaffPitchQ = 120 + etude.rootQ + first.offsetQ
+            activeStaffPitchQ = playbackBaseOctaveQ(rootQ: etude.rootQ) + etude.rootQ + first.offsetQ
         }
         if !micListening {
             toggleMic()
@@ -466,7 +483,7 @@ extension StudioState {
 
     public func auditionDossierTonic(_ dossier: StudyDossier) {
         previewTask?.cancel()
-        let baseQ = 120 + dossier.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: dossier.rootQ) + dossier.rootQ
         whisper("Audição da Tônica (Qarar) · \(dossier.title)")
         previewTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -488,7 +505,7 @@ extension StudioState {
         let maqam = allMaqamat.first(where: { $0.id == dossier.maqamId }) ?? currentMaqam
         let lowerSteps = Array(maqam.steps24.prefix(5))
         let contour = lowerSteps + lowerSteps.dropLast().reversed()
-        let baseQ = 120 + dossier.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: dossier.rootQ) + dossier.rootQ
         whisper("Audição do Jins Inferior · \(maqam.name)")
         previewTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -515,7 +532,7 @@ extension StudioState {
         }
         contour.append(24)
         contour.append(contentsOf: steps.reversed())
-        let baseQ = 120 + dossier.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: dossier.rootQ) + dossier.rootQ
         let stepNs = UInt64(max(0.18, 60.0 / Double(max(60, dossier.bpm)) * 0.65) * 1_000_000_000)
         whisper("Audição da Trajetória Sayr · \(maqam.name)")
         previewTask = Task { @MainActor [weak self] in
@@ -707,7 +724,7 @@ extension StudioState {
         let measures = piece.measures.filter { $0.id >= lo && $0.id <= hi }
         guard !measures.isEmpty else { return }
         repertoirePlaying = true
-        let baseQ = 120 + piece.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: piece.rootQ) + piece.rootQ
         let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
         let beatSec = (60.0 / Double(max(44, bpm))) / spd
         previewTask = Task { @MainActor [weak self] in
@@ -748,7 +765,7 @@ extension StudioState {
 
     public func exportRepertoireWav24Panel() {
         let piece = selectedRepertoirePiece
-        let baseQ = 120 + piece.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: piece.rootQ) + piece.rootQ
         let notes: [(quarterTone: Int, durationBeats: Double, velocity: Double)] = piece.measures.flatMap { m in
             m.notes.map { n in
                 (quarterTone: baseQ + n.offsetQ, durationBeats: n.durationBeats, velocity: n.velocity)
@@ -776,7 +793,7 @@ extension StudioState {
     }
 
     public func exportActiveSequenceWav24Panel() {
-        let baseQ = 120 + rootQ
+        let baseQ = playbackBaseOctaveQ() + rootQ
         let sourceNotes: [(quarterTone: Int, durationBeats: Double, velocity: Double)]
         if !motifSteps.isEmpty {
             sourceNotes = motifSteps.map { s in

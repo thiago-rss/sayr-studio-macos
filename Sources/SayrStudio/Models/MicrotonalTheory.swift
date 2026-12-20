@@ -20,7 +20,7 @@ public enum NeckLabelMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-public enum EntityMode: String, CaseIterable, Identifiable, Codable {
+public enum EntityMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case free
     case maqam
     case jins

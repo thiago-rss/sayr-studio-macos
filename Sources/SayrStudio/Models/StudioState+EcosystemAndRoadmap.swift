@@ -345,7 +345,7 @@ extension StudioState {
     }
 
     public func playZahfaSlideDrill() {
-        let baseQ = 120 + rootQ
+        let baseQ = playbackBaseOctaveQ() + rootQ
         let steps = activeEntity.steps24
         let targetOffset = steps.first(where: { $0 % 2 != 0 }) ?? (steps.count > 2 ? steps[2] : 3)
         let startQ = baseQ + max(0, targetOffset - 1)
@@ -369,7 +369,7 @@ extension StudioState {
         for (i, note) in riffRecorderNotes.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * stepSec) { [weak self] in
                 guard let self else { return }
-                self.playNote(quarterTone: 120 + self.rootQ + note.offsetQ, velocity: note.velocity, recordToMotif: false)
+                self.playNote(quarterTone: self.playbackBaseOctaveQ() + self.rootQ + note.offsetQ, velocity: note.velocity, recordToMotif: false)
             }
         }
         whisper("Reproduzindo riff gravado (\(riffRecorderNotes.count) notas)")

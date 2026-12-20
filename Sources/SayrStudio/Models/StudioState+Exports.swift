@@ -151,7 +151,7 @@ extension StudioState {
             return
         }
         var transcribed: [MotifStep] = []
-        let baseQ = 120 + rootQ
+        let baseQ = playbackBaseOctaveQ() + rootQ
         let beatSec = 60.0 / Double(max(40, bpm))
         var runQ = Int(round(sourceSamples[0].quarterTone))
         var runStart = sourceSamples[0].timestamp
@@ -358,7 +358,7 @@ extension StudioState {
         activeEtude = etude
         let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
         let beatSec = (60.0 / Double(max(48, etude.bpm))) / spd
-        let baseQ = 120 + etude.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: etude.rootQ) + etude.rootQ
         whisper("Tocando Étude: \(etude.title)")
         previewTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -627,7 +627,7 @@ extension StudioState {
         guard !motifSteps.isEmpty else { return }
         previewTask?.cancel()
         let stepsSnapshot = motifSteps
-        let baseQ = 120 + rootQ
+        let baseQ = playbackBaseOctaveQ() + rootQ
         let spd = max(0.5, min(1.0, self.practiceSpeedFactor))
         let beatSec = (60.0 / Double(max(40, bpm))) / spd
         previewTask = Task {
@@ -749,7 +749,7 @@ extension StudioState {
     public func exportActiveScaleWAV() {
         let steps = activeEntity.steps24.isEmpty ? [0, 4, 8, 10, 14, 18, 22, 24] : activeEntity.steps24 + [24]
         let freqs = steps.map { relQ -> Double in
-            let absQ = 120 + rootQ + relQ
+            let absQ = playbackBaseOctaveQ() + rootQ + relQ
             let cents = temperament.centsOffset(forRelativeQ: relQ)
             return MicrotonalTheory.frequencyHz(forQuarterTone: Double(absQ), a4Hz: a4Hz) * pow(2.0, cents / 1200.0)
         }

@@ -527,7 +527,14 @@ public struct BassLabPortalView: View {
             }
         }
         .onAppear {
+            ui.tuningId = state.bassTuningId
             state.coerceTimbreForActivePortal(silent: true)
+        }
+        .onChange(of: ui.tuningId) { _, newId in
+            if state.bassTuningId != newId {
+                state.bassTuningId = newId
+                state.persistPrefs()
+            }
         }
         .onDisappear {
             ui.stopGroove()
@@ -1143,7 +1150,8 @@ struct BassClefStaffView: View {
 
     var body: some View {
         let p = palette
-        let baseQ = 56 + ((rootQ % 24) + 24) % 24 // E1..D#2 bass octave
+        let normRoot = ((rootQ % 24) + 24) % 24
+        let baseQ = (normRoot >= 8 ? 48 : 72) + normRoot // E1..B1 (56..70) e C2..Eb2 (72..78)
         let scaleNotes: [Int] = {
             if entity.mode == .free || entity.orderedIntervalsQ.isEmpty {
                 return [56, 60, 64, 66, 70, 74, 78, 80] // E1–E2 diatonic reference

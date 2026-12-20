@@ -452,7 +452,8 @@ public enum BassGrooveStyle: String, CaseIterable, Identifiable, Codable, Sendab
 
     /// Gera 8 passos de linha de baixo (em quarter-tones absolutos na região grave E1–G2)
     public func generateLine(entity: ActiveEntitySnapshot, rootQ: Int) -> [(q: Double, beats: Double, accent: Bool)] {
-        let baseRoot = 56 + ((rootQ % 24) + 24) % 24 // Região grave (E1..D#2)
+        let normRoot = ((rootQ % 24) + 24) % 24
+        let baseRoot = (normRoot >= 8 ? 48 : 72) + normRoot // Região grave real: E1..B1 (56..70) e C2..Eb2 (72..78)
         let intervals = entity.orderedIntervalsQ.isEmpty ? [0, 4, 7, 10, 14, 18, 21] : entity.orderedIntervalsQ
         let third = intervals.count > 2 ? intervals[2] : 6
         let fourth = intervals.count > 3 ? intervals[3] : 10

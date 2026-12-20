@@ -188,7 +188,7 @@ extension StudioState {
         guard !preset.events.isEmpty else { return }
         vampPlaying = true
         vampActiveEventIndex = 0
-        let baseQ = 96 + rootQ
+        let baseQ = playbackBaseOctaveQ(isChord: true) + rootQ
         whisper("Vamp ativo: \(preset.title) (\(bpm) BPM)")
 
         vampTask = Task { @MainActor [weak self] in
@@ -348,7 +348,7 @@ extension StudioState {
                 recentQs = Array(pitchHistory.suffix(4).map(\.quarterTone))
             } else {
                 let steps = activeEntity.steps24
-                let base = 108.0 + Double(rootQ)
+                let base = Double(playbackBaseOctaveQ(isChord: true) + rootQ)
                 recentQs = [base, base + Double(steps.count > 2 ? steps[2] : 7), base + Double(activeEntity.ghammazQ)]
             }
             for i in 0..<4096 {
@@ -744,7 +744,7 @@ extension StudioState {
         bpm = entry.bpm
         selectIqa(entry.iqaId)
         syncDrone()
-        let baseQ = 120 + entry.rootQ
+        let baseQ = playbackBaseOctaveQ(rootQ: entry.rootQ) + entry.rootQ
         let spd = max(0.5, min(1.0, practiceSpeedFactor))
         let beatSec = (60.0 / Double(max(44, entry.bpm))) / spd
         whisper("Repertório: \(entry.titlePt) (\(entry.category))")

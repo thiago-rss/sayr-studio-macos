@@ -6,7 +6,7 @@ extension StudyDossiersView {
 
     func coachPracticePane(_ active: StudyDossier, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
         let maqam = state.allMaqamat.first { $0.id == active.maqamId } ?? MicrotonalTheory.maqamat[0]
-        let baseQ = 120 + active.rootQ
+        let baseQ = state.playbackBaseOctaveQ(rootQ: active.rootQ) + active.rootQ
         let rootLbl = MicrotonalTheory.roots.first { $0.id == active.rootQ }?.label ?? state.currentRoot.label
         let guidedPlan = GuidedStudySessionEngine.buildPlan(entityName: maqam.name, rootLabel: rootLbl, iqaName: state.currentIqa.name, baseBpm: active.bpm)
 
@@ -759,7 +759,7 @@ extension StudyDossiersView {
                         }
                         HStack(spacing: 6) {
                             ForEach(measure.notes) { note in
-                                let absQ = 120 + piece.rootQ + note.offsetQ
+                                let absQ = state.playbackBaseOctaveQ(rootQ: piece.rootQ) + piece.rootQ + note.offsetQ
                                 let lbl = MicrotonalTheory.noteLabel(forQuarterTone: absQ)
                                 Button {
                                     state.playNote(quarterTone: absQ, velocity: note.velocity, recordToMotif: false)

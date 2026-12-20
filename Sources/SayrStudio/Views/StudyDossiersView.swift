@@ -131,7 +131,7 @@ final class StudyCoachUIState: ObservableObject {
         stopCallResponse()
         let maqam = state.allMaqamat.first { $0.id == lesson.maqamId } ?? MicrotonalTheory.maqamat[0]
         let steps = Array(maqam.steps24.prefix(5))
-        let baseQ = 120 + lesson.rootQ
+        let baseQ = state.playbackBaseOctaveQ(rootQ: lesson.rootQ) + lesson.rootQ
         callRespMotifLabels = steps.map { MicrotonalTheory.noteLabel(forQuarterTone: baseQ + $0) }
         callRespActive = true
         let speed = callRespSpeed
@@ -849,11 +849,13 @@ struct StudyDossiersView: View {
 
                 Button {
                     state.applyDossier(active, playPreview: false)
-                    state.activePortal = .oud
+                    if !state.isInstrumentPortal(state.activePortal) {
+                        state.activePortal = state.lastInstrumentPortal
+                    }
                     state.mirrorPortal = .melograph
                     state.mirrorOpen = true
                     if !state.droneEnabled { state.toggleDrone() }
-                    state.whisper("Oud + Melograph abertos para Lição #\(active.number)")
+                    state.whisper("\(state.activePortal.shortTitle) + Melograph abertos para Lição #\(active.number)")
                 } label: {
                     Label("Treinar no Melograph", systemImage: "waveform.path.ecg")
                         .font(.system(size: 11, weight: .semibold))
@@ -1025,7 +1027,7 @@ struct StudyDossiersView: View {
         coach.earActive = true
         coach.targetStepQ = pick.element
         let degLbl = pick.offset < maqam.degreesAsc.count ? maqam.degreesAsc[pick.offset] : "\(pick.offset + 1)"
-        let noteLbl = MicrotonalTheory.noteLabel(forQuarterTone: 120 + rootQ + pick.element)
+        let noteLbl = MicrotonalTheory.noteLabel(forQuarterTone: state.playbackBaseOctaveQ(rootQ: rootQ) + rootQ + pick.element)
         coach.targetDegreeLabel = "\(degLbl) (\(noteLbl))"
         coach.feedback = ""
         coach.lastCorrect = nil
@@ -1033,7 +1035,7 @@ struct StudyDossiersView: View {
     }
 
     func playEarPrompt(rootQ: Int, targetQ: Int) {
-        let baseQ = 120 + rootQ
+        let baseQ = state.playbackBaseOctaveQ(rootQ: rootQ) + rootQ
         state.playNote(quarterTone: baseQ, velocity: 0.82, recordToMotif: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
             state.playNote(quarterTone: baseQ + targetQ, velocity: 0.92, recordToMotif: false)

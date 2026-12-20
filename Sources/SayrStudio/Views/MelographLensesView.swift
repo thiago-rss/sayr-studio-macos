@@ -115,7 +115,8 @@ extension MelographPortalView {
                     let now = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, size in
                         let isVocalMode = (ui.dockMode == 1)
-                        let minQ = isVocalMode ? Double(state.vocalRegister.minQ - 2) : (96.0 + Double(state.rootQ))
+                        let instBaseQ = state.playbackBaseOctaveQ()
+                        let minQ = isVocalMode ? Double(state.vocalRegister.minQ - 2) : Double(max(48, instBaseQ - 24) + state.rootQ)
                         let maxQ = isVocalMode ? max(minQ + 36.0, Double(state.vocalRegister.maxQ + 2)) : (minQ + 36.0)
                         let bandH = max(4, plotH * CGFloat(0.60 / (maxQ - minQ))) // ±15¢ corridor
                         let tightBandH = max(2.5, plotH * CGFloat(0.48 / (maxQ - minQ))) // ±12¢ precision zone
@@ -370,10 +371,11 @@ extension MelographPortalView {
                         // Ghost Sayr Reference Track (ascending/descending modal guide contour)
                         if ui.showGhostSayr && !entity.steps24.isEmpty {
                             let seq = entity.steps24 + entity.steps24.reversed().dropFirst()
+                            let ghostBaseQ = isVocalMode ? state.vocalRegister.octaveAlignedRootQ(rootQ: state.rootQ) : (instBaseQ + state.rootQ)
                             var ghost = Path()
                             for (idx, st) in seq.enumerated() {
                                 let gx = padL + plotW * CGFloat(idx) / CGFloat(max(1, seq.count - 1))
-                                let gq = 108.0 + Double(state.rootQ + st)
+                                let gq = Double(ghostBaseQ + st)
                                 let gy = padTop + plotH * CGFloat(1.0 - (max(minQ, min(maxQ, gq)) - minQ) / (maxQ - minQ))
                                 let pt = CGPoint(x: gx, y: gy)
                                 if idx == 0 { ghost.move(to: pt) } else { ghost.addLine(to: pt) }

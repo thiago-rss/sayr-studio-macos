@@ -905,7 +905,7 @@ struct MelographPortalView: View {
                         let degOkPct = matching.isEmpty ? 0 : Int(round(Double(matching.filter { abs($0.centsDeviation) <= 15.0 }.count) / Double(matching.count) * 100.0))
 
                         Button {
-                            state.playNote(quarterTone: 120 + state.rootQ + step, velocity: 0.85, recordToMotif: false)
+                            state.playNote(quarterTone: state.playbackBaseOctaveQ() + state.rootQ + step, velocity: 0.85, recordToMotif: false)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {

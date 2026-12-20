@@ -332,6 +332,110 @@ public struct SayrPackDocument: Codable {
     public var scenes: [StudyScene]? = nil
 }
 
+/// Contexto musical isolado por estúdio de instrumento (Oud, FretLab, BassLab, MicroLab).
+public struct PortalMusicalContext: Codable, Equatable, Sendable {
+    public var entityMode: EntityMode
+    public var maqamId: String
+    public var selectedJinsId: String
+    public var selectedScaleId: String
+    public var selectedChordId: String
+    public var selectedCadenceId: String
+    public var activeCadenceStepIndex: Int
+    public var rootQ: Int
+    public var temperament: TemperamentProfile
+    public var showIntiqalOverlay: Bool
+    public var intiqalTargetMaqamId: String
+
+    public init(
+        entityMode: EntityMode,
+        maqamId: String,
+        selectedJinsId: String,
+        selectedScaleId: String,
+        selectedChordId: String,
+        selectedCadenceId: String,
+        activeCadenceStepIndex: Int,
+        rootQ: Int,
+        temperament: TemperamentProfile,
+        showIntiqalOverlay: Bool,
+        intiqalTargetMaqamId: String
+    ) {
+        self.entityMode = entityMode
+        self.maqamId = maqamId
+        self.selectedJinsId = selectedJinsId
+        self.selectedScaleId = selectedScaleId
+        self.selectedChordId = selectedChordId
+        self.selectedCadenceId = selectedCadenceId
+        self.activeCadenceStepIndex = activeCadenceStepIndex
+        self.rootQ = rootQ
+        self.temperament = temperament
+        self.showIntiqalOverlay = showIntiqalOverlay
+        self.intiqalTargetMaqamId = intiqalTargetMaqamId
+    }
+
+    public static func idiomaticDefault(for portal: PortalKind) -> PortalMusicalContext {
+        switch portal {
+        case .oud:
+            return PortalMusicalContext(
+                entityMode: .maqam,
+                maqamId: "rast",
+                selectedJinsId: "jins_rast",
+                selectedScaleId: "scale_ionian",
+                selectedChordId: "chord_neutral",
+                selectedCadenceId: "cad_rast_classic",
+                activeCadenceStepIndex: 0,
+                rootQ: 0,
+                temperament: .tet24,
+                showIntiqalOverlay: false,
+                intiqalTargetMaqamId: "hijaz"
+            )
+        case .fretlab:
+            return PortalMusicalContext(
+                entityMode: .scale,
+                maqamId: "hijaz",
+                selectedJinsId: "jins_hijaz",
+                selectedScaleId: "scale_dorian",
+                selectedChordId: "chord_min",
+                selectedCadenceId: "cad_rast_classic",
+                activeCadenceStepIndex: 0,
+                rootQ: 8,
+                temperament: .tet24,
+                showIntiqalOverlay: false,
+                intiqalTargetMaqamId: "nahawand"
+            )
+        case .basslab:
+            return PortalMusicalContext(
+                entityMode: .scale,
+                maqamId: "nahawand",
+                selectedJinsId: "jins_nahawand",
+                selectedScaleId: "scale_pentatonic_minor",
+                selectedChordId: "chord_min7",
+                selectedCadenceId: "cad_rast_classic",
+                activeCadenceStepIndex: 0,
+                rootQ: 8,
+                temperament: .tet24,
+                showIntiqalOverlay: false,
+                intiqalTargetMaqamId: "kurd"
+            )
+        case .microlab:
+            return PortalMusicalContext(
+                entityMode: .maqam,
+                maqamId: "rast",
+                selectedJinsId: "jins_rast",
+                selectedScaleId: "scale_ionian",
+                selectedChordId: "chord_neutral",
+                selectedCadenceId: "cad_rast_classic",
+                activeCadenceStepIndex: 0,
+                rootQ: 0,
+                temperament: .tet24,
+                showIntiqalOverlay: false,
+                intiqalTargetMaqamId: "bayati"
+            )
+        case .melograph, .iqa, .takht:
+            return idiomaticDefault(for: .oud)
+        }
+    }
+}
+
 struct PersistedPrefs: Codable {
     var maqamId: String
     var rootQ: Int
@@ -345,6 +449,8 @@ struct PersistedPrefs: Codable {
     var leftHandedMode: Bool?
     var oudTuningId: String
     var guitarTuningId: String
+    var bassTuningId: String?
+    var portalContexts: [String: PortalMusicalContext]?
     var scenes: [StudyScene]
     // v7.0 Auto-Save fields
     var lastPortalId: String?
@@ -634,7 +740,10 @@ public final class StudioState: ObservableObject {
     @Published public var temperament: TemperamentProfile = .tet24
     @Published public var oudTuningId: String = "arabic_cc"
     @Published public var guitarTuningId: String = "std_e"
+    @Published public var bassTuningId: String = "bass_4_std"
     @Published public var fretCount: Int = 24
+    public var portalContexts: [PortalKind: PortalMusicalContext] = [:]
+    public var lastInstrumentPortal: PortalKind = .oud
 
     // Instrument Stage, Separate Staff & Bottom Deck Controls (v9.0 Web Parity)
     @Published public var showStaffAboveNeck: Bool = true
@@ -990,6 +1099,11 @@ public final class StudioState: ObservableObject {
 
     public init() {
         loadPersistedPrefs()
+        seedMissingPortalContexts()
+        if isInstrumentPortal(activePortal) {
+            lastInstrumentPortal = activePortal
+            captureCurrentPortalContext(for: activePortal)
+        }
         loadParitySuitePrefs()
         loadMicroLabQwertyCustomBindings()
         syncSystemAppearance()
