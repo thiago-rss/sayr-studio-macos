@@ -247,9 +247,8 @@ public struct TakhtPortalView: View {
                         ForEach(TakhtArrangementPreset.builtInPresets) { preset in
                             let isSelected = ensemble.selectedPresetId == preset.id
                             Button {
-                                ensemble.loadPreset(preset)
-                                state.bpm = preset.bpm
-                                state.whisper("Sayr Ensemble: \(preset.title)")
+                                ensemble.loadPreset(preset, autoPlayWith: state)
+                                state.whisper("Sayr Ensemble: \(preset.title) · Reproduzindo")
                                 capsule.close()
                             } label: {
                                 HStack(spacing: 10) {
@@ -1606,9 +1605,8 @@ public struct TakhtPortalView: View {
                     .foregroundStyle(p.muted)
                 ForEach(TakhtArrangementPreset.builtInPresets) { preset in
                     Button {
-                        ensemble.loadPreset(preset)
-                        state.bpm = preset.bpm
-                        state.whisper("Arranjo carregado: \(preset.title)")
+                        ensemble.loadPreset(preset, autoPlayWith: state)
+                        state.whisper("Arranjo em reprodução: \(preset.title)")
                     } label: {
                         Text(preset.title)
                             .font(.system(size: 10.2, weight: .semibold))

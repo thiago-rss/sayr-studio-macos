@@ -1152,7 +1152,44 @@ MainActor.assumeIsolated {
     }
 }
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble (MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 27. Regression Test: All Sayr Ensemble builtInPresets have playable stepNotes and render non-zero RMS audio
+expect(TakhtArrangementPreset.builtInPresets.count >= 3, "Expected >= 3 curated Sayr Ensemble presets")
+for preset in TakhtArrangementPreset.builtInPresets {
+    expect(!preset.tracks.isEmpty && !preset.bars.isEmpty, "Ensemble preset '\(preset.id)' has empty tracks or bars")
+    let totalEvents = preset.tracks.reduce(0) { acc, tr in acc + tr.stepNotes.reduce(0) { $0 + $1.count } }
+    expect(totalEvents > 0, "Ensemble preset '\(preset.id)' has zero playable note events")
+    let rendered = EnsembleExporter.renderWavMasterAndStems24Bit(
+        bpm: preset.bpm,
+        timeSignature: preset.timeSignature,
+        subdivision: .quarter,
+        bars: Array(preset.bars.prefix(1)),
+        tracks: preset.tracks,
+        allMaqamat: MicrotonalTheory.maqamat,
+        temperament: .tet24,
+        a4Hz: 440.0,
+        globalHumanize: 0.0,
+        sampleRate: 24000
+    )
+    guard let masterWav = rendered["00-Sayr-Ensemble-Master-24bit.wav"], masterWav.count > 44 else {
+        expect(false, "Ensemble preset '\(preset.id)' failed to render Master WAV")
+        break
+    }
+    var sumSq: Double = 0.0
+    var sampleCount = 0
+    var idx = 44
+    while idx + 2 < masterWav.count {
+        var v = Int32(masterWav[idx]) | (Int32(masterWav[idx + 1]) << 8) | (Int32(masterWav[idx + 2]) << 16)
+        if (v & 0x800000) != 0 { v |= ~0xFFFFFF }
+        let norm = Double(v) / 8388608.0
+        sumSq += norm * norm
+        sampleCount += 1
+        idx += 3
+    }
+    let rms = sqrt(sumSq / Double(max(1, sampleCount)))
+    expect(rms > 0.005, "Ensemble preset '\(preset.id)' rendered silent audio (RMS=\(rms))")
+}
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble (all builtInPresets audio verified + MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1199,6 +1236,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrSyncBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine+OfflineRender.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrReferenceAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift" \

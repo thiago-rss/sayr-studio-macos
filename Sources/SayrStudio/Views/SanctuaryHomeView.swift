@@ -101,7 +101,7 @@ struct SanctuaryHomeView: View {
 
         GeometryReader { geo in
             let w = geo.size.width
-            let colCount = w >= 1080 ? 5 : (w >= 760 ? 3 : 2)
+            let colCount = w >= 1180 ? 4 : (w >= 760 ? 3 : 2)
             let cols = Array(repeating: GridItem(.flexible(), spacing: 14), count: colCount)
             let trainCols = Array(repeating: GridItem(.flexible(), spacing: 14), count: w >= 860 ? 2 : 1)
 
@@ -122,7 +122,7 @@ struct SanctuaryHomeView: View {
                             .tracking(0.6)
                             .foregroundStyle(p.ink)
 
-                        Text("Cinco estúdios nativos em tempo real para exploração modal 24-TET, braços de Oud e Guitarra, teclado microtonal, entonação óptica e ciclos rítmicos.")
+                        Text("Sete estúdios nativos em tempo real para exploração modal 24-TET: Oud, FretLab, BassLab, MicroLab, Melograph, Iqa' e Sayr Ensemble.")
                             .font(.system(size: 13))
                             .foregroundStyle(p.muted)
                             .multilineTextAlignment(.center)
@@ -148,7 +148,7 @@ struct SanctuaryHomeView: View {
                     .frame(maxWidth: .infinity)
                     .sayrStageWell(palette: p, arch: arch)
 
-                    // 5 Studio Cards (Native NSVisualEffectView Glass + Specular Rim + Spring Hover)
+                    // 7 Studio Cards (Native NSVisualEffectView Glass + Specular Rim + Spring Hover)
                     LazyVGrid(columns: cols, spacing: 14) {
                         ForEach(PortalKind.allCases) { portal in
                             studioCard(portal, palette: p, arch: arch)

@@ -347,7 +347,7 @@ public final class EnsembleSessionController: ObservableObject {
         autoSave(bpm: bpm)
     }
 
-    public func loadPreset(_ preset: TakhtArrangementPreset) {
+    public func loadPreset(_ preset: TakhtArrangementPreset, autoPlayWith state: StudioState? = nil) {
         pushUndoSnapshot()
         stop()
         selectedPresetId = preset.id
@@ -366,6 +366,10 @@ public final class EnsembleSessionController: ObservableObject {
         voiceHitTimestamps.removeAll()
         ensureMetricConsistency()
         autoSave(bpm: preset.bpm)
+        if let state {
+            state.bpm = preset.bpm
+            playFromStart(state: state)
+        }
     }
 
     // MARK: - Metric Engine Updates (Tier 1 #3)
@@ -929,12 +933,13 @@ public final class EnsembleSessionController: ObservableObject {
         }
     }
 
-    public func togglePlayback(state: StudioState) {
-        if isPlaying {
-            stop()
-            return
-        }
+    public func playFromStart(state: StudioState) {
+        stop()
         guard !tracks.isEmpty else { return }
+        if state.transportRunning {
+            state.toggleTransport()
+        }
+        state.audio.ensureStarted()
         isPlaying = true
         let range = activeStepRange
         let needsCountIn = (playAlongEnabled || (armedTrackId != nil && recordMode == .live))
@@ -950,6 +955,14 @@ public final class EnsembleSessionController: ObservableObject {
             playStep(currentStep, state: state)
         }
         restartPlaybackTimer(state: state)
+    }
+
+    public func togglePlayback(state: StudioState) {
+        if isPlaying {
+            stop()
+            return
+        }
+        playFromStart(state: state)
     }
 
     public func restartPlaybackTimer(state: StudioState) {
