@@ -165,7 +165,25 @@ public enum SayrStrings {
         "ensemble.undo": [.ptBR: "Desfazer", .en: "Undo", .es: "Deshacer", .fr: "Annuler", .ar: "تراجع", .tr: "Geri Al"],
         "ensemble.redo": [.ptBR: "Refazer", .en: "Redo", .es: "Rehacer", .fr: "Rétablir", .ar: "إعادة", .tr: "Yinele"],
         "ensemble.save": [.ptBR: "Salvar .sayr", .en: "Save .sayr", .es: "Guardar .sayr", .fr: "Enregistrer .sayr", .ar: "حفظ .sayr", .tr: "Kaydet .sayr"],
-        "ensemble.open": [.ptBR: "Abrir .sayr", .en: "Open .sayr", .es: "Abrir .sayr", .fr: "Ouvrir .sayr", .ar: "فتح .sayr", .tr: "Aç .sayr"]
+        "ensemble.open": [.ptBR: "Abrir .sayr", .en: "Open .sayr", .es: "Abrir .sayr", .fr: "Ouvrir .sayr", .ar: "فتح .sayr", .tr: "Aç .sayr"],
+        "drumlab.track": [.ptBR: "Pista", .en: "Track", .es: "Pista", .fr: "Piste", .ar: "مسار", .tr: "Kanal"],
+        "drumlab.tracks_upper": [.ptBR: "PISTAS", .en: "TRACKS", .es: "PISTAS", .fr: "PISTES", .ar: "مسارات", .tr: "KANAL"],
+        "drumlab.engine": [.ptBR: "MOTOR", .en: "ENGINE", .es: "MOTOR", .fr: "MOTEUR", .ar: "المحرك", .tr: "MOTOR"],
+        "drumlab.steps": [.ptBR: "PASSOS", .en: "STEPS", .es: "PASOS", .fr: "PAS", .ar: "الخطوات", .tr: "ADIM"],
+        "drumlab.gain": [.ptBR: "GANHO", .en: "GAIN", .es: "GANANCIA", .fr: "GAIN", .ar: "الكسب", .tr: "KAZANÇ"],
+        "drumlab.stems24": [.ptBR: "Stems 24-bit", .en: "24-bit Stems", .es: "Stems 24-bit", .fr: "Stems 24-bit", .ar: "مسارات 24-بت", .tr: "24-bit Stemler"],
+        "drumlab.clear": [.ptBR: "Limpar", .en: "Clear", .es: "Limpiar", .fr: "Effacer", .ar: "مسح", .tr: "Temizle"],
+        "drumlab.custom_kit": [.ptBR: "Kit Customizado", .en: "Custom Kit", .es: "Kit Personalizado", .fr: "Kit Personnalisé", .ar: "طقم مخصص", .tr: "Özel Kit"],
+        "drumlab.sequencer_title": [.ptBR: "SEQUENCIADOR DRUMLAB · 28 TIMBRES C++20 · CLIQUE NO PASSO: NORMAL → ACENTO → FANTASMA", .en: "DRUMLAB SEQUENCER · 28 C++20 VOICES · CLICK STEP: HIT → ACCENT → GHOST", .es: "SECUENCIADOR DRUMLAB · 28 TIMBRES C++20 · CLIC EN PASO: NORMAL → ACENTO → FANTASMA", .fr: "SÉQUENCEUR DRUMLAB · 28 TIMBRES C++20 · CLIC PAS : NORMAL → ACCENT → FANTÔME", .ar: "مُنسّق الإيقاع DRUMLAB · 28 صوتًا C++20 · نقرة: عادي ← نبرة ← خفيف", .tr: "DRUMLAB SIRALAYICI · 28 C++20 SES · ADIM TIKLA: NORMAL → VURGU → HAYALET"],
+        "drumlab.picker_title": [.ptBR: "ESCOLHER TIMBRE PERCUSSIVO (28 VOZES C++20)", .en: "CHOOSE PERCUSSION VOICE (28 C++20 VOICES)", .es: "ELEGIR TIMBRE PERCUSIVO (28 VOCES C++20)", .fr: "CHOISIR TIMBRE PERCUSSIF (28 VOIX C++20)", .ar: "اختيار صوت إيقاعي (28 صوتًا C++20)", .tr: "PERKÜSYON SESİ SEÇ (28 C++20 SES)"],
+        "drumlab.fill_all": [.ptBR: "Preencher todos os passos", .en: "Fill all steps", .es: "Rellenar todos los pasos", .fr: "Remplir tous les pas", .ar: "ملء كل الخطوات", .tr: "Tüm adımları doldur"],
+        "drumlab.fill_2": [.ptBR: "Preencher a cada 2 passos", .en: "Fill every 2 steps", .es: "Rellenar cada 2 pasos", .fr: "Remplir tous les 2 pas", .ar: "ملء كل خطوتين", .tr: "Her 2 adımda doldur"],
+        "drumlab.fill_4": [.ptBR: "Preencher a cada 4 passos", .en: "Fill every 4 steps", .es: "Rellenar cada 4 passos", .fr: "Remplir tous les 4 pas", .ar: "ملء كل 4 خطوات", .tr: "Her 4 adımda doldur"],
+        "drumlab.clear_track": [.ptBR: "Limpar passos da pista", .en: "Clear track steps", .es: "Limpiar pasos de la pista", .fr: "Effacer les pas de la piste", .ar: "مسح خطوات المسار", .tr: "Kanal adımlarını temizle"],
+        "drumlab.duplicate_track": [.ptBR: "Duplicar pista", .en: "Duplicate track", .es: "Duplicar pista", .fr: "Dupliquer la piste", .ar: "تكرار المسار", .tr: "Kanalı çoğalt"],
+        "drumlab.move_up": [.ptBR: "Mover para cima", .en: "Move up", .es: "Subir pista", .fr: "Monter la piste", .ar: "تحريك لأعلى", .tr: "Yukarı taşı"],
+        "drumlab.move_down": [.ptBR: "Mover para baixo", .en: "Move down", .es: "Bajar pista", .fr: "Descendre la piste", .ar: "تحريك لأسفل", .tr: "Aşağı taşı"],
+        "drumlab.remove_track": [.ptBR: "Remover pista", .en: "Remove track", .es: "Eliminar pista", .fr: "Supprimer la piste", .ar: "حذف المسار", .tr: "Kanalı kaldır"]
     ]
 
     public static func t(_ key: String, lang: SayrLanguage) -> String {

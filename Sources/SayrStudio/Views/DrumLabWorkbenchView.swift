@@ -72,7 +72,7 @@ struct DrumLabWorkbenchView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 10.5, weight: .bold))
-                        Text("Pista (\(drumLab.tracks.count)/\(DrumLabSessionController.maxTracks))")
+                        Text("\(SayrStrings.t("drumlab.track", lang: state.appLanguage)) (\(drumLab.tracks.count)/\(DrumLabSessionController.maxTracks))")
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     }
                     .padding(.horizontal, 10)
@@ -87,7 +87,7 @@ struct DrumLabWorkbenchView: View {
                 Spacer(minLength: 6)
 
                 HStack(spacing: 4) {
-                    Text("MOTOR")
+                    Text(SayrStrings.t("drumlab.engine", lang: state.appLanguage))
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.muted)
                     ForEach(IqaDrumMixMode.allCases) { mode in
@@ -104,7 +104,7 @@ struct DrumLabWorkbenchView: View {
 
             HStack(spacing: 10) {
                 HStack(spacing: 4) {
-                    Text("PASSOS")
+                    Text(SayrStrings.t("drumlab.steps", lang: state.appLanguage))
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.muted)
                     DrumLabModeChip(
@@ -130,7 +130,7 @@ struct DrumLabWorkbenchView: View {
                 Spacer(minLength: 8)
 
                 HStack(spacing: 6) {
-                    Text("GANHO")
+                    Text(SayrStrings.t("drumlab.gain", lang: state.appLanguage))
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(p.muted)
                     Slider(value: $state.drumLabGain, in: 0...1)
@@ -158,7 +158,7 @@ struct DrumLabWorkbenchView: View {
                     .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
-                .help("Exportar todas as pistas ativas do DrumLab como MIDI Multi-Pista (SMF-1, Canal 10)")
+                .help("MIDI SMF-1 (Ch 10)")
 
                 Button {
                     state.exportDrumLabStemsWav24Panel()
@@ -166,7 +166,7 @@ struct DrumLabWorkbenchView: View {
                     HStack(spacing: 3) {
                         Image(systemName: "waveform.path.ecg")
                             .font(.system(size: 9.5))
-                        Text("Stems 24-bit")
+                        Text(SayrStrings.t("drumlab.stems24", lang: state.appLanguage))
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .padding(.horizontal, 8)
@@ -176,12 +176,12 @@ struct DrumLabWorkbenchView: View {
                     .foregroundStyle(p.ink)
                 }
                 .buttonStyle(.plain)
-                .help("Renderizar Master + Stems 24-bit Stereo WAV de cada pista do DrumLab")
+                .help("24-bit Stereo WAV Master + Stems")
 
                 Button {
                     drumLab.clearAllSteps()
                 } label: {
-                    Text("Limpar")
+                    Text(SayrStrings.t("drumlab.clear", lang: state.appLanguage))
                         .font(.system(size: 10, weight: .semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -202,7 +202,7 @@ struct DrumLabWorkbenchView: View {
         if let found = DrumLabPreset.curated.first(where: { $0.id == drumLab.activePresetId }) {
             return found.name
         }
-        return "Kit Customizado (\(drumLab.tracks.count) pistas)"
+        return "\(SayrStrings.t("drumlab.custom_kit", lang: state.appLanguage)) (\(drumLab.tracks.count))"
     }
 
     private var livePadsStrip: some View {
@@ -230,12 +230,12 @@ struct DrumLabWorkbenchView: View {
         let activeStep: Int = state.transportRunning ? (state.currentIqaStep % max(1, drumLab.stepCount)) : -1
         return VStack(spacing: 7) {
             HStack {
-                Text("SEQUENCIADOR DRUMLAB · 28 TIMBRES C++20 · CLIQUE NO PASSO: NORMAL → ACENTO → FANTASMA")
+                Text(SayrStrings.t("drumlab.sequencer_title", lang: state.appLanguage))
                     .font(.system(size: 8.8, weight: .bold, design: .monospaced))
                     .tracking(0.8)
                     .foregroundStyle(p.brass)
                 Spacer()
-                Text("\(iqa.meterLabel) · \(drumLab.tracks.count) PISTAS · \(drumLab.stepCount) PASSOS")
+                Text("\(iqa.meterLabel) · \(drumLab.tracks.count) \(SayrStrings.t("drumlab.tracks_upper", lang: state.appLanguage)) · \(drumLab.stepCount) \(SayrStrings.t("drumlab.steps", lang: state.appLanguage))")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .foregroundStyle(p.muted)
             }
@@ -249,6 +249,7 @@ struct DrumLabWorkbenchView: View {
                     activeStep: activeStep,
                     cellRadius: cellRadius,
                     palette: p,
+                    lang: state.appLanguage,
                     isVoicePickerOpen: Binding(
                         get: { drumLab.voicePickerTrackId == track.id },
                         set: { open in drumLab.voicePickerTrackId = open ? track.id : nil }
@@ -385,6 +386,7 @@ private struct DrumLabTrackRowView: View {
     let activeStep: Int
     let cellRadius: CGFloat
     let palette: SayrPalette
+    let lang: SayrLanguage
     @Binding var isVoicePickerOpen: Bool
     let onAudition: () -> Void
     let onSelectVoice: (DrumLabVoiceID) -> Void
@@ -443,6 +445,7 @@ private struct DrumLabTrackRowView: View {
                 DrumLabVoicePickerPopover(
                     selectedVoice: track.voice,
                     palette: p,
+                    lang: lang,
                     onSelect: onSelectVoice,
                     onPreview: onPreviewVoice
                 )
@@ -479,22 +482,22 @@ private struct DrumLabTrackRowView: View {
 
             // Track actions menu
             Menu {
-                Button("Preencher todos os passos") { onFillEvery(1) }
-                Button("Preencher a cada 2 passos") { onFillEvery(2) }
-                Button("Preencher a cada 4 passos") { onFillEvery(4) }
+                Button(SayrStrings.t("drumlab.fill_all", lang: lang)) { onFillEvery(1) }
+                Button(SayrStrings.t("drumlab.fill_2", lang: lang)) { onFillEvery(2) }
+                Button(SayrStrings.t("drumlab.fill_4", lang: lang)) { onFillEvery(4) }
                 Divider()
-                Button("Limpar passos da pista") { onClear() }
-                Button("Duplicar pista") { onDuplicate() }
+                Button(SayrStrings.t("drumlab.clear_track", lang: lang)) { onClear() }
+                Button(SayrStrings.t("drumlab.duplicate_track", lang: lang)) { onDuplicate() }
                     .disabled(totalTracks >= DrumLabSessionController.maxTracks)
                 if trackIndex > 0 {
-                    Button("Mover para cima") { onMoveUp() }
+                    Button(SayrStrings.t("drumlab.move_up", lang: lang)) { onMoveUp() }
                 }
                 if trackIndex < totalTracks - 1 {
-                    Button("Mover para baixo") { onMoveDown() }
+                    Button(SayrStrings.t("drumlab.move_down", lang: lang)) { onMoveDown() }
                 }
                 if totalTracks > DrumLabSessionController.minTracks {
                     Divider()
-                    Button("Remover pista", role: .destructive) { onRemove() }
+                    Button(SayrStrings.t("drumlab.remove_track", lang: lang), role: .destructive) { onRemove() }
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -581,6 +584,7 @@ private struct DrumLabStepCell: View {
 private struct DrumLabVoicePickerPopover: View {
     let selectedVoice: DrumLabVoiceID
     let palette: SayrPalette
+    let lang: SayrLanguage
     let onSelect: (DrumLabVoiceID) -> Void
     let onPreview: (DrumLabVoiceID) -> Void
 
@@ -588,7 +592,7 @@ private struct DrumLabVoicePickerPopover: View {
         let p = palette
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("ESCOLHER TIMBRE PERCUSSIVO (28 VOZES C++20)")
+                Text(SayrStrings.t("drumlab.picker_title", lang: lang))
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(p.brass)
                 Spacer()
