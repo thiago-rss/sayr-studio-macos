@@ -282,34 +282,31 @@ struct SayrFXModulationEngine {
     }
 
     /// Processes stereo audio through the Modulation Engine (SVF -> Optical Phaser -> Stereo Tremolo) and returns dynamic shimmer ducking multiplier (0.15..1.0).
-    inline double processPreReverb(double inL, double inR, double& outL, double& outR) {
+    inline double processPreReverb(double inL, double inR, double& outL, double& outR, double extraSvfOct = 0.0, double extraPhaserMix = 0.0, double extraTremDepth = 0.0) {
         // Update Envelope Follower (zero allocation)
         const double peak = std::max(std::abs(inL), std::abs(inR));
         const double coeff = (peak > envFollower) ? envAttackCoeff : envReleaseCoeff;
         envFollower += (peak - envFollower) * coeff;
 
-        // Update LFO 1
-        double lfoVal = 0.0;
-        if (std::abs(lfoToFilter) > 0.004) {
-            lfo1Phase = std::fmod(lfo1Phase + kTwoPi * std::clamp(lfoRateHz, 0.05, 12.0) / sr, kTwoPi);
-            lfoVal = std::sin(lfo1Phase);
-        }
+        // Update LFO 1 continuously so Mod Matrix can always tap it
+        lfo1Phase = std::fmod(lfo1Phase + kTwoPi * std::clamp(lfoRateHz, 0.05, 12.0) / sr, kTwoPi);
+        const double lfoVal = std::sin(lfo1Phase);
 
-        // Stage 1: Resonant Multimode SVF with LFO + Envelope Follower cutoff modulation
+        // Stage 1: Resonant Multimode SVF with LFO + Envelope Follower + Mod Matrix cutoff modulation
         double xL = inL;
         double xR = inR;
         if (svfMode > 0) {
             const double envOct = std::clamp(envFollower * 3.5, 0.0, 1.5) * envToFilter * 2.2;
             const double lfoOct = lfoVal * lfoToFilter * 1.8;
-            const double modCutoff = svfCutoffHz * std::pow(2.0, std::clamp(envOct + lfoOct, -3.5, 3.5));
+            const double modCutoff = svfCutoffHz * std::pow(2.0, std::clamp(envOct + lfoOct + extraSvfOct * 2.0, -3.5, 3.5));
             svf.process(svfMode, modCutoff, svfResonance, xL, xR, xL, xR);
         }
 
         // Stage 2: 4-Stage Stereo Optical Phaser
-        phaser.process(xL, xR, phaserMix, lfoRateHz, envFollower * envToFilter * 0.6, xL, xR);
+        phaser.process(xL, xR, std::clamp(phaserMix + extraPhaserMix, 0.0, 1.0), lfoRateHz, envFollower * envToFilter * 0.6, xL, xR);
 
         // Stage 3: Stereo Tremolo / Auto-Pan
-        tremolo.process(xL, xR, tremoloDepth, tremoloRateHz, tremoloStereoSpread, outL, outR);
+        tremolo.process(xL, xR, std::clamp(tremoloDepth + extraTremDepth, 0.0, 1.0), tremoloRateHz, tremoloStereoSpread, outL, outR);
 
         // Compute Shimmer/Reverb Ducking gain multiplier
         if (duckShimmer > 0.005) {

@@ -339,6 +339,67 @@ void sayr_dsp_set_modulation(SayrDSPKernel* kernel, double lfoRateHz, double lfo
     kernel->pushEvent(ev);
 }
 
+void sayr_dsp_set_harmonizer(SayrDSPKernel* kernel, double mix, double voice1Cents, double voice2Cents) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Harmonizer;
+    ev.d1 = finiteOr(mix, 0.0);
+    ev.d2 = finiteOr(voice1Cents, 350.0);
+    ev.d3 = finiteOr(voice2Cents, 700.0);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_granular(SayrDSPKernel* kernel, double mix, double grainMs, double pitchCents, double spray) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Granular;
+    ev.d1 = finiteOr(mix, 0.0);
+    ev.d2 = finiteOr(grainMs, 140.0);
+    ev.d3 = finiteOr(pitchCents, 700.0);
+    ev.d4 = finiteOr(spray, 0.55);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_tape_echo(SayrDSPKernel* kernel, double mix, double timeMs, double feedback, double wowFlutter) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::TapeEcho;
+    ev.d1 = finiteOr(mix, 0.0);
+    ev.d2 = finiteOr(timeMs, 375.0);
+    ev.d3 = finiteOr(feedback, 0.42);
+    ev.d4 = finiteOr(wowFlutter, 0.28);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_mid_side(SayrDSPKernel* kernel, double width, double bassMonoHz) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::MidSide;
+    ev.d1 = finiteOr(width, 1.0);
+    ev.d2 = finiteOr(bassMonoHz, 120.0);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_mod_slot(SayrDSPKernel* kernel, int32_t slotIndex, int32_t sourceId, int32_t destId, double amount) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::ModSlot;
+    ev.iArg = slotIndex;
+    ev.d1 = static_cast<double>(sourceId);
+    ev.d2 = static_cast<double>(destId);
+    ev.d3 = finiteOr(amount, 0.0);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_stage_2d(SayrDSPKernel* kernel, double azimuth, double distance) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::Stage2D;
+    ev.d1 = finiteOr(azimuth, 0.0);
+    ev.d2 = finiteOr(distance, 0.0);
+    kernel->pushEvent(ev);
+}
+
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount) {
     if (!kernel) return;
     kernel->render(outLeft, outRight, frameCount);

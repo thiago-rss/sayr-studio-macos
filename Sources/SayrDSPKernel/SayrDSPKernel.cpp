@@ -5,6 +5,7 @@
 #include "SayrBodyAndFX.hpp"
 #include "SayrPercussionSynth.hpp"
 #include "SayrFXModulation.hpp"
+#include "SayrFXPhase8.hpp"
 
 struct SayrDSPKernel {
     double sampleRate = 48000.0;
@@ -75,6 +76,7 @@ struct SayrDSPKernel {
     BBDChorus bbdChorus;
     ShimmerReverb shimmerFx;
     SayrFXModulationEngine fxMod;
+    SayrFXPhase8Engine fxPhase8;
     double fxDelayMix = 0.0;
     double fxDelayTimeMs = 340.0;
     double fxDelayFeedback = 0.36;
@@ -142,6 +144,7 @@ struct SayrDSPKernel {
         bbdChorus.configure(sampleRate);
         shimmerFx.configure(sampleRate);
         fxMod.configure(sampleRate);
+        fxPhase8.configure(sampleRate);
         buildBodyImpulseResponses();
         customIRSlots[0].fill(0.0f);
         customIRSlots[1].fill(0.0f);
@@ -571,6 +574,7 @@ struct SayrDSPKernel {
                     const double spread = isDoubleCourse ? -0.09 : 0.0;
                     const double prevF = lastTriggeredFreqHz;
                     lastTriggeredFreqHz = ev.d1;
+                    fxPhase8.noteTriggered(ev.d1, vel);
                     if (busProf.pickWeight > 0.01) {
                         pickBurstEnv = std::max(pickBurstEnv, vel * hybridPickAttack * busProf.pickWeight);
                     }
@@ -748,6 +752,7 @@ struct SayrDSPKernel {
                     const int32_t vid = ev.iArg;
                     const double prevF = lastTriggeredFreqHz;
                     lastTriggeredFreqHz = ev.d1;
+                    fxPhase8.noteTriggered(ev.d1, vel);
                     const double physScale = hybridSampler.triggerIfMatched(timbreId, ev.d1, vel, sampleRate, 0.0);
                     const double physVel = std::clamp(vel * physScale, 0.08, 1.0);
                     voices[nextVoiceSlot].trigger(ev.d1, sampleRate, physVel, timbreId, rishaPosition, 0.0, rng, exciterMode, prevF, portamentoGlideMs, vid);
@@ -820,6 +825,41 @@ struct SayrDSPKernel {
                     fxMod.duckShimmer = std::clamp(ev.d5, 0.0, 1.0);
                     break;
                 }
+                case EventType::Harmonizer: {
+                    fxPhase8.harmonizer.mix = std::clamp(ev.d1, 0.0, 1.0);
+                    fxPhase8.harmonizer.voice1Cents = std::clamp(ev.d2, -2400.0, 2400.0);
+                    fxPhase8.harmonizer.voice2Cents = std::clamp(ev.d3, -2400.0, 2400.0);
+                    break;
+                }
+                case EventType::Granular: {
+                    fxPhase8.granular.mix = std::clamp(ev.d1, 0.0, 1.0);
+                    fxPhase8.granular.grainMs = std::clamp(ev.d2, 30.0, 400.0);
+                    fxPhase8.granular.pitchCents = std::clamp(ev.d3, -1200.0, 2400.0);
+                    fxPhase8.granular.spray = std::clamp(ev.d4, 0.0, 1.0);
+                    break;
+                }
+                case EventType::TapeEcho: {
+                    fxPhase8.tapeEcho.mix = std::clamp(ev.d1, 0.0, 1.0);
+                    fxPhase8.tapeEcho.timeMs = std::clamp(ev.d2, 20.0, 1800.0);
+                    fxPhase8.tapeEcho.feedback = std::clamp(ev.d3, 0.0, 0.88);
+                    fxPhase8.tapeEcho.wowFlutter = std::clamp(ev.d4, 0.0, 1.0);
+                    break;
+                }
+                case EventType::MidSide: {
+                    fxPhase8.midSide.width = std::clamp(ev.d1, 0.0, 2.0);
+                    fxPhase8.midSide.bassMonoHz = std::clamp(ev.d2, 0.0, 500.0);
+                    fxPhase8.midSide.updateCoeff();
+                    break;
+                }
+                case EventType::ModSlot: {
+                    fxPhase8.setModSlot(ev.iArg, static_cast<int32_t>(ev.d1), static_cast<int32_t>(ev.d2), ev.d3);
+                    break;
+                }
+                case EventType::Stage2D: {
+                    fxPhase8.stage2D.azimuth = std::clamp(ev.d1, -1.0, 1.0);
+                    fxPhase8.stage2D.distance = std::clamp(ev.d2, 0.0, 1.0);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -833,6 +873,7 @@ struct SayrDSPKernel {
                     hybridSampler.panic();
                     for (auto& d : drums) d.active = false;
                     fxMod.reset();
+                    fxPhase8.reset();
                     break;
                 }
             }
@@ -951,7 +992,9 @@ struct SayrDSPKernel {
                 procL = (std::tanh(procL * drv + 0.05 * fxSaturationDrive) - std::tanh(0.05 * fxSaturationDrive)) * comp;
                 procR = (std::tanh(procR * drv + 0.05 * fxSaturationDrive) - std::tanh(0.05 * fxSaturationDrive)) * comp;
             }
-            const double shimmerDuck = fxMod.processPreReverb(procL, procR, procL, procR);
+            const auto mod8 = fxPhase8.evaluateMatrix(std::sin(fxMod.lfo1Phase), fxMod.lfoRateHz, fxMod.envFollower);
+            const double shimmerDuck = fxMod.processPreReverb(procL, procR, procL, procR, mod8.svfCutoffNorm, mod8.phaserMix, mod8.tremoloDepth);
+            fxPhase8.processBlockSample(procL, procR, mod8, procL, procR);
             float fxL = static_cast<float>(procL), fxR = static_cast<float>(procR);
             bbdChorus.process(fxL, fxR, static_cast<float>(fxChorusMix), fxL, fxR);
             tapeDelay.process(fxL, fxR, static_cast<float>(fxDelayMix), fxDelayTimeMs, fxDelayFeedback, fxL, fxR);
@@ -1265,8 +1308,10 @@ struct SayrDSPKernel {
                 mixR = (std::tanh(mixR * drv + 0.06 * fxSaturationDrive) - std::tanh(0.06 * fxSaturationDrive)) * comp;
             }
 
-            // Post-FX Rack v2 (Phase 7B): Resonant SVF + 4-Stage Optical Phaser + Stereo Tremolo / Auto-Pan + LFO/Envelope Modulation
-            const double shimmerDuck = fxMod.processPreReverb(mixL, mixR, mixL, mixR);
+            // Post-FX Rack v2 & v3 (Phase 7B + 8B): Mod Matrix 6xN + SVF + Optical Phaser + Tremolo + Modal Harmonizer + Granular Cloud + Magnetic Tape Echo + 2D Stage + Mid/Side
+            const auto mod8 = fxPhase8.evaluateMatrix(std::sin(fxMod.lfo1Phase), fxMod.lfoRateHz, fxMod.envFollower);
+            const double shimmerDuck = fxMod.processPreReverb(mixL, mixR, mixL, mixR, mod8.svfCutoffNorm, mod8.phaserMix, mod8.tremoloDepth);
+            fxPhase8.processBlockSample(mixL, mixR, mod8, mixL, mixR);
 
             // Post-FX Rack Stage 2: BBD Stereo Chorus
             float fxL = static_cast<float>(mixL), fxR = static_cast<float>(mixR);

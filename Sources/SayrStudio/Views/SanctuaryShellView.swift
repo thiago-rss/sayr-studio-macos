@@ -232,6 +232,12 @@ struct SanctuaryShellView: View {
         .contrast(state.highContrastEnabled ? 1.24 : 1.0)
         .preferredColorScheme(p.isLight ? .light : .dark)
         .environment(\.layoutDirection, state.appLanguage.layoutDirection)
+        .sheet(isPresented: $state.showPhase8LabSheet) {
+            SayrPhase8LabSheetView(state: state)
+        }
+        .sheet(isPresented: $state.showLiveStageDeck) {
+            SayrLiveStageDeckView(state: state)
+        }
     }
 
     // MARK: - Scrollable, Compartmentalized Smoked-Glass Left Studio Rail

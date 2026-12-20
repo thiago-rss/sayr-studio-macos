@@ -76,6 +76,30 @@ SAYR_WASM_KEEP void wasm_sayr_set_modulation(SayrDSPKernel* k, double lfoRateHz,
     sayr_dsp_set_modulation(k, lfoRateHz, lfoToFilter, envToFilter, tremoloStereoSpread, duckShimmer);
 }
 
+SAYR_WASM_KEEP void wasm_sayr_set_harmonizer(SayrDSPKernel* k, double mix, double voice1Cents, double voice2Cents) {
+    sayr_dsp_set_harmonizer(k, mix, voice1Cents, voice2Cents);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_granular(SayrDSPKernel* k, double mix, double grainMs, double pitchCents, double spray) {
+    sayr_dsp_set_granular(k, mix, grainMs, pitchCents, spray);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_tape_echo(SayrDSPKernel* k, double mix, double timeMs, double feedback, double wowFlutter) {
+    sayr_dsp_set_tape_echo(k, mix, timeMs, feedback, wowFlutter);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_mid_side(SayrDSPKernel* k, double width, double bassMonoHz) {
+    sayr_dsp_set_mid_side(k, width, bassMonoHz);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_mod_slot(SayrDSPKernel* k, int32_t slotIndex, int32_t sourceId, int32_t destId, double amount) {
+    sayr_dsp_set_mod_slot(k, slotIndex, sourceId, destId, amount);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_stage_2d(SayrDSPKernel* k, double azimuth, double distance) {
+    sayr_dsp_set_stage_2d(k, azimuth, distance);
+}
+
 SAYR_WASM_KEEP void wasm_sayr_process_effect(SayrDSPKernel* k, const float* inL, const float* inR, float* outL, float* outR, int32_t frames, double dryWetMix) {
     sayr_dsp_process_effect(k, inL, inR, outL, outR, frames, dryWetMix);
 }

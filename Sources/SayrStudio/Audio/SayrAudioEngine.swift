@@ -196,6 +196,7 @@ public final class SayrAudioEngine {
     var sourceNode: AVAudioSourceNode?
     var renderFormat: AVAudioFormat?
     var attachedInsertUnits: [AVAudioUnit] = []
+    var attachedExternalInstrument: AVAudioUnitMIDIInstrument? = nil
     var dspKernel: OpaquePointer?
     var micRing: OpaquePointer?
     let recorderLock = OSAllocatedUnfairLock(initialState: RecorderState())
@@ -336,6 +337,37 @@ public final class SayrAudioEngine {
         }
         engine.connect(previous, to: engine.mainMixerNode, format: fmt)
 
+        if wasRunning {
+            do {
+                engine.prepare()
+                try engine.start()
+                isStarted = true
+            } catch {
+                isStarted = false
+            }
+        }
+    }
+
+    /// Phase 8A: Attaches or detaches an external AUv3 Instrument (aumu) in parallel into mainMixerNode.
+    public func setExternalInstrumentUnit(_ unit: AVAudioUnitMIDIInstrument?) {
+        guard let fmt = renderFormat else { return }
+        let wasRunning = engine.isRunning
+        if wasRunning {
+            engine.pause()
+        }
+        if let old = attachedExternalInstrument {
+            engine.disconnectNodeOutput(old)
+            if old.engine === engine {
+                engine.detach(old)
+            }
+        }
+        attachedExternalInstrument = unit
+        if let inst = unit {
+            if inst.engine !== engine {
+                engine.attach(inst)
+            }
+            engine.connect(inst, to: engine.mainMixerNode, format: fmt)
+        }
         if wasRunning {
             do {
                 engine.prepare()
@@ -568,6 +600,69 @@ public final class SayrAudioEngine {
             max(-1.0, min(1.0, envToFilter)),
             max(0.0, min(1.0, tremoloStereoSpread)),
             max(0.0, min(1.0, duckShimmer))
+        )
+    }
+
+    // MARK: - Phase 8B & 8D: Microtonal FX, Mod Matrix & Acoustic Stage 2D
+
+    public func setHarmonizer(mix: Double, voice1Cents: Double, voice2Cents: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_harmonizer(
+            k,
+            max(0.0, min(1.0, mix)),
+            max(-2400.0, min(2400.0, voice1Cents)),
+            max(-2400.0, min(2400.0, voice2Cents))
+        )
+    }
+
+    public func setGranular(mix: Double, grainMs: Double, pitchCents: Double, spray: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_granular(
+            k,
+            max(0.0, min(1.0, mix)),
+            max(20.0, min(280.0, grainMs)),
+            max(-2400.0, min(2400.0, pitchCents)),
+            max(0.0, min(1.0, spray))
+        )
+    }
+
+    public func setTapeEcho(mix: Double, timeMs: Double, feedback: Double, wowFlutter: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_tape_echo(
+            k,
+            max(0.0, min(1.0, mix)),
+            max(40.0, min(1750.0, timeMs)),
+            max(0.0, min(0.90, feedback)),
+            max(0.0, min(1.0, wowFlutter))
+        )
+    }
+
+    public func setMidSide(width: Double, bassMonoHz: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_mid_side(
+            k,
+            max(0.0, min(2.0, width)),
+            max(0.0, min(350.0, bassMonoHz))
+        )
+    }
+
+    public func setModSlot(index: Int, sourceId: Int, destId: Int, amount: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_mod_slot(
+            k,
+            Int32(max(0, min(5, index))),
+            Int32(max(0, min(5, sourceId))),
+            Int32(max(0, min(6, destId))),
+            max(-1.0, min(1.0, amount))
+        )
+    }
+
+    public func setStage2D(azimuth: Double, distance: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_stage_2d(
+            k,
+            max(-1.0, min(1.0, azimuth)),
+            max(0.0, min(1.0, distance))
         )
     }
 

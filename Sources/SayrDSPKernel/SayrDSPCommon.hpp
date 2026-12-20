@@ -59,7 +59,13 @@ enum class EventType : uint8_t {
     SpectralFreeze = 27,
     PercussionPhysics = 28,
     FXRackV2 = 29,
-    Modulation = 30
+    Modulation = 30,
+    Harmonizer = 31,
+    Granular = 32,
+    TapeEcho = 33,
+    MidSide = 34,
+    ModSlot = 35,
+    Stage2D = 36
 };
 
 struct DSPEvent {

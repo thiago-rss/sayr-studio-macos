@@ -1013,6 +1013,21 @@ public final class StudioState: ObservableObject {
 
     public let audio = SayrAudioEngine()
     public let auv3Host = SayrAUv3PluginHost()
+    // Phase 8A–8D State: Microtonal FX v3, Saved Chains, Retroactive Capture, Temperament Morphing, Takht Companion, Ornament Lab, 2D Stage & Live Performance Deck
+    @Published public var fxPhase8 = SayrFXPhase8Settings()
+    @Published public var savedFXChains: [SayrFXChainPreset] = []
+    @Published public var temperamentMorph = TemperamentMorphEngine()
+    @Published public var stage2DPositions: [Stage2DPosition] = Stage2DPosition.defaultTakhtChamber
+    @Published public var selectedOrnamentKind: OrnamentKind = .zahfaSlide
+    @Published public var lastOrnamentResult: OrnamentEvaluationResult?
+    @Published public var takhtCompanionEnabled: Bool = false
+    @Published public var showPhase8LabSheet: Bool = false
+    @Published public var phase8LabSelectedTab: Int = 0
+    @Published public var phase8NewChainName: String = ""
+    @Published public var showLiveStageDeck: Bool = false
+    @Published public var liveStageLocked: Bool = false
+    public let retroactiveBuffer = RetroactiveCaptureBuffer(maxWindowSec: 90.0)
+    public let takhtCompanion = TakhtCompanionEngine()
     public let midi = SayrMidiEngine()
     public let analytics = StudyAnalyticsStore()
     public let looper = MultitrackLooperEngine()

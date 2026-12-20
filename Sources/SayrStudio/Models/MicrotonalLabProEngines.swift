@@ -888,6 +888,9 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
     public var customQwertyBindings: [String: String]
     public var culturalSwingRaw: String
     public var looperTracks: [LooperTrack]
+    // Phase 8A & 8B additions (backward-compatible)
+    public var fxPhase8: SayrFXPhase8Settings
+    public var externalAUv3Slots: [ExternalAUv3SlotState]
 
     public init(
         schemaVersion: String = "sayrproj/2.0",
@@ -910,7 +913,9 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         qwertyProfileRaw: String = "auto",
         customQwertyBindings: [String: String] = [:],
         culturalSwingRaw: String = IqaCulturalSwingPreset.straight.rawValue,
-        looperTracks: [LooperTrack] = []
+        looperTracks: [LooperTrack] = [],
+        fxPhase8: SayrFXPhase8Settings = SayrFXPhase8Settings(),
+        externalAUv3Slots: [ExternalAUv3SlotState] = []
     ) {
         self.schemaVersion = schemaVersion
         self.title = title
@@ -933,6 +938,8 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         self.customQwertyBindings = customQwertyBindings
         self.culturalSwingRaw = culturalSwingRaw
         self.looperTracks = looperTracks
+        self.fxPhase8 = fxPhase8
+        self.externalAUv3Slots = externalAUv3Slots
     }
 
     public init(from decoder: Decoder) throws {
@@ -958,6 +965,8 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         customQwertyBindings = try c.decodeIfPresent([String: String].self, forKey: .customQwertyBindings) ?? [:]
         culturalSwingRaw = try c.decodeIfPresent(String.self, forKey: .culturalSwingRaw) ?? IqaCulturalSwingPreset.straight.rawValue
         looperTracks = try c.decodeIfPresent([LooperTrack].self, forKey: .looperTracks) ?? []
+        fxPhase8 = try c.decodeIfPresent(SayrFXPhase8Settings.self, forKey: .fxPhase8) ?? SayrFXPhase8Settings()
+        externalAUv3Slots = try c.decodeIfPresent([ExternalAUv3SlotState].self, forKey: .externalAUv3Slots) ?? []
     }
 }
 

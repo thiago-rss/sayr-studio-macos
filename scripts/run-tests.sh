@@ -665,8 +665,64 @@ int main() {
         }
     }
 
+    // 18. Phase 8B & 8D QA: Modal Harmonizer 24-TET, Granular Cloud, Magnetic Tape Echo, Mid/Side + Bass Mono, 6-Slot Mod Matrix & Acoustic Stage 2D
+    {
+        auto renderPhase8 = [](double harmMix, double granMix, double tapeMix, double width, double bassHz, int modSlotSrc, int modSlotDst, double modAmt, double az, double dist) {
+            SayrDSPKernel* p8 = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(p8, SAYR_TIMBRE_OUD, 0.48, 0.0, 0.35);
+            sayr_dsp_set_fx_rack_v2(p8, 1, 1400.0, 2.2, 0.25, 0.0, 4.0, 0.0);
+            sayr_dsp_set_harmonizer(p8, harmMix, 350.0, 700.0);
+            sayr_dsp_set_granular(p8, granMix, 120.0, 700.0, 0.50);
+            sayr_dsp_set_tape_echo(p8, tapeMix, 110.0, 0.48, 0.35);
+            sayr_dsp_set_mid_side(p8, width, bassHz);
+            sayr_dsp_set_mod_slot(p8, 0, modSlotSrc, modSlotDst, modAmt);
+            sayr_dsp_set_stage_2d(p8, az, dist);
+            sayr_dsp_enqueue_pluck(p8, 261.63, 0.90);
+            std::vector<float> bL(12288, 0.0f), bR(12288, 0.0f);
+            sayr_dsp_render(p8, bL.data(), bR.data(), 12288);
+            for (int i = 0; i < 12288; ++i) {
+                require(std::isfinite(bL[i]) && std::isfinite(bR[i]), "Non-finite sample in Phase 8B/8D DSP");
+                require(std::fabs(bL[i]) <= 0.90f && std::fabs(bR[i]) <= 0.90f, "Phase 8B/8D DSP breached -1.0 dBTP ceiling");
+            }
+            sayr_dsp_destroy(p8);
+            return std::make_pair(bL, bR);
+        };
+        auto [baseL, baseR] = renderPhase8(0.0, 0.0, 0.0, 1.0, 0.0, 0, 0, 0.0, 0.0, 0.0);
+        auto [harmL, harmR] = renderPhase8(0.65, 0.0, 0.0, 1.0, 0.0, 0, 0, 0.0, 0.0, 0.0);
+        auto [granL, granR] = renderPhase8(0.0, 0.70, 0.0, 1.0, 0.0, 0, 0, 0.0, 0.0, 0.0);
+        auto [tapeL, tapeR] = renderPhase8(0.0, 0.0, 0.65, 1.0, 0.0, 0, 0, 0.0, 0.0, 0.0);
+        auto [wideL, wideR] = renderPhase8(0.0, 0.0, 0.0, 1.75, 140.0, 0, 0, 0.0, 0.0, 0.0);
+        auto [modL, modR] = renderPhase8(0.0, 0.0, 0.0, 1.0, 0.0, 3, 1, 0.85, 0.0, 0.0);
+        auto [stgL, stgR] = renderPhase8(0.0, 0.0, 0.0, 1.0, 0.0, 0, 0, 0.0, 0.75, 0.65);
+
+        auto bufDelta8 = [](const std::vector<float>& a, const std::vector<float>& b) {
+            double s = 0.0;
+            for (size_t i = 0; i < a.size(); ++i) s += std::fabs(static_cast<double>(a[i]) - static_cast<double>(b[i]));
+            return s;
+        };
+        require(bufDelta8(baseL, harmL) > 12.0, "Phase 8B Modal Harmonizer 24-TET must audibly harmonize signal");
+        require(bufDelta8(baseL, granL) > 8.0, "Phase 8B Granular Cloud must add audible micro-grain texture");
+        require(bufDelta8(baseL, tapeL) > 10.0, "Phase 8B Magnetic Tape Echo must add audible delayed echo");
+        require(bufDelta8(baseL, wideL) > 5.0, "Phase 8B Mid/Side + Bass Mono must audibly shape stereo field");
+        require(bufDelta8(baseL, modL) > 5.0, "Phase 8B 6-Slot Mod Matrix must audibly modulate SVF cutoff");
+        require(bufDelta8(baseL, stgL) > 10.0 && bufDelta8(stgL, stgR) > 10.0, "Phase 8D Acoustic Stage 2D ITD/ILD must localize stereo image");
+
+        // NaN/Inf fuzzing on all Phase 8 setters
+        sayr_dsp_set_harmonizer(k, nanVal, infVal, negInf);
+        sayr_dsp_set_granular(k, nanVal, infVal, negInf, nanVal);
+        sayr_dsp_set_tape_echo(k, nanVal, infVal, negInf, nanVal);
+        sayr_dsp_set_mid_side(k, nanVal, infVal);
+        sayr_dsp_set_mod_slot(k, 99, 99, 99, nanVal);
+        sayr_dsp_set_stage_2d(k, nanVal, infVal);
+        std::vector<float> p8FuzzL(512, 0.0f), p8FuzzR(512, 0.0f);
+        sayr_dsp_render(k, p8FuzzL.data(), p8FuzzR.data(), 512);
+        for (int i = 0; i < 512; ++i) {
+            require(std::isfinite(p8FuzzL[i]) && std::isfinite(p8FuzzR[i]), "Non-finite sample after Phase 8 NaN/Inf fuzz");
+        }
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 28 models + Phase 1-7B (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring/Modulation, -1.0 dBTP limiter), zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + Phase 1-8D (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring, Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side, 6-Slot Mod Matrix, Stage 2D, -1.0 dBTP limiter), zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -1565,7 +1621,69 @@ MainActor.assumeIsolated {
     expect(host.slots.count == SayrAUv3PluginHost.maxSlots && !host.isScanning, "SayrAUv3PluginHost initialization & scan failed")
 }
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A AUv3 Host + Phase 7B FX v2 Codable, v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 29. Phase 8A-8D QA: SayrFXPhase8Settings, Iqa' Odd-Cycle Sync, Modal Harmonizer, FX Chains, Retroactive Capture, A/B Temperament Morph, Takht Companion, Ornament Lab, AUv3 Bus & .sayrproj v2.1
+let p8Default = SayrFXPhase8Settings()
+expect(p8Default.modSlots.count == 6, "SayrFXPhase8Settings must initialize 6 Mod Matrix slots")
+let p8LegacyEmpty = "{}".data(using: .utf8)!
+let p8DecodedEmpty = try JSONDecoder().decode(SayrFXPhase8Settings.self, from: p8LegacyEmpty)
+expect(p8DecodedEmpty.modSlots.count == 6 && p8DecodedEmpty.midSideWidth == 1.0, "SayrFXPhase8Settings backward-compatible decode failed")
+let aksakDelayMs = SayrFXPhase8Settings.iqaSyncDelayMs(bpm: 120, beatsCount: 9)
+expect(aksakDelayMs >= 40.0 && aksakDelayMs <= 1750.0, "Iqa' odd-cycle (9/8 Aksak) Tape Echo sync ms out of range")
+let rastHarm = SayrFXPhase8Settings.modalHarmonizerIntervals(steps24: rast.steps24, temperament: .cairo)
+expect(abs(rastHarm.voice1Cents - 360.0) < 0.5 && abs(rastHarm.voice2Cents - 700.0) < 0.5, "Modal Harmonizer Rast Cairo intervals mismatch: \(rastHarm)")
+
+let fxChain = SayrFXChainPreset(name: "Cadeia Oud Câmara", fxRack: fullFxV2, fxPhase8: p8Default, auv3Slots: [sampleSlot])
+let decodedChain = try JSONDecoder().decode(SayrFXChainPreset.self, from: JSONEncoder().encode(fxChain))
+expect(decodedChain.name == "Cadeia Oud Câmara" && decodedChain.auv3Slots.count == 1, "SayrFXChainPreset Codable round-trip failed")
+
+// ExternalAUv3SlotState.bus backward compatibility
+let legacySlotNoBus = """
+{"slotIndex":1,"plugin":{"id":"apple-audelay","name":"AUDelay","manufacturer":"Apple","componentType":1635083896,"componentSubType":1684368481,"componentManufacturer":1634758764,"versionString":"1.0"},"bypassed":false}
+""".data(using: .utf8)!
+let decodedLegacySlot = try JSONDecoder().decode(ExternalAUv3SlotState.self, from: legacySlotNoBus)
+expect(decodedLegacySlot.bus == .master, "Legacy ExternalAUv3SlotState without bus must default to .master")
+
+// Retroactive Capture Buffer 90s ring
+let retro = RetroactiveCaptureBuffer(maxWindowSec: 90.0)
+retro.record(quarterTone: 120, velocity: 0.85, frequencyHz: 261.63, now: 100.0)
+retro.record(quarterTone: 127, velocity: 0.90, frequencyHz: 320.24, now: 100.5)
+retro.record(quarterTone: 134, velocity: 0.88, frequencyHz: 392.00, now: 101.0)
+let captured = retro.captureLast(seconds: 60.0, rootQ: 0, bpm: 120, cycleSteps: 8, now: 102.0)
+expect(captured.motifSteps.count == 3 && captured.looperEvents.count == 3 && captured.motifSteps[1].offsetQ == 7, "RetroactiveCaptureBuffer 60s capture failed")
+
+// Continuous A/B Temperament Morphing
+let morph = TemperamentMorphEngine(enabled: true, profileA: .cairo, profileB: .istanbul53, alpha: 0.5)
+expect(abs(morph.morphedCentsOffset(forRelativeQ: 7) - 0.0) < 0.1, "TemperamentMorphEngine midpoint between Cairo (+10c) and Istanbul (-10c) must be 0c")
+let morphConsonance = morph.currentConsonanceScore(rootHz: 261.63, steps24: rast.steps24)
+expect(morphConsonance > 0.0 && morphConsonance <= 100.0, "TemperamentMorphEngine consonance score out of range")
+
+// Reactive Takht Companion
+let takht = TakhtCompanionEngine()
+takht.enabled = true
+takht.autoFillEveryCycles = 4
+takht.ingestNote(quarterTone: 120, now: 10.0)
+takht.ingestNote(quarterTone: 127, now: 10.4)
+expect(takht.evaluatePause(now: 10.8, steps24: rast.steps24, rootQ: 0, ghammazQ: rast.ghammazQ) == nil, "TakhtCompanion should not trigger before 1.1s waqfa")
+let tarjama = takht.evaluatePause(now: 12.0, steps24: rast.steps24, rootQ: 0, ghammazQ: rast.ghammazQ)
+expect(tarjama != nil && tarjama!.tarjamaNotesQ.count == 3, "TakhtCompanion must generate 3-note Tarjama response after waqfa")
+expect(!takht.onIqaCycleBoundary() && !takht.onIqaCycleBoundary() && !takht.onIqaCycleBoundary() && takht.onIqaCycleBoundary(), "TakhtCompanion auto-fill must fire every 4 cycles")
+
+// Microtonal Ornament Lab
+let zahfaContour = OrnamentKind.zahfaSlide.targetContour(points: 12)
+let zahfaSamples = zahfaContour.enumerated().map { idx, pt in
+    PitchSample(timestamp: Double(idx) * 0.05, frequencyHz: 320.0, quarterTone: 127.0, centsDeviation: pt.cents, noteLabel: "Ehb4")
+}
+let zahfaEval = OrnamentLabEngine.evaluate(ornament: .zahfaSlide, samples: zahfaSamples, targetQuarterTone: 127)
+expect(zahfaEval.accuracyPct >= 95 && zahfaEval.meanCentsError < 1.0, "OrnamentLabEngine exact Zahfa contour must score >= 95%, got \(zahfaEval.accuracyPct)%")
+
+// .sayrproj v2.1 Phase 8 round-trip
+var projP8 = proj
+projP8.fxPhase8 = SayrFXPhase8Settings(harmonizerMix: 0.4, granularMix: 0.3, tapeEchoMix: 0.25, midSideWidth: 1.35, stageAzimuth: -0.25, stageDistance: 0.3)
+projP8.externalAUv3Slots = [sampleSlot]
+let decodedProjP8 = try SayrProjectCodec.decode(try SayrProjectCodec.encode(projP8))
+expect(decodedProjP8.fxPhase8.harmonizerMix == 0.4 && decodedProjP8.externalAUv3Slots.count == 1, "SayrProjectDocument Phase 8 round-trip failed")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-8D (AUv3 Host Pro, FX v2/v3, Harmonizer, Granular, Tape Echo, Mod Matrix, Retroactive 90s, Morph A/B, Takht Companion, Ornament Lab), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1596,6 +1714,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/ProStudioModules.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MotifExporter.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/Phase8InnovationEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ExtendedRepertoireCatalog.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/FretLabPedagogyEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/LuthierTensionEngine.swift" \
@@ -1661,6 +1780,14 @@ grep -q "VocalRegister" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryOverlaysVi
 grep -q "SayrExternalAUv3RackSection" "$MACOS_DIR/Sources/SayrStudio/Views/SayrToneAndEffectsPopoverView.swift"
 grep -q "sayr_dsp_set_fx_rack_v2" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
 grep -q "sayr_dsp_set_modulation" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_harmonizer" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_granular" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_tape_echo" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_mid_side" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_mod_slot" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_stage_2d" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "SayrPhase8LabSheetView" "$MACOS_DIR/Sources/SayrStudio/Views/Phase8StudioViews.swift"
+grep -q "SayrLiveStageDeckView" "$MACOS_DIR/Sources/SayrStudio/Views/Phase8StudioViews.swift"
 grep -q "em++" "$MACOS_DIR/scripts/build-wasm.sh"
 grep -q "sayr_dsp_kernel.wasm" "$MACOS_DIR/.github/workflows/build-wasm.yml"
 

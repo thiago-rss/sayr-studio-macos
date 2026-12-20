@@ -46,22 +46,73 @@ extension StudioState {
             tremoloStereoSpread: fxRack.tremoloStereoSpread,
             duckShimmer: fxRack.duckShimmer
         )
+        let tapeMs: Double
+        if fxPhase8.tapeEchoSyncToIqa {
+            tapeMs = SayrFXPhase8Settings.iqaSyncDelayMs(
+                bpm: bpm,
+                beatsCount: max(4, activeIqaBeats.count),
+                subdivision: 0.5
+            )
+        } else {
+            tapeMs = fxPhase8.tapeEchoTimeMs
+        }
+        audio.setHarmonizer(
+            mix: fxPhase8.harmonizerMix,
+            voice1Cents: fxPhase8.harmonizerVoice1Cents,
+            voice2Cents: fxPhase8.harmonizerVoice2Cents
+        )
+        audio.setGranular(
+            mix: fxPhase8.granularMix,
+            grainMs: fxPhase8.granularGrainMs,
+            pitchCents: fxPhase8.granularPitchCents,
+            spray: fxPhase8.granularSpray
+        )
+        audio.setTapeEcho(
+            mix: fxPhase8.tapeEchoMix,
+            timeMs: tapeMs,
+            feedback: fxPhase8.tapeEchoFeedback,
+            wowFlutter: fxPhase8.tapeEchoWowFlutter
+        )
+        audio.setMidSide(
+            width: fxPhase8.midSideWidth,
+            bassMonoHz: fxPhase8.bassMonoHz
+        )
+        for idx in 0..<min(6, fxPhase8.modSlots.count) {
+            let slot = fxPhase8.modSlots[idx]
+            audio.setModSlot(
+                index: idx,
+                sourceId: slot.sourceId,
+                destId: slot.destId,
+                amount: slot.amount
+            )
+        }
+        audio.setStage2D(azimuth: fxPhase8.stageAzimuth, distance: fxPhase8.stageDistance)
     }
 
-    // MARK: - Phase 7A: Native AUv3 External Effects Host Actions
+    // MARK: - Phase 7A & 8A: Native AUv3 External Effects & Instrument Host Actions
 
     public func refreshExternalAUv3Effects() {
         auv3Host.refreshAvailableEffects()
         whisper(auv3Host.lastStatus)
     }
 
-    public func loadExternalAUv3(_ info: ExternalAUv3PluginInfo, intoSlot slot: Int) {
-        auv3Host.loadPlugin(info, intoSlot: slot) { [weak self] units in
+    public func refreshExternalAUv3Instruments() {
+        auv3Host.refreshAvailableEffects()
+        whisper(auv3Host.lastStatus)
+    }
+
+    public func loadExternalAUv3(_ info: ExternalAUv3PluginInfo, intoSlot slot: Int, bus: AUv3InsertBus = .master) {
+        auv3Host.loadPlugin(info, intoSlot: slot, bus: bus) { [weak self] units in
             self?.audio.setInsertAudioUnits(units)
             if let status = self?.auv3Host.lastStatus, !status.isEmpty {
                 self?.whisper(status)
             }
         }
+    }
+
+    public func setExternalAUv3Bus(slot: Int, bus: AUv3InsertBus) {
+        auv3Host.setSlotBus(slot: slot, bus: bus)
+        if !auv3Host.lastStatus.isEmpty { whisper(auv3Host.lastStatus) }
     }
 
     public func toggleExternalAUv3Bypass(slot: Int) {
@@ -78,6 +129,135 @@ extension StudioState {
             self?.audio.setInsertAudioUnits(units)
             if let status = self?.auv3Host.lastStatus, !status.isEmpty {
                 self?.whisper(status)
+            }
+        }
+    }
+
+    public func loadExternalAUv3Instrument(_ info: ExternalAUv3PluginInfo) {
+        auv3Host.loadExternalInstrument(info) { [weak self] unit in
+            self?.audio.setExternalInstrumentUnit(unit)
+            if let status = self?.auv3Host.lastStatus, !status.isEmpty {
+                self?.whisper(status)
+            }
+        }
+    }
+
+    public func unloadExternalAUv3Instrument() {
+        auv3Host.unloadExternalInstrument { [weak self] _ in
+            self?.audio.setExternalInstrumentUnit(nil)
+            if let status = self?.auv3Host.lastStatus, !status.isEmpty {
+                self?.whisper(status)
+            }
+        }
+    }
+
+    public func toggleExternalAUv3InstrumentBypass() {
+        auv3Host.toggleExternalInstrumentBypass()
+        if !auv3Host.lastStatus.isEmpty { whisper(auv3Host.lastStatus) }
+    }
+
+    public func openExternalAUv3InstrumentUI() {
+        auv3Host.openExternalInstrumentUI()
+    }
+
+    // MARK: - Phase 8B, 8C & 8D: Microtonal FX, Chains, Retroactive Capture, Stage 2D, Takht & Ornaments
+
+    public func syncHarmonizerToActiveMaqam() {
+        let iv = SayrFXPhase8Settings.modalHarmonizerIntervals(
+            steps24: activeEntity.steps24,
+            temperament: temperament
+        )
+        fxPhase8.harmonizerVoice1Cents = iv.voice1Cents
+        fxPhase8.harmonizerVoice2Cents = iv.voice2Cents
+        syncFXRack()
+        whisper(String(format: "Harmonizer travado em %@ (%+.0f¢ / %+.0f¢)", activeEntity.title, iv.voice1Cents, iv.voice2Cents))
+    }
+
+    public func syncTapeEchoToActiveIqa() {
+        let ms = SayrFXPhase8Settings.iqaSyncDelayMs(
+            bpm: bpm,
+            beatsCount: max(4, activeIqaBeats.count),
+            subdivision: 0.5
+        )
+        fxPhase8.tapeEchoTimeMs = ms
+        syncFXRack()
+        whisper(String(format: "Tape Echo sincronizado com %@ (%.0f ms)", currentIqa.name, ms))
+    }
+
+    public func saveCurrentFXChain(name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = clean.isEmpty ? "Cadeia \(savedFXChains.count + 1)" : clean
+        let preset = SayrFXChainPreset(
+            name: title,
+            fxRack: fxRack,
+            fxPhase8: fxPhase8,
+            auv3Slots: auv3Host.exportSlotStates()
+        )
+        savedFXChains.insert(preset, at: 0)
+        if savedFXChains.count > 24 { savedFXChains.removeLast() }
+        whisper("Cadeia de FX salva: \(title)")
+    }
+
+    public func applyFXChain(_ preset: SayrFXChainPreset) {
+        fxRack = preset.fxRack
+        fxPhase8 = preset.fxPhase8
+        syncFXRack()
+        if !preset.auv3Slots.isEmpty {
+            auv3Host.restoreSlotStates(preset.auv3Slots) { [weak self] units in
+                self?.audio.setInsertAudioUnits(units)
+            }
+        }
+        whisper("Cadeia de FX aplicada: \(preset.name)")
+    }
+
+    public func captureRetroactiveLastMinute(seconds: TimeInterval = 60.0) {
+        let result = retroactiveBuffer.captureLast(
+            seconds: seconds,
+            rootQ: rootQ,
+            bpm: bpm,
+            cycleSteps: max(4, activeIqaBeats.count)
+        )
+        guard !result.motifSteps.isEmpty else {
+            whisper("Buffer retroativo vazio nos últimos \(Int(seconds))s — toque algumas notas primeiro")
+            return
+        }
+        motifSteps = result.motifSteps
+        if !looper.tracks.isEmpty {
+            let idx = looper.tracks.firstIndex(where: { $0.isArmed }) ?? 0
+            looper.tracks[idx].events = result.looperEvents
+        }
+        whisper("Captura retroativa: \(result.motifSteps.count) notas enviadas ao Motivo e Looper")
+    }
+
+    public func applyStage2DPosition(_ pos: Stage2DPosition) {
+        if let idx = stage2DPositions.firstIndex(where: { $0.id == pos.id }) {
+            stage2DPositions[idx] = pos
+        }
+        if pos.id == "oud" {
+            fxPhase8.stageAzimuth = pos.azimuth
+            fxPhase8.stageDistance = pos.distance
+            syncFXRack()
+        }
+    }
+
+    public func evaluateCurrentOrnamentFromMelograph() {
+        let recent = Array(pitchHistory.suffix(48))
+        let targetQ = playbackBaseOctaveQ() + rootQ + (activeEntity.steps24.dropFirst().first ?? 3)
+        let res = OrnamentLabEngine.evaluate(ornament: selectedOrnamentKind, samples: recent, targetQuarterTone: targetQ)
+        lastOrnamentResult = res
+        whisper("\(res.ornament.rawValue): \(res.accuracyPct)% — \(res.verdict)")
+    }
+
+    public func triggerTakhtCompanionCheck() {
+        guard takhtCompanionEnabled else { return }
+        takhtCompanion.enabled = true
+        let ghammaz = activeEntity.ghammazQ >= 0 ? activeEntity.ghammazQ : 14
+        if let resp = takhtCompanion.evaluatePause(steps24: activeEntity.steps24, rootQ: rootQ, ghammazQ: ghammaz) {
+            whisper("Takht Companion: \(resp.description)")
+            for (i, q) in resp.tarjamaNotesQ.enumerated() {
+                scheduleAudioWork(after: Double(i) * 0.19) { [weak self] in
+                    self?.playNote(quarterTone: q, velocity: 0.62, recordToMotif: false)
+                }
             }
         }
     }
@@ -213,7 +393,7 @@ extension StudioState {
     public func exportSayrProjectPanel() {
         let stringBindings = Dictionary(uniqueKeysWithValues: microLabCustomQwertyBindings.map { (String($0.key), $0.value) })
         let doc = SayrProjectDocument(
-            schemaVersion: "sayrproj/2.0",
+            schemaVersion: "sayrproj/2.1",
             title: "Sayr \(currentMaqam.name) · \(currentRoot.label)",
             maqamId: maqamId,
             rootQuarterTone: rootQ,
@@ -232,18 +412,20 @@ extension StudioState {
             qwertyProfileRaw: microLabQwertyProfile.rawValue,
             customQwertyBindings: stringBindings,
             culturalSwingRaw: iqaCulturalSwing.rawValue,
-            looperTracks: looper.tracks
+            looperTracks: looper.tracks,
+            fxPhase8: fxPhase8,
+            externalAUv3Slots: auv3Host.exportSlotStates()
         )
         guard let data = try? SayrProjectCodec.encode(doc) else {
             whisper("Falha ao serializar projeto .sayrproj")
             return
         }
         let panel = NSSavePanel()
-        panel.title = "Salvar Projeto Unificado (.sayrproj v2.0)"
+        panel.title = "Salvar Projeto Unificado (.sayrproj v2.1)"
         panel.nameFieldStringValue = "sayr-\(maqamId)-\(iqaId).sayrproj"
         if panel.runModal() == .OK, let url = panel.url {
             try? data.write(to: url, options: .atomic)
-            whisper("Projeto .sayrproj v2.0 salvo: \(url.lastPathComponent)")
+            whisper("Projeto .sayrproj v2.1 salvo: \(url.lastPathComponent)")
         }
     }
 
@@ -272,6 +454,7 @@ extension StudioState {
             bpm = doc.bpm
             iqaSwingAmount = doc.swingAmount
             fxRack = doc.fxRack
+            fxPhase8 = doc.fxPhase8
             if let atm = SoundBodyAtmosphere(rawValue: doc.atmosphere) { soundBodyAtmosphere = atm }
             if let sw = IqaCulturalSwingPreset(rawValue: doc.culturalSwingRaw) { iqaCulturalSwing = sw }
             if let qp = MicroLabQwertyProfile(rawValue: doc.qwertyProfileRaw) { microLabQwertyProfile = qp }
@@ -289,6 +472,11 @@ extension StudioState {
             syncAcousticModel()
             syncFXRack()
             syncDrone()
+            if !doc.externalAUv3Slots.isEmpty {
+                auv3Host.restoreSlotStates(doc.externalAUv3Slots) { [weak self] units in
+                    self?.audio.setInsertAudioUnits(units)
+                }
+            }
             whisper("Projeto .sayrproj carregado: \(doc.title)")
         }
     }

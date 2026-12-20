@@ -405,8 +405,52 @@ public struct SayrToneAndEffectsPopoverView: View {
 
                 Divider().overlay(p.line.opacity(0.5))
 
-                // 4c. Fase 7A: Host Nativo de Plugins Externos AUv3 / AU (3 slots seriais)
+                // 4c. Fase 7A & 8A: Host Nativo de Plugins Externos AUv3 / AU (3 slots seriais)
                 SayrExternalAUv3RackSection(state: state, host: state.auv3Host, p: p)
+
+                // 4d. Fase 8: Atalhos rápidos para Estúdio FX v3, Live Stage Deck e Captura Retroativa
+                HStack(spacing: 6) {
+                    Button {
+                        onDismiss?()
+                        state.showPhase8LabSheet = true
+                    } label: {
+                        Text("FX v3 & Palco 2D")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(p.brass.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+                            .foregroundStyle(p.brass)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.5), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        onDismiss?()
+                        state.showLiveStageDeck = true
+                    } label: {
+                        Text("Modo Palco")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(p.accentBlue.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+                            .foregroundStyle(p.accentBlue)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.accentBlue.opacity(0.5), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        state.captureRetroactiveLastMinute(seconds: 60.0)
+                    } label: {
+                        Text("Capturar 60s")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(p.panel.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
+                            .foregroundStyle(p.ink)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Divider().overlay(p.line.opacity(0.5))
 

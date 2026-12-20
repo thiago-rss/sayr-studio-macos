@@ -139,6 +139,14 @@ void sayr_dsp_process_effect(SayrDSPKernel* kernel, const float* inLeft, const f
 void sayr_dsp_set_fx_rack_v2(SayrDSPKernel* kernel, int32_t svfMode, double svfCutoffHz, double svfResonance, double phaserMix, double tremoloDepth, double tremoloRateHz, double springMix);
 void sayr_dsp_set_modulation(SayrDSPKernel* kernel, double lfoRateHz, double lfoToFilter, double envToFilter, double tremoloStereoSpread, double duckShimmer);
 
+/* Phase 8B & 8D: Modal Harmonizer 24-TET, Granular Cloud, Magnetic Tape Echo, Mid/Side + Bass Mono, 6-Slot Mod Matrix & 2D Acoustic Stage */
+void sayr_dsp_set_harmonizer(SayrDSPKernel* kernel, double mix, double voice1Cents, double voice2Cents);
+void sayr_dsp_set_granular(SayrDSPKernel* kernel, double mix, double grainMs, double pitchCents, double spray);
+void sayr_dsp_set_tape_echo(SayrDSPKernel* kernel, double mix, double timeMs, double feedback, double wowFlutter);
+void sayr_dsp_set_mid_side(SayrDSPKernel* kernel, double width, double bassMonoHz);
+void sayr_dsp_set_mod_slot(SayrDSPKernel* kernel, int32_t slotIndex, int32_t sourceId, int32_t destId, double amount);
+void sayr_dsp_set_stage_2d(SayrDSPKernel* kernel, double azimuth, double distance);
+
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);

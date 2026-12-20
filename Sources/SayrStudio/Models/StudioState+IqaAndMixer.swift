@@ -405,16 +405,34 @@ extension StudioState {
     }
 
     public func playNote(quarterTone q: Int, velocity: Double = 0.85, recordToMotif: Bool = true) {
-        let hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+        let hz: Double
+        let centsDev: Double
+        if temperamentMorph.enabled {
+            hz = temperamentMorph.morphedFrequencyHz(forQuarterTone: Double(q), rootQ: rootQ, a4Hz: a4Hz)
+            centsDev = temperamentMorph.morphedCentsOffset(forRelativeQ: q - rootQ)
+        } else {
+            hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
+            centsDev = temperament.centsOffset(forRelativeQ: q - rootQ)
+        }
         audio.playPluck(frequencyHz: hz, velocity: velocity)
+        if auv3Host.externalInstrumentInfo != nil {
+            auv3Host.sendMicrotonalNote(quarterTone: Double(q) + centsDev / 50.0, velocity: velocity)
+        }
         if midiVirtualOutEnabled {
-            let qOffset = Double(q) + temperament.centsOffset(forRelativeQ: q - rootQ) / 50.0
+            let qOffset = Double(q) + centsDev / 50.0
             midi.sendMicrotonalNote(quarterTone: qOffset, velocity: velocity)
         }
         let label = MicrotonalTheory.noteLabel(forQuarterTone: q)
         lastPlayedLabel = label
         lastPlayedHz = hz
         let baseRefQ = playbackBaseOctaveQ() + rootQ
+        if recordToMotif {
+            retroactiveBuffer.record(quarterTone: q, velocity: velocity, frequencyHz: hz)
+            if takhtCompanionEnabled {
+                takhtCompanion.enabled = true
+                takhtCompanion.ingestNote(quarterTone: q)
+            }
+        }
         if recordToMotif && motifRecording {
             let relQ = q - baseRefQ
             motifSteps.append(MotifStep(offsetQ: relQ, beats: motifStepDuration, velocity: velocity))
@@ -439,7 +457,7 @@ extension StudioState {
             ensemble.captureIncomingNote(
                 quarterTone: q,
                 velocity: velocity,
-                centsDeviation: temperament.centsOffset(forRelativeQ: q - rootQ),
+                centsDeviation: centsDev,
                 state: self
             )
         }
@@ -447,7 +465,7 @@ extension StudioState {
             timestamp: Date().timeIntervalSince1970,
             frequencyHz: hz,
             quarterTone: Double(q),
-            centsDeviation: temperament.centsOffset(forRelativeQ: q - rootQ),
+            centsDeviation: centsDev,
             noteLabel: label
         )
         appendPitchSample(sample)
