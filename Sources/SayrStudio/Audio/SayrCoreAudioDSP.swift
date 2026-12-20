@@ -29,13 +29,18 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
     case electricBass
     case fretlessBass
     case uprightArco
+    case nylonGuitar
+    case electricGuitar
+    case electricPiano
 
     public var id: String { rawValue }
 
     public var name: String {
         switch self {
         case .oud: return "Oud (Cordas Duplas)"
-        case .guitar: return "Violão / Guitarra"
+        case .guitar: return "Violão Aço (Folk)"
+        case .nylonGuitar: return "Violão Nylon (Clássico)"
+        case .electricGuitar: return "Guitarra Elétrica (Clean)"
         case .qanun: return "Qanun (Cítara)"
         case .ney: return "Ney Árabe / Turco"
         case .bowed: return "Rabab / Arco"
@@ -49,6 +54,7 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .duduk: return "Duduk Armênio"
         case .persianNey: return "Ney Persa (Haft-Band)"
         case .concertPiano: return "Piano de Concerto"
+        case .electricPiano: return "Piano Elétrico (Rhodes)"
         case .harpsichord: return "Cravo Barroco (8'+4')"
         case .pipeOrgan: return "Órgão de Tubos"
         case .clavichord: return "Clavicórdio (Tangente)"
@@ -65,7 +71,9 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
     public var shortName: String {
         switch self {
         case .oud: return "Oud"
-        case .guitar: return "Guitarra"
+        case .guitar: return "Violão Aço"
+        case .nylonGuitar: return "Nylon"
+        case .electricGuitar: return "Guitarra"
         case .qanun: return "Qanun"
         case .ney: return "Ney"
         case .bowed: return "Arco"
@@ -79,6 +87,7 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .duduk: return "Duduk"
         case .persianNey: return "Ney Persa"
         case .concertPiano: return "Piano"
+        case .electricPiano: return "Rhodes"
         case .harpsichord: return "Cravo"
         case .pipeOrgan: return "Órgão"
         case .clavichord: return "Clavicórdio"
@@ -96,6 +105,8 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         switch self {
         case .oud: return "guitars"
         case .guitar: return "guitars.fill"
+        case .nylonGuitar: return "guitars"
+        case .electricGuitar: return "bolt.horizontal"
         case .qanun: return "music.note.list"
         case .ney: return "wind"
         case .bowed: return "waveform.path"
@@ -109,6 +120,7 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
         case .duduk: return "lungs"
         case .persianNey: return "wind.circle"
         case .concertPiano: return "pianokeys.inverse"
+        case .electricPiano: return "pianokeys"
         case .harpsichord: return "pianokeys"
         case .pipeOrgan: return "music.note.house"
         case .clavichord: return "rectangle.split.3x1"
@@ -125,11 +137,21 @@ public enum AcousticTimbre: String, CaseIterable, Identifiable, Codable, Sendabl
     /// Timbres característicos restritos ao Oud Visualizer
     public static let oudTimbres: [AcousticTimbre] = [.oud]
 
-    /// Timbres característicos restritos ao Sayr FretLab (instrumentos trastejados)
-    public static let fretLabTimbres: [AcousticTimbre] = [.guitar, .acousticBass, .baglama]
+    /// Timbres característicos restritos ao Sayr FretLab (guitarras, violões e cordas trastejadas em primeiro plano)
+    public static let fretLabTimbres: [AcousticTimbre] = [.guitar, .nylonGuitar, .electricGuitar, .baglama, .acousticBass]
 
-    /// Timbres característicos dedicados ao Sayr BassLab
+    /// Timbres característicos dedicados ao Sayr BassLab (baixos elétricos, fretless e acústicos)
     public static let bassLabTimbres: [AcousticTimbre] = [.electricBass, .fretlessBass, .acousticBass, .uprightArco]
+
+    /// Família primária de teclas para o Sayr MicroLab (padrão ao entrar no estúdio)
+    public static let microLabPrimaryTimbres: [AcousticTimbre] = [
+        .concertPiano, .electricPiano, .harpsichord, .pipeOrgan, .clavichord, .celesta, .harmonium
+    ]
+
+    /// Catálogo hierárquico do Sayr MicroLab: teclas no topo, seguidas por referências acústicas secundárias
+    public static let microLabTimbres: [AcousticTimbre] = microLabPrimaryTimbres + [
+        .oud, .guitar, .nylonGuitar, .electricGuitar, .qanun, .ney, .bowed, .modalVoice, .electricBass, .acousticBass
+    ]
 }
 
 public enum ExciterProfile: Int, CaseIterable, Identifiable, Codable {
@@ -856,6 +878,18 @@ public struct AcousticBodyResonator {
             mode1.configure(freq: 62, q: 3.6, sampleRate: sampleRate)
             mode2.configure(freq: 165, q: 3.8, sampleRate: sampleRate)
             mode3.configure(freq: 540, q: 2.8, sampleRate: sampleRate)
+        case .nylonGuitar:
+            mode1.configure(freq: 92, q: 3.0, sampleRate: sampleRate)
+            mode2.configure(freq: 192, q: 3.2, sampleRate: sampleRate)
+            mode3.configure(freq: 760, q: 2.4, sampleRate: sampleRate)
+        case .electricGuitar:
+            mode1.configure(freq: 145, q: 2.0, sampleRate: sampleRate)
+            mode2.configure(freq: 620, q: 2.2, sampleRate: sampleRate)
+            mode3.configure(freq: 2200, q: 2.4, sampleRate: sampleRate)
+        case .electricPiano:
+            mode1.configure(freq: 165, q: 2.0, sampleRate: sampleRate)
+            mode2.configure(freq: 520, q: 2.4, sampleRate: sampleRate)
+            mode3.configure(freq: 1850, q: 2.0, sampleRate: sampleRate)
         }
     }
 

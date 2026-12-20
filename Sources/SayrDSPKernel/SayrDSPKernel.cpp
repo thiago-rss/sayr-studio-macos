@@ -81,8 +81,8 @@ struct SayrDSPKernel {
     double dcPrevInL = 0.0, dcPrevOutL = 0.0;
     double dcPrevInR = 0.0, dcPrevOutR = 0.0;
 
-    /* Built-in 192-tap Acoustic Body IRs (5 timbres) + Double-Buffered External .wav Custom IR (up to 4096 taps) */
-    std::array<std::array<float, kBuiltInIRLength>, 5> bodyIRs{};
+    /* Built-in 192-tap Acoustic Body IRs (6 families: Oud, Guitar, Qanun, Ney, Bowed, Bass Chamber) + External Custom IR */
+    std::array<std::array<float, kBuiltInIRLength>, 6> bodyIRs{};
     std::array<std::array<float, kMaxIRLength>, 2> customIRSlots{};
     std::atomic<int32_t> activeCustomIRSlot{0};
     std::atomic<int32_t> customIRLength{0};
@@ -153,28 +153,31 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_PIPE_ORGAN:
             case SAYR_TIMBRE_CELESTA:
             case SAYR_TIMBRE_HARMONIUM:
-                return { 0.94, 0.06, 0.10, 0.00, 0.00, 0.00 };
+                return { 0.96, 0.04, 0.10, 0.00, 0.00, 0.00 };
+            case SAYR_TIMBRE_ELECTRIC_PIANO:
+                return { 0.98, 0.00, 0.10, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_HARPSICHORD:
-                return { 0.90, 0.10, 0.22, 0.00, 0.00, 0.00 };
+                return { 0.94, 0.06, 0.18, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_CONCERT_PIANO:
-                return { 0.84, 0.16, 0.18, 0.00, 0.06, 0.10 };
+                return { 0.94, 0.04, 0.14, 0.00, 0.00, 0.06 };
             case SAYR_TIMBRE_CLAVICHORD:
-                return { 0.86, 0.14, 0.20, 0.00, 0.04, 0.05 };
+                return { 0.92, 0.08, 0.16, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_ACOUSTIC_BASS:
-                return { 0.82, 0.18, 0.24, 0.00, 0.08, 0.00 };
+                return { 0.84, 0.16, 0.22, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_ELECTRIC_BASS:
-                return { 0.90, 0.10, 0.18, 0.00, 0.00, 0.00 };
+                return { 0.96, 0.00, 0.14, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_FRETLESS_BASS:
-                return { 0.86, 0.14, 0.22, 0.00, 0.04, 0.00 };
+                return { 0.92, 0.06, 0.18, 0.00, 0.00, 0.00 };
+            case SAYR_TIMBRE_UPRIGHT_ARCO:
+                return { 0.80, 0.20, 0.26, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_MODAL_VOICE:
-                return { 0.82, 0.18, 0.38, 0.00, 0.00, 0.00 };
+                return { 0.84, 0.16, 0.36, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_NEY:
             case SAYR_TIMBRE_PERSIAN_NEY:
             case SAYR_TIMBRE_DUDUK:
                 return { 0.86, 0.14, 0.30, 0.00, 0.00, 0.00 };
             case SAYR_TIMBRE_BOWED:
             case SAYR_TIMBRE_KAMANCHEH:
-            case SAYR_TIMBRE_UPRIGHT_ARCO:
                 return { 0.74, 0.26, 0.34, 0.00, 0.10, 0.16 };
             case SAYR_TIMBRE_QANUN:
             case SAYR_TIMBRE_SANTUR:
@@ -187,7 +190,11 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_SAROD:
                 return { 0.44, 0.56, 0.42, 0.60, 0.36, 0.88 };
             case SAYR_TIMBRE_GUITAR:
-                return { 0.42, 0.58, 0.34, 0.45, 0.45, 0.40 };
+                return { 0.66, 0.34, 0.26, 0.18, 0.00, 0.00 };
+            case SAYR_TIMBRE_NYLON_GUITAR:
+                return { 0.70, 0.30, 0.28, 0.06, 0.00, 0.00 };
+            case SAYR_TIMBRE_ELECTRIC_GUITAR:
+                return { 0.94, 0.04, 0.18, 0.08, 0.00, 0.00 };
             default: // SAYR_TIMBRE_OUD
                 return { 0.26, 0.74, 0.42, 1.00, 1.00, 1.00 };
         }
@@ -239,20 +246,22 @@ struct SayrDSPKernel {
 
     void buildBodyImpulseResponses() {
         struct ModeSpec { double freq; double decay; double amp; };
-        const ModeSpec specs[5][5] = {
+        const ModeSpec specs[6][5] = {
             // 0: Oud
             { {104.0, 26.0, 0.36}, {242.0, 34.0, 0.30}, {510.0, 48.0, 0.18}, {890.0, 65.0, 0.12}, {1620.0, 90.0, 0.07} },
-            // 1: Guitar
-            { {98.0, 24.0, 0.32}, {210.0, 32.0, 0.28}, {440.0, 46.0, 0.16}, {1150.0, 62.0, 0.16}, {2350.0, 88.0, 0.09} },
+            // 1: Acoustic Guitar (clean dreadnought/classical body without metallic ring)
+            { {98.0, 26.0, 0.34}, {204.0, 36.0, 0.28}, {420.0, 52.0, 0.16}, {820.0, 78.0, 0.10}, {1540.0, 110.0, 0.04} },
             // 2: Qanun
             { {310.0, 38.0, 0.24}, {980.0, 45.0, 0.28}, {1520.0, 52.0, 0.24}, {2850.0, 72.0, 0.18}, {4200.0, 95.0, 0.10} },
             // 3: Ney (reed tube resonance)
             { {420.0, 34.0, 0.26}, {860.0, 42.0, 0.24}, {1480.0, 56.0, 0.18}, {2450.0, 76.0, 0.12}, {3800.0, 105.0, 0.06} },
             // 4: Bowed (Rabab / Cello chamber)
-            { {128.0, 22.0, 0.36}, {275.0, 28.0, 0.32}, {590.0, 42.0, 0.20}, {1220.0, 58.0, 0.14}, {2600.0, 82.0, 0.08} }
+            { {128.0, 22.0, 0.36}, {275.0, 28.0, 0.32}, {590.0, 42.0, 0.20}, {1220.0, 58.0, 0.14}, {2600.0, 82.0, 0.08} },
+            // 5: Upright Bass Wood Chamber (strictly low-mid warmth, zero metallic upper-mid ring)
+            { {68.0, 22.0, 0.42}, {148.0, 30.0, 0.32}, {285.0, 48.0, 0.16}, {460.0, 76.0, 0.06}, {680.0, 110.0, 0.02} }
         };
 
-        for (int t = 0; t < 5; ++t) {
+        for (int t = 0; t < 6; ++t) {
             auto& ir = bodyIRs[t];
             ir.fill(0.0f);
             ir[0] = 0.55f;
@@ -357,9 +366,21 @@ struct SayrDSPKernel {
 
     void configureFormants(int32_t t) {
         if (t == SAYR_TIMBRE_GUITAR) {
-            bodyM1.configureBandpass(98.0, 3.2, sampleRate);
-            bodyM2.configureBandpass(210.0, 3.8, sampleRate);
-            bodyM3.configureBandpass(1150.0, 2.6, sampleRate);
+            bodyM1.configureBandpass(98.0, 2.8, sampleRate);
+            bodyM2.configureBandpass(205.0, 3.2, sampleRate);
+            bodyM3.configureBandpass(1650.0, 2.2, sampleRate);
+        } else if (t == SAYR_TIMBRE_NYLON_GUITAR) {
+            bodyM1.configureBandpass(102.0, 3.0, sampleRate);
+            bodyM2.configureBandpass(228.0, 3.4, sampleRate);
+            bodyM3.configureBandpass(720.0, 2.4, sampleRate);
+        } else if (t == SAYR_TIMBRE_ELECTRIC_GUITAR) {
+            bodyM1.configureBandpass(140.0, 2.0, sampleRate);
+            bodyM2.configureBandpass(780.0, 2.2, sampleRate);
+            bodyM3.configureBandpass(2350.0, 2.0, sampleRate);
+        } else if (t == SAYR_TIMBRE_ELECTRIC_PIANO) {
+            bodyM1.configureBandpass(160.0, 2.2, sampleRate);
+            bodyM2.configureBandpass(540.0, 2.4, sampleRate);
+            bodyM3.configureBandpass(1900.0, 2.2, sampleRate);
         } else if (t == SAYR_TIMBRE_QANUN) {
             bodyM1.configureBandpass(320.0, 2.8, sampleRate);
             bodyM2.configureBandpass(1450.0, 3.5, sampleRate);
@@ -527,7 +548,7 @@ struct SayrDSPKernel {
                     break;
                 }
                 case EventType::Model: {
-                    const int32_t clampedT = std::clamp(ev.iArg, 0, 24);
+                    const int32_t clampedT = std::clamp(ev.iArg, 0, 27);
                     if (clampedT != timbreId) {
                         timbreId = clampedT;
                         configureFormants(timbreId);
@@ -737,10 +758,14 @@ struct SayrDSPKernel {
         int irSlotIdx = 0;
         switch (timbreId) {
             case SAYR_TIMBRE_GUITAR:
+            case SAYR_TIMBRE_NYLON_GUITAR:
+            case SAYR_TIMBRE_ELECTRIC_GUITAR:
             case SAYR_TIMBRE_CONCERT_PIANO:
+            case SAYR_TIMBRE_ELECTRIC_PIANO: irSlotIdx = 1; break;
             case SAYR_TIMBRE_ACOUSTIC_BASS:
             case SAYR_TIMBRE_ELECTRIC_BASS:
-            case SAYR_TIMBRE_FRETLESS_BASS: irSlotIdx = 1; break;
+            case SAYR_TIMBRE_FRETLESS_BASS:
+            case SAYR_TIMBRE_UPRIGHT_ARCO: irSlotIdx = 5; break;
             case SAYR_TIMBRE_QANUN:
             case SAYR_TIMBRE_BAGLAMA:
             case SAYR_TIMBRE_SANTUR:
@@ -756,8 +781,7 @@ struct SayrDSPKernel {
             case SAYR_TIMBRE_HARMONIUM:
             case SAYR_TIMBRE_MODAL_VOICE: irSlotIdx = 3; break;
             case SAYR_TIMBRE_BOWED:
-            case SAYR_TIMBRE_KAMANCHEH:
-            case SAYR_TIMBRE_UPRIGHT_ARCO: irSlotIdx = 4; break;
+            case SAYR_TIMBRE_KAMANCHEH: irSlotIdx = 4; break;
             default: irSlotIdx = 0; break;
         }
         const float* irPtr = customActive

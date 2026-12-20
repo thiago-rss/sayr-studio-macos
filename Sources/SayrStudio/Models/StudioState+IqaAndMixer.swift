@@ -67,13 +67,27 @@ extension StudioState {
         }
     }
 
-    /// Lista os timbres permitidos conforme o estúdio (Oud = apenas Oud; FretLab = cordas trastejadas; BassLab = timbres de baixo; demais = catálogo completo).
+    /// Lista os timbres permitidos conforme a hierarquia funcional de cada estúdio:
+    /// - Oud: apenas Oud
+    /// - FretLab: violões e guitarras no topo, seguidos por cordas trastejadas
+    /// - BassLab: baixos elétricos, fretless e acústicos
+    /// - MicroLab: teclas no topo, seguidas por referências acústicas secundárias
+    /// - Demais (Melograph, Iqa', Ensemble): catálogo completo
     public func allowedTimbres(for portal: PortalKind) -> [AcousticTimbre] {
         switch portal {
         case .oud: return AcousticTimbre.oudTimbres
         case .fretlab: return AcousticTimbre.fretLabTimbres
         case .basslab: return AcousticTimbre.bassLabTimbres
-        case .microlab, .melograph, .iqa, .takht: return AcousticTimbre.allCases
+        case .microlab: return AcousticTimbre.microLabTimbres
+        case .melograph, .iqa, .takht: return AcousticTimbre.allCases
+        }
+    }
+
+    /// Família primária de timbres ao entrar em cada estúdio (garante que MicroLab abra em Teclas, BassLab em Baixo, FretLab em Violão/Guitarra, Oud em Oud).
+    public func primaryTimbres(for portal: PortalKind) -> [AcousticTimbre] {
+        switch portal {
+        case .microlab: return AcousticTimbre.microLabPrimaryTimbres
+        default: return allowedTimbres(for: portal)
         }
     }
 
@@ -83,8 +97,9 @@ extension StudioState {
     }
 
     public func coerceTimbreForActivePortal(silent: Bool = false) {
-        let allowed = allowedTimbresForCurrentPortal
-        if !allowed.contains(acousticTimbre), let fallback = allowed.first {
+        guard !inSanctuary else { return }
+        let primary = primaryTimbres(for: activePortal)
+        if !primary.contains(acousticTimbre), let fallback = primary.first {
             acousticTimbre = fallback
             syncAcousticModel()
             if !silent {

@@ -70,7 +70,7 @@ public enum EnsembleInstrumentFamily: String, CaseIterable, Identifiable, Codabl
     public static func family(for role: TakhtTrackRole, timbre: AcousticTimbre) -> EnsembleInstrumentFamily {
         if role == .iqa { return .percussion }
         switch timbre {
-        case .oud, .guitar, .baglama, .tar, .setar, .sarod, .tanbur:
+        case .oud, .guitar, .nylonGuitar, .electricGuitar, .baglama, .tar, .setar, .sarod, .tanbur:
             return .plucked
         case .fretlessBass, .electricBass, .acousticBass, .uprightArco:
             return .bass
@@ -78,7 +78,7 @@ public enum EnsembleInstrumentFamily: String, CaseIterable, Identifiable, Codabl
             return .windsAndVoice
         case .kamancheh, .bowed:
             return .bowed
-        case .qanun, .santur, .concertPiano, .harpsichord, .pipeOrgan, .clavichord, .celesta, .harmonium:
+        case .qanun, .santur, .concertPiano, .electricPiano, .harpsichord, .pipeOrgan, .clavichord, .celesta, .harmonium:
             return .keysAndZithers
         }
     }
@@ -380,7 +380,9 @@ public struct EnsembleVoiceTemplate: Identifiable, Hashable, Sendable {
     public static let catalog: [EnsembleVoiceTemplate] = [
         // Cordas Dedilhadas
         .init(id: "v_oud", name: "Oud", subtitle: "Cordas duplas · Câmara", family: .plucked, role: .oud, timbre: .oud),
-        .init(id: "v_guitar", name: "Violão / Guitarra", subtitle: "FretLab · Trastejado", family: .plucked, role: .oud, timbre: .guitar),
+        .init(id: "v_guitar", name: "Violão Aço", subtitle: "FretLab · Folk / Acústico", family: .plucked, role: .oud, timbre: .guitar),
+        .init(id: "v_nylon_guitar", name: "Violão Nylon", subtitle: "FretLab · Clássico / Cedro", family: .plucked, role: .oud, timbre: .nylonGuitar),
+        .init(id: "v_electric_guitar", name: "Guitarra Elétrica", subtitle: "FretLab · Clean / Jazz", family: .plucked, role: .oud, timbre: .electricGuitar),
         .init(id: "v_baglama", name: "Bağlama / Saz", subtitle: "Braço longo · Anatólio", family: .plucked, role: .oud, timbre: .baglama),
         .init(id: "v_tar", name: "Tar Persa", subtitle: "Mezrab articulado", family: .plucked, role: .oud, timbre: .tar),
         .init(id: "v_setar", name: "Setar Persa", subtitle: "Sutil e íntimo", family: .plucked, role: .oud, timbre: .setar),
@@ -407,6 +409,7 @@ public struct EnsembleVoiceTemplate: Identifiable, Hashable, Sendable {
         .init(id: "v_qanun", name: "Qanun", subtitle: "Cítara microtonal", family: .keysAndZithers, role: .oud, timbre: .qanun),
         .init(id: "v_santur", name: "Santur", subtitle: "Cordas percutidas", family: .keysAndZithers, role: .oud, timbre: .santur),
         .init(id: "v_piano", name: "Piano de Concerto", subtitle: "MicroLab · 24-TET", family: .keysAndZithers, role: .oud, timbre: .concertPiano),
+        .init(id: "v_electric_piano", name: "Piano Elétrico (Rhodes)", subtitle: "MicroLab · Tine / Warm", family: .keysAndZithers, role: .oud, timbre: .electricPiano),
         .init(id: "v_harpsichord", name: "Cravo Barroco", subtitle: "8' + 4' articulado", family: .keysAndZithers, role: .oud, timbre: .harpsichord),
         .init(id: "v_organ", name: "Órgão de Tubos", subtitle: "Sustentação coral", family: .keysAndZithers, role: .oud, timbre: .pipeOrgan),
         .init(id: "v_clavichord", name: "Clavicórdio", subtitle: "Tangente íntima", family: .keysAndZithers, role: .oud, timbre: .clavichord),
@@ -626,7 +629,7 @@ public struct TakhtTrack: Identifiable, Hashable, Codable, Sendable {
             switch timbre {
             case .fretlessBass, .electricBass, .acousticBass, .uprightArco:
                 base = 56
-            case .oud, .guitar, .baglama, .tar, .setar, .sarod, .tanbur, .qanun, .santur, .concertPiano, .harpsichord, .pipeOrgan, .clavichord, .harmonium:
+            case .oud, .guitar, .nylonGuitar, .electricGuitar, .baglama, .tar, .setar, .sarod, .tanbur, .qanun, .santur, .concertPiano, .electricPiano, .harpsichord, .pipeOrgan, .clavichord, .harmonium:
                 base = 96
             case .kamancheh, .bowed, .modalVoice, .duduk:
                 base = 108

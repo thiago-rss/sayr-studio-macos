@@ -527,7 +527,7 @@ public struct BassLabPortalView: View {
             }
         }
         .onAppear {
-            syncBassTimbre()
+            state.coerceTimbreForActivePortal(silent: true)
         }
         .onDisappear {
             ui.stopGroove()
@@ -879,13 +879,11 @@ public struct BassLabPortalView: View {
     }
 
     private func syncBassTimbre() {
-        let uprightIR: Double = ui.instrument.isFullConcert44 ? 0.72 : (ui.instrument.isAcousticUpright ? 0.62 : 0.42)
-        state.audio.updateAcousticModel(
-            timbre: ui.technique.timbre,
-            rishaPosition: ui.technique.brightness,
-            roomAmbience: state.roomAmbience,
-            irMix: uprightIR
-        )
+        let uprightIR: Double = ui.instrument.isFullConcert44 ? 0.72 : (ui.instrument.isAcousticUpright ? 0.62 : 0.32)
+        state.acousticTimbre = ui.technique.timbre
+        state.rishaPosition = ui.technique.brightness
+        state.irMix = uprightIR
+        state.syncAcousticModel()
     }
 
     private func resolveQuarterToneOffset(atVirtualX vx: CGFloat, isFretless: Bool) -> Double {
@@ -1062,7 +1060,6 @@ public struct BassLabPortalView: View {
         ui.lastPlayedHz = hz
         ui.lastPlayedQ = qInt
 
-        syncBassTimbre()
         state.audio.playPluck(frequencyHz: hz, velocity: velocity)
         state.lastPlayedLabel = label
         state.lastPlayedHz = hz
@@ -1086,7 +1083,6 @@ public struct BassLabPortalView: View {
             ui.stopGroove()
             return
         }
-        syncBassTimbre()
         let line = ui.grooveStyle.generateLine(entity: entity, rootQ: state.rootQ)
         guard !line.isEmpty else { return }
         ui.isPlayingGroove = true

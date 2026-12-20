@@ -240,7 +240,9 @@ public enum EnsembleExporter {
 
     private static func gmProgram(for timbre: AcousticTimbre) -> UInt8 {
         switch timbre {
-        case .oud, .guitar, .tar, .setar, .tanbur: return 24 // Acoustic Nylon
+        case .oud, .nylonGuitar, .tar, .setar, .tanbur: return 24 // Acoustic Nylon
+        case .guitar: return 25 // Acoustic Steel
+        case .electricGuitar: return 26 // Electric Jazz Clean
         case .baglama, .sarod: return 105 // Banjo/Sitar-like plucked
         case .fretlessBass: return 35
         case .electricBass: return 33
@@ -251,6 +253,7 @@ public enum EnsembleExporter {
         case .kamancheh, .bowed: return 40 // Violin / Bowed
         case .qanun, .santur: return 15 // Dulcimer / Cimbalom
         case .concertPiano: return 0
+        case .electricPiano: return 4
         case .harpsichord: return 6
         case .pipeOrgan: return 19
         case .clavichord: return 7
@@ -478,6 +481,9 @@ public enum EnsembleExporter {
         case .electricBass: return Int32(SAYR_TIMBRE_ELECTRIC_BASS.rawValue)
         case .fretlessBass: return Int32(SAYR_TIMBRE_FRETLESS_BASS.rawValue)
         case .uprightArco: return Int32(SAYR_TIMBRE_UPRIGHT_ARCO.rawValue)
+        case .nylonGuitar: return Int32(SAYR_TIMBRE_NYLON_GUITAR.rawValue)
+        case .electricGuitar: return Int32(SAYR_TIMBRE_ELECTRIC_GUITAR.rawValue)
+        case .electricPiano: return Int32(SAYR_TIMBRE_ELECTRIC_PIANO.rawValue)
         }
     }
 

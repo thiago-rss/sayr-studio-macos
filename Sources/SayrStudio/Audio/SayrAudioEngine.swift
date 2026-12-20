@@ -344,6 +344,9 @@ public final class SayrAudioEngine {
         case .electricBass: return Int32(SAYR_TIMBRE_ELECTRIC_BASS.rawValue)
         case .fretlessBass: return Int32(SAYR_TIMBRE_FRETLESS_BASS.rawValue)
         case .uprightArco: return Int32(SAYR_TIMBRE_UPRIGHT_ARCO.rawValue)
+        case .nylonGuitar: return Int32(SAYR_TIMBRE_NYLON_GUITAR.rawValue)
+        case .electricGuitar: return Int32(SAYR_TIMBRE_ELECTRIC_GUITAR.rawValue)
+        case .electricPiano: return Int32(SAYR_TIMBRE_ELECTRIC_PIANO.rawValue)
         }
     }
 

@@ -29,14 +29,14 @@ int main() {
     SayrDSPKernel* k = sayr_dsp_create(48000.0);
     require(k != nullptr, "sayr_dsp_create returned null");
 
-    // 1. Test all 22 physical/modal/keyboard models + sustain pedal + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
+    // 1. Test all 28 physical/modal/keyboard models + sustain pedal + 5 curated IR presets + 5-string modal sympathetic bank + vibrato + portamento + compressor
     double modalSymp[5] = { 146.83, 220.0, 293.66, 369.99, 440.0 };
     sayr_dsp_set_sympathetic_scale(k, modalSymp, 5);
     sayr_dsp_set_vibrato(k, 5.5, 18.0);
     sayr_dsp_set_portamento(k, 42.0);
     sayr_dsp_set_compressor(k, -14.0, 4.0, 3.0);
     sayr_dsp_set_hybrid_body(k, 0.55, 0.65);
-    for (int model = 0; model < 22; ++model) {
+    for (int model = 0; model < 28; ++model) {
         sayr_dsp_set_sustain(k, (model % 2 == 0) ? 1 : 0);
         int taps = sayr_dsp_load_ir_preset(k, model % 5);
         require(taps >= 128 && taps <= 8192, "IR preset tap count out of range");
@@ -98,12 +98,13 @@ int main() {
     std::printf("INFO [DSP Timbre Signatures @ 1.0s]: Oud(sus=%.2f,zcr=%.3f) Organ(sus=%.2f,zcr=%.3f) Piano(sus=%.2f,zcr=%.3f) Harpsi(sus=%.2f,zcr=%.3f) Bass(sus=%.2f,zcr=%.3f) Celesta(sus=%.2f,zcr=%.3f)\n",
                 sigOud.first, sigOud.second, sigOrgan.first, sigOrgan.second, sigPiano.first, sigPiano.second,
                 sigHarpsi.first, sigHarpsi.second, sigBass.first, sigBass.second, sigCelesta.first, sigCelesta.second);
-    // 1c. Strict Solo Audibility Check for ALL 22 Timbres (zero drone, zero drums — catches any silent voice bug immediately)
-    for (int m = 0; m < 22; ++m) {
+    // 1c. Strict Solo Audibility Check for ALL 28 Timbres (zero drone, zero drums — catches any silent voice bug immediately)
+    for (int m = 0; m < 28; ++m) {
         SayrDSPKernel* sk = sayr_dsp_create(48000.0);
         sayr_dsp_set_acoustic_model(sk, m, 0.50, 0.0, 0.55);
         sayr_dsp_set_drone(sk, 0, 146.83, 0.0);
-        sayr_dsp_enqueue_pluck(sk, 261.63, 0.90);
+        double testHz = (m == SAYR_TIMBRE_ACOUSTIC_BASS || m == SAYR_TIMBRE_ELECTRIC_BASS || m == SAYR_TIMBRE_FRETLESS_BASS || m == SAYR_TIMBRE_UPRIGHT_ARCO) ? 82.41 : 261.63;
+        sayr_dsp_enqueue_pluck(sk, testHz, 0.90);
         std::vector<float> sL(16000, 0.0f), sR(16000, 0.0f);
         sayr_dsp_render(sk, sL.data(), sR.data(), 16000);
         double sq = 0.0;
@@ -118,6 +119,38 @@ int main() {
             return 1;
         }
     }
+
+    // 1d. Family-Specific Differentiation: Basses (no bell chime), Guitars (distinct from Oud), Pianos (Concert vs Rhodes)
+    auto renderDelta = [](int modelA, int modelB, double hz) -> double {
+        SayrDSPKernel* ka = sayr_dsp_create(48000.0);
+        SayrDSPKernel* kb = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(ka, modelA, 0.50, 0.0, 0.55);
+        sayr_dsp_set_acoustic_model(kb, modelB, 0.50, 0.0, 0.55);
+        sayr_dsp_set_drone(ka, 0, 146.83, 0.0);
+        sayr_dsp_set_drone(kb, 0, 146.83, 0.0);
+        sayr_dsp_enqueue_pluck(ka, hz, 0.88);
+        sayr_dsp_enqueue_pluck(kb, hz, 0.88);
+        std::vector<float> la(16000, 0.0f), ra(16000, 0.0f), lb(16000, 0.0f), rb(16000, 0.0f);
+        sayr_dsp_render(ka, la.data(), ra.data(), 16000);
+        sayr_dsp_render(kb, lb.data(), rb.data(), 16000);
+        double diffSq = 0.0;
+        for (int i = 0; i < 16000; ++i) {
+            double d = static_cast<double>(la[i]) - static_cast<double>(lb[i]);
+            diffSq += d * d;
+        }
+        sayr_dsp_destroy(ka);
+        sayr_dsp_destroy(kb);
+        return std::sqrt(diffSq / 16000.0);
+    };
+    auto sigElecBass = measureTimbreSignature(SAYR_TIMBRE_ELECTRIC_BASS);
+    auto sigFretless = measureTimbreSignature(SAYR_TIMBRE_FRETLESS_BASS);
+    auto sigElecPiano = measureTimbreSignature(SAYR_TIMBRE_ELECTRIC_PIANO);
+    require(sigElecBass.second < 0.030 && sigFretless.second < 0.025 && sigBass.second < 0.025, "Basses must stay warm/low-ZCR without bell chime harmonics");
+    require(renderDelta(SAYR_TIMBRE_GUITAR, SAYR_TIMBRE_OUD, 261.63) > 0.02, "Steel Guitar must be acoustically distinct from Oud");
+    require(renderDelta(SAYR_TIMBRE_NYLON_GUITAR, SAYR_TIMBRE_GUITAR, 261.63) > 0.02, "Nylon Guitar must be distinct from Steel Guitar");
+    require(renderDelta(SAYR_TIMBRE_ELECTRIC_GUITAR, SAYR_TIMBRE_GUITAR, 261.63) > 0.02, "Electric Guitar must be distinct from Steel Guitar");
+    require(renderDelta(SAYR_TIMBRE_CONCERT_PIANO, SAYR_TIMBRE_ELECTRIC_PIANO, 261.63) > 0.02, "Concert Piano must be distinct from Electric Piano (Rhodes)");
+    require(sigElecPiano.first > sigOud.first * 1.15, "Electric Piano (Rhodes) must sustain cleanly beyond Oud decay");
 
     require(sigOrgan.first > sigOud.first * 1.4, "Pipe Organ must sustain significantly longer than Oud");
     require(sigHarpsi.second > sigBass.second * 1.5, "Harpsichord must be spectrally brighter than Acoustic Bass");
@@ -344,9 +377,9 @@ int main() {
         require(micDiff > 0.5, "Close vs Room stereoMicPos must produce audible acoustic delta");
     }
 
-    // 14. Golden Audio / Determinism & Zero-DC-Offset Gate across all 22 physical/modal/keyboard models
+    // 14. Golden Audio / Determinism & Zero-DC-Offset Gate across all 28 physical/modal/keyboard models
     {
-        for (int m = 0; m < 22; ++m) {
+        for (int m = 0; m < 28; ++m) {
             SayrDSPKernel* k1 = sayr_dsp_create(48000.0);
             SayrDSPKernel* k2 = sayr_dsp_create(48000.0);
             require(k1 != nullptr && k2 != nullptr, "Golden determinism kernel allocation failed");
@@ -354,8 +387,9 @@ int main() {
             sayr_dsp_set_acoustic_model(k2, m, 0.45, 0.20, 0.50);
             sayr_dsp_set_drone(k1, 0, 146.83, 0.0);
             sayr_dsp_set_drone(k2, 0, 146.83, 0.0);
-            sayr_dsp_enqueue_pluck(k1, 261.63, 0.88);
-            sayr_dsp_enqueue_pluck(k2, 261.63, 0.88);
+            double testHz = (m == SAYR_TIMBRE_ACOUSTIC_BASS || m == SAYR_TIMBRE_ELECTRIC_BASS || m == SAYR_TIMBRE_FRETLESS_BASS || m == SAYR_TIMBRE_UPRIGHT_ARCO) ? 82.41 : 261.63;
+            sayr_dsp_enqueue_pluck(k1, testHz, 0.88);
+            sayr_dsp_enqueue_pluck(k2, testHz, 0.88);
 
             std::vector<float> l1(4096, 0.0f), r1(4096, 0.0f);
             std::vector<float> l2(4096, 0.0f), r2(4096, 0.0f);
@@ -397,7 +431,7 @@ int main() {
     }
 
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 22 models + 22-model golden determinism + zero-DC + Frente 1 MPE continuous sustain + sympathetic waveguide + close/room mic + velocity risha + drum round-robin + 5 IRs, zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + 28-model golden determinism + zero-DC + Bass/Guitar/Piano differentiation + Frente 1 MPE continuous sustain + sympathetic waveguide + close/room mic + velocity risha + drum round-robin + 5 IRs, zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -459,7 +493,11 @@ expect(MicrotonalTheory.scalesCatalog.count == 18, "Expected 18 scales in catalo
 expect(MicrotonalTheory.chordsCatalog.count == 27, "Expected 27 chords in catalog, got \(MicrotonalTheory.chordsCatalog.count)")
 expect(MicrotonalTheory.iqaPatterns.count == 84, "Expected 84 Iqa patterns, got \(MicrotonalTheory.iqaPatterns.count)")
 expect(TemperamentProfile.allCases.count == 14, "Expected 14 temperament profiles, got \(TemperamentProfile.allCases.count)")
-expect(AcousticTimbre.allCases.count == 25, "Expected 25 acoustic timbres, got \(AcousticTimbre.allCases.count)")
+expect(AcousticTimbre.allCases.count == 28, "Expected 28 acoustic timbres, got \(AcousticTimbre.allCases.count)")
+expect(AcousticTimbre.microLabPrimaryTimbres.first == .concertPiano && AcousticTimbre.microLabTimbres.first == .concertPiano, "MicroLab must prioritize keyboards starting with Concert Piano")
+expect(AcousticTimbre.bassLabTimbres.first == .electricBass && AcousticTimbre.bassLabTimbres.count == 4, "BassLab must prioritize the 4 bass timbres starting with Electric Bass")
+expect(AcousticTimbre.fretLabTimbres.first == .guitar && AcousticTimbre.fretLabTimbres.contains(.nylonGuitar) && AcousticTimbre.fretLabTimbres.contains(.electricGuitar), "FretLab must prioritize Steel, Nylon, and Electric Guitars")
+expect(AcousticTimbre.oudTimbres == [.oud], "Oud studio must scope strictly to Oud")
 expect(MicroLabWebDatabase.listenSeeLessons.count == 10, "Expected 10 MicroLab Listen & See lessons")
 expect(MicroLabWebDatabase.curriculumChapters.count == 5, "Expected 5 MicroLab curriculum chapters")
 expect(MicroLabWebDatabase.curriculumChapters.reduce(0) { $0 + $1.lessons.count } == 15, "Expected 15 MicroLab curriculum lessons")

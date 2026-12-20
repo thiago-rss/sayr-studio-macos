@@ -33,12 +33,13 @@ final class SayrAUv3ViewModel: ObservableObject {
     private var meterTimer: Timer?
 
     static let timbreNames: [String] = [
-        "Oud Damasco", "Oud Iraquiano", "Qanun Istambul", "Santur Persa",
-        "Saz Bağlama", "Tanbur Otomano", "Buzuq Levantino", "Tar Persa",
-        "Setar Persa", "Kamancheh", "Rabab", "Viola Caipira",
-        "Violão Nylon", "Ney Persa", "Duduk Armênio", "Voz Modal",
-        "Piano de Concerto", "Piano Elétrico", "Cravo Barroco", "Órgão de Tubos",
-        "Celesta", "Contrabaixo Acústico"
+        "Oud (Cordas Duplas)", "Violão Aço (Folk)", "Qanun (Cítara)", "Ney Árabe / Turco",
+        "Rabab / Arco", "Bağlama / Saz", "Santur (Percutido)", "Kamancheh (Persa)",
+        "Tar Persa", "Setar Persa", "Sarod (Fretless)", "Tanbur Turco",
+        "Duduk Armênio", "Ney Persa", "Piano de Concerto", "Cravo Barroco",
+        "Órgão de Tubos", "Clavicórdio", "Celesta", "Harmônio",
+        "Baixo Acústico (Pizz.)", "Voz Modal", "Baixo Elétrico (J/P)", "Baixo Fretless 24-TET",
+        "Contrabaixo (Arco)", "Violão Nylon", "Guitarra Elétrica (Clean)", "Piano Elétrico (Rhodes)"
     ]
 
     static let maqamNames: [String] = [
@@ -147,7 +148,7 @@ private struct SayrAUv3DashboardView: View {
                     Text("SAYR STUDIO AUv3")
                         .font(.system(size: 13, weight: .bold, design: .serif))
                         .foregroundStyle(gold)
-                    Text("Motor Microtonal C++20 · 22 Timbres · MPE · Iqa' Sync")
+                    Text("Motor Microtonal C++20 · 28 Timbres · MPE · Iqa' Sync")
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(Color.white.opacity(0.65))
                 }

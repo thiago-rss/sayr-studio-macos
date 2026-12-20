@@ -28,14 +28,51 @@ public struct SayrToneAndEffectsPopoverView: View {
         let room: Double
     }
 
-    private static let presets: [ToneFXPreset] = [
-        ToneFXPreset(id: "dry_damascus", name: "Oud Damasco Seco", eqLow: 1, eqMid: 0, eqHigh: -1, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.14),
-        ToneFXPreset(id: "damascus_room", name: "Sala de Damasco", eqLow: 1, eqMid: 1, eqHigh: 0, drive: 0.05, chorus: 0.08, delay: 0.12, shimmer: 0.06, room: 0.34),
-        ToneFXPreset(id: "stage_shimmer", name: "Palco Shimmer", eqLow: 0, eqMid: 1, eqHigh: 2, drive: 0.10, chorus: 0.24, delay: 0.28, shimmer: 0.44, room: 0.48),
-        ToneFXPreset(id: "fretless_warm", name: "Fretless Warm", eqLow: 3, eqMid: 2, eqHigh: -2, drive: 0.14, chorus: 0.16, delay: 0.10, shimmer: 0.0, room: 0.24),
-        ToneFXPreset(id: "studio_dry", name: "Estúdio Dry", eqLow: 0, eqMid: 0, eqHigh: 0, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.04),
-        ToneFXPreset(id: "tape_psych", name: "Tape Psicodélico", eqLow: 1, eqMid: 0, eqHigh: 2, drive: 0.32, chorus: 0.38, delay: 0.48, shimmer: 0.36, room: 0.42),
-    ]
+    private static func presets(for portal: PortalKind) -> [ToneFXPreset] {
+        switch portal {
+        case .microlab:
+            return [
+                ToneFXPreset(id: "piano_concert", name: "Piano Concerto", eqLow: 1, eqMid: 0, eqHigh: 1, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.28),
+                ToneFXPreset(id: "rhodes_warm", name: "Rhodes Quente", eqLow: 2, eqMid: 1, eqHigh: -1, drive: 0.14, chorus: 0.24, delay: 0.12, shimmer: 0.0, room: 0.22),
+                ToneFXPreset(id: "harpsichord_chamber", name: "Câmara Barroca", eqLow: -1, eqMid: 1, eqHigh: 2, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.34),
+                ToneFXPreset(id: "organ_hall", name: "Catedral", eqLow: 2, eqMid: 0, eqHigh: 1, drive: 0.04, chorus: 0.08, delay: 0.14, shimmer: 0.22, room: 0.56),
+                ToneFXPreset(id: "studio_dry", name: "Estúdio Dry", eqLow: 0, eqMid: 0, eqHigh: 0, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.06),
+                ToneFXPreset(id: "stage_shimmer", name: "Palco Shimmer", eqLow: 0, eqMid: 1, eqHigh: 2, drive: 0.06, chorus: 0.20, delay: 0.26, shimmer: 0.40, room: 0.44),
+            ]
+        case .basslab:
+            return [
+                ToneFXPreset(id: "bass_punch", name: "J/P Studio Punch", eqLow: 3, eqMid: 1, eqHigh: -1, drive: 0.08, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.10),
+                ToneFXPreset(id: "fretless_warm", name: "Fretless Mwah", eqLow: 2, eqMid: 3, eqHigh: -2, drive: 0.10, chorus: 0.16, delay: 0.08, shimmer: 0.0, room: 0.20),
+                ToneFXPreset(id: "upright_wood", name: "Madeira Acústica", eqLow: 3, eqMid: 0, eqHigh: -3, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.26),
+                ToneFXPreset(id: "dub_sub", name: "Dub Sub Quente", eqLow: 5, eqMid: -2, eqHigh: -5, drive: 0.16, chorus: 0.0, delay: 0.22, shimmer: 0.0, room: 0.18),
+                ToneFXPreset(id: "chorus_jbass", name: "Chorus 80s", eqLow: 2, eqMid: 1, eqHigh: 1, drive: 0.06, chorus: 0.34, delay: 0.10, shimmer: 0.0, room: 0.22),
+                ToneFXPreset(id: "studio_dry", name: "DI Seco", eqLow: 0, eqMid: 0, eqHigh: 0, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.02),
+            ]
+        case .fretlab:
+            return [
+                ToneFXPreset(id: "steel_natural", name: "Violão Natural", eqLow: 1, eqMid: 0, eqHigh: 1, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.22),
+                ToneFXPreset(id: "nylon_intimate", name: "Nylon Íntimo", eqLow: 2, eqMid: 1, eqHigh: -2, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.28),
+                ToneFXPreset(id: "jazz_clean", name: "Jazz Clean Amp", eqLow: 2, eqMid: 2, eqHigh: -3, drive: 0.06, chorus: 0.12, delay: 0.10, shimmer: 0.0, room: 0.24),
+                ToneFXPreset(id: "tube_drive", name: "Drive Valvular", eqLow: 1, eqMid: 3, eqHigh: 1, drive: 0.42, chorus: 0.06, delay: 0.18, shimmer: 0.0, room: 0.20),
+                ToneFXPreset(id: "studio_dry", name: "Estúdio Dry", eqLow: 0, eqMid: 0, eqHigh: 0, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.05),
+                ToneFXPreset(id: "stage_shimmer", name: "Palco Shimmer", eqLow: 0, eqMid: 1, eqHigh: 2, drive: 0.08, chorus: 0.24, delay: 0.28, shimmer: 0.42, room: 0.44),
+            ]
+        default:
+            return [
+                ToneFXPreset(id: "dry_damascus", name: "Oud Damasco Seco", eqLow: 1, eqMid: 0, eqHigh: -1, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.14),
+                ToneFXPreset(id: "damascus_room", name: "Sala de Damasco", eqLow: 1, eqMid: 1, eqHigh: 0, drive: 0.05, chorus: 0.08, delay: 0.12, shimmer: 0.06, room: 0.34),
+                ToneFXPreset(id: "stage_shimmer", name: "Palco Shimmer", eqLow: 0, eqMid: 1, eqHigh: 2, drive: 0.10, chorus: 0.24, delay: 0.28, shimmer: 0.44, room: 0.48),
+                ToneFXPreset(id: "fretless_warm", name: "Madeira Quente", eqLow: 3, eqMid: 2, eqHigh: -2, drive: 0.08, chorus: 0.10, delay: 0.08, shimmer: 0.0, room: 0.24),
+                ToneFXPreset(id: "studio_dry", name: "Estúdio Dry", eqLow: 0, eqMid: 0, eqHigh: 0, drive: 0.0, chorus: 0.0, delay: 0.0, shimmer: 0.0, room: 0.04),
+                ToneFXPreset(id: "tape_psych", name: "Tape Psicodélico", eqLow: 1, eqMid: 0, eqHigh: 2, drive: 0.32, chorus: 0.38, delay: 0.48, shimmer: 0.36, room: 0.42),
+            ]
+        }
+    }
+
+    private var previewQuarterTone: Int {
+        let isBass = portal == .basslab || AcousticTimbre.bassLabTimbres.contains(state.acousticTimbre)
+        return (isBass ? 60 : 120) + state.rootQ
+    }
 
     private func applyPreset(_ preset: ToneFXPreset) {
         state.eqLowDb = preset.eqLow
@@ -51,14 +88,15 @@ public struct SayrToneAndEffectsPopoverView: View {
         state.syncAcousticModel()
         state.persistPrefs()
         state.whisper("Preset aplicado: \(preset.name)")
-        state.playNote(quarterTone: 120 + state.rootQ, velocity: 0.80, recordToMotif: false)
+        state.playNote(quarterTone: previewQuarterTone, velocity: 0.80, recordToMotif: false)
     }
 
     public var body: some View {
         let p = state.palette
         let timbres = state.allowedTimbres(for: portal)
+        let activePresets = Self.presets(for: portal)
         VStack(alignment: .leading, spacing: 11) {
-                // 0. Presets 1-Clique de Timbre & FX
+                // 0. Presets 1-Clique de Timbre & FX (específicos por estúdio)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("PRESETS RÁPIDOS (1-CLIQUE)")
@@ -70,7 +108,7 @@ public struct SayrToneAndEffectsPopoverView: View {
                             .foregroundStyle(p.brass.opacity(0.85))
                     }
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
-                        ForEach(Self.presets) { preset in
+                        ForEach(activePresets) { preset in
                             Button {
                                 applyPreset(preset)
                             } label: {
@@ -92,10 +130,10 @@ public struct SayrToneAndEffectsPopoverView: View {
 
                 Divider().overlay(p.line.opacity(0.5))
 
-                // 1. Timbre do Instrumento (escopo específico por estúdio)
+                // 1. Timbre do Instrumento (hierarquia específica por estúdio)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(portal == .microlab ? "TIMBRE DO MOTOR ACÚSTICO" : "TIMBRE DO INSTRUMENTO")
+                        Text(portal == .microlab ? "TECLAS & REFERÊNCIAS" : (portal == .basslab ? "TIMBRE DO BAIXO" : (portal == .fretlab ? "VIOLÃO, GUITARRA & CORDAS" : "TIMBRE DO INSTRUMENTO")))
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(p.muted)
                         Spacer()
@@ -110,7 +148,8 @@ public struct SayrToneAndEffectsPopoverView: View {
                                 state.acousticTimbre = t
                                 state.syncAcousticModel()
                                 state.persistPrefs()
-                                state.playNote(quarterTone: 120 + state.rootQ, velocity: 0.82, recordToMotif: false)
+                                let q = (portal == .basslab || AcousticTimbre.bassLabTimbres.contains(t) ? 60 : 120) + state.rootQ
+                                state.playNote(quarterTone: q, velocity: 0.82, recordToMotif: false)
                             } label: {
                                 Text(t.name)
                                     .font(.system(size: 10.5, weight: active ? .bold : .medium))
@@ -148,23 +187,25 @@ public struct SayrToneAndEffectsPopoverView: View {
                     }
                     .buttonStyle(.plain)
 
-                    Button {
-                        state.rishaTremoloEnabled.toggle()
-                        state.whisper(state.rishaTremoloEnabled ? "Articulação Risha / Tremolo ativada" : "Articulação Risha / Tremolo desativada")
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: state.rishaTremoloEnabled ? "bolt.horizontal.fill" : "bolt.horizontal")
-                                .font(.system(size: 11))
-                            Text(portal == .oud ? "Risha / Tremolo" : "Tremolo / Palheta")
-                                .font(.system(size: 10.5, weight: .bold))
+                    if portal == .oud || portal == .fretlab {
+                        Button {
+                            state.rishaTremoloEnabled.toggle()
+                            state.whisper(state.rishaTremoloEnabled ? "Articulação Risha / Tremolo ativada" : "Articulação Risha / Tremolo desativada")
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: state.rishaTremoloEnabled ? "bolt.horizontal.fill" : "bolt.horizontal")
+                                    .font(.system(size: 11))
+                                Text(portal == .oud ? "Risha / Tremolo" : "Tremolo / Palheta")
+                                    .font(.system(size: 10.5, weight: .bold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(state.rishaTremoloEnabled ? p.brass.opacity(0.22) : p.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
+                            .foregroundStyle(state.rishaTremoloEnabled ? p.brass : p.ink)
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.rishaTremoloEnabled ? p.brass : p.line, lineWidth: 1))
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(state.rishaTremoloEnabled ? p.brass.opacity(0.22) : p.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
-                        .foregroundStyle(state.rishaTremoloEnabled ? p.brass : p.ink)
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(state.rishaTremoloEnabled ? p.brass : p.line, lineWidth: 1))
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
 
                 // 3. Equalizador 3 Bandas (Graves / Médios / Agudos)
@@ -238,14 +279,16 @@ public struct SayrToneAndEffectsPopoverView: View {
                         get: { state.roomAmbience },
                         set: { state.roomAmbience = $0; state.syncAcousticModel() }
                     ), p: p)
-                    fxRow(title: "Mic (Roseta ↔ Sala)", value: Binding(
+                    fxRow(title: portal == .oud ? "Mic (Roseta ↔ Sala)" : "Posição de Microfone", value: Binding(
                         get: { state.stereoMicPosition },
                         set: { state.stereoMicPosition = $0; state.syncAcousticModel() }
                     ), p: p)
-                    fxRow(title: "Cordas Simpáticas", value: Binding(
-                        get: { state.sympatheticResonance },
-                        set: { state.sympatheticResonance = $0; state.syncAcousticModel() }
-                    ), p: p)
+                    if portal != .basslab && portal != .microlab {
+                        fxRow(title: "Cordas Simpáticas", value: Binding(
+                            get: { state.sympatheticResonance },
+                            set: { state.sympatheticResonance = $0; state.syncAcousticModel() }
+                        ), p: p)
+                    }
                 }
 
                 Divider().overlay(p.line.opacity(0.5))
