@@ -199,6 +199,39 @@ public enum DrumLabVoiceID: String, CaseIterable, Identifiable, Codable, Sendabl
         }
     }
 
+    public var gmMidiNote: UInt8 {
+        switch self {
+        case .kick: return 36
+        case .snare: return 38
+        case .closedHat: return 42
+        case .openHat: return 46
+        case .ride: return 51
+        case .crash: return 49
+        case .tomLow: return 41
+        case .tomMid: return 47
+        case .tomHigh: return 50
+        case .rimshot: return 37
+        case .sub808: return 35
+        case .clap: return 39
+        case .dum: return 61
+        case .tak: return 60
+        case .ka: return 62
+        case .riqq: return 54
+        case .bendir: return 64
+        case .darbukaSlap: return 65
+        case .daf: return 55
+        case .tablaDayan: return 66
+        case .cajonBass: return 43
+        case .cajonSnare: return 40
+        case .congaOpen: return 63
+        case .congaSlap: return 62
+        case .agogoBell: return 67
+        case .shakerCaxixi: return 70
+        case .surdoZabumba: return 45
+        case .claveWood: return 75
+        }
+    }
+
     public func color(in palette: SayrPalette) -> Color {
         switch colorRole {
         case .root: return palette.luthier.rootGem
@@ -607,5 +640,248 @@ public final class DrumLabSessionController: ObservableObject {
             out.append(DrumLabTriggerEvent(voice: track.voice, velocity: vel))
         }
         return out
+    }
+}
+
+// MARK: - DrumLab Multi-Track Exporter (SMF-1 MIDI + 24-bit Stereo WAV Master & Per-Track Stems)
+
+public enum DrumLabExporter {
+    private static func activeExportTracks(from tracks: [DrumLabTrack]) -> [DrumLabTrack] {
+        let anySolo = tracks.contains { $0.isSolo }
+        return tracks.filter { track in
+            guard !track.isMuted else { return false }
+            if anySolo && !track.isSolo { return false }
+            return track.steps.contains { $0 != DrumLabStepLevel.off.rawValue }
+        }
+    }
+
+    private static func slugify(_ raw: String) -> String {
+        let folded = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        let allowed = CharacterSet.alphanumerics
+        var out = ""
+        var lastDash = false
+        for scalar in folded.unicodeScalars {
+            if allowed.contains(scalar) {
+                out.unicodeScalars.append(scalar)
+                lastDash = false
+            } else if !lastDash && !out.isEmpty {
+                out.append("-")
+                lastDash = true
+            }
+        }
+        while out.hasSuffix("-") { out.removeLast() }
+        return out.isEmpty ? "pista" : String(out.prefix(28))
+    }
+
+    private static func appendVLQ(_ value: Int, to data: inout Data) {
+        var v = max(0, value)
+        var bytes: [UInt8] = [UInt8(v & 0x7F)]
+        v >>= 7
+        while v > 0 {
+            bytes.append(UInt8((v & 0x7F) | 0x80))
+            v >>= 7
+        }
+        for b in bytes.reversed() { data.append(b) }
+    }
+
+    private static func appendBE16(_ value: UInt16, to data: inout Data) {
+        data.append(UInt8((value >> 8) & 0xFF))
+        data.append(UInt8(value & 0xFF))
+    }
+
+    private static func appendBE32(_ value: UInt32, to data: inout Data) {
+        data.append(UInt8((value >> 24) & 0xFF))
+        data.append(UInt8((value >> 16) & 0xFF))
+        data.append(UInt8((value >> 8) & 0xFF))
+        data.append(UInt8(value & 0xFF))
+    }
+
+    private static func wrapMidiTrack(_ body: Data) -> Data {
+        var chunk = Data("MTrk".utf8)
+        appendBE32(UInt32(body.count), to: &chunk)
+        chunk.append(body)
+        return chunk
+    }
+
+    /// Exports all active DrumLab tracks (1..16) to a multi-track Standard MIDI File (SMF Format 1, GM Ch 10).
+    public static func exportMIDI(
+        tracks: [DrumLabTrack],
+        bpm: Int,
+        swingAmount: Double = 0.0,
+        cycles: Int = 4,
+        title: String = "Sayr DrumLab"
+    ) -> Data {
+        let ppq = 480
+        let stepTicks = ppq / 2 // 8th-note step grid
+        let safeBpm = max(40, min(220, bpm))
+        let safeCycles = max(1, min(16, cycles))
+        let safeSwing = max(0.0, min(0.5, swingAmount))
+        let active = activeExportTracks(from: tracks)
+
+        var midiTracks: [Data] = []
+
+        // Track 0: Tempo + Session Name
+        var tempoBody = Data()
+        let titleBytes = Data(title.utf8.prefix(64))
+        appendVLQ(0, to: &tempoBody)
+        tempoBody.append(contentsOf: [0xFF, 0x03])
+        appendVLQ(titleBytes.count, to: &tempoBody)
+        tempoBody.append(titleBytes)
+        let usPerQuarter = Int((60_000_000.0 / Double(safeBpm)).rounded())
+        appendVLQ(0, to: &tempoBody)
+        tempoBody.append(contentsOf: [
+            0xFF, 0x51, 0x03,
+            UInt8((usPerQuarter >> 16) & 0xFF),
+            UInt8((usPerQuarter >> 8) & 0xFF),
+            UInt8(usPerQuarter & 0xFF)
+        ])
+        appendVLQ(0, to: &tempoBody)
+        tempoBody.append(contentsOf: [0xFF, 0x2F, 0x00])
+        midiTracks.append(wrapMidiTrack(tempoBody))
+
+        // Tracks 1..N: One dedicated MIDI track per DrumLab percussion track on GM Drum Channel 10 (0x99/0x89)
+        let noteLen = max(60, stepTicks / 2)
+        for track in active {
+            var body = Data()
+            let nameBytes = Data(track.name.utf8.prefix(48))
+            appendVLQ(0, to: &body)
+            body.append(contentsOf: [0xFF, 0x03])
+            appendVLQ(nameBytes.count, to: &body)
+            body.append(nameBytes)
+
+            let count = max(1, track.steps.count)
+            let totalSteps = count * safeCycles
+            let midiNote = track.voice.gmMidiNote
+
+            struct MidiEv { let tick: Int; let isOn: Bool; let velocity: UInt8 }
+            var evs: [MidiEv] = []
+            evs.reserveCapacity(totalSteps * 2)
+            for s in 0..<totalSteps {
+                let localIdx = s % count
+                let lvl = track.level(at: localIdx)
+                guard lvl != .off else { continue }
+                let swingTicks = (localIdx % 2 == 1) ? Int(Double(stepTicks) * safeSwing * 0.35) : 0
+                let startTick = s * stepTicks + swingTicks
+                let velVal = max(16, min(127, Int((lvl.velocity * track.volume * 127.0).rounded())))
+                evs.append(MidiEv(tick: startTick, isOn: true, velocity: UInt8(velVal)))
+                evs.append(MidiEv(tick: startTick + noteLen, isOn: false, velocity: 0))
+            }
+            evs.sort { a, b in a.tick == b.tick ? (!a.isOn && b.isOn) : a.tick < b.tick }
+
+            var lastTick = 0
+            for ev in evs {
+                let delta = max(0, ev.tick - lastTick)
+                appendVLQ(delta, to: &body)
+                body.append(ev.isOn ? 0x99 : 0x89)
+                body.append(midiNote)
+                body.append(ev.velocity)
+                lastTick = ev.tick
+            }
+            appendVLQ(0, to: &body)
+            body.append(contentsOf: [0xFF, 0x2F, 0x00])
+            midiTracks.append(wrapMidiTrack(body))
+        }
+
+        var smf = Data("MThd".utf8)
+        appendBE32(6, to: &smf)
+        appendBE16(1, to: &smf) // SMF Format 1 (multi-track)
+        appendBE16(UInt16(midiTracks.count), to: &smf)
+        appendBE16(UInt16(ppq), to: &smf)
+        for t in midiTracks { smf.append(t) }
+        return smf
+    }
+
+    /// Renders a 24-bit Stereo WAV Master Mix + individual 24-bit Stereo WAV stems for each active DrumLab track via C++20 SayrDSPKernel.
+    public static func renderWavMasterAndStems24Bit(
+        tracks: [DrumLabTrack],
+        bpm: Int,
+        swingAmount: Double = 0.0,
+        cycles: Int = 4,
+        masterGain: Double = 1.0,
+        sampleRate: Int = 48000
+    ) -> [String: Data] {
+        let active = activeExportTracks(from: tracks)
+        guard !active.isEmpty else { return [:] }
+
+        let sr = Double(max(22050, sampleRate))
+        let safeBpm = max(40, min(220, bpm))
+        let safeCycles = max(1, min(16, cycles))
+        let safeSwing = max(0.0, min(0.5, swingAmount))
+        let safeMaster = max(0.1, min(1.0, masterGain))
+        let maxStepsPerCycle = active.map { max(1, $0.steps.count) }.max() ?? 8
+        let stepSec = (60.0 / Double(safeBpm)) * 0.5
+        let totalMusicSec = Double(maxStepsPerCycle * safeCycles) * stepSec
+        let totalFrames = Int((totalMusicSec + 1.4) * sr)
+        let blockSize = 512
+
+        var masterL = [Float](repeating: 0.0, count: totalFrames)
+        var masterR = [Float](repeating: 0.0, count: totalFrames)
+        var outputs: [String: Data] = [:]
+
+        for (idx, track) in active.enumerated() {
+            guard let kernel = sayr_dsp_create(sr) else { continue }
+            defer { sayr_dsp_destroy(kernel) }
+            sayr_dsp_set_mixer(kernel, 0.0, 0.0, 1.0)
+            sayr_dsp_set_drum_mix(kernel, 1.0, 1.0, 1.0, 1.0)
+            sayr_dsp_set_drone(kernel, 0, 130.81, 0.0)
+
+            let count = max(1, track.steps.count)
+            let totalSteps = maxStepsPerCycle * safeCycles
+            var evs: [(frame: Int, vel: Double)] = []
+            evs.reserveCapacity(totalSteps)
+            for s in 0..<totalSteps {
+                let localIdx = s % count
+                let lvl = track.level(at: localIdx)
+                guard lvl != .off else { continue }
+                let swingOff = (localIdx % 2 == 1) ? (safeSwing * stepSec * 0.32) : 0.0
+                let tSec = Double(s) * stepSec + swingOff
+                let frameIdx = min(totalFrames - 1, max(0, Int(tSec * sr)))
+                let vel = max(0.08, min(1.0, lvl.velocity * track.volume * safeMaster))
+                evs.append((frameIdx, vel))
+            }
+
+            var stemL = [Float](repeating: 0.0, count: totalFrames)
+            var stemR = [Float](repeating: 0.0, count: totalFrames)
+            var evCursor = 0
+            var frame = 0
+            let code = track.voice.dspCode
+            while frame < totalFrames {
+                let n = min(blockSize, totalFrames - frame)
+                while evCursor < evs.count && evs[evCursor].frame < frame + n {
+                    sayr_dsp_enqueue_drum(kernel, code, evs[evCursor].vel)
+                    evCursor += 1
+                }
+                stemL.withUnsafeMutableBufferPointer { lBuf in
+                    stemR.withUnsafeMutableBufferPointer { rBuf in
+                        guard let lPtr = lBuf.baseAddress, let rPtr = rBuf.baseAddress else { return }
+                        sayr_dsp_render(kernel, lPtr.advanced(by: frame), rPtr.advanced(by: frame), Int32(n))
+                    }
+                }
+                frame += n
+            }
+
+            for i in 0..<totalFrames {
+                masterL[i] += stemL[i]
+                masterR[i] += stemR[i]
+            }
+            let prefix = String(format: "%02d", idx + 1)
+            let fname = "\(prefix)-\(slugify(track.name))-24bit.wav"
+            outputs[fname] = SayrAudioEngine.encodeStereoWav24Bit(left: stemL, right: stemR, sampleRate: Int(sr))
+        }
+
+        // Soft-clip master bus protection
+        var peak: Float = 0.0
+        for i in 0..<totalFrames {
+            peak = max(peak, max(abs(masterL[i]), abs(masterR[i])))
+        }
+        if peak > 0.96 {
+            let norm = 0.96 / peak
+            for i in 0..<totalFrames {
+                masterL[i] = tanh(masterL[i] * norm * 1.15) * 0.96
+                masterR[i] = tanh(masterR[i] * norm * 1.15) * 0.96
+            }
+        }
+        outputs["00-DrumLab-Master-24bit.wav"] = SayrAudioEngine.encodeStereoWav24Bit(left: masterL, right: masterR, sampleRate: Int(sr))
+        return outputs
     }
 }

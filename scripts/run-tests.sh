@@ -1137,6 +1137,19 @@ MainActor.assumeIsolated {
     expect(dl.eventsToTrigger(atStep: 0, masterGain: 1.0, velMult: 1.0).isEmpty, "Mute must silence track even when soloed")
     dl.removeTrack(id: newId)
     expect(dl.tracks.count == initialCount, "removeTrack must restore track count")
+
+    // DrumLab Multi-Track Exporter QA (GM MIDI notes, SMF-1 MIDI, 24-bit Stereo WAV Master + Stems)
+    expect(DrumLabVoiceID.allCases.allSatisfy { $0.gmMidiNote >= 35 && $0.gmMidiNote <= 81 }, "All 28 DrumLab voices must map to valid GM Drum MIDI notes (35..81)")
+    let dlMidi = DrumLabExporter.exportMIDI(tracks: dl.tracks, bpm: 112, swingAmount: 0.12, cycles: 2, title: "QA DrumLab")
+    expect(dlMidi.count > 64 && String(data: dlMidi.prefix(4), encoding: .ascii) == "MThd" && dlMidi[9] == 1 && dlMidi.contains(0x99), "DrumLabExporter.exportMIDI must produce valid SMF-1 Ch 10 MIDI")
+    let dlWavs = DrumLabExporter.renderWavMasterAndStems24Bit(tracks: Array(dl.tracks.prefix(2)), bpm: 120, swingAmount: 0.0, cycles: 1, masterGain: 0.95, sampleRate: 24000)
+    expect(dlWavs["00-DrumLab-Master-24bit.wav"] != nil && dlWavs.count >= 2, "DrumLabExporter must render Master + per-track 24-bit WAV stems")
+    for (fname, wav) in dlWavs {
+        expect(wav.count > 44 && String(data: wav.prefix(4), encoding: .ascii) == "RIFF" && String(data: wav.subdata(in: 8..<12), encoding: .ascii) == "WAVE", "Invalid DrumLab WAV header for \(fname)")
+        let bits = UInt16(wav[34]) | (UInt16(wav[35]) << 8)
+        let chans = UInt16(wav[22]) | (UInt16(wav[23]) << 8)
+        expect(bits == 24 && chans == 2, "DrumLab WAV \(fname) must be 24-bit stereo")
+    }
 }
 
 print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble (MIDI/MusicXML 24-TET round-trip + XXE/WAV 24-bit + SayrSync), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")

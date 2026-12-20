@@ -478,6 +478,69 @@ extension StudioState {
         }
     }
 
+    public func exportDrumLabMidiPanel() {
+        let tracksSnap = drumLab.tracks
+        let presetSlug = Self.safeFilenameSlug(drumLab.activePresetId, fallback: "kit")
+        let data = DrumLabExporter.exportMIDI(
+            tracks: tracksSnap,
+            bpm: bpm,
+            swingAmount: iqaSwingAmount,
+            cycles: 4,
+            title: "Sayr DrumLab - \(presetSlug)"
+        )
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "sayr-drumlab-\(presetSlug)-\(bpm)bpm.mid"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try data.write(to: url, options: .atomic)
+                whisper("DrumLab MIDI Multi-Pista (SMF-1) salvo: \(url.lastPathComponent)")
+            } catch {
+                whisper("Erro ao salvar MIDI do DrumLab: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func exportDrumLabStemsWav24Panel() {
+        let panel = NSOpenPanel()
+        panel.title = "Escolher Pasta para Master + Stems 24-bit do DrumLab"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Exportar Stems 24-bit"
+        guard panel.runModal() == .OK, let dirURL = panel.url else { return }
+
+        let tracksSnap = drumLab.tracks
+        let bpmSnap = bpm
+        let swingSnap = iqaSwingAmount
+        let gainSnap = drumLabGain
+        let presetSlug = Self.safeFilenameSlug(drumLab.activePresetId, fallback: "drumlab")
+        whisper("Renderizando Master + Stems 24-bit WAV do DrumLab (\(tracksSnap.count) pistas)...")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let files = DrumLabExporter.renderWavMasterAndStems24Bit(
+                tracks: tracksSnap,
+                bpm: bpmSnap,
+                swingAmount: swingSnap,
+                cycles: 4,
+                masterGain: gainSnap,
+                sampleRate: 48000
+            )
+            var written = 0
+            for (name, data) in files {
+                let fileURL = dirURL.appendingPathComponent("sayr-drumlab-\(presetSlug)-\(name)")
+                if (try? data.write(to: fileURL, options: .atomic)) != nil { written += 1 }
+            }
+            DispatchQueue.main.async {
+                if written > 0 {
+                    self?.whisper("\(written) arquivos 24-bit WAV (Master + Stems) do DrumLab salvos em \(dirURL.lastPathComponent)/")
+                } else {
+                    self?.whisper("Nenhuma pista ativa com passos programados no DrumLab para exportar")
+                }
+            }
+        }
+    }
+
     /// Frente 5: Exporta sessão completa multi-pista (Tempo + Iqa' Ch 10 + Pistas Microtonais do Looper) em SMF Format 1.
     public func exportStudioSessionMidiPanel() {
         let data = MotifExporter.exportStudioSessionMIDI(

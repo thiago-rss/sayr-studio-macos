@@ -143,6 +143,42 @@ struct DrumLabWorkbenchView: View {
                 }
 
                 Button {
+                    state.exportDrumLabMidiPanel()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "pianokeys")
+                            .font(.system(size: 9.5))
+                        Text("MIDI")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated.opacity(0.75)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.45), lineWidth: 0.8))
+                    .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+                .help("Exportar todas as pistas ativas do DrumLab como MIDI Multi-Pista (SMF-1, Canal 10)")
+
+                Button {
+                    state.exportDrumLabStemsWav24Panel()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 9.5))
+                        Text("Stems 24-bit")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(p.elevated.opacity(0.75)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.45), lineWidth: 0.8))
+                    .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+                .help("Renderizar Master + Stems 24-bit Stereo WAV de cada pista do DrumLab")
+
+                Button {
                     drumLab.clearAllSteps()
                 } label: {
                     Text("Limpar")
