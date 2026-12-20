@@ -1056,14 +1056,26 @@ expect(smfFormat == 1, "Studio session MIDI must be SMF Format 1, got \(smfForma
 expect(smfTrackCount >= 4, "Expected >= 4 tracks (Tempo + Iqa + 2 active Looper tracks), got \(smfTrackCount)")
 expect(sessionMidi.contains(0xE0) && sessionMidi.contains(0xE1), "SMF-1 session must contain 14-bit pitch bend on channels 0 and 1")
 
-// 23. Frente 6: Universal Cross-Platform .sayrpack Bridge (Web v3 <-> macOS Bundle) & Distribution Diagnostics
+// 23. Frente 6 + Horizonte 3: Universal Cross-Platform .sayrpack Bridge (Web v1/v2/oudpack/v3 <-> macOS Bundle) & Distribution Diagnostics
 let webV3Payload = """
 {"schema":"sayrpack/v3","source":"sayr-web","entityId":"hijaz","rootQ":4,"bpm":116,"a4Hz":432.0,"iqaId":"baladi","temperamentId":"24-TET"}
 """.data(using: .utf8)!
 let decodedWebPack = try SayrPackCodec.decodeUniversal(webV3Payload)
 expect(decodedWebPack.originPlatform == "sayr-web" && decodedWebPack.project.maqamId == "hijaz" && decodedWebPack.project.rootQuarterTone == 4 && decodedWebPack.project.bpm == 116 && abs(decodedWebPack.project.a4Hz - 432.0) < 0.01, "decodeUniversal must normalize Web sayrpack/v3 payload cleanly")
 
-// Native SayrPackBundle preserves Frente 5 LooperTrack.cycleMultiplier through decodeUniversal
+let webV1Payload = """
+{"schema":"sayrpack/v1","app":"App-Oud-Visualizer","kind":"session","session":{"entityId":"maqam_bayati","rootQ":4,"a4Hz":435,"temperamentId":"cairo","rhythmId":"iqa_maqsum","bpm":98},"meta":{"title":"Estudo Bayati Web"}}
+""".data(using: .utf8)!
+let decodedWebV1 = try SayrPackCodec.decodeUniversal(webV1Payload)
+expect(decodedWebV1.title == "Estudo Bayati Web" && decodedWebV1.project.maqamId == "bayati" && decodedWebV1.project.iqaId == "maqsum" && decodedWebV1.project.bpm == 98 && decodedWebV1.originPlatform == "App-Oud-Visualizer", "decodeUniversal must normalize Web sayrpack/v1 nested session cleanly")
+
+let legacyOudPack = """
+{"schema":"oudpack/v1","app":"oud","session":{"scaleId":"nahawand","rootQ":0,"a4Hz":440,"bpm":92},"meta":{"title":"Legacy OudPack"}}
+""".data(using: .utf8)!
+let decodedLegacyOud = try SayrPackCodec.decodeUniversal(legacyOudPack)
+expect(decodedLegacyOud.project.maqamId == "nahawand" && decodedLegacyOud.project.bpm == 92, "decodeUniversal must support legacy oudpack/v1")
+
+// Native SayrPackBundle preserves Frente 5 LooperTrack.cycleMultiplier through decodeUniversal + exports Web v1 cleanly
 var f6Proj = proj
 var f6Track = LooperTrack(id: 0, name: "Oud 4x", roleBadge: "SOLO", timbreId: "oud", pan: 0.0, cycleMultiplier: 4)
 f6Track.events = [LooperNoteEvent(stepIndex: 10, quarterTone: 127, velocity: 0.88, durationBeats: 0.5)]
@@ -1072,6 +1084,10 @@ let f6Bundle = SayrPackBundle(title: "Cross-Platform F6", project: f6Proj, origi
 let f6Encoded = try SayrPackCodec.encode(f6Bundle)
 let f6Decoded = try SayrPackCodec.decodeUniversal(f6Encoded)
 expect(f6Decoded.project.looperTracks.first?.cycleMultiplier == 4 && f6Decoded.project.looperTracks.first?.events.count == 1, "SayrPackBundle must preserve Frente 5 multi-cycle Looper tracks across round-trip")
+let exportedWebV1 = SayrPackCodec.exportWebCompatibleV1(f6Bundle)
+expect(exportedWebV1 != nil, "exportWebCompatibleV1 must serialize valid Web v1 envelope")
+let reimportedFromWebV1 = try SayrPackCodec.decodeUniversal(exportedWebV1!)
+expect(reimportedFromWebV1.title == "Cross-Platform F6" && reimportedFromWebV1.project.maqamId == f6Bundle.project.maqamId && reimportedFromWebV1.project.iqaId == f6Bundle.project.iqaId, "macOS -> Web v1 -> macOS round-trip parity failed")
 
 let distDiag = SayrDistributionDiagnostics.collect(bundleURL: nil, versionOverride: "36.0.0")
 let distJson = distDiag.exportJSON() ?? ""

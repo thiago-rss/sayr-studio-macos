@@ -100,8 +100,9 @@ public enum SayrPackCodec {
         return decoded
     }
 
-    /// Frente 6: Universal cross-platform decoder accepting both native `SayrPackBundle` (sayrpack/1.0..2.0)
-    /// and Web/Tauri flat `sayrpack/v3` JSON payloads, normalizing them into a unified `SayrPackBundle`.
+    /// Universal cross-platform decoder accepting native `SayrPackBundle` (sayrpack/1.0..2.0),
+    /// Web/Tauri nested envelopes (`sayrpack/v1`, `sayrpack/v2`, `oudpack/v1`), and flat `sayrpack/v3`,
+    /// normalizing all 5 schemas into a unified `SayrPackBundle`.
     public static func decodeUniversal(_ data: Data) throws -> SayrPackBundle {
         guard data.count <= maxBundleBytes else {
             throw SayrPackError.oversizeBundle
@@ -109,29 +110,62 @@ public enum SayrPackCodec {
         if let native = try? decode(data) {
             return native
         }
+        struct WebSessionBlock: Decodable {
+            let entityId: String?
+            let scaleId: String?
+            let rootQ: Int?
+            let bpm: Int?
+            let a4Hz: Double?
+            let rhythmId: String?
+            let iqaId: String?
+            let temperamentId: String?
+        }
+        struct WebMetaBlock: Decodable {
+            let title: String?
+            let author: String?
+            let description: String?
+        }
+        struct WebTrailBlock: Decodable {
+            let title: String?
+            let teacher: String?
+        }
         struct WebSayrPackPayload: Decodable {
             let schema: String
+            let app: String?
             let source: String?
             let entityId: String?
             let rootQ: Int?
             let bpm: Int?
             let a4Hz: Double?
             let iqaId: String?
+            let rhythmId: String?
             let temperamentId: String?
             let customCentsTable: [Double]?
             let title: String?
+            let session: WebSessionBlock?
+            let assignment: WebSessionBlock?
+            let meta: WebMetaBlock?
+            let trail: WebTrailBlock?
         }
         let web = try JSONDecoder().decode(WebSayrPackPayload.self, from: data)
-        guard web.schema.hasPrefix("sayrpack/") else {
+        guard web.schema.hasPrefix("sayrpack/") || web.schema == "oudpack/v1" else {
             throw SayrPackError.invalidSchema(web.schema)
         }
-        let maqamId = web.entityId ?? "rast"
-        let rootQ = max(0, min(22, web.rootQ ?? 0))
-        let bpm = max(40, min(220, web.bpm ?? 108))
-        let a4 = max(415.0, min(446.0, web.a4Hz ?? 440.0))
-        let iqaId = web.iqaId ?? "maqsum"
-        let tempRaw = web.temperamentId ?? TemperamentProfile.tet24.rawValue
-        let title = web.title ?? "Web Session · \(maqamId.capitalized)"
+        let rawEntity = web.assignment?.entityId ?? web.assignment?.scaleId
+            ?? web.session?.entityId ?? web.session?.scaleId
+            ?? web.entityId ?? "rast"
+        let maqamId = rawEntity.hasPrefix("maqam_") ? String(rawEntity.dropFirst(6)) : rawEntity
+        let rawRoot = web.assignment?.rootQ ?? web.session?.rootQ ?? web.rootQ ?? 0
+        let rootQ = max(0, min(23, ((rawRoot % 24) + 24) % 24))
+        let rawBpm = web.assignment?.bpm ?? web.session?.bpm ?? web.bpm ?? 108
+        let bpm = max(30, min(260, rawBpm))
+        let rawA4 = web.assignment?.a4Hz ?? web.session?.a4Hz ?? web.a4Hz ?? 440.0
+        let a4 = max(415.0, min(446.0, rawA4.isFinite ? rawA4 : 440.0))
+        let rawIqa = web.assignment?.rhythmId ?? web.session?.rhythmId ?? web.session?.iqaId ?? web.iqaId ?? web.rhythmId ?? "maqsum"
+        let iqaId = rawIqa.hasPrefix("iqa_") ? String(rawIqa.dropFirst(4)) : rawIqa
+        let tempRaw = web.assignment?.temperamentId ?? web.session?.temperamentId ?? web.temperamentId ?? TemperamentProfile.tet24.rawValue
+        let title = web.trail?.title ?? web.meta?.title ?? web.title ?? "Web Session · \(maqamId.capitalized)"
+        let origin = web.source ?? web.app ?? "web"
         let proj = SayrProjectDocument(
             title: title,
             maqamId: maqamId,
@@ -151,8 +185,56 @@ public enum SayrPackCodec {
         return SayrPackBundle(
             title: title,
             project: proj,
-            originPlatform: web.source ?? "web"
+            originPlatform: origin
         )
+    }
+
+    /// Exports a `SayrPackBundle` as a canonical Web/Tauri `sayrpack/v1` JSON envelope for direct import in Web studios.
+    public static func exportWebCompatibleV1(_ bundle: SayrPackBundle) -> Data? {
+        struct WebV1Session: Encodable {
+            let entityId: String
+            let rootQ: Int
+            let a4Hz: Double
+            let temperamentId: String
+            let rhythmId: String
+            let bpm: Int
+        }
+        struct WebV1Meta: Encodable {
+            let title: String
+            let author: String
+            let description: String
+        }
+        struct WebV1Envelope: Encodable {
+            let schema: String
+            let app: String
+            let kind: String
+            let exportedAt: String
+            let session: WebV1Session
+            let meta: WebV1Meta
+        }
+        let iso = ISO8601DateFormatter()
+        let env = WebV1Envelope(
+            schema: "sayrpack/v1",
+            app: "sayr-studio-macos",
+            kind: "session",
+            exportedAt: iso.string(from: Date(timeIntervalSince1970: bundle.exportedAt)),
+            session: WebV1Session(
+                entityId: bundle.project.maqamId,
+                rootQ: max(0, min(23, bundle.project.rootQuarterTone)),
+                a4Hz: max(415.0, min(446.0, bundle.project.a4Hz)),
+                temperamentId: bundle.project.temperament,
+                rhythmId: bundle.project.iqaId,
+                bpm: max(30, min(260, bundle.project.bpm))
+            ),
+            meta: WebV1Meta(
+                title: bundle.title,
+                author: bundle.originPlatform,
+                description: "Exported from Sayr Studio macOS"
+            )
+        )
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? enc.encode(env)
     }
 }
 
