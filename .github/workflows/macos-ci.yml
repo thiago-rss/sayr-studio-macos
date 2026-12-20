@@ -24,5 +24,8 @@ jobs:
       - name: Build & Embed AUv3 Extensions (Instrument + MIDI FX Retuner)
         run: bash scripts/build-auv3.sh
 
+      - name: Validate AUv3 Extensions (Mach-O, Plist, Sandbox, Codesign)
+        run: bash scripts/validate-auv3.sh
+
       - name: Run Distribution Smoke Test
         run: bash scripts/smoke-test.sh
