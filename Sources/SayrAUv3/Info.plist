@@ -6,6 +6,8 @@
   <string>pt-BR</string>
   <key>CFBundleDisplayName</key>
   <string>Sayr Studio AUv3</string>
+  <key>CFBundleExecutable</key>
+  <string>SayrAUv3</string>
   <key>CFBundleIdentifier</key>
   <string>labs.sayraudio.studio.macos.auv3</string>
   <key>CFBundleName</key>
@@ -13,9 +15,9 @@
   <key>CFBundlePackageType</key>
   <string>XPC!</string>
   <key>CFBundleShortVersionString</key>
-  <string>36.0.0</string>
+  <string>40.0.0</string>
   <key>CFBundleVersion</key>
-  <string>36.0.0</string>
+  <string>40.0.0</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>NSExtension</key>
@@ -28,7 +30,7 @@
           <key>description</key>
           <string>Sayr Studio 24-TET Acoustic &amp; Microtonal Instrument</string>
           <key>factoryFunction</key>
-          <string>SayrAUv3AudioUnit</string>
+          <string>SayrAUv3ViewController</string>
           <key>manufacturer</key>
           <string>Sayr</string>
           <key>name</key>
@@ -46,14 +48,14 @@
           <key>type</key>
           <string>aumu</string>
           <key>version</key>
-          <integer>2228224</integer>
+          <integer>2621440</integer>
         </dict>
       </array>
     </dict>
     <key>NSExtensionPointIdentifier</key>
     <string>com.apple.AudioUnit-UI</string>
     <key>NSExtensionPrincipalClass</key>
-    <string>SayrAUv3.SayrAUv3ViewController</string>
+    <string>SayrAUv3ViewController</string>
   </dict>
 </dict>
 </plist>

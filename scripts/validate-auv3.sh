@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Frente 3: Strict AUv3 Validation, Code Signing, Notarization & auval Pipeline
+# Strict AUv3 Validation, Code Signing, Notarization & auval Pipeline
 # Usage:
 #   bash scripts/validate-auv3.sh
-#   bash scripts/validate-auv3.sh --sign "Developer ID Application: Your Name (TEAMID)"
-#   bash scripts/validate-auv3.sh --sign "Developer ID Application: ..." --notarize-profile "sayr-notary"
+#   bash scripts/validate-auv3.sh --auval
+#   bash scripts/validate-auv3.sh --sign "Developer ID Application: Your Name (TEAMID)" --notarize-profile "sayr-notary"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$MACOS_DIR/build/auv3"
+APP_BUNDLE="$MACOS_DIR/build/Sayr Studio.app"
 INST_APPEX="$BUILD_DIR/SayrAUv3.appex"
 RETUNER_APPEX="$BUILD_DIR/SayrRetunerAUv3.appex"
 ENTITLEMENTS="$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements"
@@ -52,6 +53,7 @@ verify_bundle() {
   [[ -f "$bundle/Contents/MacOS/$bin_name" ]] || { echo "FAIL: binário ausente: $bin_name" >&2; exit 1; }
 
   plutil -lint "$bundle/Contents/Info.plist" >/dev/null
+  grep -q "<key>CFBundleExecutable</key>" "$bundle/Contents/Info.plist"
   grep -q "<string>${expected_type}</string>" "$bundle/Contents/Info.plist"
   grep -q "<string>${expected_subtype}</string>" "$bundle/Contents/Info.plist"
   grep -q "<string>${expected_mfg}</string>" "$bundle/Contents/Info.plist"
@@ -60,7 +62,10 @@ verify_bundle() {
   local arch_info
   arch_info="$(file "$bundle/Contents/MacOS/$bin_name")"
   echo "    Mach-O: $arch_info"
-  echo "$arch_info" | grep -q "Mach-O 64-bit"
+  echo "$arch_info" | grep -q "Mach-O 64-bit executable" || {
+    echo "FAIL: binário .appex precisa ser Mach-O 64-bit executable (_NSExtensionMain), encontrado: $arch_info" >&2
+    exit 1
+  }
 
   if [[ -n "$SIGN_IDENTITY" ]]; then
     echo "    Assinando com Developer ID: $SIGN_IDENTITY (Hardened Runtime)..."
@@ -84,17 +89,38 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
 fi
 
 if [[ "$RUN_AUVAL" -eq 1 ]]; then
-  echo "==> [auval] Registrando extensões via pluginkit e validando com Apple auval..."
-  PK_OUT1="$(pluginkit -a "$INST_APPEX" 2>&1 || true)"
-  PK_OUT2="$(pluginkit -a "$RETUNER_APPEX" 2>&1 || true)"
+  echo "==> [auval] Registrando Sayr Studio.app e extensões embutidas (LaunchServices + pluginkit)..."
+  LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+  EMBED_INST="$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex"
+  EMBED_RETUNER="$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex"
+
+  if [[ -d "$APP_BUNDLE" && -x "$LSREGISTER" ]]; then
+    "$LSREGISTER" -f -R "$APP_BUNDLE" >/dev/null 2>&1 || true
+  fi
+
+  TARGET_INST="$INST_APPEX"
+  TARGET_RETUNER="$RETUNER_APPEX"
+  [[ -d "$EMBED_INST" ]] && TARGET_INST="$EMBED_INST"
+  [[ -d "$EMBED_RETUNER" ]] && TARGET_RETUNER="$EMBED_RETUNER"
+
+  PK_OUT1="$(pluginkit -a "$TARGET_INST" 2>&1 || true)"
+  PK_OUT2="$(pluginkit -a "$TARGET_RETUNER" 2>&1 || true)"
   if echo "$PK_OUT1$PK_OUT2" | grep -qi "Connection invalid"; then
     echo "WARN: pluginkit bloqueado por sandbox de subshell (Connection invalid)." >&2
-    echo "      Execute 'bash scripts/validate-auv3.sh --auval' diretamente no Terminal.app para registrar e rodar o Apple auval." >&2
+    echo "      Execute 'bash scripts/validate-auv3.sh --auval' diretamente no Terminal.app." >&2
     exit 0
   fi
+
+  pluginkit -e use -i labs.sayraudio.studio.macos.auv3 >/dev/null 2>&1 || true
+  pluginkit -e use -i labs.sayraudio.studio.macos.retuner.auv3 >/dev/null 2>&1 || true
+  killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
+  sleep 1
+
+  echo "==> [auval] Validando Instrumento (aumu / s24t / Sayr)..."
   auval -v aumu s24t Sayr
+  echo "==> [auval] Validando MIDI FX Retuner (aumi / sret / Sayr)..."
   auval -v aumi sret Sayr
   echo "✓ Apple auval validou ambos os plugins (aumu/s24t/Sayr e aumi/sret/Sayr)!"
 fi
 
-echo "✓ Pipeline de validação AUv3 (Mach-O, Info.plist, Sandbox, Codesign) concluído com sucesso!"
+echo "✓ Pipeline de validação AUv3 (Mach-O Executable, Info.plist, Sandbox, Codesign) concluído com sucesso!"

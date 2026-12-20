@@ -125,6 +125,7 @@ struct SayrRetunerControlView: View {
     }
 }
 
+@objc(SayrRetunerViewController)
 public final class SayrRetunerViewController: AUViewController, AUAudioUnitFactory {
     private let vm = SayrRetunerViewModel()
 
