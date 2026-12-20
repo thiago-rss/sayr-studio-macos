@@ -7,8 +7,15 @@ namespace {
 
 inline void renderDrumSample(DrumSynthVoice& d, double invSr, uint64_t& rng,
                              double dumGain, double takGain, double kaGain, double riqqGain,
-                             double& percL, double& percR) {
+                             double& percL, double& percR,
+                             double membraneTension = 1.0, double strikePosition = 0.35) {
     const double t = d.age;
+    const double savedPitch = d.pitchJitter;
+    const double savedTone = d.toneJitter;
+    const double tensionMult = std::clamp(membraneTension, 0.5, 1.8);
+    const double strikeBright = 0.72 + std::clamp(strikePosition, 0.0, 1.0) * 0.78;
+    d.pitchJitter = savedPitch * tensionMult;
+    d.toneJitter = savedTone * strikeBright;
     switch (d.kind) {
         case SAYR_DRUM_DUM: {
             // Circular membrane Bessel modes (1.000, 1.594, 2.136, 2.296) + round-robin decay/tone variation
@@ -410,6 +417,8 @@ inline void renderDrumSample(DrumSynthVoice& d, double invSr, uint64_t& rng,
             d.active = false;
             break;
     }
+    d.pitchJitter = savedPitch;
+    d.toneJitter = savedTone;
     d.age += invSr;
 }
 

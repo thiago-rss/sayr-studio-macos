@@ -1,0 +1,45 @@
+name: Build Sayr DSP WebAssembly
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/SayrDSPKernel/**"
+      - "scripts/build-wasm.sh"
+      - ".github/workflows/build-wasm.yml"
+  pull_request:
+    paths:
+      - "Sources/SayrDSPKernel/**"
+      - "scripts/build-wasm.sh"
+  workflow_dispatch:
+
+jobs:
+  build-wasm:
+    name: Compile sayr-dsp.wasm (Emscripten C++20)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Compile C++20 SayrDSPKernel to WASM
+        run: bash scripts/build-wasm.sh
+
+      - name: Verify generated WASM bundle
+        run: |
+          test -s build/wasm/sayr-dsp.wasm
+          test -s build/wasm/sayr-dsp.js
+          ls -lh build/wasm/
+
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sayr-dsp-wasm
+          path: |
+            build/wasm/sayr-dsp.wasm
+            build/wasm/sayr-dsp.js
+          retention-days: 30

@@ -79,6 +79,14 @@ struct SayrDSPKernel {
     double fxChorusMix = 0.0;
     double fxSaturationDrive = 0.0;
     double fxShimmerMix = 0.0;
+    double percMembraneTension = 1.0;
+    double percStrikePosition = 0.35;
+    bool spectralFreezeEnabled = false;
+    double spectralFreezeMix = 0.45;
+    double freezeEnv = 0.0;
+    double freezeLfoPhase = 0.0;
+    std::array<double, 5> freezePhase{};
+    std::array<double, 5> freezeFreqs{261.63, 392.0, 523.25, 659.25, 783.99};
     double lufsPower = 0.0;
     double dcPrevInL = 0.0, dcPrevOutL = 0.0;
     double dcPrevInR = 0.0, dcPrevOutR = 0.0;
@@ -732,12 +740,73 @@ struct SayrDSPKernel {
                     fxShimmerMix = std::clamp(ev.d6, 0.0, 1.0);
                     break;
                 }
+                case EventType::MPENoteOn: {
+                    const double vel = std::clamp(ev.d2, 0.1, 1.0);
+                    const int32_t vid = ev.iArg;
+                    const double prevF = lastTriggeredFreqHz;
+                    lastTriggeredFreqHz = ev.d1;
+                    const double physScale = hybridSampler.triggerIfMatched(timbreId, ev.d1, vel, sampleRate, 0.0);
+                    const double physVel = std::clamp(vel * physScale, 0.08, 1.0);
+                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, physVel, timbreId, rishaPosition, 0.0, rng, exciterMode, prevF, portamentoGlideMs, vid);
+                    nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
+                    break;
+                }
+                case EventType::MPENoteOff: {
+                    const int32_t vid = ev.iArg;
+                    for (auto& v : voices) {
+                        if (v.active && v.voiceId == vid && !v.released) {
+                            if (sustainPedal) v.sustainLatched = true;
+                            else v.released = true;
+                        }
+                    }
+                    break;
+                }
+                case EventType::VoicePitchBend: {
+                    const int32_t vid = ev.iArg;
+                    const double cents = std::clamp(ev.d1, -4800.0, 4800.0);
+                    const double ratio = std::pow(2.0, cents / 1200.0);
+                    for (auto& v : voices) {
+                        if (v.active && v.voiceId == vid) {
+                            v.targetVoicePitchRatio = ratio;
+                        }
+                    }
+                    break;
+                }
+                case EventType::VoiceExpression: {
+                    const int32_t vid = ev.iArg;
+                    const double press = std::clamp(ev.d1, 0.0, 1.0);
+                    const double sld = std::clamp(ev.d2, 0.0, 1.0);
+                    for (auto& v : voices) {
+                        if (v.active && v.voiceId == vid) {
+                            v.voicePressure = press;
+                            v.voiceSlide = sld;
+                        }
+                    }
+                    break;
+                }
+                case EventType::SpectralFreeze: {
+                    const bool enable = (ev.iArg != 0);
+                    spectralFreezeMix = std::clamp(ev.d1, 0.0, 1.0);
+                    if (enable && !spectralFreezeEnabled) {
+                        const double base = (lastTriggeredFreqHz >= 40.0 && lastTriggeredFreqHz <= 1400.0) ? lastTriggeredFreqHz : droneRootHz;
+                        freezeFreqs = { base, base * 1.5, base * 2.0, base * 2.5, base * 3.0 };
+                    }
+                    spectralFreezeEnabled = enable;
+                    break;
+                }
+                case EventType::PercussionPhysics: {
+                    percMembraneTension = std::clamp(ev.d1, 0.5, 1.8);
+                    percStrikePosition = std::clamp(ev.d2, 0.0, 1.0);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
                     lastTriggeredFreqHz = 0.0;
                     droneEnabled = false;
                     droneGain = 0.0;
+                    spectralFreezeEnabled = false;
+                    freezeEnv = 0.0;
                     dcPrevInL = dcPrevOutL = dcPrevInR = dcPrevOutR = 0.0;
                     for (auto& v : voices) v.active = false;
                     hybridSampler.panic();
@@ -748,6 +817,141 @@ struct SayrDSPKernel {
             r = (r + 1) & (kEventQueueSize - 1);
         }
         readHead.store(r, std::memory_order_release);
+    }
+
+    void processEffect(const float* inLeft, const float* inRight, float* outLeft, float* outRight, int32_t frameCount, double dryWetMix) {
+        if (frameCount <= 0) return;
+        int32_t offset = 0;
+        while (offset < frameCount) {
+            const int32_t chunk = std::min<int32_t>(frameCount - offset, kMaxBlockFrames);
+            processEffectChunk(
+                inLeft ? (inLeft + offset) : nullptr,
+                inRight ? (inRight + offset) : nullptr,
+                outLeft ? (outLeft + offset) : nullptr,
+                outRight ? (outRight + offset) : nullptr,
+                chunk,
+                dryWetMix
+            );
+            offset += chunk;
+        }
+    }
+
+    void processEffectChunk(const float* inLeft, const float* inRight, float* outLeft, float* outRight, int32_t frameCount, double dryWetMix) {
+        drainEvents();
+        if (frameCount <= 0) return;
+        const int frames = std::min(frameCount, kMaxBlockFrames);
+        const double invSr = 1.0 / sampleRate;
+        const double wetBlend = std::clamp(dryWetMix, 0.0, 1.0);
+        const double dryBlend = 1.0 - wetBlend;
+        const int histOffset = kMaxIRLength - 1;
+
+        for (int f = 0; f < frames; ++f) {
+            const float inL = inLeft ? inLeft[f] : 0.0f;
+            const float inR = inRight ? inRight[f] : inL;
+            const float mono = 0.5f * (inL + inR);
+            convInputBuf[histOffset + f] = mono;
+            dryMonoBuf[f] = mono;
+            stereoDeltaBuf[f] = 0.5f * (inL - inR);
+        }
+
+        const bool customActive = useCustomIR.load(std::memory_order_acquire);
+        const int32_t irLen = customActive
+            ? std::clamp(customIRLength.load(std::memory_order_acquire), 1, kMaxIRLength)
+            : kBuiltInIRLength;
+        const float* irPtr = customActive
+            ? customIRSlots[activeCustomIRSlot.load(std::memory_order_acquire)].data()
+            : bodyIRs[0].data();
+
+        if (irMix > 0.002) {
+            const int startIdx = histOffset - (irLen - 1);
+#ifdef __APPLE__
+            vDSP_conv(convInputBuf.data() + startIdx, 1, irPtr + (irLen - 1), -1, convOutputBuf.data(), 1, static_cast<vDSP_Length>(frames), static_cast<vDSP_Length>(irLen));
+#else
+            for (int f = 0; f < frames; ++f) {
+                float acc = 0.0f;
+                const float* xPtr = convInputBuf.data() + startIdx + f;
+                for (int k = 0; k < irLen; ++k) acc += xPtr[irLen - 1 - k] * irPtr[k];
+                convOutputBuf[f] = acc;
+            }
+#endif
+        } else {
+            std::memset(convOutputBuf.data(), 0, static_cast<size_t>(frames) * sizeof(float));
+        }
+        std::memmove(convInputBuf.data(), convInputBuf.data() + frames, static_cast<size_t>(histOffset) * sizeof(float));
+
+        const double dcR = std::clamp(1.0 - (kTwoPi * 12.0 * invSr), 0.90, 0.9995);
+        const float revWet = static_cast<float>(std::clamp(roomAmbience, 0.0, 0.88));
+        for (int f = 0; f < frames; ++f) {
+            const double inL = inLeft ? static_cast<double>(inLeft[f]) : 0.0;
+            const double inR = inRight ? static_cast<double>(inRight[f]) : inL;
+            const double mono = static_cast<double>(dryMonoBuf[f]);
+            const double side = static_cast<double>(stereoDeltaBuf[f]);
+            const double irSig = mono * (1.0 - irMix * 0.65) + static_cast<double>(convOutputBuf[f]) * irMix;
+
+            double sympL = 0.0, sympR = 0.0;
+            if (sympatheticAmount > 0.005) {
+                const double s1 = symp1.process(irSig);
+                const double s2 = symp2.process(irSig);
+                const double s3 = symp3.process(irSig);
+                const double s4 = symp4.process(irSig);
+                const double s5 = symp5.process(irSig);
+                double wgL = 0.0, wgR = 0.0;
+                sympWaveguide.process(irSig, wgL, wgR);
+                const double amt = sympatheticAmount * 0.34;
+                const double wgAmt = sympatheticAmount * 0.28;
+                sympL = (s1 * 0.44 + s2 * 0.56 + s3 * 0.36 + s4 * 0.48 + s5 * 0.28) * amt + wgL * wgAmt;
+                sympR = (s1 * 0.44 + s2 * 0.30 + s3 * 0.56 + s4 * 0.32 + s5 * 0.50) * amt + wgR * wgAmt;
+            }
+
+            double frzL = 0.0, frzR = 0.0;
+            const double frzTarget = spectralFreezeEnabled ? spectralFreezeMix : 0.0;
+            freezeEnv += (frzTarget - freezeEnv) * 0.0009;
+            if (freezeEnv > 0.0002) {
+                freezeLfoPhase = std::fmod(freezeLfoPhase + kTwoPi * 0.18 * invSr, kTwoPi);
+                const double breath = 0.85 + 0.15 * std::sin(freezeLfoPhase);
+                const double weights[5] = { 0.42, 0.24, 0.18, 0.10, 0.06 };
+                for (int p = 0; p < 5; ++p) {
+                    freezePhase[p] = std::fmod(freezePhase[p] + kTwoPi * freezeFreqs[p] * invSr, kTwoPi);
+                    const double osc = std::sin(freezePhase[p]) * weights[p];
+                    const double pan = (p % 2 == 0) ? 0.58 : 0.42;
+                    frzL += osc * pan;
+                    frzR += osc * (1.0 - pan);
+                }
+                frzL *= freezeEnv * breath * 0.55;
+                frzR *= freezeEnv * breath * 0.55;
+            }
+
+            double procL = irSig + side * stereoWidth + sympL + frzL;
+            double procR = irSig - side * stereoWidth + sympR + frzR;
+            if (fxSaturationDrive > 0.005) {
+                const double drv = 1.0 + fxSaturationDrive * 3.2;
+                const double comp = 1.0 / (1.0 + fxSaturationDrive * 0.6);
+                procL = (std::tanh(procL * drv + 0.05 * fxSaturationDrive) - std::tanh(0.05 * fxSaturationDrive)) * comp;
+                procR = (std::tanh(procR * drv + 0.05 * fxSaturationDrive) - std::tanh(0.05 * fxSaturationDrive)) * comp;
+            }
+            float fxL = static_cast<float>(procL), fxR = static_cast<float>(procR);
+            bbdChorus.process(fxL, fxR, static_cast<float>(fxChorusMix), fxL, fxR);
+            tapeDelay.process(fxL, fxR, static_cast<float>(fxDelayMix), fxDelayTimeMs, fxDelayFeedback, fxL, fxR);
+            float rL = 0.0f, rR = 0.0f;
+            reverb.process(fxL, fxR, revWet, rL, rR);
+            shimmerFx.process(rL, rR, static_cast<float>(fxShimmerMix), rL, rR);
+
+            const double dcOutL = static_cast<double>(rL) - dcPrevInL + dcR * dcPrevOutL;
+            const double dcOutR = static_cast<double>(rR) - dcPrevInR + dcR * dcPrevOutR;
+            dcPrevInL = static_cast<double>(rL); dcPrevOutL = dcOutL;
+            dcPrevInR = static_cast<double>(rR); dcPrevOutR = dcOutR;
+            const double eqL = eqHighL.process(eqMidL.process(eqLowL.process(dcOutL)));
+            const double eqR = eqHighR.process(eqMidR.process(eqLowR.process(dcOutR)));
+
+            const double mixedL = inL * dryBlend + eqL * wetBlend;
+            const double mixedR = inR * dryBlend + eqR * wetBlend;
+            float oL = static_cast<float>(kTruePeakCeiling * std::tanh(mixedL / kTruePeakCeiling));
+            float oR = static_cast<float>(kTruePeakCeiling * std::tanh(mixedR / kTruePeakCeiling));
+            if (!std::isfinite(oL)) oL = 0.0f;
+            if (!std::isfinite(oR)) oR = 0.0f;
+            if (outLeft) outLeft[f] = oL;
+            if (outRight) outRight[f] = oR;
+        }
     }
 
     void render(float* outLeft, float* outRight, int32_t frameCount) {
@@ -993,17 +1197,37 @@ struct SayrDSPKernel {
                 }
             }
 
-            // Percussion Voices (with upgraded membrane/rim/jingle physics & stereo placement)
+            // Phase 6: Spectral Freeze Organic Harmonic Drone
+            double freezeL = 0.0;
+            double freezeR = 0.0;
+            const double frzTarget = spectralFreezeEnabled ? spectralFreezeMix : 0.0;
+            freezeEnv += (frzTarget - freezeEnv) * 0.0009;
+            if (freezeEnv > 0.0002) {
+                freezeLfoPhase = std::fmod(freezeLfoPhase + kTwoPi * 0.18 * invSr, kTwoPi);
+                const double breath = 0.85 + 0.15 * std::sin(freezeLfoPhase);
+                const double weights[5] = { 0.42, 0.24, 0.18, 0.10, 0.06 };
+                for (int p = 0; p < 5; ++p) {
+                    freezePhase[p] = std::fmod(freezePhase[p] + kTwoPi * freezeFreqs[p] * invSr, kTwoPi);
+                    const double osc = std::sin(freezePhase[p]) * weights[p];
+                    const double pan = (p % 2 == 0) ? 0.58 : 0.42;
+                    freezeL += osc * pan;
+                    freezeR += osc * (1.0 - pan);
+                }
+                freezeL *= freezeEnv * breath * 0.48 * droneBusGain;
+                freezeR *= freezeEnv * breath * 0.48 * droneBusGain;
+            }
+
+            // Percussion Voices (with upgraded membrane/rim/jingle + tension/strike physics)
             double percL = 0.0;
             double percR = 0.0;
             for (int i = 0; i < kMaxDrums; ++i) {
                 auto& d = drums[i];
                 if (!d.active) continue;
-                renderDrumSample(d, invSr, rng, dumGain, takGain, kaGain, riqqGain, percL, percR);
+                renderDrumSample(d, invSr, rng, dumGain, takGain, kaGain, riqqGain, percL, percR, percMembraneTension, percStrikePosition);
             }
 
-            const double preL = (instMono + instSide) + sympL + droneL + percL * percussionGain;
-            const double preR = (instMono - instSide) + sympR + droneR + percR * percussionGain;
+            const double preL = (instMono + instSide) + sympL + droneL + freezeL + percL * percussionGain;
+            const double preR = (instMono - instSide) + sympR + droneR + freezeR + percR * percussionGain;
             const double midBus = 0.5 * (preL + preR);
             const double sideBus = 0.5 * (preL - preR) * stereoWidth;
             double mixL = midBus + sideBus;

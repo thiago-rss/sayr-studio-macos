@@ -46,6 +46,9 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         case eqHighDb = 31
         case fxDelayTimeMs = 32
         case fxDelayFeedback = 33
+        // Phase 6: Spectral Freeze
+        case spectralFreezeEnabled = 34
+        case spectralFreezeMix = 35
     }
 
     private static let iqaSyncLabels = ["Maqsum (4/4)", "Baladi (4/4)", "Saidi (4/4)", "Malfuf (2/4)", "Samai Thaqil (10/8)"]
@@ -100,6 +103,8 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private var cachedIqaSyncEnabled: Bool = false
     private var cachedIqaPatternIndex: Int = 0
     private var lastHostStepIdx: Int = -1
+    private var mpeChannelPressure: [Double] = Array(repeating: 0.0, count: 16)
+    private var mpeChannelSlide: [Double] = Array(repeating: 0.0, count: 16)
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
     private var _currentPreset: AUAudioUnitPreset?
@@ -297,6 +302,8 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let pEqHigh = AUParameterTree.createParameter(withIdentifier: "eqHighDb", name: "Master EQ High", address: ParameterAddress.eqHighDb.rawValue, min: -12, max: 12, unit: .decibels, unitName: "dB", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pDelayTime = AUParameterTree.createParameter(withIdentifier: "fxDelayTimeMs", name: "Tape Delay Time", address: ParameterAddress.fxDelayTimeMs.rawValue, min: 35, max: 900, unit: .milliseconds, unitName: "ms", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pDelayFb = AUParameterTree.createParameter(withIdentifier: "fxDelayFeedback", name: "Tape Delay Feedback", address: ParameterAddress.fxDelayFeedback.rawValue, min: 0, max: 0.85, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pFreezeOn = AUParameterTree.createParameter(withIdentifier: "spectralFreezeEnabled", name: "Spectral Freeze", address: ParameterAddress.spectralFreezeEnabled.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pFreezeMix = AUParameterTree.createParameter(withIdentifier: "spectralFreezeMix", name: "Spectral Freeze Mix", address: ParameterAddress.spectralFreezeMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
 
         pRisha.value = 0.42
         pRoom.value = 0.24
@@ -331,13 +338,16 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         pEqHigh.value = 0.0
         pDelayTime.value = 340.0
         pDelayFb.value = 0.38
+        pFreezeOn.value = 0.0
+        pFreezeMix.value = 0.45
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate,
             pMaqam, pRoot, pTemp, pA4, pDroneOn, pDroneVol,
             pSustain, pFxDelay, pFxChorus, pFxSat, pFxShimmer,
             pIrPreset, pStereoW, pDroneTimbre, pIqaSync, pIqaPattern,
-            pMicPos, pEqLow, pEqMid, pEqHigh, pDelayTime, pDelayFb
+            pMicPos, pEqLow, pEqMid, pEqHigh, pDelayTime, pDelayFb,
+            pFreezeOn, pFreezeMix
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] param, value in
@@ -409,6 +419,10 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                 if !self.cachedIqaSyncEnabled { self.lastHostStepIdx = -1 }
             case .iqaPatternIndex:
                 self.cachedIqaPatternIndex = max(0, min(Self.iqaSyncPatterns.count - 1, Int(round(value))))
+            case .spectralFreezeEnabled, .spectralFreezeMix:
+                if let k = self.kernel {
+                    sayr_dsp_set_spectral_freeze(k, pFreezeOn.value >= 0.5 ? 1 : 0, Double(pFreezeMix.value))
+                }
             case .none:
                 break
             }
@@ -469,6 +483,7 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         sayr_dsp_set_stereo_stage(k, Double(val(.stereoMicPosition, fallback: 0.35)), Double(val(.stereoWidth, fallback: 1.0)))
         sayr_dsp_set_master_eq(k, Double(val(.eqLowDb)), Double(val(.eqMidDb)), Double(val(.eqHighDb)))
         sayr_dsp_set_drone_timbre(k, Int32(round(val(.droneTimbre))))
+        sayr_dsp_set_spectral_freeze(k, val(.spectralFreezeEnabled) >= 0.5 ? 1 : 0, Double(val(.spectralFreezeMix, fallback: 0.45)))
         syncDroneToKernel()
         syncSympatheticScaleToKernel()
     }
@@ -644,20 +659,50 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                 } else if evType == .MIDI {
                     let midi = ev.pointee.MIDI
                     let status = midi.data.0 & 0xF0
+                    let channel = Int(midi.data.0 & 0x0F)
                     let d1 = midi.data.1
                     let d2 = midi.data.2
                     if status == 0x90 && d2 > 0 {
                         let hz = self.frequencyForMidiNote(d1)
-                        sayr_dsp_enqueue_pluck(k, hz, Double(d2) / 127.0)
+                        if channel >= 1 {
+                            sayr_dsp_enqueue_mpe_note_on(k, Int32(channel), hz, Double(d2) / 127.0)
+                        } else {
+                            sayr_dsp_enqueue_pluck(k, hz, Double(d2) / 127.0)
+                        }
                     } else if status == 0x80 || (status == 0x90 && d2 == 0) {
-                        let hz = self.frequencyForMidiNote(d1)
-                        sayr_dsp_enqueue_note_off(k, hz)
+                        if channel >= 1 {
+                            sayr_dsp_enqueue_mpe_note_off(k, Int32(channel))
+                        } else {
+                            let hz = self.frequencyForMidiNote(d1)
+                            sayr_dsp_enqueue_note_off(k, hz)
+                        }
                     } else if status == 0xB0 && d1 == 64 {
                         sayr_dsp_set_sustain(k, d2 >= 64 ? 1 : 0)
+                    } else if status == 0xB0 && d1 == 74 {
+                        let slide = Double(d2) / 127.0
+                        self.mpeChannelSlide[channel] = slide
+                        if channel >= 1 {
+                            sayr_dsp_set_voice_expression(k, Int32(channel), self.mpeChannelPressure[channel], slide)
+                        } else {
+                            sayr_dsp_set_expression(k, self.mpeChannelPressure[0], slide)
+                        }
+                    } else if status == 0xD0 {
+                        let pressure = Double(d1) / 127.0
+                        self.mpeChannelPressure[channel] = pressure
+                        if channel >= 1 {
+                            sayr_dsp_set_voice_expression(k, Int32(channel), pressure, self.mpeChannelSlide[channel])
+                        } else {
+                            sayr_dsp_set_expression(k, pressure, self.mpeChannelSlide[0])
+                        }
                     } else if status == 0xE0 {
                         let val14 = (Int(d2) << 7) | Int(d1)
                         let norm = (Double(val14) - 8192.0) / 8192.0
-                        sayr_dsp_set_pitch_bend(k, norm * self.cachedMpeRangeSemitones * 100.0)
+                        let cents = norm * self.cachedMpeRangeSemitones * 100.0
+                        if channel >= 1 {
+                            sayr_dsp_set_voice_pitch_bend(k, Int32(channel), cents)
+                        } else {
+                            sayr_dsp_set_pitch_bend(k, cents)
+                        }
                     }
                 }
                 eventPtr = UnsafePointer(ev.pointee.head.next)

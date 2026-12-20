@@ -1,0 +1,138 @@
+import AppKit
+import AudioToolbox
+import Combine
+import CoreAudioKit
+import SwiftUI
+
+@objc(SayrResonatorViewController)
+public final class SayrResonatorViewController: AUViewController, AUAudioUnitFactory {
+    private var audioUnit: SayrResonatorAudioUnit?
+    private var hostingController: NSHostingController<SayrResonatorView>?
+
+    public override func loadView() {
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 540, height: 360))
+    }
+
+    public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
+        let au = try SayrResonatorAudioUnit(componentDescription: componentDescription, options: [])
+        self.audioUnit = au
+        DispatchQueue.main.async { [weak self] in
+            self?.attachSwiftUIView(for: au)
+        }
+        return au
+    }
+
+    public override func viewDidLoad() {
+        super.viewDidLoad()
+        if let au = audioUnit {
+            attachSwiftUIView(for: au)
+        }
+    }
+
+    private func attachSwiftUIView(for au: SayrResonatorAudioUnit) {
+        hostingController?.view.removeFromSuperview()
+        let model = SayrResonatorViewModel(audioUnit: au)
+        let host = NSHostingController(rootView: SayrResonatorView(model: model))
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        hostingController = host
+    }
+}
+
+private final class SayrResonatorViewModel: ObservableObject {
+    let audioUnit: SayrResonatorAudioUnit
+
+    @Published var irPreset: Int = 1 { didSet { setParam(.irPresetId, Double(irPreset)) } }
+    @Published var irMix: Double = 0.58 { didSet { setParam(.irMix, irMix) } }
+    @Published var sympathetic: Double = 0.42 { didSet { setParam(.sympathetic, sympathetic) } }
+    @Published var maqamIndex: Int = 1 { didSet { setParam(.maqamIndex, Double(maqamIndex)) } }
+    @Published var rootIndex: Int = 0 { didSet { setParam(.rootPitchClass, Double(rootIndex)) } }
+    @Published var freezeEnabled: Bool = false { didSet { setParam(.spectralFreezeEnabled, freezeEnabled ? 1.0 : 0.0) } }
+    @Published var freezeMix: Double = 0.45 { didSet { setParam(.spectralFreezeMix, freezeMix) } }
+    @Published var roomAmbience: Double = 0.28 { didSet { setParam(.roomAmbience, roomAmbience) } }
+    @Published var dryWetMix: Double = 0.65 { didSet { setParam(.dryWetMix, dryWetMix) } }
+
+    init(audioUnit: SayrResonatorAudioUnit) {
+        self.audioUnit = audioUnit
+    }
+
+    private func setParam(_ addr: SayrResonatorAudioUnit.ParameterAddress, _ value: Double) {
+        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.value = AUValue(value)
+    }
+}
+
+private struct SayrResonatorView: View {
+    @ObservedObject var model: SayrResonatorViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("SAYR RESONATOR AUv3")
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundColor(Color(red: 0.90, green: 0.72, blue: 0.36))
+                Spacer()
+                Text("aufx / sres / Sayr")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(.secondary)
+            }
+
+            HStack(spacing: 12) {
+                Picker("Body IR", selection: $model.irPreset) {
+                    ForEach(0..<SayrResonatorAudioUnit.irPresetLabels.count, id: \.self) { idx in
+                        Text(SayrResonatorAudioUnit.irPresetLabels[idx]).tag(idx)
+                    }
+                }
+
+                Picker("Maqam", selection: $model.maqamIndex) {
+                    ForEach(0..<SayrResonatorAudioUnit.maqamLabels.count, id: \.self) { idx in
+                        Text(SayrResonatorAudioUnit.maqamLabels[idx]).tag(idx)
+                    }
+                }
+
+                Picker("Tonic", selection: $model.rootIndex) {
+                    ForEach(0..<SayrResonatorAudioUnit.rootLabels.count, id: \.self) { idx in
+                        Text(SayrResonatorAudioUnit.rootLabels[idx]).tag(idx)
+                    }
+                }
+                .frame(maxWidth: 100)
+            }
+
+            VStack(spacing: 8) {
+                sliderRow("Body IR Mix", value: $model.irMix, range: 0...1)
+                sliderRow("Sympathetic", value: $model.sympathetic, range: 0...1)
+                sliderRow("Room Ambience", value: $model.roomAmbience, range: 0...0.85)
+                HStack {
+                    Toggle("Spectral Freeze", isOn: $model.freezeEnabled)
+                        .toggleStyle(.switch)
+                    Slider(value: $model.freezeMix, in: 0...1)
+                        .disabled(!model.freezeEnabled)
+                    Text(String(format: "%.0f%%", model.freezeMix * 100))
+                        .font(.system(size: 11, design: .monospaced))
+                        .frame(width: 38, alignment: .trailing)
+                }
+                sliderRow("Dry / Wet", value: $model.dryWetMix, range: 0...1)
+            }
+        }
+        .padding(16)
+        .background(Color(red: 0.08, green: 0.09, blue: 0.11))
+        .foregroundColor(.white)
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12))
+                .frame(width: 112, alignment: .leading)
+            Slider(value: value, in: range)
+            Text(String(format: "%.0f%%", value.wrappedValue * 100))
+                .font(.system(size: 11, design: .monospaced))
+                .frame(width: 38, alignment: .trailing)
+        }
+    }
+}

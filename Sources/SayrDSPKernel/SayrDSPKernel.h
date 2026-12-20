@@ -126,6 +126,15 @@ int32_t sayr_dsp_load_sample_zone(SayrDSPKernel* kernel, int32_t timbreId, doubl
 void sayr_dsp_clear_sample_zones(SayrDSPKernel* kernel, int32_t timbreId);
 int32_t sayr_dsp_get_sample_zone_count(SayrDSPKernel* kernel, int32_t timbreId);
 
+/* Phase 6: True Per-Voice MPE, Spectral Freeze, Parametric Percussion Physics & Live Audio-Through Resonator (AUv3 aufx) */
+void sayr_dsp_enqueue_mpe_note_on(SayrDSPKernel* kernel, int32_t voiceId, double frequencyHz, double velocity);
+void sayr_dsp_enqueue_mpe_note_off(SayrDSPKernel* kernel, int32_t voiceId);
+void sayr_dsp_set_voice_pitch_bend(SayrDSPKernel* kernel, int32_t voiceId, double cents);
+void sayr_dsp_set_voice_expression(SayrDSPKernel* kernel, int32_t voiceId, double pressure, double slide);
+void sayr_dsp_set_spectral_freeze(SayrDSPKernel* kernel, int32_t enabled, double mix);
+void sayr_dsp_set_percussion_physics(SayrDSPKernel* kernel, double membraneTension, double strikePosition);
+void sayr_dsp_process_effect(SayrDSPKernel* kernel, const float* inLeft, const float* inRight, float* outLeft, float* outRight, int32_t frameCount, double dryWetMix);
+
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);

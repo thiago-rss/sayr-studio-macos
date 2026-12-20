@@ -44,6 +44,34 @@ SAYR_WASM_KEEP void wasm_sayr_panic(SayrDSPKernel* k) {
     sayr_dsp_panic(k);
 }
 
+SAYR_WASM_KEEP void wasm_sayr_mpe_note_on(SayrDSPKernel* k, int32_t voiceId, double freqHz, double velocity) {
+    sayr_dsp_enqueue_mpe_note_on(k, voiceId, freqHz, velocity);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_mpe_note_off(SayrDSPKernel* k, int32_t voiceId) {
+    sayr_dsp_enqueue_mpe_note_off(k, voiceId);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_voice_pitch_bend(SayrDSPKernel* k, int32_t voiceId, double cents) {
+    sayr_dsp_set_voice_pitch_bend(k, voiceId, cents);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_voice_expression(SayrDSPKernel* k, int32_t voiceId, double pressure, double slide) {
+    sayr_dsp_set_voice_expression(k, voiceId, pressure, slide);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_spectral_freeze(SayrDSPKernel* k, int32_t enabled, double mix) {
+    sayr_dsp_set_spectral_freeze(k, enabled, mix);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_percussion_physics(SayrDSPKernel* k, double tension, double strikePos) {
+    sayr_dsp_set_percussion_physics(k, tension, strikePos);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_process_effect(SayrDSPKernel* k, const float* inL, const float* inR, float* outL, float* outR, int32_t frames, double dryWetMix) {
+    sayr_dsp_process_effect(k, inL, inR, outL, outR, frames, dryWetMix);
+}
+
 SAYR_WASM_KEEP void wasm_sayr_render(SayrDSPKernel* k, float* outL, float* outR, int32_t frames) {
     sayr_dsp_render(k, outL, outR, frames);
 }

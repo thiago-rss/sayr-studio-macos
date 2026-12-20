@@ -38,6 +38,12 @@ struct KSStringVoice {
     double rishaBrightness = 0.45;
     double glideRatio = 1.0;
     double glideCoeff = 1.0;
+    // Phase 6: True Per-Voice MPE state (independent pitch bend, pressure & slide per active voice)
+    int32_t voiceId = 0;
+    double targetVoicePitchRatio = 1.0;
+    double smoothVoicePitchRatio = 1.0;
+    double voicePressure = 0.0;
+    double voiceSlide = 0.5;
     float panL = 0.707f;
     float panR = 0.707f;
 
@@ -61,12 +67,17 @@ struct KSStringVoice {
         return svfLow;
     }
 
-    void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0, double prevFreqHz = 0.0, double glideMs = 0.0) {
+    void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0, double prevFreqHz = 0.0, double glideMs = 0.0, int32_t mpeVoiceId = 0) {
         const double clamped = std::clamp(fHz, 28.0, 3600.0);
         freqHz = clamped;
         sampleRate = sr;
         velocity = vel;
         timbreMode = timbreId;
+        voiceId = mpeVoiceId;
+        targetVoicePitchRatio = 1.0;
+        smoothVoicePitchRatio = 1.0;
+        voicePressure = 0.0;
+        voiceSlide = 0.5;
         rishaBrightness = std::clamp(rishaPos + (vel - 0.72) * 0.24, 0.05, 1.0);
         ageSamples = 0;
         phase = 0.0;
@@ -264,7 +275,11 @@ struct KSStringVoice {
                 return 0.0f;
             }
         }
-        const float raw = nextSampleCore(rng, pitchRatio, exprPressure, exprSlide, sustainHeld);
+        smoothVoicePitchRatio += (targetVoicePitchRatio - smoothVoicePitchRatio) * 0.0045;
+        const double effRatio = (voiceId != 0) ? (pitchRatio * smoothVoicePitchRatio) : pitchRatio;
+        const double effPress = (voiceId != 0) ? std::clamp(exprPressure + voicePressure, 0.0, 1.0) : exprPressure;
+        const double effSlide = (voiceId != 0) ? std::clamp(voiceSlide, 0.0, 1.0) : exprSlide;
+        const float raw = nextSampleCore(rng, effRatio, effPress, effSlide, sustainHeld);
         return static_cast<float>(raw * releaseGain);
     }
 

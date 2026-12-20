@@ -253,6 +253,66 @@ int32_t sayr_dsp_get_sample_zone_count(SayrDSPKernel* kernel, int32_t timbreId) 
     return kernel->hybridSampler.zoneCountForTimbre(timbreId);
 }
 
+void sayr_dsp_enqueue_mpe_note_on(SayrDSPKernel* kernel, int32_t voiceId, double frequencyHz, double velocity) {
+    if (!kernel || !std::isfinite(frequencyHz) || frequencyHz < 20.0 || frequencyHz > 16000.0) return;
+    DSPEvent ev;
+    ev.type = EventType::MPENoteOn;
+    ev.iArg = voiceId;
+    ev.d1 = frequencyHz;
+    ev.d2 = finiteOr(velocity, 0.75);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_enqueue_mpe_note_off(SayrDSPKernel* kernel, int32_t voiceId) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::MPENoteOff;
+    ev.iArg = voiceId;
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_voice_pitch_bend(SayrDSPKernel* kernel, int32_t voiceId, double cents) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::VoicePitchBend;
+    ev.iArg = voiceId;
+    ev.d1 = finiteOr(cents, 0.0);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_voice_expression(SayrDSPKernel* kernel, int32_t voiceId, double pressure, double slide) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::VoiceExpression;
+    ev.iArg = voiceId;
+    ev.d1 = finiteOr(pressure, 0.0);
+    ev.d2 = finiteOr(slide, 0.5);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_spectral_freeze(SayrDSPKernel* kernel, int32_t enabled, double mix) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::SpectralFreeze;
+    ev.iArg = enabled ? 1 : 0;
+    ev.d1 = finiteOr(mix, 0.45);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_percussion_physics(SayrDSPKernel* kernel, double membraneTension, double strikePosition) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::PercussionPhysics;
+    ev.d1 = finiteOr(membraneTension, 1.0);
+    ev.d2 = finiteOr(strikePosition, 0.35);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_process_effect(SayrDSPKernel* kernel, const float* inLeft, const float* inRight, float* outLeft, float* outRight, int32_t frameCount, double dryWetMix) {
+    if (!kernel) return;
+    kernel->processEffect(inLeft, inRight, outLeft, outRight, frameCount, finiteOr(dryWetMix, 0.65));
+}
+
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount) {
     if (!kernel) return;
     kernel->render(outLeft, outRight, frameCount);

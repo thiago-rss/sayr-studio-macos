@@ -533,8 +533,94 @@ int main() {
         sayr_dsp_destroy(hk);
     }
 
+    // 16. Phase 6 QA: True Per-Voice MPE, Spectral Freeze, Audio-Through Resonator Effect (aufx) & Parametric Percussion Physics
+    {
+        // 16a. Per-Voice MPE independence: voice 2 bends +200c while voice 3 stays unbent
+        SayrDSPKernel* mpeA = sayr_dsp_create(48000.0);
+        SayrDSPKernel* mpeB = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(mpeA, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.40);
+        sayr_dsp_set_acoustic_model(mpeB, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.40);
+        sayr_dsp_enqueue_mpe_note_on(mpeA, 2, 220.0, 0.85);
+        sayr_dsp_enqueue_mpe_note_on(mpeA, 3, 330.0, 0.85);
+        sayr_dsp_enqueue_mpe_note_on(mpeB, 2, 220.0, 0.85);
+        sayr_dsp_enqueue_mpe_note_on(mpeB, 3, 330.0, 0.85);
+        sayr_dsp_set_voice_pitch_bend(mpeB, 2, 200.0);
+        sayr_dsp_set_voice_expression(mpeB, 2, 0.7, 0.8);
+        std::vector<float> aL(4096, 0.0f), aR(4096, 0.0f), bL(4096, 0.0f), bR(4096, 0.0f);
+        sayr_dsp_render(mpeA, aL.data(), aR.data(), 4096);
+        sayr_dsp_render(mpeB, bL.data(), bR.data(), 4096);
+        double mpeDiff = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            require(std::isfinite(aL[i]) && std::isfinite(bL[i]), "Non-finite sample in Per-Voice MPE test");
+            mpeDiff += std::fabs(static_cast<double>(aL[i]) - static_cast<double>(bL[i]));
+        }
+        require(mpeDiff > 15.0, "Per-Voice MPE pitch bend/expression must audibly differentiate voice 2");
+        sayr_dsp_enqueue_mpe_note_off(mpeB, 2);
+        sayr_dsp_render(mpeB, bL.data(), bR.data(), 2048);
+        sayr_dsp_destroy(mpeA);
+        sayr_dsp_destroy(mpeB);
+
+        // 16b. Spectral Freeze harmonic drone sustain
+        SayrDSPKernel* fk = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(fk, SAYR_TIMBRE_OUD, 0.42, 0.15, 0.45);
+        sayr_dsp_set_spectral_freeze(fk, 1, 0.75);
+        sayr_dsp_enqueue_pluck(fk, 261.63, 0.90);
+        std::vector<float> fL(24000, 0.0f), fR(24000, 0.0f);
+        sayr_dsp_render(fk, fL.data(), fR.data(), 24000);
+        sayr_dsp_render(fk, fL.data(), fR.data(), 24000);
+        double freezeSq = 0.0;
+        for (int i = 12000; i < 24000; ++i) {
+            require(std::isfinite(fL[i]) && std::isfinite(fR[i]), "Non-finite sample in Spectral Freeze test");
+            freezeSq += static_cast<double>(fL[i]) * fL[i];
+        }
+        require(std::sqrt(freezeSq / 12000.0) > 0.015, "Spectral Freeze must sustain harmonic pad energy");
+        sayr_dsp_set_spectral_freeze(fk, 0, 0.0);
+        sayr_dsp_render(fk, fL.data(), fR.data(), 24000);
+        sayr_dsp_destroy(fk);
+
+        // 16c. Live Audio-Through Resonator Effect (AUv3 aufx)
+        SayrDSPKernel* rxk = sayr_dsp_create(48000.0);
+        sayr_dsp_load_ir_preset(rxk, 1);
+        sayr_dsp_set_sympathetic(rxk, 0.65);
+        std::vector<float> inL(4096, 0.0f), inR(4096, 0.0f), outL(4096, 0.0f), outR(4096, 0.0f);
+        for (int i = 0; i < 4096; ++i) {
+            float s = 0.4f * std::sin(6.2831853f * 220.0f * static_cast<float>(i) / 48000.0f);
+            inL[i] = s;
+            inR[i] = s;
+        }
+        sayr_dsp_process_effect(rxk, inL.data(), inR.data(), outL.data(), outR.data(), 4096, 0.70);
+        double fxEnergy = 0.0, fxDelta = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            require(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Non-finite sample in Resonator audio-through effect");
+            require(std::fabs(outL[i]) <= 0.90f && std::fabs(outR[i]) <= 0.90f, "Resonator effect breached -1.0 dBTP ceiling");
+            fxEnergy += static_cast<double>(outL[i]) * outL[i];
+            fxDelta += std::fabs(static_cast<double>(outL[i]) - static_cast<double>(inL[i]));
+        }
+        require(fxEnergy > 1.0 && fxDelta > 20.0, "Resonator audio-through effect must audibly shape live input");
+        sayr_dsp_destroy(rxk);
+
+        // 16d. Parametric Percussion Physics (membrane tension + strike position)
+        auto renderDrumPhys = [](double tension, double strikePos) {
+            SayrDSPKernel* dk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_percussion_physics(dk, tension, strikePos);
+            sayr_dsp_enqueue_drum(dk, SAYR_DRUM_DUM, 0.90);
+            std::vector<float> l(4096, 0.0f), r(4096, 0.0f);
+            sayr_dsp_render(dk, l.data(), r.data(), 4096);
+            sayr_dsp_destroy(dk);
+            return l;
+        };
+        auto looseCenter = renderDrumPhys(0.65, 0.15);
+        auto tightRim = renderDrumPhys(1.55, 0.90);
+        double drumDiff = 0.0;
+        for (size_t i = 0; i < looseCenter.size(); ++i) {
+            require(std::isfinite(looseCenter[i]) && std::isfinite(tightRim[i]), "Non-finite sample in Percussion Physics test");
+            drumDiff += std::fabs(static_cast<double>(looseCenter[i]) - static_cast<double>(tightRim[i]));
+        }
+        require(drumDiff > 10.0, "Parametric percussion tension & strike position must audibly shape drum synthesis");
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 28 models + Phase 1-5 (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, -1.0 dBTP limiter, bass spectral centroid & loudness QA), zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + Phase 1-6 (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, -1.0 dBTP limiter), zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -1477,6 +1563,10 @@ grep -q "exportAUPresetData" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swif
 grep -q "supportsUserPresets" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
 grep -q "<string>aumi</string>" "$MACOS_DIR/Sources/SayrRetunerAUv3/Info.plist"
 grep -q "<string>sret</string>" "$MACOS_DIR/Sources/SayrRetunerAUv3/Info.plist"
+grep -q "<string>aufx</string>" "$MACOS_DIR/Sources/SayrResonatorAUv3/Info.plist"
+grep -q "<string>sres</string>" "$MACOS_DIR/Sources/SayrResonatorAUv3/Info.plist"
+grep -q "sayr_dsp_enqueue_mpe_note_on" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "sayr_dsp_process_effect" "$MACOS_DIR/Sources/SayrResonatorAUv3/SayrResonatorAudioUnit.swift"
 grep -q "triggerPreviewQuarterTone" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
 grep -q "triggerPreviewQuarterTone" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3ViewController.swift"
 grep -q "ToneFXPreset" "$MACOS_DIR/Sources/SayrStudio/Views/SayrToneAndEffectsPopoverView.swift"
