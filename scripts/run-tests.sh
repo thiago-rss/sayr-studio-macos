@@ -1207,6 +1207,7 @@ swiftc -O \
   -lc++ \
   "$TEST_BUILD/SayrDSPKernel.o" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalTheory.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/ChordDictionaryEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrTheme.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicroLabWebDatabase.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ScalaCodec.swift" \

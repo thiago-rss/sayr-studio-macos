@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -72,8 +73,7 @@ public final class EnsembleSessionController: ObservableObject {
     private let vaultSaveKey = "labs.sayraudio.studio.macos.ensemble.vault.v1"
 
     public var hasSyncedInitialStudioScale: Bool = false
-    private let clockQueue = DispatchQueue(label: "labs.sayraudio.ensemble.clock", qos: .userInteractive)
-    nonisolated(unsafe) private var playbackTimer: DispatchSourceTimer? = nil
+    private let playbackTaskLock = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
 
     public init() {
         loadPhraseVault()
@@ -81,8 +81,10 @@ public final class EnsembleSessionController: ObservableObject {
     }
 
     deinit {
-        playbackTimer?.cancel()
-        playbackTimer = nil
+        playbackTaskLock.withLock { task in
+            task?.cancel()
+            task = nil
+        }
     }
 
     // MARK: - Computed Metric Helpers
@@ -966,31 +968,28 @@ public final class EnsembleSessionController: ObservableObject {
     }
 
     public func restartPlaybackTimer(state: StudioState) {
-        playbackTimer?.cancel()
-        playbackTimer = nil
+        playbackTaskLock.withLock { task in
+            task?.cancel()
+            task = nil
+        }
         let speedMult = playAlongEnabled ? playAlongSpeed.rawValue : 1.0
         let effectiveBpm = max(32.0, Double(state.bpm) * speedMult)
         let stepQuarterBeats = subdivision.stepQuarterBeats(for: timeSignature)
-        let stepSec = max(0.055, (60.0 / effectiveBpm) * stepQuarterBeats)
+        let stepNanos = UInt64(max(0.055, (60.0 / effectiveBpm) * stepQuarterBeats) * 1_000_000_000.0)
 
-        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: clockQueue)
-        timer.schedule(deadline: .now() + stepSec, repeating: stepSec, leeway: .milliseconds(1))
-        timer.setEventHandler { [weak self, weak state] in
-            Task { @MainActor [weak self, weak state] in
-                guard let self, let state, self.isPlaying else {
-                    self?.playbackTimer?.cancel()
-                    self?.playbackTimer = nil
-                    return
-                }
+        let task = Task { @MainActor [weak self, weak state] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: stepNanos)
+                guard !Task.isCancelled, let self, let state, self.isPlaying else { break }
                 if self.countInRemainingSteps > 0 {
                     self.countInRemainingSteps -= 1
                     if self.countInRemainingSteps > 0 {
                         self.triggerCountInClick(remaining: self.countInRemainingSteps, state: state)
-                        return
+                        continue
                     }
                     let range = self.activeStepRange
                     self.playStep(range.lowerBound, state: state)
-                    return
+                    continue
                 }
                 let range = self.activeStepRange
                 let next = self.currentStep + 1
@@ -998,13 +997,14 @@ public final class EnsembleSessionController: ObservableObject {
                 self.playStep(wrapped, state: state)
             }
         }
-        timer.resume()
-        playbackTimer = timer
+        playbackTaskLock.withLock { $0 = task }
     }
 
     public func stop() {
-        playbackTimer?.cancel()
-        playbackTimer = nil
+        playbackTaskLock.withLock { task in
+            task?.cancel()
+            task = nil
+        }
         isPlaying = false
         currentStep = -1
         countInRemainingSteps = 0

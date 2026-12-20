@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 
 // MARK: - Hover & UI State (StateObject)
@@ -39,12 +40,13 @@ final class BassLabUIState: ObservableObject {
     @Published var isPlayingGroove: Bool = false
     @Published var activeGrooveStep: Int = -1
     var dragOrigin: CGPoint? = nil
-    let grooveClockQueue = DispatchQueue(label: "labs.sayraudio.basslab.clock", qos: .userInteractive)
-    nonisolated(unsafe) var grooveTimer: DispatchSourceTimer? = nil
+    let grooveTaskLock = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
 
     deinit {
-        grooveTimer?.cancel()
-        grooveTimer = nil
+        grooveTaskLock.withLock { task in
+            task?.cancel()
+            task = nil
+        }
     }
 
     var currentTuning: BassTuningPreset {
@@ -52,8 +54,10 @@ final class BassLabUIState: ObservableObject {
     }
 
     func stopGroove() {
-        grooveTimer?.cancel()
-        grooveTimer = nil
+        grooveTaskLock.withLock { task in
+            task?.cancel()
+            task = nil
+        }
         isPlayingGroove = false
         activeGrooveStep = -1
     }
@@ -1116,20 +1120,15 @@ public struct BassLabPortalView: View {
         }
 
         playCurrent()
-        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: ui.grooveClockQueue)
-        timer.schedule(deadline: .now() + beatSec, repeating: beatSec, leeway: .milliseconds(1))
-        timer.setEventHandler { [weak ui] in
-            Task { @MainActor [weak ui] in
-                guard let ui, ui.isPlayingGroove else {
-                    ui?.grooveTimer?.cancel()
-                    ui?.grooveTimer = nil
-                    return
-                }
+        let beatNanos = UInt64(max(0.08, beatSec) * 1_000_000_000.0)
+        let task = Task { @MainActor [weak ui] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: beatNanos)
+                guard !Task.isCancelled, let ui, ui.isPlayingGroove else { break }
                 playCurrent()
             }
         }
-        timer.resume()
-        ui.grooveTimer = timer
+        ui.grooveTaskLock.withLock { $0 = task }
     }
 }
 
