@@ -69,11 +69,47 @@ private final class SayrResonatorViewModel: ObservableObject {
     @Published var micPreampProfile: Int = 0 { didSet { setParam(.micPreampProfile, Double(micPreampProfile)) } }
     @Published var micPreampDrive: Double = 0.12 { didSet { setParam(.micPreampDrive, micPreampDrive) } }
 
+    @Published var selectedPreset: Int = 0
+    private var isSyncingPreset = false
+
     init(audioUnit: SayrResonatorAudioUnit) {
         self.audioUnit = audioUnit
     }
 
+    func applyPreset(_ index: Int) {
+        selectedPreset = index
+        audioUnit.applyFactoryPreset(number: index)
+        syncFromParameters()
+    }
+
+    private func syncFromParameters() {
+        isSyncingPreset = true
+        defer { isSyncingPreset = false }
+        func val(_ addr: SayrResonatorAudioUnit.ParameterAddress, fallback: Double) -> Double {
+            guard let p = audioUnit.parameterTree?.parameter(withAddress: addr.rawValue) else { return fallback }
+            return Double(p.value)
+        }
+        irPreset = Int(round(val(.irPresetId, fallback: 1)))
+        irMix = val(.irMix, fallback: 0.58)
+        sympathetic = val(.sympathetic, fallback: 0.42)
+        maqamIndex = Int(round(val(.maqamIndex, fallback: 1)))
+        rootIndex = Int(round(val(.rootPitchClass, fallback: 0)))
+        freezeEnabled = val(.spectralFreezeEnabled, fallback: 0) >= 0.5
+        freezeMix = val(.spectralFreezeMix, fallback: 0.45)
+        roomAmbience = val(.roomAmbience, fallback: 0.28)
+        dryWetMix = val(.dryWetMix, fallback: 0.65)
+        phaserMix = val(.phaserMix, fallback: 0)
+        springMix = val(.springMix, fallback: 0)
+        harmonizerMix = val(.harmonizerMix, fallback: 0)
+        granularMix = val(.granularMix, fallback: 0)
+        tapeEchoMix = val(.tapeEchoMix, fallback: 0)
+        midSideWidth = val(.midSideWidth, fallback: 1.0)
+        micPreampProfile = Int(round(val(.micPreampProfile, fallback: 0)))
+        micPreampDrive = val(.micPreampDrive, fallback: 0.15)
+    }
+
     private func setParam(_ addr: SayrResonatorAudioUnit.ParameterAddress, _ value: Double) {
+        guard !isSyncingPreset else { return }
         audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.value = AUValue(value)
     }
 }
@@ -88,6 +124,20 @@ private struct SayrResonatorView: View {
                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                     .foregroundColor(Color(red: 0.90, green: 0.72, blue: 0.36))
                 Spacer()
+                if let presets = model.audioUnit.factoryPresets, !presets.isEmpty {
+                    Menu {
+                        ForEach(presets, id: \.number) { preset in
+                            Button(preset.name) {
+                                model.applyPreset(preset.number)
+                            }
+                        }
+                    } label: {
+                        Text(presets.first(where: { $0.number == model.selectedPreset })?.name ?? "Presets")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
                 Text("aufx / sres / Sayr")
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(.secondary)

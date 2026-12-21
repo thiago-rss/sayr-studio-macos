@@ -71,6 +71,110 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
     private var cachedMaqamIndex: Int = 1
     private var cachedRootPitchClass: Int = 0
     private var cachedDryWetMix: Double = 0.65
+    private var _currentPreset: AUAudioUnitPreset?
+
+    private static let _factoryPresets: [AUAudioUnitPreset] = {
+        let specs: [(Int, String)] = [
+            (0, "Oud Damasco · Sala de Câmara"),
+            (1, "Ressonador Rast · Simpático"),
+            (2, "Spectral Freeze · Drone Modal"),
+            (3, "Fita & Shimmer · Espaço Amplo"),
+            (4, "Warm Ribbon · Pré-Amp Acústico"),
+            (5, "Piezo Tamer · Controle de Palco")
+        ]
+        return specs.map { num, title in
+            let p = AUAudioUnitPreset()
+            p.number = num
+            p.name = title
+            return p
+        }
+    }()
+
+    public override var factoryPresets: [AUAudioUnitPreset]? {
+        Self._factoryPresets
+    }
+
+    public override var supportsUserPresets: Bool {
+        true
+    }
+
+    public override var currentPreset: AUAudioUnitPreset? {
+        get { _currentPreset }
+        set {
+            _currentPreset = newValue
+            guard let num = newValue?.number else { return }
+            applyFactoryPreset(number: num)
+        }
+    }
+
+    public func applyFactoryPreset(number: Int) {
+        func set(_ addr: ParameterAddress, _ val: AUValue) {
+            _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
+        }
+        // Reset creative sends before applying preset profile
+        set(.spectralFreezeEnabled, 0); set(.spectralFreezeMix, 0.45)
+        set(.fxDelayMix, 0); set(.fxChorusMix, 0); set(.fxSaturationDrive, 0); set(.fxShimmerMix, 0)
+        set(.svfMode, 0); set(.svfCutoffHz, 12000); set(.svfResonance, 0.85)
+        set(.phaserMix, 0); set(.tremoloDepth, 0); set(.springMix, 0)
+        set(.harmonizerMix, 0); set(.harmonizerVoice1Cents, 350)
+        set(.granularMix, 0); set(.tapeEchoMix, 0); set(.tapeEchoFeedback, 0.42)
+        set(.midSideWidth, 1.0); set(.micPreampProfile, 0); set(.micPreampDrive, 0.15)
+
+        switch number {
+        case 0: // Oud Damasco · Sala de Câmara
+            set(.irPresetId, 1); set(.irMix, 0.62); set(.sympathetic, 0.36)
+            set(.maqamIndex, 1); set(.rootPitchClass, 0); set(.roomAmbience, 0.32)
+            set(.micPreampProfile, 1); set(.micPreampDrive, 0.18); set(.dryWetMix, 0.62)
+        case 1: // Ressonador Rast · Simpático
+            set(.irPresetId, 1); set(.irMix, 0.48); set(.sympathetic, 0.78)
+            set(.maqamIndex, 1); set(.rootPitchClass, 0); set(.roomAmbience, 0.38)
+            set(.midSideWidth, 1.25); set(.dryWetMix, 0.72)
+        case 2: // Spectral Freeze · Drone Modal
+            set(.irPresetId, 3); set(.irMix, 0.50); set(.sympathetic, 0.52)
+            set(.maqamIndex, 2); set(.rootPitchClass, 2); set(.spectralFreezeEnabled, 1)
+            set(.spectralFreezeMix, 0.68); set(.granularMix, 0.28); set(.roomAmbience, 0.48)
+            set(.midSideWidth, 1.35); set(.dryWetMix, 0.75)
+        case 3: // Fita & Shimmer · Espaço Amplo
+            set(.irPresetId, 4); set(.irMix, 0.45); set(.sympathetic, 0.30)
+            set(.roomAmbience, 0.45); set(.tapeEchoMix, 0.36); set(.tapeEchoFeedback, 0.48)
+            set(.fxShimmerMix, 0.34); set(.springMix, 0.18); set(.midSideWidth, 1.40); set(.dryWetMix, 0.68)
+        case 4: // Warm Ribbon · Pré-Amp Acústico
+            set(.irPresetId, 1); set(.irMix, 0.55); set(.sympathetic, 0.22)
+            set(.roomAmbience, 0.24); set(.micPreampProfile, 2); set(.micPreampDrive, 0.34)
+            set(.fxSaturationDrive, 0.14); set(.dryWetMix, 0.58)
+        case 5: // Piezo Tamer · Controle de Palco
+            set(.irPresetId, 2); set(.irMix, 0.72); set(.sympathetic, 0.20)
+            set(.roomAmbience, 0.22); set(.svfMode, 1); set(.svfCutoffHz, 6800); set(.svfResonance, 0.75)
+            set(.micPreampProfile, 3); set(.micPreampDrive, 0.22); set(.dryWetMix, 0.78)
+        default:
+            break
+        }
+        pushAllParametersToKernel()
+    }
+
+    public override var fullState: [String: Any]? {
+        get {
+            var state = super.fullState ?? [:]
+            var paramsDict: [String: Double] = [:]
+            if let all = _parameterTree?.allParameters {
+                for p in all { paramsDict[p.identifier] = Double(p.value) }
+            }
+            state["sayrResonatorParameters"] = paramsDict
+            return state
+        }
+        set {
+            super.fullState = newValue
+            if let paramsDict = newValue?["sayrResonatorParameters"] as? [String: Double],
+               let all = _parameterTree?.allParameters {
+                for p in all {
+                    if let v = paramsDict[p.identifier], v.isFinite {
+                        p.value = AUValue(v)
+                    }
+                }
+            }
+            pushAllParametersToKernel()
+        }
+    }
 
     public override init(
         componentDescription: AudioComponentDescription,
