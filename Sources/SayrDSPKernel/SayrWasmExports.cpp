@@ -36,6 +36,14 @@ SAYR_WASM_KEEP void wasm_sayr_set_sustain(SayrDSPKernel* k, int32_t enabled) {
     sayr_dsp_set_sustain(k, enabled);
 }
 
+SAYR_WASM_KEEP void wasm_sayr_set_drone(SayrDSPKernel* k, int32_t enabled, double rootHz, double volume) {
+    sayr_dsp_set_drone(k, enabled, rootHz, volume);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_drone_timbre(SayrDSPKernel* k, int32_t droneTimbreId) {
+    sayr_dsp_set_drone_timbre(k, droneTimbreId);
+}
+
 SAYR_WASM_KEEP void wasm_sayr_set_expression(SayrDSPKernel* k, double pressure, double slide) {
     sayr_dsp_set_expression(k, pressure, slide);
 }
