@@ -105,10 +105,34 @@ extension MelographPortalView {
 
             ZStack(alignment: .topLeading) {
                 if useMetalSpec && state.melographShowSpectrogram && !state.melographSpectrumHistory.isEmpty {
-                    SayrSpectrogramMetalView(history: state.melographSpectrumHistory, palette: p)
+                    if state.proMotion120HzEnabled && SayrMetalRuntime.shared.isProMotionMelographAvailable {
+                        let lastSample = activeSamples.last
+                        let pitchNormY: Double = {
+                            guard let s = lastSample else { return -1.0 }
+                            let qMod = (s.quarterTone.truncatingRemainder(dividingBy: 24.0) + 24.0).truncatingRemainder(dividingBy: 24.0)
+                            return max(0.05, min(0.95, qMod / 24.0))
+                        }()
+                        let lockGlow: Double = {
+                            guard let s = lastSample else { return 0.0 }
+                            return max(0.0, min(1.0, 1.0 - abs(s.centsDeviation) / 15.0))
+                        }()
+                        SayrProMotionMelographMetalView(
+                            history: state.melographSpectrumHistory,
+                            pitchNormY: pitchNormY,
+                            centLockGlow: lockGlow,
+                            energy: Double(max(state.micInputRms, state.telemetry.rmsLevel)) * 2.4,
+                            preferredFPS: 120,
+                            palette: p
+                        )
                         .frame(width: plotW, height: plotH)
                         .offset(x: padL, y: padTop)
                         .allowsHitTesting(false)
+                    } else {
+                        SayrSpectrogramMetalView(history: state.melographSpectrumHistory, palette: p)
+                            .frame(width: plotW, height: plotH)
+                            .offset(x: padL, y: padTop)
+                            .allowsHitTesting(false)
+                    }
                 }
 
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in

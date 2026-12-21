@@ -1060,6 +1060,12 @@ public final class StudioState: ObservableObject {
     @Published public var phase11StudioTab: Int = 0
     @Published public var phase11NewSceneName: String = ""
     @Published public var phase11IsDropTargetedIR: Bool = false
+    // v42.0 Trilha A+B: Unified Studio Rack + Live Expressive Legato & Arranger Transport
+    @Published public var showUnifiedStudioRack: Bool = false
+    @Published public var unifiedStudioRackTab: Int = 0
+    @Published public var arrangerSectionCycleCounter: Int = 0
+    internal var heldMidiNoteCount: Int = 0
+    internal var lastNotePlayedAt: TimeInterval = 0
     internal var sceneCrossfadeTask: Task<Void, Never>? = nil
     public let midiLearnStore = MidiLearnMappingStore()
     public let presetVaultStore = SayrPresetVaultStore()
@@ -1245,10 +1251,20 @@ public final class StudioState: ObservableObject {
         midi.onNoteOn = { [weak self] evt in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let now = Date().timeIntervalSinceReferenceDate
+                let isLegatoOverlap = self.expressiveArticulation.legatoMode
+                    && (self.heldMidiNoteCount > 0 || (now - self.lastNotePlayedAt) < 0.45)
+                self.heldMidiNoteCount += 1
+                self.lastNotePlayedAt = now
                 self.audio.setPitchBend(cents: 0.0)
-                self.audio.playPluck(frequencyHz: evt.frequencyHz, velocity: evt.velocity)
+                if isLegatoOverlap {
+                    self.audio.playLegatoNote(frequencyHz: evt.frequencyHz, velocity: evt.velocity)
+                } else {
+                    self.audio.playPluck(frequencyHz: evt.frequencyHz, velocity: evt.velocity)
+                }
                 let bendStr = abs(evt.bendCents) >= 1.0 ? String(format: " (%+.0f¢)", evt.bendCents) : ""
-                self.midiLiveStatus = "MIDI Ch\(evt.channel): \(evt.noteLabel)\(bendStr)"
+                let legTag = isLegatoOverlap ? " [Legato]" : ""
+                self.midiLiveStatus = "MIDI Ch\(evt.channel): \(evt.noteLabel)\(bendStr)\(legTag)"
                 let qNearest = Int(round(evt.quarterTone))
                 let residualCents = (evt.quarterTone - Double(qNearest)) * 50.0 + evt.bendCents
                 self.ensemble.captureIncomingNote(
@@ -1280,11 +1296,23 @@ public final class StudioState: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.audio.setExpression(pressure: pressure, slide: slide)
+                // Trilha A1: Aftertouch / Channel Pressure modula profundidade do Tremolo Rash ao vivo
+                if self.expressiveArticulation.legatoMode || self.expressiveArticulation.rashTremoloDepth > 0.01 || pressure > 0.12 {
+                    let modulatedDepth = min(1.0, max(self.expressiveArticulation.rashTremoloDepth, pressure * 0.85))
+                    self.audio.setExpressiveArticulation(
+                        legatoMode: self.expressiveArticulation.legatoMode,
+                        zahfaGlideMs: self.expressiveArticulation.zahfaGlideMs,
+                        rashTremoloRateHz: self.expressiveArticulation.rashTremoloRateHz,
+                        rashTremoloDepth: modulatedDepth
+                    )
+                }
             }
         }
         midi.onNoteOff = { [weak self] _, hz in
             Task { @MainActor [weak self] in
-                self?.audio.noteOff(frequencyHz: hz)
+                guard let self else { return }
+                self.heldMidiNoteCount = max(0, self.heldMidiNoteCount - 1)
+                self.audio.noteOff(frequencyHz: hz)
             }
         }
         midi.onSustainPedal = { [weak self] pressed in

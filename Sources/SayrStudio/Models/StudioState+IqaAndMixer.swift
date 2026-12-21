@@ -414,7 +414,14 @@ extension StudioState {
             hz = MicrotonalTheory.frequencyHz(forQuarterTone: Double(q), rootQ: rootQ, temperament: temperament, a4Hz: a4Hz)
             centsDev = temperament.centsOffset(forRelativeQ: q - rootQ)
         }
-        audio.playPluck(frequencyHz: hz, velocity: velocity)
+        let nowRef = Date().timeIntervalSinceReferenceDate
+        let isLegato = expressiveArticulation.legatoMode && (nowRef - lastNotePlayedAt) < 0.45
+        lastNotePlayedAt = nowRef
+        if isLegato {
+            audio.playLegatoNote(frequencyHz: hz, velocity: velocity)
+        } else {
+            audio.playPluck(frequencyHz: hz, velocity: velocity)
+        }
         if auv3Host.externalInstrumentInfo != nil {
             auv3Host.sendMicrotonalNote(quarterTone: Double(q) + centsDev / 50.0, velocity: velocity)
         }

@@ -247,6 +247,9 @@ struct SanctuaryShellView: View {
         .sheet(isPresented: $state.showCommandPaletteSheet) {
             SayrCommandPaletteSheetView(state: state)
         }
+        .sheet(isPresented: $state.showUnifiedStudioRack) {
+            SayrUnifiedStudioRackView(state: state)
+        }
     }
 
     // MARK: - Scrollable, Compartmentalized Smoked-Glass Left Studio Rail

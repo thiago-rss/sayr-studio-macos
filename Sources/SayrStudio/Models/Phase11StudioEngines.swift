@@ -97,18 +97,30 @@ public struct SayrArrangerTimelineState: Codable, Equatable, Sendable {
     public var title: String
     public var countInBars: Int
     public var activeSectionIndex: Int
+    public var isPlaying: Bool
     public var sections: [SayrArrangerSection]
 
     public init(
         title: String = "Arranjo Sayr 24-TET",
         countInBars: Int = 1,
         activeSectionIndex: Int = 0,
+        isPlaying: Bool = false,
         sections: [SayrArrangerSection] = SayrArrangerTimelineState.templateSections(.samaiRast)
     ) {
         self.title = title
         self.countInBars = max(0, min(4, countInBars))
         self.activeSectionIndex = activeSectionIndex
+        self.isPlaying = isPlaying
         self.sections = sections
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Arranjo Sayr 24-TET"
+        self.countInBars = try c.decodeIfPresent(Int.self, forKey: .countInBars) ?? 1
+        self.activeSectionIndex = try c.decodeIfPresent(Int.self, forKey: .activeSectionIndex) ?? 0
+        self.isPlaying = try c.decodeIfPresent(Bool.self, forKey: .isPlaying) ?? false
+        self.sections = try c.decodeIfPresent([SayrArrangerSection].self, forKey: .sections) ?? Self.templateSections(.samaiRast)
     }
 
     public var totalBeats: Int {

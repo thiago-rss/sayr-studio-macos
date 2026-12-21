@@ -75,6 +75,12 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         case micPreampProfile = 56
         case micPreampDrive = 57
         case micPreampColor = 58
+        // v42.0 Trilha A4: Expressive Articulation & True Stereo 4ch IR
+        case legatoMode = 59
+        case zahfaGlideMs = 60
+        case rashTremoloRateHz = 61
+        case rashTremoloDepth = 62
+        case trueStereoIRPreset = 63
     }
 
     private static let iqaSyncLabels = ["Maqsum (4/4)", "Baladi (4/4)", "Saidi (4/4)", "Malfuf (2/4)", "Samai Thaqil (10/8)"]
@@ -110,7 +116,9 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private static let rootLabels = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     private static let temperamentLabels = ["24-TET Árabe", "53-TET Turco", "Justo 3/4", "12-TET"]
     private static let irPresetLabels = ["Nativo (Instrumento)", "Oud Sírio (Cedro)", "Oud Turco (Abeto)", "Sala de Câmara", "Pátio de Pedra"]
+    private static let trueStereoIRLabels = ["Off (IR Padrão)", "Damasco Cedar Hall 4ch", "Istambul Marble Dome 4ch", "Cairo Intimate Salon 4ch"]
     private static let droneTimbreLabels = ["Bourdon", "Tanpura", "Pad Estéreo"]
+    public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
 
     private var kernel: OpaquePointer?
     private var outputBus: AUAudioUnitBus?
@@ -128,12 +136,84 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private var cachedDroneVolume: Double = 0.28
     private var cachedIqaSyncEnabled: Bool = false
     private var cachedIqaPatternIndex: Int = 0
+    private var cachedLegatoMode: Bool = false
+    private var activeMidiNoteCount: Int = 0
     private var lastHostStepIdx: Int = -1
     private var mpeChannelPressure: [Double] = Array(repeating: 0.0, count: 16)
     private var mpeChannelSlide: [Double] = Array(repeating: 0.0, count: 16)
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
     private var _currentPreset: AUAudioUnitPreset?
+
+    public struct SharedVaultScalaSummary: Sendable {
+        public let name: String
+        public let sclText: String
+    }
+
+    /// Trilha A4: Localiza o container App Group compartilhado com o app Standalone (com fallback local ad-hoc).
+    public static func sharedVaultDirectoryURL() -> URL {
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            return groupURL.appendingPathComponent("SayrSharedVault", isDirectory: true)
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return appSupport.appendingPathComponent("SayrAudioLabs/SharedVault", isDirectory: true)
+    }
+
+    /// Carrega escalas Scala (.scl) sincronizadas pelo Sayr Studio Standalone no App Group Shared Vault.
+    public func loadSharedVaultScalaScales() -> [SharedVaultScalaSummary] {
+        let url = Self.sharedVaultDirectoryURL().appendingPathComponent("shared-scala.json")
+        guard let data = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return raw.compactMap { item in
+            guard let name = item["name"] as? String, let scl = item["sclText"] as? String else { return nil }
+            return SharedVaultScalaSummary(name: name, sclText: scl)
+        }
+    }
+
+    /// Carrega nomes de presets sincronizados pelo Preset Vault do app Standalone.
+    public func loadSharedVaultPresetNames() -> [String] {
+        let url = Self.sharedVaultDirectoryURL().appendingPathComponent("shared-presets.json")
+        guard let data = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return raw.compactMap { $0["name"] as? String }
+    }
+
+    private func loadTrueStereoIRPresetToKernel(_ presetIndex: Int) {
+        guard let k = kernel, presetIndex >= 1 else { return }
+        let taps = 512
+        var ll = [Float](repeating: 0, count: taps)
+        var lr = [Float](repeating: 0, count: taps)
+        var rl = [Float](repeating: 0, count: taps)
+        var rr = [Float](repeating: 0, count: taps)
+        let decayRate: Double = presetIndex == 1 ? 6.2 : (presetIndex == 2 ? 4.4 : 8.5)
+        let crossFeed: Float = presetIndex == 1 ? 0.34 : (presetIndex == 2 ? 0.46 : 0.24)
+        ll[0] = 0.86; rr[0] = 0.86
+        lr[3] = 0.14 * crossFeed; rl[4] = 0.14 * crossFeed
+        for i in 1..<taps {
+            let t = Double(i) / Double(taps)
+            let env = Float(exp(-decayRate * t))
+            let p1 = Float(sin(Double(i) * (presetIndex == 2 ? 0.21 : 0.17)))
+            let p2 = Float(cos(Double(i) * (presetIndex == 3 ? 0.31 : 0.23)))
+            ll[i] += env * 0.22 * p1
+            rr[i] += env * 0.22 * p2
+            lr[i] += env * 0.16 * crossFeed * p2
+            rl[i] += env * 0.16 * crossFeed * p1
+        }
+        ll.withUnsafeBufferPointer { bLL in
+            lr.withUnsafeBufferPointer { bLR in
+                rl.withUnsafeBufferPointer { bRL in
+                    rr.withUnsafeBufferPointer { bRR in
+                        _ = sayr_dsp_load_true_stereo_ir(k, bLL.baseAddress, bLR.baseAddress, bRL.baseAddress, bRR.baseAddress, Int32(taps))
+                    }
+                }
+            }
+        }
+    }
 
     /// Parses a Scala (.scl) tuning file string and installs its cents table into the AUv3 pitch mapper.
     @discardableResult
@@ -354,6 +434,11 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         let pPreampProf = AUParameterTree.createParameter(withIdentifier: "micPreampProfile", name: "Mic/Preamp Profile", address: ParameterAddress.micPreampProfile.rawValue, min: 0, max: 4, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: ["Flat", "Condenser LDC", "Warm Ribbon", "Piezo", "Tube Preamp"], dependentParameters: nil)
         let pPreampDrive = AUParameterTree.createParameter(withIdentifier: "micPreampDrive", name: "Mic/Preamp Drive", address: ParameterAddress.micPreampDrive.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pPreampColor = AUParameterTree.createParameter(withIdentifier: "micPreampColor", name: "Mic/Preamp Color", address: ParameterAddress.micPreampColor.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pLegato = AUParameterTree.createParameter(withIdentifier: "legatoMode", name: "Legato Mode", address: ParameterAddress.legatoMode.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pZahfa = AUParameterTree.createParameter(withIdentifier: "zahfaGlideMs", name: "Zahfa Glide", address: ParameterAddress.zahfaGlideMs.rawValue, min: 0, max: 400, unit: .milliseconds, unitName: "ms", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pRashRate = AUParameterTree.createParameter(withIdentifier: "rashTremoloRateHz", name: "Rash Tremolo Rate", address: ParameterAddress.rashTremoloRateHz.rawValue, min: 4, max: 22, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pRashDepth = AUParameterTree.createParameter(withIdentifier: "rashTremoloDepth", name: "Rash Tremolo Depth", address: ParameterAddress.rashTremoloDepth.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pTrueStereoIR = AUParameterTree.createParameter(withIdentifier: "trueStereoIRPreset", name: "True Stereo 4ch IR", address: ParameterAddress.trueStereoIRPreset.rawValue, min: 0, max: Float(Self.trueStereoIRLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.trueStereoIRLabels, dependentParameters: nil)
 
         pRisha.value = 0.42
         pRoom.value = 0.24
@@ -413,6 +498,11 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         pPreampProf.value = 0
         pPreampDrive.value = 0.20
         pPreampColor.value = 0.50
+        pLegato.value = 0
+        pZahfa.value = 45.0
+        pRashRate.value = 11.5
+        pRashDepth.value = 0.0
+        pTrueStereoIR.value = 0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pTimbre, pRisha, pRoom, pIR, pSymp, pVibRate, pVibDepth, pPort, pCompThr, pCompRat, pPick, pPlate,
@@ -424,7 +514,8 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
             pSvfMode, pSvfCutoff, pSvfRes, pPhaser, pTremDepth, pTremRate, pSpring,
             pHarmMix, pHarmV1, pHarmV2, pGranMix, pGranMs, pGranPitch,
             pTapeMix, pTapeMs, pTapeFb, pMsWidth, pStageAz, pStageDist,
-            pMicroReal, pPreampProf, pPreampDrive, pPreampColor
+            pMicroReal, pPreampProf, pPreampDrive, pPreampColor,
+            pLegato, pZahfa, pRashRate, pRashDepth, pTrueStereoIR
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] param, value in
@@ -541,6 +632,24 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                 if let k = self.kernel {
                     sayr_dsp_set_mic_preamp(k, Int32(round(pPreampProf.value)), Double(pPreampDrive.value), Double(pPreampColor.value))
                 }
+            case .legatoMode, .zahfaGlideMs, .rashTremoloRateHz, .rashTremoloDepth:
+                self.cachedLegatoMode = pLegato.value >= 0.5
+                if let k = self.kernel {
+                    sayr_dsp_set_expressive_articulation(
+                        k,
+                        self.cachedLegatoMode ? 1 : 0,
+                        Double(pZahfa.value),
+                        Double(pRashRate.value),
+                        Double(pRashDepth.value)
+                    )
+                }
+            case .trueStereoIRPreset:
+                let idx = Int(round(value))
+                if idx >= 1 {
+                    self.loadTrueStereoIRPresetToKernel(idx)
+                } else if let k = self.kernel {
+                    _ = sayr_dsp_load_ir_preset(k, Int32(round(pIrPreset.value)))
+                }
             case .none:
                 break
             }
@@ -614,7 +723,14 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         sayr_dsp_set_stage_2d(k, Double(val(.stageAzimuth)), Double(val(.stageDistance, fallback: 0.25)))
         sayr_dsp_set_micro_realism(k, Double(val(.microRealismAmount, fallback: 0.30)), 0.45, 0.35, 0.30)
         sayr_dsp_set_mic_preamp(k, Int32(round(val(.micPreampProfile))), Double(val(.micPreampDrive, fallback: 0.20)), Double(val(.micPreampColor, fallback: 0.50)))
-        _ = sayr_dsp_load_ir_preset(k, Int32(round(val(.irPresetId))))
+        cachedLegatoMode = val(.legatoMode) >= 0.5
+        sayr_dsp_set_expressive_articulation(k, cachedLegatoMode ? 1 : 0, Double(val(.zahfaGlideMs, fallback: 45.0)), Double(val(.rashTremoloRateHz, fallback: 11.5)), Double(val(.rashTremoloDepth)))
+        let tsPreset = Int(round(val(.trueStereoIRPreset)))
+        if tsPreset >= 1 {
+            loadTrueStereoIRPresetToKernel(tsPreset)
+        } else {
+            _ = sayr_dsp_load_ir_preset(k, Int32(round(val(.irPresetId))))
+        }
         sayr_dsp_set_stereo_stage(k, Double(val(.stereoMicPosition, fallback: 0.35)), Double(val(.stereoWidth, fallback: 1.0)))
         sayr_dsp_set_master_eq(k, Double(val(.eqLowDb)), Double(val(.eqMidDb)), Double(val(.eqHighDb)))
         sayr_dsp_set_drone_timbre(k, Int32(round(val(.droneTimbre))))
@@ -799,12 +915,18 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
                     let d2 = midi.data.2
                     if status == 0x90 && d2 > 0 {
                         let hz = self.frequencyForMidiNote(d1)
-                        if channel >= 1 {
-                            sayr_dsp_enqueue_mpe_note_on(k, Int32(channel), hz, Double(d2) / 127.0)
+                        let vel = Double(d2) / 127.0
+                        let useLegato = self.cachedLegatoMode && self.activeMidiNoteCount > 0
+                        self.activeMidiNoteCount += 1
+                        if useLegato {
+                            sayr_dsp_enqueue_legato_note(k, hz, vel)
+                        } else if channel >= 1 {
+                            sayr_dsp_enqueue_mpe_note_on(k, Int32(channel), hz, vel)
                         } else {
-                            sayr_dsp_enqueue_pluck(k, hz, Double(d2) / 127.0)
+                            sayr_dsp_enqueue_pluck(k, hz, vel)
                         }
                     } else if status == 0x80 || (status == 0x90 && d2 == 0) {
+                        self.activeMidiNoteCount = max(0, self.activeMidiNoteCount - 1)
                         if channel >= 1 {
                             sayr_dsp_enqueue_mpe_note_off(k, Int32(channel))
                         } else {

@@ -408,11 +408,12 @@ public struct SayrToneAndEffectsPopoverView: View {
                 // 4c. Fase 7A & 8A: Host Nativo de Plugins Externos AUv3 / AU (3 slots seriais)
                 SayrExternalAUv3RackSection(state: state, host: state.auv3Host, p: p)
 
-                // 4d. Fase 8: Atalhos rápidos para Estúdio FX v3, Live Stage Deck e Captura Retroativa
+                // 4d. Studio Rack Unificado por domínio musical, Modo Palco e Captura Retroativa
                 HStack(spacing: 6) {
                     Button {
                         onDismiss?()
-                        state.showPhase8LabSheet = true
+                        state.unifiedStudioRackTab = 1
+                        state.showUnifiedStudioRack = true
                     } label: {
                         Text("FX v3 & Palco 2D")
                             .font(.system(size: 10, weight: .bold))
@@ -452,13 +453,14 @@ public struct SayrToneAndEffectsPopoverView: View {
                     .buttonStyle(.plain)
                 }
 
-                // 4e. Fase 9: Atalho direto para Audio Looper, Partitura 24-TET, Preset Vault, MIDI Learn e Pré-Amp
+                // 4e. Studio Rack: Acústica, IR True Stereo 4ch & Expressividade (Legato/Zahfa/Rash)
                 Button {
                     onDismiss?()
-                    state.showPhase9StudioSheet = true
+                    state.unifiedStudioRackTab = 0
+                    state.showUnifiedStudioRack = true
                 } label: {
                     HStack(spacing: 6) {
-                        Text("Audio Looper · Partitura 24-TET · Vault · MIDI Learn · Pré-Amp")
+                        Text("Studio Rack · Acústica · IR 4ch · Legato/Rash · Pré-Amp")
                             .font(.system(size: 10, weight: .bold))
                             .lineLimit(1)
                         Spacer()
@@ -473,13 +475,14 @@ public struct SayrToneAndEffectsPopoverView: View {
                 }
                 .buttonStyle(.plain)
 
-                // 4f. Fase 11: Atalho direto para Expressividade/IR 4ch, Arranjador/Bundle, DAW Drag/App Group e Metal 120Hz
+                // 4f. Studio Rack: Arranjador Timeline, Looper, Partitura 24-TET & DAW Vault
                 Button {
                     onDismiss?()
-                    state.showPhase11StudioSheet = true
+                    state.unifiedStudioRackTab = 3
+                    state.showUnifiedStudioRack = true
                 } label: {
                     HStack(spacing: 6) {
-                        Text("Fase 11 Pro · IR 4ch · Legato/Rash · Arranjador · DAW Drag · 120Hz")
+                        Text("Arranjador & Cenas · Looper · Partitura 24-TET · DAW Vault")
                             .font(.system(size: 10, weight: .bold))
                             .lineLimit(1)
                         Spacer()

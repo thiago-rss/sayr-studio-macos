@@ -63,20 +63,42 @@ public final class SayrRetunerEngine {
     }
 
     /// Computes exact target MIDI note + 14-bit Pitch Bend for a given incoming MIDI note.
+    /// Supports optional custom Scala (.scl) cents table loaded from the App Group Shared Vault.
     public static func computeRetune(
         midiNote: UInt8,
         outputChannel: UInt8,
         maqamIndex: Int,
         rootPitchClass: Int,
         temperamentId: Int,
-        bendRangeSemitones: Double = 48.0
+        bendRangeSemitones: Double = 48.0,
+        customScalaCents: [Double] = []
     ) -> RetuneResult {
         let clampedMaqam = max(0, min(maqamIntervals24.count - 1, maqamIndex))
         let clampedRoot = ((rootPitchClass % 12) + 12) % 12
         let rangeCents = max(100.0, bendRangeSemitones * 100.0)
 
         var targetCentsDelta = 0.0
-        if clampedMaqam > 0 {
+        if !customScalaCents.isEmpty {
+            let periodCents = max(100.0, customScalaCents.last ?? 1200.0)
+            let relSemis = (Int(midiNote) - clampedRoot)
+            let relMod12 = ((relSemis % 12) + 12) % 12
+            let inCents = Double(relMod12) * 100.0
+            var scalaDegrees = [0.0]
+            scalaDegrees.append(contentsOf: customScalaCents)
+            if abs(periodCents - 1200.0) < 1.0 && !scalaDegrees.contains(where: { abs($0 - 1200.0) < 1.0 }) {
+                scalaDegrees.append(1200.0)
+            }
+            var nearestCents = inCents
+            var bestDist = 1e9
+            for degC in scalaDegrees {
+                let d = abs(degC - inCents)
+                if d < bestDist {
+                    bestDist = d
+                    nearestCents = degC
+                }
+            }
+            targetCentsDelta = nearestCents - inCents
+        } else if clampedMaqam > 0 {
             let scale = maqamIntervals24[clampedMaqam]
             let relSemis = (Int(midiNote) - clampedRoot)
             let relMod12 = ((relSemis % 12) + 12) % 12
@@ -183,8 +205,71 @@ public final class SayrRetunerAudioUnit: AUAudioUnit {
     private var cachedBendRangeSemitones: Double = 48.0
     private var cachedBypass: Bool = false
 
+    public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
     public private(set) var lastInputNote: UInt8 = 60
     public private(set) var lastCentsOffset: Double = 0.0
+    private var customScalaCents: [Double] = []
+    public private(set) var activeScalaName: String? = nil
+
+    public struct SharedVaultScalaSummary: Sendable {
+        public let name: String
+        public let sclText: String
+    }
+
+    public static func sharedVaultDirectoryURL() -> URL {
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            return groupURL.appendingPathComponent("SayrSharedVault", isDirectory: true)
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return appSupport.appendingPathComponent("SayrAudioLabs/SharedVault", isDirectory: true)
+    }
+
+    public func loadSharedVaultScalaScales() -> [SharedVaultScalaSummary] {
+        let url = Self.sharedVaultDirectoryURL().appendingPathComponent("shared-scala.json")
+        guard let data = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return raw.compactMap { item in
+            guard let name = item["name"] as? String, let scl = item["sclText"] as? String else { return nil }
+            return SharedVaultScalaSummary(name: name, sclText: scl)
+        }
+    }
+
+    @discardableResult
+    public func loadScalaScl(_ content: String, name: String? = nil) -> Bool {
+        guard content.utf8.count <= 512_000 else { return false }
+        let lines = content.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("!") }
+        guard lines.count >= 2, let count = Int(lines[1]), count >= 1, count <= 128 else { return false }
+        var cents: [Double] = []
+        cents.reserveCapacity(count)
+        for raw in lines.dropFirst(2).prefix(count) {
+            let token = raw.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+            if token.contains("/") {
+                let parts = token.split(separator: "/")
+                guard parts.count == 2, let num = Double(parts[0]), let den = Double(parts[1]), num > 0, den > 0 else { return false }
+                let c = 1200.0 * log2(num / den)
+                guard c.isFinite else { return false }
+                cents.append(c)
+            } else if let c = Double(token), c.isFinite {
+                cents.append(c)
+            } else {
+                return false
+            }
+        }
+        guard !cents.isEmpty else { return false }
+        customScalaCents = cents
+        activeScalaName = name ?? (lines[0].isEmpty ? "Scala (\(cents.count) graus)" : lines[0])
+        return true
+    }
+
+    public func clearScalaTuning() {
+        customScalaCents = []
+        activeScalaName = nil
+    }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
         (0, "MPE Rast (C) · 24-TET"),
@@ -317,7 +402,8 @@ public final class SayrRetunerAudioUnit: AUAudioUnit {
                             maqamIndex: self.cachedMaqamIndex,
                             rootPitchClass: self.cachedRootPitchClass,
                             temperamentId: self.cachedTemperamentId,
-                            bendRangeSemitones: self.cachedBendRangeSemitones
+                            bendRangeSemitones: self.cachedBendRangeSemitones,
+                            customScalaCents: self.customScalaCents
                         )
                         self.lastInputNote = d1
                         self.lastCentsOffset = res.centsOffset
@@ -334,7 +420,8 @@ public final class SayrRetunerAudioUnit: AUAudioUnit {
                             maqamIndex: self.cachedMaqamIndex,
                             rootPitchClass: self.cachedRootPitchClass,
                             temperamentId: self.cachedTemperamentId,
-                            bendRangeSemitones: self.cachedBendRangeSemitones
+                            bendRangeSemitones: self.cachedBendRangeSemitones,
+                            customScalaCents: self.customScalaCents
                         )
                         var noteOff: [UInt8] = [0x80 | res.outputChannel, res.outputNote, 0]
                         _ = midiOut(sampleTime, 0, 3, &noteOff)

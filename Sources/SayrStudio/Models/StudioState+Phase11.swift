@@ -91,16 +91,74 @@ extension StudioState {
         }
     }
 
-    public func activateArrangerSection(at index: Int) {
+    public func activateArrangerSection(at index: Int, triggerSceneRecall: Bool = false) {
         guard arrangerTimeline.sections.indices.contains(index) else { return }
         arrangerTimeline.activeSectionIndex = index
+        arrangerSectionCycleCounter = 0
         let sec = arrangerTimeline.sections[index]
         maqamId = sec.maqamId
         iqaId = sec.iqaId
         if let pattern = MicrotonalTheory.iqaPatterns.first(where: { $0.id == sec.iqaId }) {
-            activeIqaBeats = pattern.beats
+            activeIqaBeats = iqaOrnamented ? ornamentedBeats(from: pattern.beats) : pattern.beats
+        }
+        syncDrone()
+        syncSympatheticScale()
+        if triggerSceneRecall, let matchedScene = sceneSnapshotForSection(sec) {
+            recallSceneSnapshot(matchedScene)
         }
         whisper("Seção ativa: \(sec.name) (\(sec.maqamId) · \(sec.iqaId))")
+    }
+
+    public func toggleArrangerPlayback() {
+        if arrangerTimeline.isPlaying {
+            stopArrangerPlayback()
+        } else {
+            guard !arrangerTimeline.sections.isEmpty else { return }
+            arrangerTimeline.isPlaying = true
+            arrangerSectionCycleCounter = 0
+            activateArrangerSection(at: min(arrangerTimeline.activeSectionIndex, arrangerTimeline.sections.count - 1), triggerSceneRecall: true)
+            if !transportRunning {
+                startTransport()
+            }
+            whisper("Arranjador ao vivo iniciado: \(arrangerTimeline.title)")
+        }
+    }
+
+    public func stopArrangerPlayback() {
+        arrangerTimeline.isPlaying = false
+        arrangerSectionCycleCounter = 0
+        if transportRunning {
+            stopTransport()
+        }
+        whisper("Arranjador pausado")
+    }
+
+    /// Trilha A2: Avança automaticamente as seções do Arranjador Timeline na fronteira de cada ciclo do Iqa'.
+    public func advanceArrangerTimelineOnCycleBoundary() {
+        guard arrangerTimeline.isPlaying, !arrangerTimeline.sections.isEmpty else { return }
+        let idx = max(0, min(arrangerTimeline.sections.count - 1, arrangerTimeline.activeSectionIndex))
+        let currentSec = arrangerTimeline.sections[idx]
+        arrangerSectionCycleCounter += 1
+        if arrangerSectionCycleCounter >= max(1, currentSec.cycles) {
+            arrangerSectionCycleCounter = 0
+            let nextIdx = (idx + 1) % arrangerTimeline.sections.count
+            activateArrangerSection(at: nextIdx, triggerSceneRecall: true)
+        }
+    }
+
+    private func sceneSnapshotForSection(_ section: SayrArrangerSection) -> SayrSceneMixSnapshot? {
+        let lowerName = section.name.lowercased()
+        if let exact = sceneMixSnapshots.first(where: { lowerName.contains($0.name.lowercased()) || $0.name.lowercased().contains(lowerName) }) {
+            return exact
+        }
+        switch section.kind {
+        case .taqsim, .coda:
+            return sceneMixSnapshots.first(where: { $0.id == "scene_intimate_solo" })
+        case .samai, .khana, .taslim:
+            return sceneMixSnapshots.first(where: { $0.id == "scene_concert_takht" })
+        case .bridge:
+            return sceneMixSnapshots.first(where: { $0.id == "scene_ambient_shimmer" })
+        }
     }
 
     // MARK: - Phase 11B-2: Click-Free Scene Mix Snapshots

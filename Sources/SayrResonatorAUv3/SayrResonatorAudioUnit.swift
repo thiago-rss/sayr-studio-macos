@@ -36,11 +36,17 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         case midSideWidth = 24
         case micPreampProfile = 25
         case micPreampDrive = 26
+        // v42.0 Trilha A4: True Stereo 4ch IR Convolution
+        case trueStereoIRPreset = 27
     }
 
     public static let irPresetLabels = [
         "Nativo (Oud)", "Oud Sírio (Cedro)", "Oud Turco (Abeto)", "Sala de Câmara", "Pátio de Pedra"
     ]
+    public static let trueStereoIRLabels = [
+        "Off (IR Padrão)", "Damasco Cedar Hall 4ch", "Istambul Marble Dome 4ch", "Cairo Intimate Salon 4ch"
+    ]
+    public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
     public static let maqamLabels = [
         "Livre (12-TET)", "Rast", "Bayati", "Hijaz", "Saba",
         "Nahawand", "Kurd", "Sikah", "Ajam", "Huzam", "Nikriz"
@@ -219,6 +225,7 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         let pMsWidth = AUParameterTree.createParameter(withIdentifier: "midSideWidth", name: "Mid/Side Width", address: ParameterAddress.midSideWidth.rawValue, min: 0, max: 2.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pPreampProf = AUParameterTree.createParameter(withIdentifier: "micPreampProfile", name: "Mic/Preamp Profile", address: ParameterAddress.micPreampProfile.rawValue, min: 0, max: 4, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: ["Flat", "Condenser LDC", "Warm Ribbon", "Piezo", "Tube Preamp"], dependentParameters: nil)
         let pPreampDrive = AUParameterTree.createParameter(withIdentifier: "micPreampDrive", name: "Mic/Preamp Drive", address: ParameterAddress.micPreampDrive.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pTrueStereoIR = AUParameterTree.createParameter(withIdentifier: "trueStereoIRPreset", name: "True Stereo 4ch IR", address: ParameterAddress.trueStereoIRPreset.rawValue, min: 0, max: Float(Self.trueStereoIRLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.trueStereoIRLabels, dependentParameters: nil)
 
         pIrPreset.value = 1
         pIrMix.value = 0.58
@@ -247,6 +254,7 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         pMsWidth.value = 1.0
         pPreampProf.value = 0
         pPreampDrive.value = 0.20
+        pTrueStereoIR.value = 0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pIrPreset, pIrMix, pSymp, pMaqam, pRoot,
@@ -254,7 +262,7 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
             pDelay, pChorus, pSat, pShimmer, pDryWet,
             pSvfMode, pSvfCutoff, pSvfRes, pPhaser, pTremDepth, pSpring,
             pHarmMix, pHarmV1, pGranMix, pTapeMix, pTapeFb, pMsWidth,
-            pPreampProf, pPreampDrive
+            pPreampProf, pPreampDrive, pTrueStereoIR
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] param, value in
@@ -316,6 +324,13 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
                 if let k = self.kernel {
                     sayr_dsp_set_mic_preamp(k, Int32(round(pPreampProf.value)), Double(pPreampDrive.value), 0.50)
                 }
+            case .trueStereoIRPreset:
+                let idx = Int(round(value))
+                if idx >= 1 {
+                    self.loadTrueStereoIRPresetToKernel(idx)
+                } else if let k = self.kernel {
+                    _ = sayr_dsp_load_ir_preset(k, Int32(round(pIrPreset.value)))
+                }
             case .none:
                 break
             }
@@ -344,12 +359,67 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         }
     }
 
+    public static func sharedVaultDirectoryURL() -> URL {
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            return groupURL.appendingPathComponent("SayrSharedVault", isDirectory: true)
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return appSupport.appendingPathComponent("SayrAudioLabs/SharedVault", isDirectory: true)
+    }
+
+    public func loadSharedVaultPresetNames() -> [String] {
+        let url = Self.sharedVaultDirectoryURL().appendingPathComponent("shared-presets.json")
+        guard let data = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return raw.compactMap { $0["name"] as? String }
+    }
+
+    private func loadTrueStereoIRPresetToKernel(_ presetIndex: Int) {
+        guard let k = kernel, presetIndex >= 1 else { return }
+        let taps = 512
+        var ll = [Float](repeating: 0, count: taps)
+        var lr = [Float](repeating: 0, count: taps)
+        var rl = [Float](repeating: 0, count: taps)
+        var rr = [Float](repeating: 0, count: taps)
+        let decayRate: Double = presetIndex == 1 ? 6.2 : (presetIndex == 2 ? 4.4 : 8.5)
+        let crossFeed: Float = presetIndex == 1 ? 0.34 : (presetIndex == 2 ? 0.46 : 0.24)
+        ll[0] = 0.86; rr[0] = 0.86
+        lr[3] = 0.14 * crossFeed; rl[4] = 0.14 * crossFeed
+        for i in 1..<taps {
+            let t = Double(i) / Double(taps)
+            let env = Float(exp(-decayRate * t))
+            let p1 = Float(sin(Double(i) * (presetIndex == 2 ? 0.21 : 0.17)))
+            let p2 = Float(cos(Double(i) * (presetIndex == 3 ? 0.31 : 0.23)))
+            ll[i] += env * 0.22 * p1
+            rr[i] += env * 0.22 * p2
+            lr[i] += env * 0.16 * crossFeed * p2
+            rl[i] += env * 0.16 * crossFeed * p1
+        }
+        ll.withUnsafeBufferPointer { bLL in
+            lr.withUnsafeBufferPointer { bLR in
+                rl.withUnsafeBufferPointer { bRL in
+                    rr.withUnsafeBufferPointer { bRR in
+                        _ = sayr_dsp_load_true_stereo_ir(k, bLL.baseAddress, bLR.baseAddress, bRL.baseAddress, bRR.baseAddress, Int32(taps))
+                    }
+                }
+            }
+        }
+    }
+
     private func pushAllParametersToKernel() {
         guard let k = kernel else { return }
         func val(_ addr: ParameterAddress, fallback: Float = 0) -> Float {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value ?? fallback
         }
-        _ = sayr_dsp_load_ir_preset(k, Int32(round(val(.irPresetId, fallback: 1))))
+        let tsPreset = Int(round(val(.trueStereoIRPreset)))
+        if tsPreset >= 1 {
+            loadTrueStereoIRPresetToKernel(tsPreset)
+        } else {
+            _ = sayr_dsp_load_ir_preset(k, Int32(round(val(.irPresetId, fallback: 1))))
+        }
         sayr_dsp_set_acoustic_model(k, 0, 0.42, Double(val(.roomAmbience, fallback: 0.28)), Double(val(.irMix, fallback: 0.58)))
         sayr_dsp_set_sympathetic(k, Double(val(.sympathetic, fallback: 0.42)))
         sayr_dsp_set_spectral_freeze(k, val(.spectralFreezeEnabled) >= 0.5 ? 1 : 0, Double(val(.spectralFreezeMix, fallback: 0.45)))

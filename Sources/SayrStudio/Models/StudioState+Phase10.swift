@@ -40,21 +40,21 @@ public struct SayrCommandAction: Identifiable, Sendable {
 extension StudioState {
     public var allCommandPaletteActions: [SayrCommandAction] {
         [
-            SayrCommandAction(id: "open_phase11_expressive", title: "Expressividade (Legato/Zahfa/Rash) & IR True Stereo 4ch", category: "Fase 11 Pro", detail: "Convolução 4 canais vDSP, legato físico, zahfa e tremolo rash", shortcutHint: "Fase 11A"),
-            SayrCommandAction(id: "open_phase11_arranger", title: "Arranjador Timeline, Cenas & Bundle de Estúdio", category: "Fase 11 Pro", detail: "Seções Khana/Taslim, crossfade sem clique e Stems 24-bit + MIDI + MusicXML", shortcutHint: "Fase 11B"),
-            SayrCommandAction(id: "open_phase11_daw", title: "DAW Drag-and-Drop & App Group AUv3 Sync", category: "Fase 11 Pro", detail: "Arrastar .mid/.wav direto para DAW e sincronizar Presets/Scala com os 3 AUv3", shortcutHint: "Fase 11C"),
-            SayrCommandAction(id: "open_phase11_metal", title: "Melograph ProMotion 120 Hz Metal & Release", category: "Fase 11 Pro", detail: "Espectrograma GPU 120 Hz e certificação Universal Binary / Notarization", shortcutHint: "Fase 11D"),
-            SayrCommandAction(id: "open_phase9_looper", title: "Audio Looper Sincronizado ao Iqa'", category: "Estúdio Pro", detail: "Gravar, overdub e exportar loops 24-bit WAV no ciclo rítmico", shortcutHint: "Fase 9D"),
-            SayrCommandAction(id: "open_phase9_midilearn", title: "MIDI Learn Universal", category: "Estúdio Pro", detail: "Mapear CCs MIDI para timbre, FX, pré-amp e micro-realismo", shortcutHint: "Fase 9D"),
-            SayrCommandAction(id: "open_phase9_score", title: "Partitura & Tablatura 24-TET ao Vivo", category: "Estúdio Pro", detail: "Notação microtonal em tempo real com quartos de tom", shortcutHint: "Fase 9D"),
-            SayrCommandAction(id: "open_phase9_vault", title: "Preset Vault Unificado (.sayrpreset)", category: "Estúdio Pro", detail: "6 presets de fábrica e snapshots completos de timbre + FX", shortcutHint: "Fase 9D"),
-            SayrCommandAction(id: "open_phase8_fx", title: "Laboratório FX v3, Mod Matrix & Palco 2D", category: "Áudio & FX", detail: "Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side e Palco 2D", shortcutHint: "Fase 8B"),
-            SayrCommandAction(id: "open_stage_deck", title: "Modo Palco (Live Stage Deck)", category: "Performance", detail: "Interface minimalista de palco com bloqueio de toque acidental", shortcutHint: "Fase 8C"),
-            SayrCommandAction(id: "toggle_live_mic", title: "Alternar Monitoramento Live Mic/Linha", category: "Áudio & FX", detail: "Monitoramento de entrada com Feedback Guard e AUv3 de entrada", shortcutHint: "Fase 9A"),
-            SayrCommandAction(id: "capture_retro", title: "Capturar Últimos 60s (Retroactive Capture)", category: "Performance", detail: "Salvar improviso recente automaticamente no Looper", shortcutHint: "Fase 8C"),
-            SayrCommandAction(id: "profile_oudist", title: "Perfil Rápido: Oudista & Maqam", category: "Onboarding", detail: SayrUserProfilePreset.oudist.subtitle, shortcutHint: "1-Click"),
-            SayrCommandAction(id: "profile_composer", title: "Perfil Rápido: Compositor Microtonal", category: "Onboarding", detail: SayrUserProfilePreset.microtonalComposer.subtitle, shortcutHint: "1-Click"),
-            SayrCommandAction(id: "profile_producer", title: "Perfil Rápido: Produtor DAW & Live", category: "Onboarding", detail: SayrUserProfilePreset.dawProducer.subtitle, shortcutHint: "1-Click"),
+            SayrCommandAction(id: "open_phase11_expressive", title: "Expressividade (Legato/Zahfa/Rash) & IR True Stereo 4ch", category: "Acústica & Expressão", detail: "Convolução 4 canais vDSP, legato físico, zahfa, tremolo rash e pré-amp", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase11_arranger", title: "Arranjador Timeline, Cenas & Bundle de Estúdio", category: "Arranjador & Cenas", detail: "Seções Khana/Taslim sincronizadas ao Iqa', crossfade sem clique e Stems 24-bit", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase11_daw", title: "DAW Drag-and-Drop, MIDI Learn & App Group AUv3 Sync", category: "DAW & Vault", detail: "Arrastar .mid/.wav direto para DAW e sincronizar Presets/Scala com os 3 AUv3", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase11_metal", title: "Melograph ProMotion 120 Hz Metal & Sistema", category: "GPU & Sistema", detail: "Espectrograma GPU 120 Hz e certificação Universal Binary / Notarization", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase9_looper", title: "Audio Looper Sincronizado ao Iqa'", category: "Looper & Partitura", detail: "Gravar, overdub e exportar loops 24-bit WAV no ciclo rítmico", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase9_midilearn", title: "MIDI Learn Universal", category: "DAW & Vault", detail: "Mapear CCs MIDI para timbre, FX, pré-amp e micro-realismo", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase9_score", title: "Partitura & Tablatura 24-TET ao Vivo", category: "Looper & Partitura", detail: "Notação microtonal em tempo real com quartos de tom", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase9_vault", title: "Preset Vault Unificado (.sayrpreset)", category: "DAW & Vault", detail: "6 presets de fábrica e snapshots completos sincronizados via App Group", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_phase8_fx", title: "Laboratório FX v3, Mod Matrix & Palco 2D", category: "Áudio & FX", detail: "Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side e Palco 2D", shortcutHint: "Studio Rack"),
+            SayrCommandAction(id: "open_stage_deck", title: "Modo Palco (Live Stage Deck)", category: "Performance", detail: "Interface minimalista de palco com bloqueio de toque acidental", shortcutHint: "Palco"),
+            SayrCommandAction(id: "toggle_live_mic", title: "Alternar Monitoramento Live Mic/Linha", category: "Áudio & FX", detail: "Monitoramento de entrada com Feedback Guard e AUv3 de entrada", shortcutHint: "Live Mic"),
+            SayrCommandAction(id: "capture_retro", title: "Capturar Últimos 60s (Retroactive Capture)", category: "Performance", detail: "Salvar improviso recente automaticamente no Looper", shortcutHint: "60s"),
+            SayrCommandAction(id: "profile_oudist", title: "Perfil Rápido: Oudista & Maqam", category: "Perfis Rápidos", detail: SayrUserProfilePreset.oudist.subtitle, shortcutHint: "1-Click"),
+            SayrCommandAction(id: "profile_composer", title: "Perfil Rápido: Compositor Microtonal", category: "Perfis Rápidos", detail: SayrUserProfilePreset.microtonalComposer.subtitle, shortcutHint: "1-Click"),
+            SayrCommandAction(id: "profile_producer", title: "Perfil Rápido: Produtor DAW & Live", category: "Perfis Rápidos", detail: SayrUserProfilePreset.dawProducer.subtitle, shortcutHint: "1-Click"),
             SayrCommandAction(id: "panic_audio", title: "Pânico de Áudio (Silenciar Tudo)", category: "Sistema", detail: "Interrompe imediatamente todas as vozes e delays ativos", shortcutHint: "Esc")
         ]
     }
@@ -102,30 +102,39 @@ extension StudioState {
         switch action.id {
         case "open_phase11_expressive":
             phase11StudioTab = 0
-            showPhase11StudioSheet = true
+            unifiedStudioRackTab = 0
+            showUnifiedStudioRack = true
         case "open_phase11_arranger":
             phase11StudioTab = 1
-            showPhase11StudioSheet = true
+            unifiedStudioRackTab = 3
+            showUnifiedStudioRack = true
         case "open_phase11_daw":
             phase11StudioTab = 2
-            showPhase11StudioSheet = true
+            unifiedStudioRackTab = 4
+            showUnifiedStudioRack = true
         case "open_phase11_metal":
             phase11StudioTab = 3
-            showPhase11StudioSheet = true
+            unifiedStudioRackTab = 5
+            showUnifiedStudioRack = true
         case "open_phase9_looper":
             phase9StudioTab = 0
-            showPhase9StudioSheet = true
+            unifiedStudioRackTab = 2
+            showUnifiedStudioRack = true
         case "open_phase9_midilearn":
             phase9StudioTab = 1
-            showPhase9StudioSheet = true
+            unifiedStudioRackTab = 4
+            showUnifiedStudioRack = true
         case "open_phase9_score":
             phase9StudioTab = 2
-            showPhase9StudioSheet = true
+            unifiedStudioRackTab = 2
+            showUnifiedStudioRack = true
         case "open_phase9_vault":
             phase9StudioTab = 3
-            showPhase9StudioSheet = true
+            unifiedStudioRackTab = 4
+            showUnifiedStudioRack = true
         case "open_phase8_fx":
-            showPhase8LabSheet = true
+            unifiedStudioRackTab = 1
+            showUnifiedStudioRack = true
         case "open_stage_deck":
             showLiveStageDeck = true
         case "toggle_live_mic":

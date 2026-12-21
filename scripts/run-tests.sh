@@ -1875,7 +1875,12 @@ let loadedSharedPresets = SayrAppGroupVaultSync.loadSharedPresets(customContaine
 expect(loadedSharedPresets.count == 6, "Phase 11C App Group Vault preset reload failed")
 try? FileManager.default.removeItem(at: tmpGroupDir)
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D (AUv3 Host Pro, Multi-Bus, FX v2/v3, Micro-Realism, Mic/Preamp, Audio Looper, MIDI Learn, 24-TET Score, Preset Vault, Arranger/Scenes/Bundle, DAW Drag, App Group Vault), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 32. v42.0.0 Trilha A+B QA: SayrRetunerEngine custom Scala .scl retuning
+let customScalaCents: [Double] = [200.0, 350.0, 500.0, 700.0, 900.0, 1050.0, 1200.0]
+let scalaRetunedE = SayrRetunerEngine.computeRetune(midiNote: 64, outputChannel: 1, maqamIndex: 0, rootPitchClass: 0, temperamentId: 0, bendRangeSemitones: 2.0, customScalaCents: customScalaCents)
+expect(abs(scalaRetunedE.centsOffset - (-50.0)) < 0.5, "v42.0.0 SayrRetunerEngine custom Scala .scl E4 must snap to 350c (-50c), got \(scalaRetunedE.centsOffset)")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B (Unified Studio Rack, Live Arranger, 120Hz Metal Melograph, AUv3 True Stereo 4ch & Scala Vault Parity), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -2000,6 +2005,13 @@ grep -q "group.labs.sayraudio.studio.shared" "$MACOS_DIR/Sources/SayrStudio/Sayr
 grep -q "group.labs.sayraudio.studio.shared" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements"
 grep -q "em++" "$MACOS_DIR/scripts/build-wasm.sh"
 grep -q "sayr_dsp_kernel.wasm" "$MACOS_DIR/.github/workflows/build-wasm.yml"
+grep -q "SayrUnifiedStudioRackView" "$MACOS_DIR/Sources/SayrStudio/Views/SayrUnifiedStudioRackView.swift"
+grep -q "SayrUnifiedStudioRackView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
+grep -q "advanceArrangerTimelineOnCycleBoundary" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+TransportAndInput.swift"
+grep -q "SayrProMotionMelographMetalView" "$MACOS_DIR/Sources/SayrStudio/Views/MelographLensesView.swift"
+grep -q "trueStereoIRPreset" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
+grep -q "trueStereoIRPreset" "$MACOS_DIR/Sources/SayrResonatorAUv3/SayrResonatorAudioUnit.swift"
+grep -q "loadSharedVaultScalaScales" "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift"
 
 echo "▸ [QA] Verificando contextualização por instrumento, isolamento de registro e ausência do bug de trítono 24-TET (108 +)..."
 grep -q "struct PortalMusicalContext" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"

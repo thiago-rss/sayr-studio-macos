@@ -780,6 +780,8 @@ extension StudioState {
         transportTimer?.cancel()
         transportTimer = nil
         transportRunning = false
+        arrangerTimeline.isPlaying = false
+        arrangerSectionCycleCounter = 0
         iqaCountInRemaining = 0
         cancelPendingAudioWork()
         midi.stopMidiClock()
@@ -814,6 +816,9 @@ extension StudioState {
                 let nextStep = (self.currentIqaStep + 1) % beatsCount
                 if nextStep == 0 {
                     self.iqaCycleCounter += 1
+                    if self.arrangerTimeline.isPlaying {
+                        self.advanceArrangerTimelineOnCycleBoundary()
+                    }
                 }
                 if nextStep == 0 && self.iqaBpmRampEnabled && self.bpm < self.iqaBpmRampTarget {
                     self.iqaBpmRampCycleCounter += 1
