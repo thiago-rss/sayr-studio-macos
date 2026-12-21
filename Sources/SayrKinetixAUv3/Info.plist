@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>pt-BR</string>
+  <key>CFBundleDisplayName</key>
+  <string>Sayr Kinetix AUv3</string>
+  <key>CFBundleExecutable</key>
+  <string>SayrKinetixAUv3</string>
+  <key>CFBundleIdentifier</key>
+  <string>labs.sayraudio.studio.macos.kinetix.auv3</string>
+  <key>CFBundleName</key>
+  <string>SayrKinetixAUv3</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleShortVersionString</key>
+  <string>44.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>44.0.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>AudioComponents</key>
+      <array>
+        <dict>
+          <key>description</key>
+          <string>Sayr Kinetix — Physics-Driven 24-TET MPE Generative MIDI FX AUv3</string>
+          <key>factoryFunction</key>
+          <string>SayrKinetixViewController</string>
+          <key>manufacturer</key>
+          <string>Sayr</string>
+          <key>name</key>
+          <string>Sayr Audio Labs: Sayr Kinetix</string>
+          <key>sandboxSafe</key>
+          <true/>
+          <key>subtype</key>
+          <string>sknx</string>
+          <key>tags</key>
+          <array>
+            <string>MIDI Processor</string>
+            <string>Microtonal</string>
+            <string>Generative</string>
+          </array>
+          <key>type</key>
+          <string>aumi</string>
+          <key>version</key>
+          <integer>2883584</integer>
+        </dict>
+      </array>
+    </dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.AudioUnit-UI</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>SayrKinetixViewController</string>
+  </dict>
+</dict>
+</plist>

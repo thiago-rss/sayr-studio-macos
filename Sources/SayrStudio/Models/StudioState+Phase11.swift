@@ -327,7 +327,16 @@ extension StudioState {
         appGroupSyncStatus = status
         sharedScalaScales = SayrAppGroupVaultSync.loadSharedScalaScales()
         let modeLabel = status.isNativeAppGroup ? "App Group Nativo" : "SharedVault Local"
-        whisper("Vault sincronizado (\(modeLabel)): \(status.syncedPresetCount) presets · \(status.syncedScalaCount) escalas .scl")
+        whisper("Vault sincronizado (\(modeLabel)): \(status.syncedPresetCount) presets · \(status.syncedScalaCount) escalas .scl · \(status.syncedIRCount) IRs")
+    }
+
+    public func loadSharedVaultIRs() -> [SayrSharedIREntry] {
+        SayrAppGroupVaultSync.loadSharedIRs()
+    }
+
+    public func applySharedVaultIR(_ entry: SayrSharedIREntry) {
+        let url = URL(fileURLWithPath: entry.filePath)
+        loadTrueStereoIRFile(url: url)
     }
 
     public func saveCurrentScaleToSharedVault() {

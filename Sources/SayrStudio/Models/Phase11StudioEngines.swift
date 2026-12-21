@@ -603,7 +603,7 @@ public enum SayrDAWDragExportHelper {
     }
 }
 
-// MARK: - Phase 11C-2: Shared App Group Vault Sync (Standalone <-> 3 AUv3 Extensions)
+// MARK: - Phase 11C-2: Shared App Group Vault Sync (Standalone <-> 7 AUv3 Extensions & Sayr Dream Suite)
 
 public struct SayrSharedScalaEntry: Identifiable, Codable, Equatable, Sendable {
     public var id: String
@@ -619,12 +619,54 @@ public struct SayrSharedScalaEntry: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+public struct SayrSharedIREntry: Identifiable, Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var fileName: String
+    public var filePath: String
+    public var byteCount: Int
+    public var updatedAt: Date
+
+    public init(
+        id: String = UUID().uuidString,
+        name: String,
+        fileName: String,
+        filePath: String,
+        byteCount: Int,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.name = name
+        self.fileName = fileName
+        self.filePath = filePath
+        self.byteCount = byteCount
+        self.updatedAt = updatedAt
+    }
+}
+
 public struct SayrAppGroupSyncStatus: Sendable {
     public let containerPath: String
     public let isNativeAppGroup: Bool
     public let syncedPresetCount: Int
     public let syncedScalaCount: Int
+    public let syncedIRCount: Int
     public let lastSyncedAt: Date
+
+    public init(
+        containerPath: String,
+        isNativeAppGroup: Bool,
+        syncedPresetCount: Int,
+        syncedScalaCount: Int,
+        syncedIRCount: Int = 0,
+        lastSyncedAt: Date = Date()
+    ) {
+        self.containerPath = containerPath
+        self.isNativeAppGroup = isNativeAppGroup
+        self.syncedPresetCount = syncedPresetCount
+        self.syncedScalaCount = syncedScalaCount
+        self.syncedIRCount = syncedIRCount
+        self.lastSyncedAt = lastSyncedAt
+    }
 }
 
 public enum SayrAppGroupVaultSync {
@@ -643,6 +685,13 @@ public enum SayrAppGroupVaultSync {
         return (fallback, false)
     }
 
+    public static func sharedIRDirectory(customContainer: URL? = nil) -> URL {
+        let dir = customContainer ?? resolvedContainerDirectory().url
+        let irDir = dir.appendingPathComponent("shared-irs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: irDir, withIntermediateDirectories: true)
+        return irDir
+    }
+
     public static func syncPresetsToSharedVault(_ presets: [SayrUnifiedPreset], customContainer: URL? = nil) -> SayrAppGroupSyncStatus {
         let resolved = customContainer.map { ($0, false) } ?? resolvedContainerDirectory()
         try? FileManager.default.createDirectory(at: resolved.0, withIntermediateDirectories: true)
@@ -651,11 +700,13 @@ public enum SayrAppGroupVaultSync {
             try? data.write(to: presetsFile, options: .atomic)
         }
         let scales = loadSharedScalaScales(customContainer: resolved.0)
+        let irs = loadSharedIRs(customContainer: resolved.0)
         return SayrAppGroupSyncStatus(
             containerPath: resolved.0.path,
             isNativeAppGroup: resolved.1,
             syncedPresetCount: presets.count,
             syncedScalaCount: scales.count,
+            syncedIRCount: irs.count,
             lastSyncedAt: Date()
         )
     }
@@ -693,5 +744,61 @@ public enum SayrAppGroupVaultSync {
             return []
         }
         return decoded
+    }
+
+    /// Etapa 2 (Sayr Dream Suite <-> Sayr Studio): Salva um IR acústico .wav no container App Group `shared-irs/`.
+    @discardableResult
+    public static func saveSharedIR(
+        name: String,
+        wavData: Data,
+        customContainer: URL? = nil
+    ) -> SayrSharedIREntry? {
+        guard !wavData.isEmpty else { return nil }
+        let irDir = sharedIRDirectory(customContainer: customContainer)
+        let fileName = SayrDAWDragExportHelper.sanitizeFilename(name, ext: "wav")
+        let destURL = irDir.appendingPathComponent(fileName)
+        do {
+            try wavData.write(to: destURL, options: .atomic)
+            return SayrSharedIREntry(
+                id: fileName,
+                name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fileName : name,
+                fileName: fileName,
+                filePath: destURL.path,
+                byteCount: wavData.count,
+                updatedAt: Date()
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    /// Descobre todos os arquivos IR `.wav` presentes em `SayrSharedVault/shared-irs/` (ex.: exportados pelo Sayr Body).
+    public static func loadSharedIRs(customContainer: URL? = nil) -> [SayrSharedIREntry] {
+        let irDir = sharedIRDirectory(customContainer: customContainer)
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: irDir,
+            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return urls
+            .filter { $0.pathExtension.lowercased() == "wav" }
+            .compactMap { url in
+                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                let size = values?.fileSize ?? 0
+                guard size > 44 else { return nil }
+                let modDate = values?.contentModificationDate ?? Date()
+                let baseName = url.deletingPathExtension().lastPathComponent
+                return SayrSharedIREntry(
+                    id: url.lastPathComponent,
+                    name: baseName,
+                    fileName: url.lastPathComponent,
+                    filePath: url.path,
+                    byteCount: size,
+                    updatedAt: modDate
+                )
+            }
+            .sorted { $0.updatedAt > $1.updatedAt }
     }
 }

@@ -1,0 +1,367 @@
+import AudioToolbox
+import AVFoundation
+import Foundation
+
+/// Etapa 4 (ADR-002 Pilar 2): Sayr Optic AUv3 Instrument (`aumu` / `sopt` / `Sayr`).
+/// Sintetizador aditivo microtonal de 32 parciais (8 vozes, 3 paletas espectrais:
+/// Harmônica, Metálica/Inarmônica, Coral/Formante) com tabela de 128 notas Scala (.scl)
+/// sincronizada via App Group Shared Vault (`group.labs.sayraudio.studio.shared`) e 24-TET Maqam.
+public final class SayrOpticAudioUnit: AUAudioUnit {
+    public enum ParameterAddress: AUParameterAddress {
+        case palette = 0
+        case brightness = 1
+        case organicDrift = 2
+        case attackMs = 3
+        case releaseMs = 4
+        case maqamIndex = 5
+        case rootPitchClass = 6
+    }
+
+    public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
+    public static let paletteLabels = ["Harmônica", "Metálica / Inarmônica", "Coral / Formante"]
+    public static let maqamLabels = [
+        "Livre (12-TET)", "Rast", "Bayati", "Hijaz", "Saba", "Nahawand", "Kurd"
+    ]
+    public static let rootLabels = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+    private static let maqamIntervals24: [[Double]] = [
+        [],
+        [0, 4, 7, 10, 14, 18, 21, 24],
+        [0, 3, 6, 10, 14, 16, 20, 24],
+        [0, 2, 8, 10, 14, 16, 20, 24],
+        [0, 3, 6, 8, 12, 16, 18, 24],
+        [0, 4, 6, 10, 14, 16, 22, 24],
+        [0, 2, 6, 10, 14, 16, 20, 24]
+    ]
+
+    public struct SharedVaultScalaSummary: Sendable {
+        public let name: String
+        public let sclText: String
+    }
+
+    private var kernel: OpaquePointer?
+    private var outputBus: AUAudioUnitBus?
+    private var outputBusArray: AUAudioUnitBusArray?
+    private var _parameterTree: AUParameterTree?
+    private var _currentPreset: AUAudioUnitPreset?
+
+    private var cachedMaqamIndex: Int = 1
+    private var cachedRootPitchClass: Int = 0
+    private var customScalaCents: [Double] = []
+    public private(set) var activeScalaName: String? = nil
+
+    private static let _factoryPresets: [AUAudioUnitPreset] = [
+        (0, "Prisma Harmônico · Rast"),
+        (1, "Sino Inarmônico · Hijaz"),
+        (2, "Coral Formante · Bayati"),
+        (3, "Pad Espectral · Saba")
+    ].map { num, title in
+        let p = AUAudioUnitPreset()
+        p.number = num
+        p.name = title
+        return p
+    }
+
+    public override var factoryPresets: [AUAudioUnitPreset]? { Self._factoryPresets }
+    public override var supportsUserPresets: Bool { true }
+
+    public override var currentPreset: AUAudioUnitPreset? {
+        get { _currentPreset }
+        set {
+            _currentPreset = newValue
+            guard let num = newValue?.number else { return }
+            applyFactoryPreset(number: num)
+        }
+    }
+
+    public func applyFactoryPreset(number: Int) {
+        func set(_ addr: ParameterAddress, _ val: AUValue) {
+            _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
+        }
+        switch number {
+        case 0:
+            set(.palette, 0); set(.brightness, 0.58); set(.organicDrift, 0.24)
+            set(.attackMs, 28); set(.releaseMs, 420); set(.maqamIndex, 1); set(.rootPitchClass, 0)
+        case 1:
+            set(.palette, 1); set(.brightness, 0.72); set(.organicDrift, 0.16)
+            set(.attackMs, 8); set(.releaseMs, 680); set(.maqamIndex, 3); set(.rootPitchClass, 2)
+        case 2:
+            set(.palette, 2); set(.brightness, 0.52); set(.organicDrift, 0.38)
+            set(.attackMs, 95); set(.releaseMs, 840); set(.maqamIndex, 2); set(.rootPitchClass, 2)
+        case 3:
+            set(.palette, 0); set(.brightness, 0.36); set(.organicDrift, 0.48)
+            set(.attackMs, 180); set(.releaseMs, 1200); set(.maqamIndex, 4); set(.rootPitchClass, 2)
+        default:
+            break
+        }
+        pushAllParametersToKernel()
+    }
+
+    public static func sharedVaultDirectoryURL() -> URL {
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            return groupURL.appendingPathComponent("SayrSharedVault", isDirectory: true)
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return appSupport.appendingPathComponent("SayrAudioLabs/SharedVault", isDirectory: true)
+    }
+
+    public func loadSharedVaultScalaScales() -> [SharedVaultScalaSummary] {
+        let url = Self.sharedVaultDirectoryURL().appendingPathComponent("shared-scala.json")
+        guard let data = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+        return raw.compactMap { item in
+            guard let name = item["name"] as? String, let scl = item["sclText"] as? String else { return nil }
+            return SharedVaultScalaSummary(name: name, sclText: scl)
+        }
+    }
+
+    @discardableResult
+    public func loadScalaScl(_ content: String, name: String? = nil) -> Bool {
+        guard content.utf8.count <= 512_000 else { return false }
+        let lines = content.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("!") }
+        guard lines.count >= 2, let count = Int(lines[1]), count >= 1, count <= 128 else { return false }
+        var cents: [Double] = []
+        cents.reserveCapacity(count)
+        for raw in lines.dropFirst(2).prefix(count) {
+            let token = raw.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+            if token.contains("/") {
+                let parts = token.split(separator: "/")
+                guard parts.count == 2, let num = Double(parts[0]), let den = Double(parts[1]), num > 0, den > 0 else { return false }
+                let c = 1200.0 * log2(num / den)
+                guard c.isFinite else { return false }
+                cents.append(c)
+            } else if let c = Double(token), c.isFinite {
+                cents.append(c)
+            } else {
+                return false
+            }
+        }
+        guard !cents.isEmpty else { return false }
+        customScalaCents = cents
+        activeScalaName = name ?? (lines[0].isEmpty ? "Scala (\(cents.count) graus)" : lines[0])
+        pushTuningTableToKernel()
+        return true
+    }
+
+    public func clearScalaTuning() {
+        customScalaCents = []
+        activeScalaName = nil
+        pushTuningTableToKernel()
+    }
+
+    public func triggerPreviewNote(midiNote: UInt8 = 60, velocity: Float = 0.85) {
+        guard let k = kernel else { return }
+        sayr_dream_optic_note_on(k, midiNote, velocity)
+    }
+
+    public func releasePreviewNote(midiNote: UInt8 = 60) {
+        guard let k = kernel else { return }
+        sayr_dream_optic_note_off(k, midiNote)
+    }
+
+    public override var fullState: [String: Any]? {
+        get {
+            var state = super.fullState ?? [:]
+            var paramsDict: [String: Double] = [:]
+            if let all = _parameterTree?.allParameters {
+                for p in all { paramsDict[p.identifier] = Double(p.value) }
+            }
+            state["sayrOpticParameters"] = paramsDict
+            if !customScalaCents.isEmpty {
+                state["sayrOpticScalaCents"] = customScalaCents
+            }
+            if let name = activeScalaName {
+                state["sayrOpticScalaName"] = name
+            }
+            return state
+        }
+        set {
+            super.fullState = newValue
+            if let paramsDict = newValue?["sayrOpticParameters"] as? [String: Double],
+               let all = _parameterTree?.allParameters {
+                for p in all {
+                    if let v = paramsDict[p.identifier], v.isFinite {
+                        p.value = AUValue(v)
+                    }
+                }
+            }
+            if let cents = newValue?["sayrOpticScalaCents"] as? [Double], !cents.isEmpty {
+                customScalaCents = cents
+                activeScalaName = (newValue?["sayrOpticScalaName"] as? String) ?? "Scala (\(cents.count))"
+            } else {
+                customScalaCents = []
+                activeScalaName = nil
+            }
+            pushAllParametersToKernel()
+        }
+    }
+
+    public override init(
+        componentDescription: AudioComponentDescription,
+        options: AudioComponentInstantiationOptions = []
+    ) throws {
+        try super.init(componentDescription: componentDescription, options: options)
+
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000.0, channels: 2) else {
+            throw NSError(domain: "labs.sayraudio.optic.auv3", code: -10868, userInfo: [NSLocalizedDescriptionKey: "Falha ao criar AVAudioFormat estéreo 48 kHz"])
+        }
+        let outBus = try AUAudioUnitBus(format: format)
+        outputBus = outBus
+        outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outBus])
+
+        let pPalette = AUParameterTree.createParameter(withIdentifier: "palette", name: "Spectral Palette", address: ParameterAddress.palette.rawValue, min: 0, max: Float(Self.paletteLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.paletteLabels, dependentParameters: nil)
+        let pBright = AUParameterTree.createParameter(withIdentifier: "brightness", name: "Partial Brightness", address: ParameterAddress.brightness.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pDrift = AUParameterTree.createParameter(withIdentifier: "organicDrift", name: "Organic Drift", address: ParameterAddress.organicDrift.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pAttack = AUParameterTree.createParameter(withIdentifier: "attackMs", name: "Attack Time", address: ParameterAddress.attackMs.rawValue, min: 1.0, max: 1500.0, unit: .milliseconds, unitName: "ms", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pRelease = AUParameterTree.createParameter(withIdentifier: "releaseMs", name: "Release Time", address: ParameterAddress.releaseMs.rawValue, min: 15.0, max: 4000.0, unit: .milliseconds, unitName: "ms", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pMaqam = AUParameterTree.createParameter(withIdentifier: "maqamIndex", name: "24-TET Maqam", address: ParameterAddress.maqamIndex.rawValue, min: 0, max: Float(Self.maqamLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.maqamLabels, dependentParameters: nil)
+        let pRoot = AUParameterTree.createParameter(withIdentifier: "rootPitchClass", name: "Tonic Root", address: ParameterAddress.rootPitchClass.rawValue, min: 0, max: 11, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.rootLabels, dependentParameters: nil)
+
+        pPalette.value = 0
+        pBright.value = 0.58
+        pDrift.value = 0.24
+        pAttack.value = 25.0
+        pRelease.value = 420.0
+        pMaqam.value = 1
+        pRoot.value = 0
+
+        _parameterTree = AUParameterTree.createTree(withChildren: [
+            pPalette, pBright, pDrift, pAttack, pRelease, pMaqam, pRoot
+        ])
+
+        _parameterTree?.implementorValueObserver = { [weak self] _, _ in
+            self?.pushAllParametersToKernel()
+        }
+    }
+
+    private func pushTuningTableToKernel() {
+        guard let k = kernel else { return }
+        var freqs = [Double](repeating: 440.0, count: 128)
+        for note in 0..<128 {
+            if !customScalaCents.isEmpty {
+                let n = customScalaCents.count
+                let periodCents = customScalaCents.last ?? 1200.0
+                let refMidi = 60 + cachedRootPitchClass
+                let delta = note - refMidi
+                let octaves = Int(floor(Double(delta) / Double(n)))
+                let deg = ((delta % n) + n) % n
+                let degCents = deg == 0 ? 0.0 : customScalaCents[deg - 1]
+                let totalCents = Double(octaves) * periodCents + degCents
+                let refHz = 440.0 * pow(2.0, (Double(refMidi) - 69.0) / 12.0)
+                freqs[note] = refHz * pow(2.0, totalCents / 1200.0)
+            } else if cachedMaqamIndex > 0, cachedMaqamIndex < Self.maqamIntervals24.count {
+                let scaleQ = Self.maqamIntervals24[cachedMaqamIndex]
+                let relSemi = ((note - cachedRootPitchClass) % 12 + 12) % 12
+                let octaveBase = note - relSemi
+                let targetQ = Double(relSemi) * 2.0
+                var nearestQ = targetQ
+                var bestDist = 999.0
+                for q in scaleQ {
+                    let d = abs(q - targetQ)
+                    if d < bestDist {
+                        bestDist = d
+                        nearestQ = q
+                    }
+                }
+                let effMidi = Double(octaveBase) + nearestQ * 0.5
+                freqs[note] = 440.0 * pow(2.0, (effMidi - 69.0) / 12.0)
+            } else {
+                freqs[note] = 440.0 * pow(2.0, (Double(note) - 69.0) / 12.0)
+            }
+        }
+        freqs.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                sayr_dream_set_tuning_128(k, base)
+            }
+        }
+    }
+
+    private func pushAllParametersToKernel() {
+        func val(_ addr: ParameterAddress, fallback: Float = 0) -> Float {
+            _parameterTree?.parameter(withAddress: addr.rawValue)?.value ?? fallback
+        }
+        cachedMaqamIndex = max(0, min(Self.maqamIntervals24.count - 1, Int(round(val(.maqamIndex, fallback: 1)))))
+        cachedRootPitchClass = max(0, min(11, Int(round(val(.rootPitchClass)))))
+        guard let k = kernel else { return }
+        sayr_dream_optic_set_params(
+            k,
+            Int32(round(val(.palette))),
+            val(.brightness, fallback: 0.58),
+            val(.organicDrift, fallback: 0.24),
+            val(.attackMs, fallback: 25.0),
+            val(.releaseMs, fallback: 420.0)
+        )
+        pushTuningTableToKernel()
+    }
+
+    public override var outputBusses: AUAudioUnitBusArray {
+        outputBusArray ?? AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [])
+    }
+    public override var parameterTree: AUParameterTree? {
+        get { _parameterTree }
+        set { _parameterTree = newValue }
+    }
+
+    public override func allocateRenderResources() throws {
+        try super.allocateRenderResources()
+        let sr = outputBus?.format.sampleRate ?? 48000.0
+        if let existing = kernel {
+            sayr_dream_destroy(existing)
+        }
+        kernel = sayr_dream_create(sr > 8000 ? sr : 48000.0)
+        pushAllParametersToKernel()
+    }
+
+    public override func deallocateRenderResources() {
+        if let existing = kernel {
+            sayr_dream_destroy(existing)
+            kernel = nil
+        }
+        super.deallocateRenderResources()
+    }
+
+    public override var internalRenderBlock: AUInternalRenderBlock {
+        return { [weak self] _, _, frameCount, _, outputData, realtimeEventListHead, _ in
+            guard let self, let k = self.kernel else { return noErr }
+
+            var eventPtr = realtimeEventListHead
+            while let ev = eventPtr {
+                let evType = ev.pointee.head.eventType
+                if evType == .parameter || evType == .parameterRamp {
+                    let pEv = ev.pointee.parameter
+                    self._parameterTree?.parameter(withAddress: pEv.parameterAddress)?.setValue(pEv.value, originator: nil)
+                } else if evType == .MIDI {
+                    let midi = ev.pointee.MIDI
+                    let status = midi.data.0 & 0xF0
+                    let d1 = midi.data.1
+                    let d2 = midi.data.2
+                    if status == 0x90 && d2 > 0 {
+                        sayr_dream_optic_note_on(k, d1, Float(d2) / 127.0)
+                    } else if status == 0x80 || (status == 0x90 && d2 == 0) {
+                        sayr_dream_optic_note_off(k, d1)
+                    } else if status == 0xB0 && (d1 == 120 || d1 == 123) {
+                        sayr_dream_optic_panic(k)
+                    }
+                }
+                eventPtr = UnsafePointer(ev.pointee.head.next)
+            }
+
+            let abl = UnsafeMutableAudioBufferListPointer(outputData)
+            let nFrames = Int32(frameCount)
+            if abl.count >= 2,
+               let outL = abl[0].mData?.assumingMemoryBound(to: Float.self),
+               let outR = abl[1].mData?.assumingMemoryBound(to: Float.self) {
+                sayr_dream_optic_render(k, outL, outR, nFrames)
+            } else if abl.count == 1,
+                      let outL = abl[0].mData?.assumingMemoryBound(to: Float.self) {
+                sayr_dream_optic_render(k, outL, nil, nFrames)
+            }
+            return noErr
+        }
+    }
+}

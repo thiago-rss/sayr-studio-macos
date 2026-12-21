@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Strict AUv3 Validation, Code Signing, Notarization & auval Pipeline
+# Strict AUv3 Validation, Code Signing, Notarization & auval Pipeline (7 AUv3 Plugins)
 # Usage:
 #   bash scripts/validate-auv3.sh
 #   bash scripts/validate-auv3.sh --auval
@@ -11,9 +11,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$MACOS_DIR/build/auv3"
 APP_BUNDLE="$MACOS_DIR/build/Sayr Studio.app"
-INST_APPEX="$BUILD_DIR/SayrAUv3.appex"
-RETUNER_APPEX="$BUILD_DIR/SayrRetunerAUv3.appex"
-RESONATOR_APPEX="$BUILD_DIR/SayrResonatorAUv3.appex"
 ENTITLEMENTS="$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements"
 
 SIGN_IDENTITY=""
@@ -77,12 +74,16 @@ verify_bundle() {
   echo "    ✓ Assinatura verificada (codesign --verify --deep --strict)"
 }
 
-verify_bundle "$INST_APPEX" "SayrAUv3" "aumu" "s24t" "Sayr"
-verify_bundle "$RETUNER_APPEX" "SayrRetunerAUv3" "aumi" "sret" "Sayr"
-verify_bundle "$RESONATOR_APPEX" "SayrResonatorAUv3" "aufx" "sres" "Sayr"
+verify_bundle "$BUILD_DIR/SayrAUv3.appex"          "SayrAUv3"          "aumu" "s24t" "Sayr"
+verify_bundle "$BUILD_DIR/SayrRetunerAUv3.appex"   "SayrRetunerAUv3"   "aumi" "sret" "Sayr"
+verify_bundle "$BUILD_DIR/SayrResonatorAUv3.appex" "SayrResonatorAUv3" "aufx" "sres" "Sayr"
+verify_bundle "$BUILD_DIR/SayrTapeAUv3.appex"      "SayrTapeAUv3"      "aufx" "stpe" "Sayr"
+verify_bundle "$BUILD_DIR/SayrBodyAUv3.appex"      "SayrBodyAUv3"      "aufx" "sbdy" "Sayr"
+verify_bundle "$BUILD_DIR/SayrKinetixAUv3.appex"   "SayrKinetixAUv3"   "aumi" "sknx" "Sayr"
+verify_bundle "$BUILD_DIR/SayrOpticAUv3.appex"     "SayrOpticAUv3"     "aumu" "sopt" "Sayr"
 
 if [[ -n "$NOTARY_PROFILE" ]]; then
-  echo "==> [Notarize] Enviando pacote AUv3 para Apple Notary Service (profile: $NOTARY_PROFILE)..."
+  echo "==> [Notarize] Enviando pacote AUv3 (7 plugins) para Apple Notary Service (profile: $NOTARY_PROFILE)..."
   ZIP_PATH="$BUILD_DIR/SayrAUv3-Suite.zip"
   rm -f "$ZIP_PATH"
   ditto -c -k --keepParent "$BUILD_DIR" "$ZIP_PATH"
@@ -91,45 +92,58 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
 fi
 
 if [[ "$RUN_AUVAL" -eq 1 ]]; then
-  echo "==> [auval] Registrando Sayr Studio.app e extensões embutidas (LaunchServices + pluginkit)..."
+  echo "==> [auval] Registrando Sayr Studio.app e 7 extensões embutidas (LaunchServices + pluginkit)..."
   LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-  EMBED_INST="$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex"
-  EMBED_RETUNER="$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex"
-  EMBED_RESONATOR="$APP_BUNDLE/Contents/PlugIns/SayrResonatorAUv3.appex"
 
   if [[ -d "$APP_BUNDLE" && -x "$LSREGISTER" ]]; then
     "$LSREGISTER" -f -R "$APP_BUNDLE" >/dev/null 2>&1 || true
   fi
 
-  TARGET_INST="$INST_APPEX"
-  TARGET_RETUNER="$RETUNER_APPEX"
-  TARGET_RESONATOR="$RESONATOR_APPEX"
-  [[ -d "$EMBED_INST" ]] && TARGET_INST="$EMBED_INST"
-  [[ -d "$EMBED_RETUNER" ]] && TARGET_RETUNER="$EMBED_RETUNER"
-  [[ -d "$EMBED_RESONATOR" ]] && TARGET_RESONATOR="$EMBED_RESONATOR"
+  ALL_NAMES=(SayrAUv3 SayrRetunerAUv3 SayrResonatorAUv3 SayrTapeAUv3 SayrBodyAUv3 SayrKinetixAUv3 SayrOpticAUv3)
+  ALL_IDS=(
+    labs.sayraudio.studio.macos.auv3
+    labs.sayraudio.studio.macos.retuner.auv3
+    labs.sayraudio.studio.macos.resonator.auv3
+    labs.sayraudio.studio.macos.tape.auv3
+    labs.sayraudio.studio.macos.body.auv3
+    labs.sayraudio.studio.macos.kinetix.auv3
+    labs.sayraudio.studio.macos.optic.auv3
+  )
 
-  PK_OUT1="$(pluginkit -a "$TARGET_INST" 2>&1 || true)"
-  PK_OUT2="$(pluginkit -a "$TARGET_RETUNER" 2>&1 || true)"
-  PK_OUT3="$(pluginkit -a "$TARGET_RESONATOR" 2>&1 || true)"
-  if echo "$PK_OUT1$PK_OUT2$PK_OUT3" | grep -qi "Connection invalid"; then
+  PK_ALL=""
+  for p in "${ALL_NAMES[@]}"; do
+    target="$BUILD_DIR/${p}.appex"
+    [[ -d "$APP_BUNDLE/Contents/PlugIns/${p}.appex" ]] && target="$APP_BUNDLE/Contents/PlugIns/${p}.appex"
+    PK_ALL+="$(pluginkit -a "$target" 2>&1 || true)"
+  done
+
+  if echo "$PK_ALL" | grep -qi "Connection invalid"; then
     echo "WARN: pluginkit bloqueado por sandbox de subshell (Connection invalid)." >&2
     echo "      Execute 'bash scripts/validate-auv3.sh --auval' diretamente no Terminal.app." >&2
     exit 0
   fi
 
-  pluginkit -e use -i labs.sayraudio.studio.macos.auv3 >/dev/null 2>&1 || true
-  pluginkit -e use -i labs.sayraudio.studio.macos.retuner.auv3 >/dev/null 2>&1 || true
-  pluginkit -e use -i labs.sayraudio.studio.macos.resonator.auv3 >/dev/null 2>&1 || true
+  for bid in "${ALL_IDS[@]}"; do
+    pluginkit -e use -i "$bid" >/dev/null 2>&1 || true
+  done
   killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
   sleep 1
 
-  echo "==> [auval] Validando Instrumento (aumu / s24t / Sayr)..."
+  echo "==> [auval 1/7] Validando Sayr Studio Instrumento (aumu / s24t / Sayr)..."
   auval -v aumu s24t Sayr
-  echo "==> [auval] Validando MIDI FX Retuner (aumi / sret / Sayr)..."
+  echo "==> [auval 2/7] Validando Sayr Microtonal Retuner (aumi / sret / Sayr)..."
   auval -v aumi sret Sayr
-  echo "==> [auval] Validando Audio FX Resonator (aufx / sres / Sayr)..."
+  echo "==> [auval 3/7] Validando Sayr Resonator (aufx / sres / Sayr)..."
   auval -v aufx sres Sayr
-  echo "✓ Apple auval validou os 3 plugins (aumu/s24t/Sayr, aumi/sret/Sayr e aufx/sres/Sayr)!"
+  echo "==> [auval 4/7] Validando Sayr Tape (aufx / stpe / Sayr)..."
+  auval -v aufx stpe Sayr
+  echo "==> [auval 5/7] Validando Sayr Body (aufx / sbdy / Sayr)..."
+  auval -v aufx sbdy Sayr
+  echo "==> [auval 6/7] Validando Sayr Kinetix (aumi / sknx / Sayr)..."
+  auval -v aumi sknx Sayr
+  echo "==> [auval 7/7] Validando Sayr Optic (aumu / sopt / Sayr)..."
+  auval -v aumu sopt Sayr
+  echo "✓ Apple auval validou todos os 7 plugins AUv3!"
 fi
 
-echo "✓ Pipeline de validação AUv3 (Mach-O Executable, Info.plist, Sandbox, Codesign) concluído com sucesso!"
+echo "✓ Pipeline de validação AUv3 (7 plugins · Mach-O Executable, Info.plist, Sandbox, Codesign) concluído com sucesso!"

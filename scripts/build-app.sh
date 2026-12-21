@@ -185,21 +185,30 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Frente 6 + Fase 6: Embutir extensões AUv3 em Contents/PlugIns/ se já tiverem sido compiladas
-if [[ -d "$BUILD_DIR/auv3/SayrAUv3.appex" || -d "$BUILD_DIR/auv3/SayrRetunerAUv3.appex" || -d "$BUILD_DIR/auv3/SayrResonatorAUv3.appex" ]]; then
-  mkdir -p "$APP_BUNDLE/Contents/PlugIns"
-  for appex in "$BUILD_DIR/auv3/SayrAUv3.appex" "$BUILD_DIR/auv3/SayrRetunerAUv3.appex" "$BUILD_DIR/auv3/SayrResonatorAUv3.appex"; do
-    if [[ -d "$appex" ]]; then
-      rm -rf "$APP_BUNDLE/Contents/PlugIns/$(basename "$appex")"
-      cp -R "$appex" "$APP_BUNDLE/Contents/PlugIns/"
-    fi
-  done
-fi
+# Frente 6 + Fase 6 + v44.0.0: Embutir todas as 7 extensões AUv3 em Contents/PlugIns/ se já tiverem sido compiladas
+AUV3_LIST=(
+  "SayrAUv3.appex"
+  "SayrRetunerAUv3.appex"
+  "SayrResonatorAUv3.appex"
+  "SayrTapeAUv3.appex"
+  "SayrBodyAUv3.appex"
+  "SayrKinetixAUv3.appex"
+  "SayrOpticAUv3.appex"
+)
+for appex_name in "${AUV3_LIST[@]}"; do
+  appex="$BUILD_DIR/auv3/$appex_name"
+  if [[ -d "$appex" ]]; then
+    mkdir -p "$APP_BUNDLE/Contents/PlugIns"
+    rm -rf "$APP_BUNDLE/Contents/PlugIns/$appex_name"
+    cp -R "$appex" "$APP_BUNDLE/Contents/PlugIns/"
+  fi
+done
 
-# Assinatura ad-hoc inside-out com entitlements (Microfone, BLE-MIDI, Rede Local OSC)
+# Assinatura ad-hoc inside-out com entitlements (Microfone, BLE-MIDI, Rede Local OSC, App Group)
 if command -v codesign >/dev/null 2>&1; then
   echo "==> Assinando bundle macOS (ad-hoc + entitlements)..."
-  for embedded in "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrResonatorAUv3.appex"; do
+  for appex_name in "${AUV3_LIST[@]}"; do
+    embedded="$APP_BUNDLE/Contents/PlugIns/$appex_name"
     if [[ -d "$embedded" ]]; then
       codesign --force --sign - \
         --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" \

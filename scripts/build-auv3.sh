@@ -8,30 +8,52 @@ APP_BUNDLE="$MACOS_DIR/build/Sayr Studio.app"
 APPEX_DIR="$BUILD_DIR/SayrAUv3.appex"
 RETUNER_APPEX_DIR="$BUILD_DIR/SayrRetunerAUv3.appex"
 RESONATOR_APPEX_DIR="$BUILD_DIR/SayrResonatorAUv3.appex"
-VERSION="$(tr -d '[:space:]' < "$MACOS_DIR/VERSION" 2>/dev/null || echo "40.0.0")"
+TAPE_APPEX_DIR="$BUILD_DIR/SayrTapeAUv3.appex"
+BODY_APPEX_DIR="$BUILD_DIR/SayrBodyAUv3.appex"
+KINETIX_APPEX_DIR="$BUILD_DIR/SayrKinetixAUv3.appex"
+OPTIC_APPEX_DIR="$BUILD_DIR/SayrOpticAUv3.appex"
+VERSION="$(tr -d '[:space:]' < "$MACOS_DIR/VERSION" 2>/dev/null || echo "44.0.0")"
 
 UNIVERSAL=0
 if [[ "${1:-}" == "--universal" ]]; then
   UNIVERSAL=1
 fi
 
-mkdir -p "$APPEX_DIR/Contents/MacOS" "$RETUNER_APPEX_DIR/Contents/MacOS" "$RESONATOR_APPEX_DIR/Contents/MacOS"
+mkdir -p \
+  "$APPEX_DIR/Contents/MacOS" \
+  "$RETUNER_APPEX_DIR/Contents/MacOS" \
+  "$RESONATOR_APPEX_DIR/Contents/MacOS" \
+  "$TAPE_APPEX_DIR/Contents/MacOS" \
+  "$BODY_APPEX_DIR/Contents/MacOS" \
+  "$KINETIX_APPEX_DIR/Contents/MacOS" \
+  "$OPTIC_APPEX_DIR/Contents/MacOS"
+
 SDK="$(xcrun --show-sdk-path)"
 ARCH="$(uname -m)"
 
-build_instrument_arch() {
+build_kernels_arch() {
   local target_arch="$1"
-  local obj_out="$BUILD_DIR/SayrDSPKernel_${target_arch}.o"
-  local bin_out="$BUILD_DIR/SayrAUv3_${target_arch}"
-  echo "==> [AUv3 1/3] Compilando SayrDSPKernel C++20 (${target_arch})..."
+  echo "==> [Core C++20] Compilando SayrDSPKernel + SayrDreamDSPKernel (${target_arch})..."
   clang++ -O3 -std=c++20 -c \
     -arch "$target_arch" \
     -mmacosx-version-min=14.0 \
     -isysroot "$SDK" \
     "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.cpp" \
-    -o "$obj_out"
+    -o "$BUILD_DIR/SayrDSPKernel_${target_arch}.o"
 
-  echo "==> [AUv3 1/3] Compilando executável XPC SayrAUv3 (${target_arch}, aumu/s24t/Sayr)..."
+  clang++ -O3 -std=c++20 -c \
+    -arch "$target_arch" \
+    -mmacosx-version-min=14.0 \
+    -isysroot "$SDK" \
+    "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.cpp" \
+    -o "$BUILD_DIR/SayrDreamDSPKernel_${target_arch}.o"
+}
+
+build_instrument_arch() {
+  local target_arch="$1"
+  local obj_out="$BUILD_DIR/SayrDSPKernel_${target_arch}.o"
+  local bin_out="$BUILD_DIR/SayrAUv3_${target_arch}"
+  echo "==> [AUv3 1/7] Compilando SayrAUv3 (${target_arch}, aumu/s24t/Sayr)..."
   swiftc -O -parse-as-library -application-extension \
     -module-name SayrAUv3 \
     -target "${target_arch}-apple-macosx14.0" \
@@ -55,7 +77,7 @@ build_instrument_arch() {
 build_retuner_arch() {
   local target_arch="$1"
   local bin_out="$BUILD_DIR/SayrRetunerAUv3_${target_arch}"
-  echo "==> [AUv3 2/3] Compilando executável XPC SayrRetunerAUv3 (${target_arch}, aumi/sret/Sayr)..."
+  echo "==> [AUv3 2/7] Compilando SayrRetunerAUv3 (${target_arch}, aumi/sret/Sayr)..."
   swiftc -O -parse-as-library -application-extension \
     -module-name SayrRetunerAUv3 \
     -target "${target_arch}-apple-macosx14.0" \
@@ -76,7 +98,7 @@ build_resonator_arch() {
   local target_arch="$1"
   local obj_out="$BUILD_DIR/SayrDSPKernel_${target_arch}.o"
   local bin_out="$BUILD_DIR/SayrResonatorAUv3_${target_arch}"
-  echo "==> [AUv3 3/3] Compilando executável XPC SayrResonatorAUv3 (${target_arch}, aufx/sres/Sayr)..."
+  echo "==> [AUv3 3/7] Compilando SayrResonatorAUv3 (${target_arch}, aufx/sres/Sayr)..."
   swiftc -O -parse-as-library -application-extension \
     -module-name SayrResonatorAUv3 \
     -target "${target_arch}-apple-macosx14.0" \
@@ -97,66 +119,112 @@ build_resonator_arch() {
     -o "$bin_out"
 }
 
+build_dream_plugin_arch() {
+  local idx="$1"
+  local mod_name="$2"
+  local code_desc="$3"
+  local target_arch="$4"
+  local au_swift="$5"
+  local vc_swift="$6"
+  local obj_out="$BUILD_DIR/SayrDreamDSPKernel_${target_arch}.o"
+  local bin_out="$BUILD_DIR/${mod_name}_${target_arch}"
+  echo "==> [AUv3 ${idx}/7] Compilando ${mod_name} (${target_arch}, ${code_desc})..."
+  swiftc -O -parse-as-library -application-extension \
+    -module-name "$mod_name" \
+    -target "${target_arch}-apple-macosx14.0" \
+    -sdk "$SDK" \
+    -import-objc-header "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h" \
+    -Xlinker -e -Xlinker _NSExtensionMain \
+    -framework Foundation \
+    -framework AudioToolbox \
+    -framework AVFoundation \
+    -framework CoreAudioKit \
+    -framework SwiftUI \
+    -framework AppKit \
+    -lc++ \
+    "$obj_out" \
+    "$au_swift" \
+    "$vc_swift" \
+    -o "$bin_out"
+}
+
+build_all_for_arch() {
+  local a="$1"
+  build_kernels_arch "$a"
+  build_instrument_arch "$a"
+  build_retuner_arch "$a"
+  build_resonator_arch "$a"
+  build_dream_plugin_arch "4" "SayrTapeAUv3" "aufx/stpe/Sayr" "$a" \
+    "$MACOS_DIR/Sources/SayrTapeAUv3/SayrTapeAudioUnit.swift" \
+    "$MACOS_DIR/Sources/SayrTapeAUv3/SayrTapeViewController.swift"
+  build_dream_plugin_arch "5" "SayrBodyAUv3" "aufx/sbdy/Sayr" "$a" \
+    "$MACOS_DIR/Sources/SayrBodyAUv3/SayrBodyAudioUnit.swift" \
+    "$MACOS_DIR/Sources/SayrBodyAUv3/SayrBodyViewController.swift"
+  build_dream_plugin_arch "6" "SayrKinetixAUv3" "aumi/sknx/Sayr" "$a" \
+    "$MACOS_DIR/Sources/SayrKinetixAUv3/SayrKinetixAudioUnit.swift" \
+    "$MACOS_DIR/Sources/SayrKinetixAUv3/SayrKinetixViewController.swift"
+  build_dream_plugin_arch "7" "SayrOpticAUv3" "aumu/sopt/Sayr" "$a" \
+    "$MACOS_DIR/Sources/SayrOpticAUv3/SayrOpticAudioUnit.swift" \
+    "$MACOS_DIR/Sources/SayrOpticAUv3/SayrOpticViewController.swift"
+}
+
+ALL_PLUGINS=(
+  SayrAUv3
+  SayrRetunerAUv3
+  SayrResonatorAUv3
+  SayrTapeAUv3
+  SayrBodyAUv3
+  SayrKinetixAUv3
+  SayrOpticAUv3
+)
+
 if [[ "$UNIVERSAL" -eq 1 ]]; then
   echo "==> Build AUv3 Universal (arm64 + x86_64) v${VERSION}..."
-  build_instrument_arch "arm64"
-  build_instrument_arch "x86_64"
-  lipo -create -output "$APPEX_DIR/Contents/MacOS/SayrAUv3" "$BUILD_DIR/SayrAUv3_arm64" "$BUILD_DIR/SayrAUv3_x86_64"
-
-  build_retuner_arch "arm64"
-  build_retuner_arch "x86_64"
-  lipo -create -output "$RETUNER_APPEX_DIR/Contents/MacOS/SayrRetunerAUv3" "$BUILD_DIR/SayrRetunerAUv3_arm64" "$BUILD_DIR/SayrRetunerAUv3_x86_64"
-
-  build_resonator_arch "arm64"
-  build_resonator_arch "x86_64"
-  lipo -create -output "$RESONATOR_APPEX_DIR/Contents/MacOS/SayrResonatorAUv3" "$BUILD_DIR/SayrResonatorAUv3_arm64" "$BUILD_DIR/SayrResonatorAUv3_x86_64"
+  build_all_for_arch "arm64"
+  build_all_for_arch "x86_64"
+  for p in "${ALL_PLUGINS[@]}"; do
+    lipo -create -output "$BUILD_DIR/${p}.appex/Contents/MacOS/${p}" "$BUILD_DIR/${p}_arm64" "$BUILD_DIR/${p}_x86_64"
+  done
 else
-  build_instrument_arch "$ARCH"
-  cp "$BUILD_DIR/SayrAUv3_${ARCH}" "$APPEX_DIR/Contents/MacOS/SayrAUv3"
-
-  build_retuner_arch "$ARCH"
-  cp "$BUILD_DIR/SayrRetunerAUv3_${ARCH}" "$RETUNER_APPEX_DIR/Contents/MacOS/SayrRetunerAUv3"
-
-  build_resonator_arch "$ARCH"
-  cp "$BUILD_DIR/SayrResonatorAUv3_${ARCH}" "$RESONATOR_APPEX_DIR/Contents/MacOS/SayrResonatorAUv3"
-fi
-
-chmod +x "$APPEX_DIR/Contents/MacOS/SayrAUv3" "$RETUNER_APPEX_DIR/Contents/MacOS/SayrRetunerAUv3" "$RESONATOR_APPEX_DIR/Contents/MacOS/SayrResonatorAUv3"
-
-cp "$MACOS_DIR/Sources/SayrAUv3/Info.plist" "$APPEX_DIR/Contents/Info.plist"
-cp "$MACOS_DIR/Sources/SayrRetunerAUv3/Info.plist" "$RETUNER_APPEX_DIR/Contents/Info.plist"
-cp "$MACOS_DIR/Sources/SayrResonatorAUv3/Info.plist" "$RESONATOR_APPEX_DIR/Contents/Info.plist"
-
-if [[ -x "/usr/libexec/PlistBuddy" ]]; then
-  for plist in "$APPEX_DIR/Contents/Info.plist" "$RETUNER_APPEX_DIR/Contents/Info.plist" "$RESONATOR_APPEX_DIR/Contents/Info.plist"; do
-    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION}" "$plist"
+  build_all_for_arch "$ARCH"
+  for p in "${ALL_PLUGINS[@]}"; do
+    cp "$BUILD_DIR/${p}_${ARCH}" "$BUILD_DIR/${p}.appex/Contents/MacOS/${p}"
   done
 fi
 
-codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$APPEX_DIR" >/dev/null 2>&1 || true
-codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$RETUNER_APPEX_DIR" >/dev/null 2>&1 || true
-codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$RESONATOR_APPEX_DIR" >/dev/null 2>&1 || true
+for p in "${ALL_PLUGINS[@]}"; do
+  chmod +x "$BUILD_DIR/${p}.appex/Contents/MacOS/${p}"
+  cp "$MACOS_DIR/Sources/${p}/Info.plist" "$BUILD_DIR/${p}.appex/Contents/Info.plist"
+  if [[ -x "/usr/libexec/PlistBuddy" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$BUILD_DIR/${p}.appex/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION}" "$BUILD_DIR/${p}.appex/Contents/Info.plist"
+  fi
+  codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$BUILD_DIR/${p}.appex" >/dev/null 2>&1 || true
+done
 
-# Embutir as 3 extensões AUv3 em Sayr Studio.app/Contents/PlugIns/ e reassinar inside-out
+# Embutir as 7 extensões AUv3 em Sayr Studio.app/Contents/PlugIns/ e reassinar inside-out
 if [[ -d "$APP_BUNDLE/Contents" ]]; then
-  echo "==> Embutindo 3 extensões AUv3 em Sayr Studio.app/Contents/PlugIns/..."
+  echo "==> Embutindo 7 extensões AUv3 em Sayr Studio.app/Contents/PlugIns/..."
   mkdir -p "$APP_BUNDLE/Contents/PlugIns"
-  rm -rf "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrResonatorAUv3.appex"
-  cp -R "$APPEX_DIR" "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex"
-  cp -R "$RETUNER_APPEX_DIR" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex"
-  cp -R "$RESONATOR_APPEX_DIR" "$APP_BUNDLE/Contents/PlugIns/SayrResonatorAUv3.appex"
+  for p in "${ALL_PLUGINS[@]}"; do
+    rm -rf "$APP_BUNDLE/Contents/PlugIns/${p}.appex"
+    cp -R "$BUILD_DIR/${p}.appex" "$APP_BUNDLE/Contents/PlugIns/${p}.appex"
+    if command -v codesign >/dev/null 2>&1; then
+      codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$APP_BUNDLE/Contents/PlugIns/${p}.appex" >/dev/null 2>&1 || true
+    fi
+  done
   if command -v codesign >/dev/null 2>&1; then
-    codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" >/dev/null 2>&1 || true
-    codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex" >/dev/null 2>&1 || true
-    codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$APP_BUNDLE/Contents/PlugIns/SayrResonatorAUv3.appex" >/dev/null 2>&1 || true
     codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements" "$APP_BUNDLE" >/dev/null 2>&1 || true
   fi
 fi
 
-echo "✓ 3 Extensões AUv3 v${VERSION} (Mach-O XPC executable + _NSExtensionMain) geradas e embutidas:"
+echo "✓ 7 Extensões AUv3 v${VERSION} (Mach-O XPC executable + _NSExtensionMain) geradas e embutidas:"
 echo "  1) Instrumento: $APPEX_DIR (aumu / s24t / Sayr)"
 echo "  2) MIDI FX:     $RETUNER_APPEX_DIR (aumi / sret / Sayr)"
 echo "  3) Audio FX:    $RESONATOR_APPEX_DIR (aufx / sres / Sayr)"
+echo "  4) Audio FX:    $TAPE_APPEX_DIR (aufx / stpe / Sayr — Sayr Tape)"
+echo "  5) Audio FX:    $BODY_APPEX_DIR (aufx / sbdy / Sayr — Sayr Body)"
+echo "  6) MIDI FX:     $KINETIX_APPEX_DIR (aumi / sknx / Sayr — Sayr Kinetix)"
+echo "  7) Instrumento: $OPTIC_APPEX_DIR (aumu / sopt / Sayr — Sayr Optic)"
 echo "  Para validar com auval:"
 echo "  bash scripts/validate-auv3.sh --auval"

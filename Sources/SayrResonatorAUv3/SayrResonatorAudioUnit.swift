@@ -377,6 +377,17 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         return raw.compactMap { $0["name"] as? String }
     }
 
+    public func loadSharedVaultIRNames() -> [String] {
+        let irDir = Self.sharedVaultDirectoryURL().appendingPathComponent("shared-irs", isDirectory: true)
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: irDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            return []
+        }
+        return urls
+            .filter { $0.pathExtension.lowercased() == "wav" }
+            .map { $0.deletingPathExtension().lastPathComponent }
+            .sorted()
+    }
+
     private func loadTrueStereoIRPresetToKernel(_ presetIndex: Int) {
         guard let k = kernel, presetIndex >= 1 else { return }
         let taps = 512

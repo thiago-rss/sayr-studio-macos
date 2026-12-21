@@ -1,4 +1,4 @@
-# Sayr Audio — Fronteiras de Módulos (ADR-002)
+# Sayr Audio — Fronteiras de Módulos (ADR-002 · v44.0.0)
 
 Este mapa define a separação arquitetural oficial do ecossistema **Sayr Audio** em `sayr-studio-macos`, garantindo reutilização máxima do motor sem acoplamento indevido entre Pedagogia, Plugins DAW e Laboratório Experimental.
 
@@ -7,10 +7,10 @@ Não pode depender de Views de pedagogia, fluxos de sala de aula ou painéis de 
 
 | Subcamada | Localização | Responsabilidade |
 | :--- | :--- | :--- |
-| **DSP C++20 Puro** | `Sources/SayrDSPKernel/` | Síntese física/modal (28 timbres), percussão (28 vozes), IR 4ch True Stereo, Legato/Zahfa/Rash, FX v2/v3, Multi-Bus, Limiter `-1.0 dBTP`. Zero dependências Swift/AppKit. |
+| **DSP C++20 Puro** | `Sources/SayrDSPKernel/SayrDSPKernel.*` + `SayrDreamDSPKernel.*` | Síntese física/modal (28 timbres), percussão (28 vozes), IR 4ch True Stereo, Legato/Zahfa/Rash, FX v2/v3, Multi-Bus + motores Dream Suite (`TapeEngine`, `BodyEngine`, `OpticEngine`, `KinetixEngine`), todos com ceiling `-1.0 dBTP` e zero dependências Swift/AppKit. |
 | **Teoria & Microtonalidade** | `MicrotonalTheory.swift`, `ScalaCodec.swift`, `ChordDictionaryEngine.swift`, `BassLabModels.swift`, `LuthierTensionEngine.swift` | Matemática 24-TET/53-TET/Justo/Scala, catálogos SSOT (43 Maqamat, Ajnas, 84 Iqa'at, 27 acordes). |
 | **Áudio & Análise YIN** | `Sources/SayrStudio/Audio/SayrAudioEngine*.swift`, `SayrCoreAudioDSP.swift`, `AudioAnalysisProEngines.swift` | CoreAudio HAL, YIN vDSP (`~0,07 ms`), gravação 24-bit WAV e render offline. |
-| **Contrato Compartilhado** | `group.labs.sayraudio.studio.shared` (`shared-presets.json`, `shared-scala.json`) + `SayrPackSyncEngine.swift` | Ponte de presets e escalas Scala entre Standalone, os 3 AUv3s, Web LTS e futuros módulos (ex.: *Sayr Dream Suite*). |
+| **Contrato Compartilhado** | `group.labs.sayraudio.studio.shared` (`shared-presets.json`, `shared-scala.json`, `shared-irs/*.wav`) + `SayrPackSyncEngine.swift` | Ponte bidirecional de presets, escalas Scala `.scl` e IRs acústicos `.wav` entre Standalone, os 7 AUv3s, Web LTS e **Sayr Dream Suite** (Tauri v2). |
 
 ## 2. Pilar 1 — Pedagogia & Prática (`Sayr Studio · Modo Pedagogia & Lousa` + `Web LTS`)
 Foco em ensino de música, percepção microtonal, afinação, repertório e estudo guiado.
@@ -22,18 +22,20 @@ Foco em ensino de música, percepção microtonal, afinação, repertório e est
   - `.production` (*Estúdio & Produção*): desbloqueia Rack FX v2/v3, Host AUv3 externo, Looper, Arranjador e DAW Drag.
 - **Parceiro Web LTS (`sayr-audio-labs` + 6 PWAs):** caderno portátil para alunos em celular/iPad/navegador sem instalação.
 
-## 3. Pilar 2 — Plugins DAW (`Sayr Audio Plugins`)
+## 3. Pilar 2 — Plugins DAW (`Sayr Audio Plugins` — 7 AUv3s)
 Foco em produção em Logic Pro, Reaper, Ableton Live e GarageBand. Compilação independente via `scripts/build-plugins-only.sh`.
 
-- `Sources/SayrAUv3/` (`aumu/s24t/Sayr` — Instrumento 24-TET/53-TET/Scala, 64 parâmetros)
-- `Sources/SayrRetunerAUv3/` (`aumi/sret/Sayr` — MIDI FX MPE + Scala `.scl` do App Group)
-- `Sources/SayrResonatorAUv3/` (`aufx/sres/Sayr` — Ressonador Simpático + IR True Stereo 4ch, 28 parâmetros)
-- **Regra Estrita (verificada por `scripts/audit-module-boundaries.sh`):** nenhum arquivo de `SayrAUv3`, `SayrRetunerAUv3` ou `SayrResonatorAUv3` pode referenciar símbolos de Pedagogia (`StudyDossier`, `ClassroomAssignment`, `MicroLabWebDatabase`, `TakhtArrangement`).
+- **Núcleo Acústico & Microtonal:**
+  - `Sources/SayrAUv3/` (`aumu/s24t/Sayr` — Instrumento 24-TET/53-TET/Scala, 64 parâmetros)
+  - `Sources/SayrRetunerAUv3/` (`aumi/sret/Sayr` — MIDI FX MPE + Scala `.scl` do App Group)
+  - `Sources/SayrResonatorAUv3/` (`aufx/sres/Sayr` — Ressonador Simpático + IR True Stereo 4ch + `shared-irs/`)
+- **Sayr Dream Suite Promovida (v44.0.0):**
+  - `Sources/SayrTapeAUv3/` (`aufx/stpe/Sayr` — Fita magnética 4 rolos, Hermite varispeed, wow/flutter, wear, freeze)
+  - `Sources/SayrBodyAUv3/` (`aufx/sbdy/Sayr` — Escultor modal 16 modos + FDN Householder 8ch + Spectral Freeze)
+  - `Sources/SayrKinetixAUv3/` (`aumi/sknx/Sayr` — MIDI FX gerativo físico Euler 120 Hz + MPE 24-TET)
+  - `Sources/SayrOpticAUv3/` (`aumu/sopt/Sayr` — Sintetizador aditivo 32 parciais + tabela Scala 128 notas do App Group)
+- **Regra Estrita (verificada por `scripts/audit-module-boundaries.sh`):** nenhum arquivo nos 7 diretórios AUv3 pode referenciar símbolos de Pedagogia (`StudyDossier`, `ClassroomAssignment`, `MicroLabWebDatabase`, `TakhtArrangement`, `SayrWorkspaceProfile`).
 
-## 4. Pilar 3 — Laboratório Experimental (`Sayr Labs`)
-Projetos desacoplados fora do monólito (`sayr-tape`, `sayr-kinetix`, `sayr-body`, `sayr-optic`) para pesquisa livre de DSP e interface. Experimentos amadurecidos podem ser promovidos ao Pilar 2 como novos plugins AUv3.
-
-## 5. Reserva de Expansão — Sayr Dream Suite
-Ponto de encaixe reservado para a próxima fase do ecossistema:
-- Consome **Camada 0 (`SayrDSPKernel` + `SayrTheory` + App Group Shared Vault)** sem duplicar motor de áudio ou afinação.
-- Define sua própria superfície dedicada (ou perfil de workspace / plugin) após o fechamento das fronteiras dos Pilares 1–3.
+## 4. Pilar 3 — Laboratório Experimental (`Sayr Labs` & `Sayr Dream Suite` v3.8.0)
+- **Suíte Unificada (`app-sayr-dream-suite` v3.8.0):** laboratório visual e interativo (Tauri v2 + Web Audio/WASM) unindo **Sayr Tape**, **Sayr Body**, **Sayr Optic** e **Sayr Kinetix**, sincronizado à Camada 0 via `read_shared_vault_scala` e `write_shared_vault_ir`.
+- **Repositórios Experimentais Independentes:** `app-sayr-tape`, `app-sayr-kinetix`, `app-sayr-body` e `app-sayr-optic` permanecem livres para pesquisa visual/DSP sem impactar a estabilidade dos Pilares 1 e 2.

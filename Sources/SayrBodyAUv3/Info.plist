@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>pt-BR</string>
+  <key>CFBundleDisplayName</key>
+  <string>Sayr Body AUv3</string>
+  <key>CFBundleExecutable</key>
+  <string>SayrBodyAUv3</string>
+  <key>CFBundleIdentifier</key>
+  <string>labs.sayraudio.studio.macos.body.auv3</string>
+  <key>CFBundleName</key>
+  <string>SayrBodyAUv3</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleShortVersionString</key>
+  <string>44.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>44.0.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>AudioComponents</key>
+      <array>
+        <dict>
+          <key>description</key>
+          <string>Sayr Body — 16-Mode Acoustic Cavity Sculptor &amp; 8ch Householder FDN AUv3</string>
+          <key>factoryFunction</key>
+          <string>SayrBodyViewController</string>
+          <key>manufacturer</key>
+          <string>Sayr</string>
+          <key>name</key>
+          <string>Sayr Audio Labs: Sayr Body</string>
+          <key>sandboxSafe</key>
+          <true/>
+          <key>subtype</key>
+          <string>sbdy</string>
+          <key>tags</key>
+          <array>
+            <string>Effects</string>
+            <string>Reverb</string>
+            <string>Resonator</string>
+          </array>
+          <key>type</key>
+          <string>aufx</string>
+          <key>version</key>
+          <integer>2883584</integer>
+        </dict>
+      </array>
+    </dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.AudioUnit-UI</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>SayrBodyViewController</string>
+  </dict>
+</dict>
+</plist>

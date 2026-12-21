@@ -2,10 +2,10 @@
 set -euo pipefail
 
 # ADR-002 (Pilar 2 — Sayr Audio Plugins):
-# Compila, assina e valida exclusivamente os 3 plugins AUv3 de forma independente do app pedagógico.
+# Compila, assina e valida exclusivamente os 7 plugins AUv3 de forma independente do app pedagógico.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="$(tr -d '[:space:]' < "$MACOS_DIR/VERSION" 2>/dev/null || echo "43.0.0")"
+VERSION="$(tr -d '[:space:]' < "$MACOS_DIR/VERSION" 2>/dev/null || echo "44.0.0")"
 
 echo "================================================================"
 echo "  Sayr Audio Plugins (Pilar 2 · ADR-002) — Standalone Build v${VERSION}"
@@ -16,8 +16,15 @@ bash "$SCRIPT_DIR/build-auv3.sh" "$@"
 bash "$SCRIPT_DIR/validate-auv3.sh"
 
 echo ""
-echo "✓ Pilar 2 (Sayr Audio Plugins v${VERSION}) compilado e validado com independência total:"
-for appex in SayrAUv3.appex SayrRetunerAUv3.appex SayrResonatorAUv3.appex; do
+echo "✓ Pilar 2 (Sayr Audio Plugins v${VERSION} — 7 AUv3s) compilado e validado com independência total:"
+for appex in \
+  SayrAUv3.appex \
+  SayrRetunerAUv3.appex \
+  SayrResonatorAUv3.appex \
+  SayrTapeAUv3.appex \
+  SayrBodyAUv3.appex \
+  SayrKinetixAUv3.appex \
+  SayrOpticAUv3.appex; do
   path="$MACOS_DIR/build/auv3/$appex"
   if [[ -d "$path" ]]; then
     size="$(du -sh "$path" | awk '{print $1}')"

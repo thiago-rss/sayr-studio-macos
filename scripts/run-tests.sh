@@ -1886,7 +1886,24 @@ expect(!SayrWorkspaceProfile.pedagogy.showsProductionFXRack && !SayrWorkspacePro
 expect(SayrWorkspaceProfile.classroomBoard.autoCollapseRail && SayrWorkspaceProfile.classroomBoard.recommendsHighContrast, "Classroom Board mode must auto-collapse rail and recommend high contrast")
 expect(SayrWorkspaceProfile.production.showsProductionFXRack && SayrWorkspaceProfile.production.showsExternalAUv3Host && SayrWorkspaceProfile.production.showsConnectivityAndDAW && SayrWorkspaceProfile.production.visiblePortalRawValues.count == 7, "Production mode must expose all 7 portals and full studio rack")
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 Modularization, v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 34. v44.0.0 Sayr Dream Suite Ecosystem QA: Shared Vault IR Bridge + Dream Suite sayrpack/v3
+let tmpDreamVault = FileManager.default.temporaryDirectory.appendingPathComponent("sayr_qa_dream_vault_\(UUID().uuidString)", isDirectory: true)
+let fakeIrWav = SayrAudioEngine.encodeMono24BitWav(samples: [0.9, 0.4, -0.2, 0.1, -0.05, 0.02], sampleRate: 48000)
+let savedIR = SayrAppGroupVaultSync.saveSharedIR(name: "Wood Body Chamber", wavData: fakeIrWav, customContainer: tmpDreamVault)
+expect(savedIR != nil && savedIR?.name == "Wood Body Chamber", "v44.0.0 saveSharedIR failed")
+let loadedIRs = SayrAppGroupVaultSync.loadSharedIRs(customContainer: tmpDreamVault)
+expect(loadedIRs.count == 1 && loadedIRs[0].byteCount == fakeIrWav.count, "v44.0.0 loadSharedIRs round-trip mismatch")
+let dreamSyncStatus = SayrAppGroupVaultSync.syncPresetsToSharedVault(SayrPresetVaultStore.factoryPresets(), customContainer: tmpDreamVault)
+expect(dreamSyncStatus.syncedIRCount == 1, "v44.0.0 syncedIRCount mismatch: \(dreamSyncStatus.syncedIRCount)")
+try? FileManager.default.removeItem(at: tmpDreamVault)
+
+let dreamV3Payload = """
+{"schema":"sayrpack/v3","source":"sayr-dream-suite","entityId":"rast","rootQ":0,"bpm":96,"a4Hz":440.0,"iqaId":"maqsum","temperamentId":"cairo"}
+""".data(using: .utf8)!
+let decodedDreamPack = try SayrPackCodec.decodeUniversal(dreamV3Payload)
+expect(decodedDreamPack.originPlatform == "sayr-dream-suite" && decodedDreamPack.project.maqamId == "rast", "v44.0.0 Dream Suite sayrpack/v3 decode failed")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0 Dream Suite Ecosystem (Shared Vault IRs + 7 AUv3s), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -2019,6 +2036,103 @@ grep -q "SayrProMotionMelographMetalView" "$MACOS_DIR/Sources/SayrStudio/Views/M
 grep -q "trueStereoIRPreset" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift"
 grep -q "trueStereoIRPreset" "$MACOS_DIR/Sources/SayrResonatorAUv3/SayrResonatorAudioUnit.swift"
 grep -q "loadSharedVaultScalaScales" "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift"
+grep -q "loadSharedVaultIRNames" "$MACOS_DIR/Sources/SayrResonatorAUv3/SayrResonatorAudioUnit.swift"
+grep -q "saveSharedIR" "$MACOS_DIR/Sources/SayrStudio/Models/Phase11StudioEngines.swift"
+grep -q "loadSharedIRs" "$MACOS_DIR/Sources/SayrStudio/Models/Phase11StudioEngines.swift"
+grep -q "<string>stpe</string>" "$MACOS_DIR/Sources/SayrTapeAUv3/Info.plist"
+grep -q "<string>sbdy</string>" "$MACOS_DIR/Sources/SayrBodyAUv3/Info.plist"
+grep -q "<string>sknx</string>" "$MACOS_DIR/Sources/SayrKinetixAUv3/Info.plist"
+grep -q "<string>sopt</string>" "$MACOS_DIR/Sources/SayrOpticAUv3/Info.plist"
+grep -q "sayr_dream_tape_process" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_body_process" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_kinetix_step" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_optic_render" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+
+echo "==> [1b/2] Compilando e executando bateria C++20 do SayrDreamDSPKernel (Tape, Body, Optic, Kinetix)..."
+cat > "$TEST_BUILD/dream_dsp_tests.cpp" <<'EOF'
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <vector>
+#include "../../Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+
+static void requireDream(bool cond, const char* msg) {
+    if (!cond) {
+        std::fprintf(stderr, "FAIL [DreamDSP]: %s\n", msg);
+        std::exit(1);
+    }
+}
+
+int main() {
+    SayrDreamKernelHandle* h = sayr_dream_create(48000.0);
+    requireDream(h != nullptr, "sayr_dream_create returned null");
+
+    // 1. Tape Engine: audio-through + -1.0 dBTP ceiling
+    sayr_dream_tape_set_params(h, 1.0f, 0.55f, 0.35f, 0.25f, 0.15f, 0.85f, 0);
+    std::vector<float> inL(2048), inR(2048), outL(2048), outR(2048);
+    for (int i = 0; i < 2048; ++i) {
+        float s = 0.5f * std::sin(6.2831853f * 220.0f * static_cast<float>(i) / 48000.0f);
+        inL[i] = s; inR[i] = s;
+    }
+    sayr_dream_tape_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 2048);
+    float tapePeak = 0.0f;
+    for (int i = 0; i < 2048; ++i) {
+        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Tape non-finite sample");
+        tapePeak = std::fmax(tapePeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    }
+    requireDream(tapePeak > 0.05f && tapePeak <= 0.90f, "Tape peak out of -1.0 dBTP bounds");
+
+    // 2. Body Engine: modal resonator bank + -1.0 dBTP ceiling
+    sayr_dream_body_set_params(h, 0, 1.0f, 0.70f, 0.55f, 0.80f, 0.75f, 0);
+    sayr_dream_body_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 2048);
+    float bodyPeak = 0.0f;
+    for (int i = 0; i < 2048; ++i) {
+        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Body non-finite sample");
+        bodyPeak = std::fmax(bodyPeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    }
+    requireDream(bodyPeak > 0.05f && bodyPeak <= 0.90f, "Body peak out of -1.0 dBTP bounds");
+
+    // 3. Optic Engine: 8-voice additive microtonal synth + custom Scala 128 table
+    double tuning[128];
+    for (int m = 0; m < 128; ++m) tuning[m] = 440.0 * std::pow(2.0, (m - 69) / 12.0);
+    tuning[64] = 440.0 * std::pow(2.0, ((64 - 69) - 0.5) / 12.0); // E4 half-flat (-50c)
+    sayr_dream_set_tuning_128(h, tuning);
+    requireDream(std::fabs(sayr_dream_get_freq_for_midi(h, 64) - tuning[64]) < 1e-4, "Custom Scala 128 tuning mismatch");
+    sayr_dream_optic_set_params(h, 0, 0.65f, 0.50f, 12.0f, 320.0f);
+    sayr_dream_optic_note_on(h, 64, 0.85f);
+    sayr_dream_optic_render(h, outL.data(), outR.data(), 2048);
+    float opticPeak = 0.0f;
+    for (int i = 0; i < 2048; ++i) {
+        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Optic non-finite sample");
+        opticPeak = std::fmax(opticPeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    }
+    requireDream(opticPeak > 0.05f && opticPeak <= 0.90f, "Optic peak out of -1.0 dBTP bounds");
+    sayr_dream_optic_note_off(h, 64);
+    sayr_dream_optic_panic(h);
+
+    // 4. Kinetix Engine: deterministic 2D physics -> MPE events
+    sayr_dream_kinetix_set_params(h, 0, 0.50f, 0.75f, 0, 1);
+    SayrDreamKinetixEvent ev{};
+    int totalEvs = 0;
+    for (int step = 0; step < 300; ++step) {
+        if (sayr_dream_kinetix_step(h, 1.0 / 60.0, &ev) > 0) totalEvs++;
+    }
+    requireDream(totalEvs > 0, "Kinetix physics produced zero MPE events");
+
+    sayr_dream_destroy(h);
+    std::printf("PASS [DreamDSP]: Tape, Body, Optic (Scala 128), Kinetix MPE verified, ceiling <= -1.0 dBTP, zero NaN/Inf.\n");
+    return 0;
+}
+EOF
+clang++ -O2 -std=c++20 \
+  -arch "${ARCH}" \
+  -mmacosx-version-min=14.0 \
+  -isysroot "$SDK" \
+  "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.cpp" \
+  "$TEST_BUILD/dream_dsp_tests.cpp" \
+  -o "$TEST_BUILD/dream_dsp_tests"
+"$TEST_BUILD/dream_dsp_tests"
 
 echo "▸ [QA] Verificando contextualização por instrumento, isolamento de registro e ausência do bug de trítono 24-TET (108 +)..."
 grep -q "struct PortalMusicalContext" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"
