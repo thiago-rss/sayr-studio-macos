@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Phase 5: Render 24-bit Stereo WAV Audition Pack for A/B listening & spectral inspection
+# Phase 5 + Phase 10D: Render 24-bit Stereo WAV Audition Pack for A/B listening & spectral inspection
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT_DIR="$MACOS_DIR/build/audition"
@@ -60,7 +60,6 @@ static void writeWav24(const std::string& path, const std::vector<float>& left, 
 }
 
 static double spectralCentroidHz(const std::vector<float>& mono, int startIdx, int winSize, double sr) {
-    // Direct DFT over first 120 bins up to 5.5 kHz for clean centroid read
     const int N = winSize;
     const int maxBin = std::min(N / 2, static_cast<int>(std::floor(5500.0 * N / sr)));
     double num = 0.0, den = 0.0;
@@ -82,6 +81,21 @@ static double spectralCentroidHz(const std::vector<float>& mono, int startIdx, i
     return den > 1e-9 ? (num / den) : 0.0;
 }
 
+static void analyzeAndWrite(const std::string& wavPath, const char* label, const std::vector<float>& outL, const std::vector<float>& outR, int sr) {
+    const size_t totalFrames = outL.size();
+    double sq = 0.0;
+    float peak = 0.0f;
+    for (size_t i = 0; i < totalFrames; ++i) {
+        sq += 0.5 * (static_cast<double>(outL[i]) * outL[i] + static_cast<double>(outR[i]) * outR[i]);
+        peak = std::fmax(peak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    }
+    const double rmsDb = 20.0 * std::log10(std::max(1e-6, std::sqrt(sq / static_cast<double>(totalFrames))));
+    const double peakDb = 20.0 * std::log10(std::max(1e-6, static_cast<double>(peak)));
+    const double centroid = spectralCentroidHz(outL, 1024, 1024, static_cast<double>(sr));
+    writeWav24(wavPath, outL, outR, sr);
+    std::printf("%-22s | %7.2f  | %7.2f  | %7.1f Hz\n", label, rmsDb, peakDb, centroid);
+}
+
 int main(int argc, char** argv) {
     const std::string outDir = (argc > 1) ? argv[1] : ".";
     constexpr int sr = 48000;
@@ -89,7 +103,6 @@ int main(int argc, char** argv) {
     constexpr int tailFrames = sr;       // 1.0s tail
     constexpr int totalFrames = 4 * noteFrames + tailFrames; // 3.0s clip
 
-    // Rast phrase (C, D, E half-flat, G) in idiomatic register per family
     const AuditionItem items[] = {
         { SAYR_TIMBRE_OUD,             "01_oud",              "Oud",             { 196.00, 220.00, 239.91, 293.66 } },
         { SAYR_TIMBRE_GUITAR,          "02_steel_guitar",     "Steel Guitar",    { 196.00, 220.00, 239.91, 293.66 } },
@@ -105,8 +118,9 @@ int main(int argc, char** argv) {
         { SAYR_TIMBRE_KAMANCHEH,       "12_kamancheh",        "Kamancheh",       { 293.66, 329.63, 359.46, 440.00 } }
     };
 
-    std::printf("%-18s | %8s | %8s | %10s\n", "Timbre", "RMS(dB)", "Peak(dB)", "Centroid");
-    std::printf("-------------------+----------+----------+------------\n");
+    std::printf("=== [1/2] Core 12-Timbre Reference Pack ===\n");
+    std::printf("%-22s | %8s | %8s | %10s\n", "Timbre", "RMS(dB)", "Peak(dB)", "Centroid");
+    std::printf("-----------------------+----------+----------+------------\n");
 
     for (const auto& item : items) {
         SayrDSPKernel* k = sayr_dsp_create(static_cast<double>(sr));
@@ -122,20 +136,40 @@ int main(int argc, char** argv) {
             sayr_dsp_enqueue_note_off(k, item.notesHz[n]);
         }
         sayr_dsp_render(k, outL.data() + 4 * noteFrames, outR.data() + 4 * noteFrames, tailFrames);
+        analyzeAndWrite(outDir + "/" + item.slug + ".wav", item.label, outL, outR, sr);
+        sayr_dsp_destroy(k);
+    }
 
-        double sq = 0.0;
-        float peak = 0.0f;
-        for (int i = 0; i < totalFrames; ++i) {
-            sq += 0.5 * (static_cast<double>(outL[i]) * outL[i] + static_cast<double>(outR[i]) * outR[i]);
-            peak = std::fmax(peak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    // Phase 10D: Phase 9C A/B Calibration Pack (Micro-Realism + 5 Mic/Preamp Profiles on Oud)
+    std::printf("\n=== [2/2] Phase 9C A/B Calibration (Oud: Micro-Realism & 5 Mic/Preamp Profiles) ===\n");
+    std::printf("%-22s | %8s | %8s | %10s\n", "Profile", "RMS(dB)", "Peak(dB)", "Centroid");
+    std::printf("-----------------------+----------+----------+------------\n");
+
+    struct PreampCase { int32_t profileId; double mrAmount; double drive; const char* slug; const char* label; };
+    const PreampCase cases[] = {
+        { 0, 0.00, 0.00, "13_oud_dry_flat",        "Oud Flat (MR Off)" },
+        { 0, 0.45, 0.00, "14_oud_micro_realism",   "Oud Micro-Realism" },
+        { 1, 0.35, 0.22, "15_oud_condenser_ldc",   "Oud Condenser LDC" },
+        { 2, 0.35, 0.22, "16_oud_warm_ribbon",     "Oud Warm Ribbon" },
+        { 3, 0.35, 0.22, "17_oud_piezo",           "Oud Piezo" },
+        { 4, 0.35, 0.42, "18_oud_tube_preamp",     "Oud Tube Preamp" }
+    };
+    const double oudPhrase[4] = { 196.00, 220.00, 239.91, 293.66 };
+    for (const auto& c : cases) {
+        SayrDSPKernel* k = sayr_dsp_create(static_cast<double>(sr));
+        sayr_dsp_set_acoustic_model(k, SAYR_TIMBRE_OUD, 0.48, 0.22, 0.55);
+        sayr_dsp_set_micro_realism(k, c.mrAmount, 0.55, 0.40, 0.18);
+        sayr_dsp_set_mic_preamp(k, c.profileId, c.drive, 0.60);
+        std::vector<float> outL(totalFrames, 0.0f);
+        std::vector<float> outR(totalFrames, 0.0f);
+        for (int n = 0; n < 4; ++n) {
+            sayr_dsp_enqueue_pluck(k, oudPhrase[n], 0.80);
+            const int start = n * noteFrames;
+            sayr_dsp_render(k, outL.data() + start, outR.data() + start, noteFrames);
+            sayr_dsp_enqueue_note_off(k, oudPhrase[n]);
         }
-        const double rmsDb = 20.0 * std::log10(std::max(1e-6, std::sqrt(sq / totalFrames)));
-        const double peakDb = 20.0 * std::log10(std::max(1e-6, static_cast<double>(peak)));
-        const double centroid = spectralCentroidHz(outL, 1024, 1024, static_cast<double>(sr));
-
-        const std::string wavPath = outDir + "/" + item.slug + ".wav";
-        writeWav24(wavPath, outL, outR, sr);
-        std::printf("%-18s | %7.2f  | %7.2f  | %7.1f Hz\n", item.label, rmsDb, peakDb, centroid);
+        sayr_dsp_render(k, outL.data() + 4 * noteFrames, outR.data() + 4 * noteFrames, tailFrames);
+        analyzeAndWrite(outDir + "/" + c.slug + ".wav", c.label, outL, outR, sr);
         sayr_dsp_destroy(k);
     }
     return 0;
@@ -152,4 +186,4 @@ clang++ -O2 -std=c++20 \
   -o "$OUT_DIR/render_audition"
 
 "$OUT_DIR/render_audition" "$OUT_DIR"
-echo "OK [render-audition-pack]: 12 clipes 24-bit WAV gerados em $OUT_DIR"
+echo "OK [render-audition-pack]: 18 clipes 24-bit WAV (12 timbres + 6 A/B Fase 9C) gerados em $OUT_DIR"

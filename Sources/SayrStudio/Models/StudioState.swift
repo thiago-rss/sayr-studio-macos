@@ -1044,6 +1044,10 @@ public final class StudioState: ObservableObject {
     @Published public var presetVaultNewName: String = ""
     @Published public var showPhase9StudioSheet: Bool = false
     @Published public var phase9StudioTab: Int = 0
+    // Phase 10A: Command Palette & Quick-Start Onboarding
+    @Published public var showCommandPaletteSheet: Bool = false
+    @Published public var commandPaletteQuery: String = ""
+    @Published public var activeUserProfile: SayrUserProfilePreset = .oudist
     public let midiLearnStore = MidiLearnMappingStore()
     public let presetVaultStore = SayrPresetVaultStore()
     public let retroactiveBuffer = RetroactiveCaptureBuffer(maxWindowSec: 90.0)

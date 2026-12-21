@@ -400,21 +400,27 @@ public final class SayrAudioEngine {
             let rightPtr = ablPointer.count > 1 ? ablPointer[1].mData?.assumingMemoryBound(to: Float.self) : leftPtr
             let n = Int(frameCount)
             if let k = kernel {
+                let kAddr = UInt(bitPattern: k)
+                let lAddr = UInt(bitPattern: leftPtr)
+                let rAddr = rightPtr.map { UInt(bitPattern: $0) } ?? 0
                 busLock.withLock { cache in
                     let safeN = min(n, cache.percL.count)
                     cache.lastFrameCount = safeN
+                    let kPtr = OpaquePointer(bitPattern: kAddr)!
+                    let lPtr = UnsafeMutablePointer<Float>(bitPattern: lAddr)!
+                    let rPtr = rAddr != 0 ? UnsafeMutablePointer<Float>(bitPattern: rAddr) : nil
                     cache.percL.withUnsafeMutableBufferPointer { pL in
                         cache.percR.withUnsafeMutableBufferPointer { pR in
                             cache.droneL.withUnsafeMutableBufferPointer { dL in
                                 cache.droneR.withUnsafeMutableBufferPointer { dR in
-                                    sayr_dsp_render_multibus(k, leftPtr, rightPtr, pL.baseAddress, pR.baseAddress, dL.baseAddress, dR.baseAddress, Int32(safeN))
+                                    sayr_dsp_render_multibus(kPtr, lPtr, rPtr, pL.baseAddress, pR.baseAddress, dL.baseAddress, dR.baseAddress, Int32(safeN))
                                 }
                             }
                         }
                     }
                     for i in 0..<safeN {
-                        leftPtr[i] += cache.droneL[i]
-                        rightPtr?[i] += cache.droneR[i]
+                        lPtr[i] += cache.droneL[i]
+                        rPtr?[i] += cache.droneR[i]
                     }
                 }
             }

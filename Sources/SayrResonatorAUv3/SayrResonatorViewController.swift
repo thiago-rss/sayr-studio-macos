@@ -10,7 +10,7 @@ public final class SayrResonatorViewController: AUViewController, AUAudioUnitFac
     private var hostingController: NSHostingController<SayrResonatorView>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 540, height: 360))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 580, height: 420))
     }
 
     public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
@@ -47,7 +47,9 @@ public final class SayrResonatorViewController: AUViewController, AUAudioUnitFac
 
 private final class SayrResonatorViewModel: ObservableObject {
     let audioUnit: SayrResonatorAudioUnit
+    static let preampLabels = ["Flat", "Condenser LDC", "Warm Ribbon", "Piezo", "Tube Preamp"]
 
+    @Published var activeTab: Int = 0
     @Published var irPreset: Int = 1 { didSet { setParam(.irPresetId, Double(irPreset)) } }
     @Published var irMix: Double = 0.58 { didSet { setParam(.irMix, irMix) } }
     @Published var sympathetic: Double = 0.42 { didSet { setParam(.sympathetic, sympathetic) } }
@@ -57,6 +59,15 @@ private final class SayrResonatorViewModel: ObservableObject {
     @Published var freezeMix: Double = 0.45 { didSet { setParam(.spectralFreezeMix, freezeMix) } }
     @Published var roomAmbience: Double = 0.28 { didSet { setParam(.roomAmbience, roomAmbience) } }
     @Published var dryWetMix: Double = 0.65 { didSet { setParam(.dryWetMix, dryWetMix) } }
+    // Phase 7B / 8B / 9C
+    @Published var phaserMix: Double = 0.0 { didSet { setParam(.phaserMix, phaserMix) } }
+    @Published var springMix: Double = 0.0 { didSet { setParam(.springMix, springMix) } }
+    @Published var harmonizerMix: Double = 0.0 { didSet { setParam(.harmonizerMix, harmonizerMix) } }
+    @Published var granularMix: Double = 0.0 { didSet { setParam(.granularMix, granularMix) } }
+    @Published var tapeEchoMix: Double = 0.0 { didSet { setParam(.tapeEchoMix, tapeEchoMix) } }
+    @Published var midSideWidth: Double = 1.0 { didSet { setParam(.midSideWidth, midSideWidth) } }
+    @Published var micPreampProfile: Int = 0 { didSet { setParam(.micPreampProfile, Double(micPreampProfile)) } }
+    @Published var micPreampDrive: Double = 0.12 { didSet { setParam(.micPreampDrive, micPreampDrive) } }
 
     init(audioUnit: SayrResonatorAudioUnit) {
         self.audioUnit = audioUnit
@@ -82,41 +93,64 @@ private struct SayrResonatorView: View {
                     .foregroundColor(.secondary)
             }
 
-            HStack(spacing: 12) {
-                Picker("Body IR", selection: $model.irPreset) {
-                    ForEach(0..<SayrResonatorAudioUnit.irPresetLabels.count, id: \.self) { idx in
-                        Text(SayrResonatorAudioUnit.irPresetLabels[idx]).tag(idx)
-                    }
-                }
-
-                Picker("Maqam", selection: $model.maqamIndex) {
-                    ForEach(0..<SayrResonatorAudioUnit.maqamLabels.count, id: \.self) { idx in
-                        Text(SayrResonatorAudioUnit.maqamLabels[idx]).tag(idx)
-                    }
-                }
-
-                Picker("Tonic", selection: $model.rootIndex) {
-                    ForEach(0..<SayrResonatorAudioUnit.rootLabels.count, id: \.self) { idx in
-                        Text(SayrResonatorAudioUnit.rootLabels[idx]).tag(idx)
-                    }
-                }
-                .frame(maxWidth: 100)
+            Picker("", selection: $model.activeTab) {
+                Text("Ressonador & Freeze").tag(0)
+                Text("FX v3 & Mic/Pré-Amp").tag(1)
             }
+            .pickerStyle(.segmented)
 
-            VStack(spacing: 8) {
-                sliderRow("Body IR Mix", value: $model.irMix, range: 0...1)
-                sliderRow("Sympathetic", value: $model.sympathetic, range: 0...1)
-                sliderRow("Room Ambience", value: $model.roomAmbience, range: 0...0.85)
-                HStack {
-                    Toggle("Spectral Freeze", isOn: $model.freezeEnabled)
-                        .toggleStyle(.switch)
-                    Slider(value: $model.freezeMix, in: 0...1)
-                        .disabled(!model.freezeEnabled)
-                    Text(String(format: "%.0f%%", model.freezeMix * 100))
-                        .font(.system(size: 11, design: .monospaced))
-                        .frame(width: 38, alignment: .trailing)
+            if model.activeTab == 0 {
+                HStack(spacing: 12) {
+                    Picker("Body IR", selection: $model.irPreset) {
+                        ForEach(0..<SayrResonatorAudioUnit.irPresetLabels.count, id: \.self) { idx in
+                            Text(SayrResonatorAudioUnit.irPresetLabels[idx]).tag(idx)
+                        }
+                    }
+
+                    Picker("Maqam", selection: $model.maqamIndex) {
+                        ForEach(0..<SayrResonatorAudioUnit.maqamLabels.count, id: \.self) { idx in
+                            Text(SayrResonatorAudioUnit.maqamLabels[idx]).tag(idx)
+                        }
+                    }
+
+                    Picker("Tonic", selection: $model.rootIndex) {
+                        ForEach(0..<SayrResonatorAudioUnit.rootLabels.count, id: \.self) { idx in
+                            Text(SayrResonatorAudioUnit.rootLabels[idx]).tag(idx)
+                        }
+                    }
+                    .frame(maxWidth: 100)
                 }
-                sliderRow("Dry / Wet", value: $model.dryWetMix, range: 0...1)
+
+                VStack(spacing: 8) {
+                    sliderRow("Body IR Mix", value: $model.irMix, range: 0...1)
+                    sliderRow("Sympathetic", value: $model.sympathetic, range: 0...1)
+                    sliderRow("Room Ambience", value: $model.roomAmbience, range: 0...0.85)
+                    HStack {
+                        Toggle("Spectral Freeze", isOn: $model.freezeEnabled)
+                            .toggleStyle(.switch)
+                        Slider(value: $model.freezeMix, in: 0...1)
+                            .disabled(!model.freezeEnabled)
+                        Text(String(format: "%.0f%%", model.freezeMix * 100))
+                            .font(.system(size: 11, design: .monospaced))
+                            .frame(width: 38, alignment: .trailing)
+                    }
+                    sliderRow("Dry / Wet", value: $model.dryWetMix, range: 0...1)
+                }
+            } else {
+                VStack(spacing: 8) {
+                    Picker("Mic / Pré-Amp", selection: $model.micPreampProfile) {
+                        ForEach(0..<SayrResonatorViewModel.preampLabels.count, id: \.self) { idx in
+                            Text(SayrResonatorViewModel.preampLabels[idx]).tag(idx)
+                        }
+                    }
+                    sliderRow("Pré-Amp Drive", value: $model.micPreampDrive, range: 0...1)
+                    sliderRow("Harmonizer", value: $model.harmonizerMix, range: 0...1)
+                    sliderRow("Granular Cloud", value: $model.granularMix, range: 0...1)
+                    sliderRow("Tape Echo", value: $model.tapeEchoMix, range: 0...1)
+                    sliderRow("Phaser / Spring", value: $model.phaserMix, range: 0...1)
+                    sliderRow("Spring Reverb", value: $model.springMix, range: 0...1)
+                    sliderRow("Mid/Side Width", value: $model.midSideWidth, range: 0...2.0)
+                }
             }
         }
         .padding(16)
@@ -128,7 +162,7 @@ private struct SayrResonatorView: View {
         HStack {
             Text(title)
                 .font(.system(size: 12))
-                .frame(width: 112, alignment: .leading)
+                .frame(width: 116, alignment: .leading)
             Slider(value: value, in: range)
             Text(String(format: "%.0f%%", value.wrappedValue * 100))
                 .font(.system(size: 11, design: .monospaced))

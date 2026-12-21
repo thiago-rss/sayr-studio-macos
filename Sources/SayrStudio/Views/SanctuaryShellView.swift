@@ -241,6 +241,9 @@ struct SanctuaryShellView: View {
         .sheet(isPresented: $state.showPhase9StudioSheet) {
             SayrPhase9StudioSheetView(state: state)
         }
+        .sheet(isPresented: $state.showCommandPaletteSheet) {
+            SayrCommandPaletteSheetView(state: state)
+        }
     }
 
     // MARK: - Scrollable, Compartmentalized Smoked-Glass Left Studio Rail
@@ -280,6 +283,23 @@ struct SanctuaryShellView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Tela Inicial (⌘0)")
+
+                    if expanded {
+                        Button {
+                            state.showCommandPaletteSheet = true
+                        } label: {
+                            Text("⌘K")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(p.brass)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(p.brass.opacity(0.14)))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.35), lineWidth: 0.8))
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut("k", modifiers: .command)
+                        .help("Central de Comandos & Perfis Rápidos (⌘K)")
+                    }
 
                     if expanded {
                         Button {
