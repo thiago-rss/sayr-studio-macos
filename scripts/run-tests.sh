@@ -1880,7 +1880,13 @@ let customScalaCents: [Double] = [200.0, 350.0, 500.0, 700.0, 900.0, 1050.0, 120
 let scalaRetunedE = SayrRetunerEngine.computeRetune(midiNote: 64, outputChannel: 1, maqamIndex: 0, rootPitchClass: 0, temperamentId: 0, bendRangeSemitones: 2.0, customScalaCents: customScalaCents)
 expect(abs(scalaRetunedE.centsOffset - (-50.0)) < 0.5, "v42.0.0 SayrRetunerEngine custom Scala .scl E4 must snap to 350c (-50c), got \(scalaRetunedE.centsOffset)")
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B (Unified Studio Rack, Live Arranger, 120Hz Metal Melograph, AUv3 True Stereo 4ch & Scala Vault Parity), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 33. v43.0.0 ADR-002 QA: SayrWorkspaceProfile modular surface separation
+expect(SayrWorkspaceProfile.allCases.count == 3, "Expected 3 SayrWorkspaceProfile modes")
+expect(!SayrWorkspaceProfile.pedagogy.showsProductionFXRack && !SayrWorkspaceProfile.pedagogy.showsConnectivityAndDAW, "Pedagogy mode must hide production FX rack and DAW connectivity")
+expect(SayrWorkspaceProfile.classroomBoard.autoCollapseRail && SayrWorkspaceProfile.classroomBoard.recommendsHighContrast, "Classroom Board mode must auto-collapse rail and recommend high contrast")
+expect(SayrWorkspaceProfile.production.showsProductionFXRack && SayrWorkspaceProfile.production.showsExternalAUv3Host && SayrWorkspaceProfile.production.showsConnectivityAndDAW && SayrWorkspaceProfile.production.visiblePortalRawValues.count == 7, "Production mode must expose all 7 portals and full studio rack")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 Modularization, v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1930,6 +1936,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/TakhtArrangerModels.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/EnsembleExporter.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/SayrSyncBridge.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/SayrWorkspaceProfile.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrCoreAudioDSP.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAUv3PluginHost.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine.swift" \
@@ -2026,4 +2033,6 @@ if grep -rnE "108(\.0)? \+" "$MACOS_DIR/Sources/" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança/Ecossistema) passou 100%!"
+bash "$SCRIPT_DIR/audit-module-boundaries.sh"
+
+echo "✓ Bateria pesada de testes (C++20 DSP + Swift Teoria/Acordes/YIN/Integridade/Segurança/Ecossistema/ADR-002) passou 100%!"

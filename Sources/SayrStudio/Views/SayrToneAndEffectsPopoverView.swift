@@ -300,6 +300,7 @@ public struct SayrToneAndEffectsPopoverView: View {
 
                 Divider().overlay(p.line.opacity(0.5))
 
+                if state.workspaceProfile.showsProductionFXRack {
                 // 4b. Fase 7B: Rack FX v2 (Filtro SVF, Optical Phaser, Tremolo/Auto-Pan, Spring Reverb) & Modulação
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
@@ -496,6 +497,34 @@ public struct SayrToneAndEffectsPopoverView: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.accentBlue.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                } else {
+                    Button {
+                        state.setWorkspaceProfile(.production)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 11, weight: .bold))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Ativar Modo Produção (Studio Rack & Plugins AUv3)")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .lineLimit(1)
+                                Text("Libera FX v2/v3, Host AUv3 externo, Arranjador, Looper e DAW Vault")
+                                    .font(.system(size: 9.2))
+                                    .foregroundStyle(p.muted)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(p.brass.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                        .foregroundStyle(p.brass)
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(p.brass.opacity(0.42), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Divider().overlay(p.line.opacity(0.5))
 

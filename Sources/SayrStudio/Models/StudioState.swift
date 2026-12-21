@@ -487,6 +487,13 @@ struct PersistedPrefs: Codable {
     var percussionKitId: String?
     var drumLabCoupled: Bool?
     var drumLabGain: Double?
+    var workspaceProfileId: String?
+}
+
+extension SayrWorkspaceProfile {
+    public var visiblePortals: [PortalKind] {
+        visiblePortalRawValues.compactMap(PortalKind.init(rawValue:))
+    }
 }
 
 public struct DetectedMaqamMatch: Identifiable, Hashable {
@@ -712,6 +719,7 @@ public final class StudioState: ObservableObject {
     @Published public var mirrorPortal: PortalKind = .melograph
     @Published public var mirrorAxisPref: MirrorAxisPreference = .auto
     @Published public var mirrorRatio: CGFloat = 0.54
+    @Published public var workspaceProfile: SayrWorkspaceProfile = .pedagogy
     @Published public var railExpanded: Bool = false
     @Published public var zenMode: Bool = false
     @Published public var rightInspectorOpen: Bool = false
@@ -1330,6 +1338,24 @@ public final class StudioState: ObservableObject {
         syncMicroRealismAndPreamp()
         syncExpressiveArticulation()
         sharedScalaScales = SayrAppGroupVaultSync.loadSharedScalaScales()
+    }
+
+    /// ADR-002: Alterna entre os perfis modulares de superfície (Pedagogia, Modo Lousa, Produção).
+    public func setWorkspaceProfile(_ profile: SayrWorkspaceProfile) {
+        workspaceProfile = profile
+        if profile.autoCollapseRail {
+            railExpanded = false
+        }
+        if profile.recommendsHighContrast {
+            highContrastEnabled = true
+        } else if profile == .pedagogy || profile == .production {
+            highContrastEnabled = false
+        }
+        if !profile.visiblePortals.contains(activePortal) {
+            activePortal = .oud
+        }
+        persistPrefs()
+        whisper("Modo de Trabalho: \(profile.title)")
     }
 
 }

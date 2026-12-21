@@ -349,7 +349,7 @@ struct SanctuaryShellView: View {
             if !expanded {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 6) {
-                        ForEach(PortalKind.allCases) { portal in
+                        ForEach(state.workspaceProfile.visiblePortals) { portal in
                             let active = !state.inSanctuary && state.activePortal == portal
                             Button {
                                 state.enterPortal(portal)
@@ -412,7 +412,7 @@ struct SanctuaryShellView: View {
                         palette: p,
                         onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.studiosExpanded.toggle() } }
                     ) {
-                        ForEach(PortalKind.allCases) { portal in
+                        ForEach(state.workspaceProfile.visiblePortals) { portal in
                             let active = !state.inSanctuary && state.activePortal == portal
                             SayrSidebarNavRow(
                                 icon: portal.sfSymbol,
@@ -498,16 +498,18 @@ struct SanctuaryShellView: View {
                             state.scenesSheetOpen = true
                         }
 
-                        SayrSidebarNavRow(
-                            icon: "music.mic.circle",
-                            title: "Palco & Vamps",
-                            isActive: state.stageWorkflowSheetOpen,
-                            accent: p.micro,
-                            isExpandedRail: expanded,
-                            palette: p,
-                            arch: arch
-                        ) {
-                            state.stageWorkflowSheetOpen = true
+                        if state.workspaceProfile.showsConnectivityAndDAW {
+                            SayrSidebarNavRow(
+                                icon: "music.mic.circle",
+                                title: "Palco & Vamps",
+                                isActive: state.stageWorkflowSheetOpen,
+                                accent: p.micro,
+                                isExpandedRail: expanded,
+                                palette: p,
+                                arch: arch
+                            ) {
+                                state.stageWorkflowSheetOpen = true
+                            }
                         }
 
                         SayrSidebarNavRow(
@@ -610,17 +612,19 @@ struct SanctuaryShellView: View {
                         palette: p,
                         onToggle: { withAnimation(.easeOut(duration: 0.16)) { sidebarUI.toolsExpanded.toggle() } }
                     ) {
-                        SayrSidebarNavRow(
-                            icon: "antenna.radiowaves.left.and.right",
-                            title: "OSC & BLE-MIDI",
-                            badge: state.oscBridge.isListening ? ":\(state.oscBridge.listenPort)" : nil,
-                            isActive: state.connectivitySheetOpen,
-                            accent: p.statusOk,
-                            isExpandedRail: expanded,
-                            palette: p,
-                            arch: arch
-                        ) {
-                            state.connectivitySheetOpen = true
+                        if state.workspaceProfile.showsConnectivityAndDAW {
+                            SayrSidebarNavRow(
+                                icon: "antenna.radiowaves.left.and.right",
+                                title: "OSC & BLE-MIDI",
+                                badge: state.oscBridge.isListening ? ":\(state.oscBridge.listenPort)" : nil,
+                                isActive: state.connectivitySheetOpen,
+                                accent: p.statusOk,
+                                isExpandedRail: expanded,
+                                palette: p,
+                                arch: arch
+                            ) {
+                                state.connectivitySheetOpen = true
+                            }
                         }
 
                         SayrSidebarNavRow(
@@ -635,16 +639,18 @@ struct SanctuaryShellView: View {
                             state.themeGalleryOpen = true
                         }
 
-                        SayrSidebarNavRow(
-                            icon: "puzzlepiece.extension",
-                            title: "Plugin AUv3 (DAW)",
-                            isActive: state.auv3SheetOpen,
-                            accent: p.brass,
-                            isExpandedRail: expanded,
-                            palette: p,
-                            arch: arch
-                        ) {
-                            state.auv3SheetOpen = true
+                        if state.workspaceProfile.showsConnectivityAndDAW {
+                            SayrSidebarNavRow(
+                                icon: "puzzlepiece.extension",
+                                title: "Plugin AUv3 (DAW)",
+                                isActive: state.auv3SheetOpen,
+                                accent: p.brass,
+                                isExpandedRail: expanded,
+                                palette: p,
+                                arch: arch
+                            ) {
+                                state.auv3SheetOpen = true
+                            }
                         }
 
                         SayrSidebarNavRow(
@@ -723,6 +729,18 @@ struct SanctuaryShellView: View {
     private func sidebarSettingsFooterMenu(palette p: SayrPalette, arch: SayrArchitecture, expanded: Bool) -> some View {
         let hasAccessibilityActive = state.colorblindMode.isEnabled || state.highContrastEnabled
         return Menu {
+            Menu("Modo de Trabalho (\(state.workspaceProfile.shortLabel))") {
+                ForEach(SayrWorkspaceProfile.allCases) { profile in
+                    Button {
+                        state.setWorkspaceProfile(profile)
+                    } label: {
+                        Text(profile.title + (state.workspaceProfile == profile ? " ✓" : ""))
+                    }
+                }
+            }
+
+            Divider()
+
             Menu("Ferramentas da Suíte") {
                 Button("Acordes & Equivalentes (⌘⇧C)") { state.chordDictionaryOpen = true }
                 Button("Sala & Vault · 27 Peças") { state.classroomVaultSheetOpen = true }
@@ -926,6 +944,36 @@ struct SanctuaryShellView: View {
             }
 
             Spacer(minLength: 8)
+
+            // ADR-002 Modular Surface Selector (Pedagogia · Lousa · Produção)
+            if !isCompact {
+                HStack(spacing: 2) {
+                    ForEach(SayrWorkspaceProfile.allCases) { profile in
+                        let active = state.workspaceProfile == profile
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                state.setWorkspaceProfile(profile)
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: profile.sfSymbol)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                Text(profile.shortLabel)
+                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                            }
+                            .foregroundStyle(active ? p.ground : p.muted)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5.5)
+                            .background(Capsule().fill(active ? p.brass : Color.clear))
+                        }
+                        .buttonStyle(.plain)
+                        .help(profile.subtitle)
+                    }
+                }
+                .padding(3)
+                .background(Capsule().fill(glassFill))
+                .overlay(Capsule().stroke(hairline, lineWidth: 0.9))
+            }
 
             // Right: Split Smoked-Brass Audio Capsule + Circular 36×36 Smoked-Glass Icon Buttons
             HStack(spacing: 8) {

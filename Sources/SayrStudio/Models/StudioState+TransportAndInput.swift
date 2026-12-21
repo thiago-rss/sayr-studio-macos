@@ -559,7 +559,8 @@ extension StudioState {
             iqaDrumMixModeId: iqaDrumMixMode.rawValue,
             percussionKitId: percussionKit.rawValue,
             drumLabCoupled: drumLabCoupled,
-            drumLabGain: drumLabGain
+            drumLabGain: drumLabGain,
+            workspaceProfileId: workspaceProfile.rawValue
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsKey)
@@ -638,6 +639,9 @@ extension StudioState {
         if let id = prefs.percussionKitId, let kit = PercussionKitProfile(rawValue: id) { percussionKit = kit }
         if let v = prefs.drumLabCoupled { drumLabCoupled = v }
         if let v = prefs.drumLabGain { drumLabGain = max(0.0, min(1.0, v)) }
+        if let wpId = prefs.workspaceProfileId, let wp = SayrWorkspaceProfile(rawValue: wpId) {
+            workspaceProfile = wp
+        }
     }
 
     // MARK: - String & Acoustic Physics Triggers

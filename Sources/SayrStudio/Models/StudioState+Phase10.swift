@@ -40,6 +40,9 @@ public struct SayrCommandAction: Identifiable, Sendable {
 extension StudioState {
     public var allCommandPaletteActions: [SayrCommandAction] {
         [
+            SayrCommandAction(id: "workspace_pedagogy", title: "Modo de Trabalho: Pedagogia & Aula", category: "Modos de Superfície", detail: SayrWorkspaceProfile.pedagogy.subtitle, shortcutHint: "Pedagogia"),
+            SayrCommandAction(id: "workspace_classroom", title: "Modo de Trabalho: Modo Lousa (Projetor)", category: "Modos de Superfície", detail: SayrWorkspaceProfile.classroomBoard.subtitle, shortcutHint: "Lousa"),
+            SayrCommandAction(id: "workspace_production", title: "Modo de Trabalho: Estúdio & Produção (DAW)", category: "Modos de Superfície", detail: SayrWorkspaceProfile.production.subtitle, shortcutHint: "Produção"),
             SayrCommandAction(id: "open_phase11_expressive", title: "Expressividade (Legato/Zahfa/Rash) & IR True Stereo 4ch", category: "Acústica & Expressão", detail: "Convolução 4 canais vDSP, legato físico, zahfa, tremolo rash e pré-amp", shortcutHint: "Studio Rack"),
             SayrCommandAction(id: "open_phase11_arranger", title: "Arranjador Timeline, Cenas & Bundle de Estúdio", category: "Arranjador & Cenas", detail: "Seções Khana/Taslim sincronizadas ao Iqa', crossfade sem clique e Stems 24-bit", shortcutHint: "Studio Rack"),
             SayrCommandAction(id: "open_phase11_daw", title: "DAW Drag-and-Drop, MIDI Learn & App Group AUv3 Sync", category: "DAW & Vault", detail: "Arrastar .mid/.wav direto para DAW e sincronizar Presets/Scala com os 3 AUv3", shortcutHint: "Studio Rack"),
@@ -100,6 +103,12 @@ extension StudioState {
     public func executeCommandAction(_ action: SayrCommandAction) {
         showCommandPaletteSheet = false
         switch action.id {
+        case "workspace_pedagogy":
+            setWorkspaceProfile(.pedagogy)
+        case "workspace_classroom":
+            setWorkspaceProfile(.classroomBoard)
+        case "workspace_production":
+            setWorkspaceProfile(.production)
         case "open_phase11_expressive":
             phase11StudioTab = 0
             unifiedStudioRackTab = 0
