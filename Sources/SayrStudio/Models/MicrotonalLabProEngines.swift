@@ -891,9 +891,12 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
     // Phase 8A & 8B additions (backward-compatible)
     public var fxPhase8: SayrFXPhase8Settings
     public var externalAUv3Slots: [ExternalAUv3SlotState]
+    // Phase 9C additions (backward-compatible)
+    public var microRealism: SayrMicroRealismSettings
+    public var micPreamp: SayrMicPreampSettings
 
     public init(
-        schemaVersion: String = "sayrproj/2.0",
+        schemaVersion: String = "sayrproj/2.2",
         title: String = "Sessão Sayr Studio",
         createdAtISO: String = ISO8601DateFormatter().string(from: Date()),
         maqamId: String = "rast",
@@ -915,7 +918,9 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         culturalSwingRaw: String = IqaCulturalSwingPreset.straight.rawValue,
         looperTracks: [LooperTrack] = [],
         fxPhase8: SayrFXPhase8Settings = SayrFXPhase8Settings(),
-        externalAUv3Slots: [ExternalAUv3SlotState] = []
+        externalAUv3Slots: [ExternalAUv3SlotState] = [],
+        microRealism: SayrMicroRealismSettings = SayrMicroRealismSettings(),
+        micPreamp: SayrMicPreampSettings = SayrMicPreampSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.title = title
@@ -940,6 +945,8 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         self.looperTracks = looperTracks
         self.fxPhase8 = fxPhase8
         self.externalAUv3Slots = externalAUv3Slots
+        self.microRealism = microRealism
+        self.micPreamp = micPreamp
     }
 
     public init(from decoder: Decoder) throws {
@@ -967,6 +974,8 @@ public struct SayrProjectDocument: Codable, Hashable, Sendable {
         looperTracks = try c.decodeIfPresent([LooperTrack].self, forKey: .looperTracks) ?? []
         fxPhase8 = try c.decodeIfPresent(SayrFXPhase8Settings.self, forKey: .fxPhase8) ?? SayrFXPhase8Settings()
         externalAUv3Slots = try c.decodeIfPresent([ExternalAUv3SlotState].self, forKey: .externalAUv3Slots) ?? []
+        microRealism = try c.decodeIfPresent(SayrMicroRealismSettings.self, forKey: .microRealism) ?? SayrMicroRealismSettings()
+        micPreamp = try c.decodeIfPresent(SayrMicPreampSettings.self, forKey: .micPreamp) ?? SayrMicPreampSettings()
     }
 }
 

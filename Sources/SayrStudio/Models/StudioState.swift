@@ -1026,6 +1026,26 @@ public final class StudioState: ObservableObject {
     @Published public var phase8NewChainName: String = ""
     @Published public var showLiveStageDeck: Bool = false
     @Published public var liveStageLocked: Bool = false
+    // Phase 9A, 9C & 9D State: Micro-Realism, Mic/Preamp, Live Monitor, Audio Looper Iqa', MIDI Learn Universal, Score 24-TET & Preset Vault
+    @Published public var microRealism = SayrMicroRealismSettings()
+    @Published public var micPreamp = SayrMicPreampSettings()
+    @Published public var liveMonitor = SayrLiveMonitorSettings()
+    @Published public var audioLooperState: AudioIqaLooperTransportState = .idle
+    @Published public var audioLooperProgress: Double = 0.0
+    @Published public var audioLooperHasAudio: Bool = false
+    @Published public var audioLooperCycles: Int = 2
+    @Published public var audioLooperGain: Double = 0.90
+    @Published public var audioLooperBars: [Float] = []
+    @Published public var midiLearnMappings: [MidiLearnMapping] = []
+    @Published public var midiLearnArmedTarget: MidiLearnTarget? = nil
+    @Published public var presetVaultItems: [SayrUnifiedPreset] = []
+    @Published public var presetVaultQuery: String = ""
+    @Published public var presetVaultSelectedTag: String = "Todos"
+    @Published public var presetVaultNewName: String = ""
+    @Published public var showPhase9StudioSheet: Bool = false
+    @Published public var phase9StudioTab: Int = 0
+    public let midiLearnStore = MidiLearnMappingStore()
+    public let presetVaultStore = SayrPresetVaultStore()
     public let retroactiveBuffer = RetroactiveCaptureBuffer(maxWindowSec: 90.0)
     public let takhtCompanion = TakhtCompanionEngine()
     public let midi = SayrMidiEngine()
@@ -1255,6 +1275,14 @@ public final class StudioState: ObservableObject {
                 self?.setMicroLabSustain(pressed)
             }
         }
+        midi.onControlChange = { [weak self] ch, cc, val in
+            Task { @MainActor [weak self] in
+                self?.handleIncomingMidiCC(channel: ch, cc: cc, value: val)
+            }
+        }
+        midiLearnMappings = midiLearnStore.mappings
+        presetVaultItems = presetVaultStore.presets
+        syncMicroRealismAndPreamp()
     }
 
 }

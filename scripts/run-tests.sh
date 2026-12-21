@@ -721,8 +721,70 @@ int main() {
         }
     }
 
+    // 19. Phase 9A & 9C QA: True Multi-Bus Render (Instrument vs Percussion isolation), Micro-Realism & 5-Profile Mic/Preamp
+    {
+        SayrDSPKernel* mb = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(mb, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.35);
+        sayr_dsp_set_drone(mb, 0, 146.83, 0.0);
+        sayr_dsp_set_micro_realism(mb, 0.65, 0.70, 0.60, 0.50);
+        sayr_dsp_set_mic_preamp(mb, 4, 0.45, 0.65);
+        sayr_dsp_enqueue_pluck(mb, 261.63, 0.90);
+        std::vector<float> iL(4096, 0.0f), iR(4096, 0.0f), pL(4096, 0.0f), pR(4096, 0.0f), dL(4096, 0.0f), dR(4096, 0.0f);
+        sayr_dsp_render_multibus(mb, iL.data(), iR.data(), pL.data(), pR.data(), dL.data(), dR.data(), 4096);
+        double instEnergy = 0.0, percEnergy = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            require(std::isfinite(iL[i]) && std::isfinite(iR[i]) && std::isfinite(pL[i]) && std::isfinite(pR[i]) && std::isfinite(dL[i]) && std::isfinite(dR[i]), "Non-finite sample in Phase 9A multibus");
+            instEnergy += double(iL[i]) * iL[i];
+            percEnergy += double(pL[i]) * pL[i];
+        }
+        require(instEnergy > 1.0 && percEnergy < 1e-4, "Phase 9A multibus pluck must isolate to Instrument bus with silent Percussion bus");
+
+        sayr_dsp_panic(mb);
+        sayr_dsp_enqueue_drum(mb, SAYR_DRUM_DUM, 0.92);
+        sayr_dsp_render_multibus(mb, iL.data(), iR.data(), pL.data(), pR.data(), dL.data(), dR.data(), 4096);
+        double percHitEnergy = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            require(std::isfinite(pL[i]) && std::isfinite(pR[i]), "Non-finite sample in Phase 9A percussion bus");
+            percHitEnergy += double(pL[i]) * pL[i];
+        }
+        require(percHitEnergy > 0.5, "Phase 9A multibus drum hit must render on Percussion bus");
+        sayr_dsp_destroy(mb);
+
+        // Phase 9C Mic/Preamp profiles 0..4 audibly differentiate output
+        auto renderPreamp = [](int profile, double drive) {
+            SayrDSPKernel* pk = sayr_dsp_create(48000.0);
+            sayr_dsp_set_acoustic_model(pk, SAYR_TIMBRE_OUD, 0.45, 0.0, 0.35);
+            sayr_dsp_set_mic_preamp(pk, profile, drive, 0.65);
+            sayr_dsp_enqueue_pluck(pk, 261.63, 0.90);
+            std::vector<float> bL(4096, 0.0f), bR(4096, 0.0f);
+            sayr_dsp_render(pk, bL.data(), bR.data(), 4096);
+            for (int i = 0; i < 4096; ++i) {
+                require(std::isfinite(bL[i]) && std::isfinite(bR[i]), "Non-finite sample in Phase 9C Mic/Preamp");
+                require(std::fabs(bL[i]) <= 0.90f && std::fabs(bR[i]) <= 0.90f, "Phase 9C Mic/Preamp breached -1.0 dBTP ceiling");
+            }
+            sayr_dsp_destroy(pk);
+            return bL;
+        };
+        auto flatBuf = renderPreamp(0, 0.0);
+        for (int prof = 1; prof <= 4; ++prof) {
+            auto profBuf = renderPreamp(prof, 0.40);
+            double diff = 0.0;
+            for (size_t i = 0; i < flatBuf.size(); ++i) diff += std::fabs(double(flatBuf[i]) - double(profBuf[i]));
+            require(diff > 5.0, "Phase 9C Mic/Preamp profile must audibly shape timbre vs Flat");
+        }
+
+        // NaN/Inf fuzzing on Phase 9 setters
+        sayr_dsp_set_micro_realism(k, nanVal, infVal, negInf, nanVal);
+        sayr_dsp_set_mic_preamp(k, 99, nanVal, infVal);
+        std::vector<float> f9iL(512, 0.0f), f9iR(512, 0.0f), f9pL(512, 0.0f), f9pR(512, 0.0f), f9dL(512, 0.0f), f9dR(512, 0.0f);
+        sayr_dsp_render_multibus(k, f9iL.data(), f9iR.data(), f9pL.data(), f9pR.data(), f9dL.data(), f9dR.data(), 512);
+        for (int i = 0; i < 512; ++i) {
+            require(std::isfinite(f9iL[i]) && std::isfinite(f9iR[i]) && std::isfinite(f9pL[i]) && std::isfinite(f9pR[i]) && std::isfinite(f9dL[i]) && std::isfinite(f9dR[i]), "Non-finite sample after Phase 9 NaN/Inf fuzz");
+        }
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 28 models + Phase 1-8D (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring, Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side, 6-Slot Mod Matrix, Stage 2D, -1.0 dBTP limiter), zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + Phase 1-9C (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring, Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side, 6-Slot Mod Matrix, Stage 2D, True Multi-Bus, Micro-Realism, 5-Profile Mic/Preamp, -1.0 dBTP limiter), zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -1031,7 +1093,7 @@ let sampleLooper = [LooperTrack(id: 0, name: "Oud 1", roleBadge: "Solo", timbreI
 let proj = SayrProjectDocument(title: "Teste .sayrproj v2", maqamId: "rast", rootQuarterTone: 0, a4Hz: 440.0, temperament: TemperamentProfile.cairo.rawValue, timbre: "Oud", customEDO: 19, iqaId: "maqsum", bpm: 104, swingAmount: 0.15, fxRack: SayrFXRackSettings(), atmosphere: SoundBodyAtmosphere.obsidianGold.rawValue, arranger: arranger, customCentsTable: [200.0, 350.0, 500.0, 700.0, 900.0, 1050.0, 1200.0], qwertyProfileRaw: "p1Z", customQwertyBindings: ["z": "0", "x": "2"], culturalSwingRaw: IqaCulturalSwingPreset.baladiEgypt.rawValue, looperTracks: sampleLooper)
 let encodedProj = try! SayrProjectCodec.encode(proj)
 let decodedProj = try! SayrProjectCodec.decode(encodedProj)
-expect(decodedProj.schemaVersion == "sayrproj/2.0" && decodedProj.title == proj.title && decodedProj.customEDO == 19 && decodedProj.customCentsTable.count == 7 && decodedProj.qwertyProfileRaw == "p1Z" && decodedProj.customQwertyBindings["z"] == "0" && decodedProj.culturalSwingRaw == IqaCulturalSwingPreset.baladiEgypt.rawValue && decodedProj.looperTracks.count == 1, "SayrProjectCodec v2.0 round-trip failed")
+expect(decodedProj.schemaVersion.hasPrefix("sayrproj/2.") && decodedProj.title == proj.title && decodedProj.customEDO == 19 && decodedProj.customCentsTable.count == 7 && decodedProj.qwertyProfileRaw == "p1Z" && decodedProj.customQwertyBindings["z"] == "0" && decodedProj.culturalSwingRaw == IqaCulturalSwingPreset.baladiEgypt.rawValue && decodedProj.looperTracks.count == 1, "SayrProjectCodec v2.x round-trip failed")
 
 // Backward compatibility with sayrproj/1.0 JSON (missing v2 fields)
 let legacyV1Json = """
@@ -1683,7 +1745,42 @@ projP8.externalAUv3Slots = [sampleSlot]
 let decodedProjP8 = try SayrProjectCodec.decode(try SayrProjectCodec.encode(projP8))
 expect(decodedProjP8.fxPhase8.harmonizerMix == 0.4 && decodedProjP8.externalAUv3Slots.count == 1, "SayrProjectDocument Phase 8 round-trip failed")
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-8D (AUv3 Host Pro, FX v2/v3, Harmonizer, Granular, Tape Echo, Mod Matrix, Retroactive 90s, Morph A/B, Takht Companion, Ornament Lab), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 30. Phase 9A-9D QA: AudioIqaLooperEngine, MidiLearnMappingStore, MicrotonalScoreEngine, SayrPresetVaultStore & .sayrproj v2.2
+let audioLooper = AudioIqaLooperEngine(sampleRate: 48000.0)
+audioLooper.configureCycleSync(bpm: 120.0, beatsPerCycle: 4, cycles: 1, sampleRate: 48000.0)
+audioLooper.startRecording()
+let testSine: [Float] = (0..<4800).map { sinf(Float($0) * 0.05) * 0.5 }
+audioLooper.ingestInputSamples(testSine)
+audioLooper.togglePlay()
+let loopSnap = audioLooper.statusSnapshot()
+expect(loopSnap.hasAudio && loopSnap.state == .playing, "AudioIqaLooperEngine must record and transition to playing")
+let loopWav = audioLooper.exportWav24Data()
+expect(loopWav != nil && loopWav!.count > 44 && String(data: loopWav!.prefix(4), encoding: .ascii) == "RIFF", "AudioIqaLooperEngine 24-bit WAV export failed")
+
+let midiLearn = MidiLearnMappingStore()
+midiLearn.armLearn(for: .harmonizerMix)
+let learnRes = midiLearn.handleIncomingCC(cc: 74, value: 100, channel: 0)
+expect(learnRes.count == 1 && learnRes[0].learned && learnRes[0].target == .harmonizerMix, "MidiLearnMappingStore failed to learn CC 74")
+let matchRes = midiLearn.handleIncomingCC(cc: 74, value: 64, channel: 0)
+expect(matchRes.count == 1 && !matchRes[0].learned && abs(matchRes[0].normalized - (64.0 / 127.0)) < 0.01, "MidiLearnMappingStore failed to dispatch learned CC 74")
+
+let scoreNotes = MicrotonalScoreEngine.buildNotes(quarterTones: [120, 124, 127, 130, 134])
+expect(scoreNotes.count == 5 && scoreNotes[2].accidental == .halfFlat && scoreNotes[2].noteName == "Ed4", "MicrotonalScoreEngine must map Rast Ehb (127) to Ed4 with halfFlat accidental")
+
+let tmpVaultURL = FileManager.default.temporaryDirectory.appendingPathComponent("sayr_qa_vault_\(UUID().uuidString).json")
+let vault = SayrPresetVaultStore(customURL: tmpVaultURL)
+expect(vault.presets.count == 6, "SayrPresetVaultStore must seed 6 factory presets")
+let exportedPreset = vault.exportPresetJSON(vault.presets[0])
+expect(exportedPreset != nil && vault.importPresetJSON(exportedPreset!)?.id == vault.presets[0].id, "SayrPresetVaultStore .sayrpreset JSON round-trip failed")
+try? FileManager.default.removeItem(at: tmpVaultURL)
+
+var projP9 = projP8
+projP9.microRealism = SayrMicroRealismSettings(amount: 0.55, fretNoise: 0.65, keyRelease: 0.45, breathNoise: 0.50)
+projP9.micPreamp = SayrMicPreampSettings(profile: .tubePreamp, drive: 0.35, color: 0.70)
+let decodedProjP9 = try SayrProjectCodec.decode(try SayrProjectCodec.encode(projP9))
+expect(decodedProjP9.microRealism.amount == 0.55 && decodedProjP9.micPreamp.profile == .tubePreamp, "SayrProjectDocument v2.2 Phase 9C round-trip failed")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-9D (AUv3 Host Pro, Multi-Bus, FX v2/v3, Micro-Realism, Mic/Preamp, Audio Looper, MIDI Learn, 24-TET Score, Preset Vault), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1715,6 +1812,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/MotifExporter.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/Phase8InnovationEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ExtendedRepertoireCatalog.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/FretLabPedagogyEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/LuthierTensionEngine.swift" \
@@ -1788,6 +1886,14 @@ grep -q "sayr_dsp_set_mod_slot" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.
 grep -q "sayr_dsp_set_stage_2d" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
 grep -q "SayrPhase8LabSheetView" "$MACOS_DIR/Sources/SayrStudio/Views/Phase8StudioViews.swift"
 grep -q "SayrLiveStageDeckView" "$MACOS_DIR/Sources/SayrStudio/Views/Phase8StudioViews.swift"
+grep -q "sayr_dsp_render_multibus" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_micro_realism" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_mic_preamp" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "SayrPhase9StudioSheetView" "$MACOS_DIR/Sources/SayrStudio/Views/Phase9StudioViews.swift"
+grep -q "AudioIqaLooperEngine" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
+grep -q "MidiLearnMappingStore" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
+grep -q "MicrotonalScoreEngine" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
+grep -q "SayrPresetVaultStore" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
 grep -q "em++" "$MACOS_DIR/scripts/build-wasm.sh"
 grep -q "sayr_dsp_kernel.wasm" "$MACOS_DIR/.github/workflows/build-wasm.yml"
 

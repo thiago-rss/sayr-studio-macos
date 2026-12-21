@@ -21,6 +21,21 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         case fxSaturationDrive = 10
         case fxShimmerMix = 11
         case dryWetMix = 12
+        // Phase 7B / 8B / 9C DAW Automation Parity
+        case svfMode = 13
+        case svfCutoffHz = 14
+        case svfResonance = 15
+        case phaserMix = 16
+        case tremoloDepth = 17
+        case springMix = 18
+        case harmonizerMix = 19
+        case harmonizerVoice1Cents = 20
+        case granularMix = 21
+        case tapeEchoMix = 22
+        case tapeEchoFeedback = 23
+        case midSideWidth = 24
+        case micPreampProfile = 25
+        case micPreampDrive = 26
     }
 
     public static let irPresetLabels = [
@@ -86,6 +101,20 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         let pSat = AUParameterTree.createParameter(withIdentifier: "fxSaturationDrive", name: "Tube Saturation", address: ParameterAddress.fxSaturationDrive.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pShimmer = AUParameterTree.createParameter(withIdentifier: "fxShimmerMix", name: "Shimmer Reverb", address: ParameterAddress.fxShimmerMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pDryWet = AUParameterTree.createParameter(withIdentifier: "dryWetMix", name: "Dry / Wet Mix", address: ParameterAddress.dryWetMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pSvfMode = AUParameterTree.createParameter(withIdentifier: "svfMode", name: "SVF Mode", address: ParameterAddress.svfMode.rawValue, min: 0, max: 3, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: ["Bypass", "Low-Pass", "Band-Pass", "High-Pass"], dependentParameters: nil)
+        let pSvfCutoff = AUParameterTree.createParameter(withIdentifier: "svfCutoffHz", name: "SVF Cutoff", address: ParameterAddress.svfCutoffHz.rawValue, min: 45, max: 18000, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pSvfRes = AUParameterTree.createParameter(withIdentifier: "svfResonance", name: "SVF Resonance", address: ParameterAddress.svfResonance.rawValue, min: 0.5, max: 8.5, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pPhaser = AUParameterTree.createParameter(withIdentifier: "phaserMix", name: "Phaser Mix", address: ParameterAddress.phaserMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pTremDepth = AUParameterTree.createParameter(withIdentifier: "tremoloDepth", name: "Tremolo Depth", address: ParameterAddress.tremoloDepth.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pSpring = AUParameterTree.createParameter(withIdentifier: "springMix", name: "Spring Reverb", address: ParameterAddress.springMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pHarmMix = AUParameterTree.createParameter(withIdentifier: "harmonizerMix", name: "24-TET Harmonizer", address: ParameterAddress.harmonizerMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pHarmV1 = AUParameterTree.createParameter(withIdentifier: "harmonizerVoice1Cents", name: "Harmonizer Interval", address: ParameterAddress.harmonizerVoice1Cents.rawValue, min: -2400, max: 2400, unit: .cents, unitName: "¢", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pGranMix = AUParameterTree.createParameter(withIdentifier: "granularMix", name: "Granular Cloud", address: ParameterAddress.granularMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pTapeMix = AUParameterTree.createParameter(withIdentifier: "tapeEchoMix", name: "Tape Echo Mix", address: ParameterAddress.tapeEchoMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pTapeFb = AUParameterTree.createParameter(withIdentifier: "tapeEchoFeedback", name: "Tape Echo Feedback", address: ParameterAddress.tapeEchoFeedback.rawValue, min: 0, max: 0.90, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pMsWidth = AUParameterTree.createParameter(withIdentifier: "midSideWidth", name: "Mid/Side Width", address: ParameterAddress.midSideWidth.rawValue, min: 0, max: 2.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pPreampProf = AUParameterTree.createParameter(withIdentifier: "micPreampProfile", name: "Mic/Preamp Profile", address: ParameterAddress.micPreampProfile.rawValue, min: 0, max: 4, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: ["Flat", "Condenser LDC", "Warm Ribbon", "Piezo", "Tube Preamp"], dependentParameters: nil)
+        let pPreampDrive = AUParameterTree.createParameter(withIdentifier: "micPreampDrive", name: "Mic/Preamp Drive", address: ParameterAddress.micPreampDrive.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
 
         pIrPreset.value = 1
         pIrMix.value = 0.58
@@ -100,11 +129,28 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         pSat.value = 0.0
         pShimmer.value = 0.0
         pDryWet.value = 0.65
+        pSvfMode.value = 0
+        pSvfCutoff.value = 12000.0
+        pSvfRes.value = 0.85
+        pPhaser.value = 0.0
+        pTremDepth.value = 0.0
+        pSpring.value = 0.0
+        pHarmMix.value = 0.0
+        pHarmV1.value = 350.0
+        pGranMix.value = 0.0
+        pTapeMix.value = 0.0
+        pTapeFb.value = 0.42
+        pMsWidth.value = 1.0
+        pPreampProf.value = 0
+        pPreampDrive.value = 0.20
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pIrPreset, pIrMix, pSymp, pMaqam, pRoot,
             pFreezeOn, pFreezeMix, pRoom,
-            pDelay, pChorus, pSat, pShimmer, pDryWet
+            pDelay, pChorus, pSat, pShimmer, pDryWet,
+            pSvfMode, pSvfCutoff, pSvfRes, pPhaser, pTremDepth, pSpring,
+            pHarmMix, pHarmV1, pGranMix, pTapeMix, pTapeFb, pMsWidth,
+            pPreampProf, pPreampDrive
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] param, value in
@@ -142,6 +188,30 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
                 }
             case .dryWetMix:
                 self.cachedDryWetMix = max(0.0, min(1.0, Double(value)))
+            case .svfMode, .svfCutoffHz, .svfResonance, .phaserMix, .tremoloDepth, .springMix:
+                if let k = self.kernel {
+                    sayr_dsp_set_fx_rack_v2(k, Int32(round(pSvfMode.value)), Double(pSvfCutoff.value), Double(pSvfRes.value), Double(pPhaser.value), Double(pTremDepth.value), 4.2, Double(pSpring.value))
+                }
+            case .harmonizerMix, .harmonizerVoice1Cents:
+                if let k = self.kernel {
+                    sayr_dsp_set_harmonizer(k, Double(pHarmMix.value), Double(pHarmV1.value), 700.0)
+                }
+            case .granularMix:
+                if let k = self.kernel {
+                    sayr_dsp_set_granular(k, Double(pGranMix.value), 85.0, 1200.0, 0.35)
+                }
+            case .tapeEchoMix, .tapeEchoFeedback:
+                if let k = self.kernel {
+                    sayr_dsp_set_tape_echo(k, Double(pTapeMix.value), 375.0, Double(pTapeFb.value), 0.25)
+                }
+            case .midSideWidth:
+                if let k = self.kernel {
+                    sayr_dsp_set_mid_side(k, Double(pMsWidth.value), 120.0)
+                }
+            case .micPreampProfile, .micPreampDrive:
+                if let k = self.kernel {
+                    sayr_dsp_set_mic_preamp(k, Int32(round(pPreampProf.value)), Double(pPreampDrive.value), 0.50)
+                }
             case .none:
                 break
             }
@@ -188,6 +258,12 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
             Double(val(.fxSaturationDrive)),
             Double(val(.fxShimmerMix))
         )
+        sayr_dsp_set_fx_rack_v2(k, Int32(round(val(.svfMode))), Double(val(.svfCutoffHz, fallback: 12000.0)), Double(val(.svfResonance, fallback: 0.85)), Double(val(.phaserMix)), Double(val(.tremoloDepth)), 4.2, Double(val(.springMix)))
+        sayr_dsp_set_harmonizer(k, Double(val(.harmonizerMix)), Double(val(.harmonizerVoice1Cents, fallback: 350.0)), 700.0)
+        sayr_dsp_set_granular(k, Double(val(.granularMix)), 85.0, 1200.0, 0.35)
+        sayr_dsp_set_tape_echo(k, Double(val(.tapeEchoMix)), 375.0, Double(val(.tapeEchoFeedback, fallback: 0.42)), 0.25)
+        sayr_dsp_set_mid_side(k, Double(val(.midSideWidth, fallback: 1.0)), 120.0)
+        sayr_dsp_set_mic_preamp(k, Int32(round(val(.micPreampProfile))), Double(val(.micPreampDrive, fallback: 0.20)), 0.50)
         cachedDryWetMix = max(0.0, min(1.0, Double(val(.dryWetMix, fallback: 0.65))))
         syncSympatheticScale()
     }

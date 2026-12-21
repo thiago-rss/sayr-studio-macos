@@ -6,6 +6,7 @@
 #include "SayrPercussionSynth.hpp"
 #include "SayrFXModulation.hpp"
 #include "SayrFXPhase8.hpp"
+#include "SayrFXPhase9.hpp"
 
 struct SayrDSPKernel {
     double sampleRate = 48000.0;
@@ -77,6 +78,8 @@ struct SayrDSPKernel {
     ShimmerReverb shimmerFx;
     SayrFXModulationEngine fxMod;
     SayrFXPhase8Engine fxPhase8;
+    SayrMicroRealismEngine microRealism;
+    SayrMicPreampStage micPreamp;
     double fxDelayMix = 0.0;
     double fxDelayTimeMs = 340.0;
     double fxDelayFeedback = 0.36;
@@ -145,6 +148,8 @@ struct SayrDSPKernel {
         shimmerFx.configure(sampleRate);
         fxMod.configure(sampleRate);
         fxPhase8.configure(sampleRate);
+        microRealism.configure(sampleRate);
+        micPreamp.configure(sampleRate);
         buildBodyImpulseResponses();
         customIRSlots[0].fill(0.0f);
         customIRSlots[1].fill(0.0f);
@@ -575,6 +580,7 @@ struct SayrDSPKernel {
                     const double prevF = lastTriggeredFreqHz;
                     lastTriggeredFreqHz = ev.d1;
                     fxPhase8.noteTriggered(ev.d1, vel);
+                    microRealism.onNoteOn(timbreId, vel, ev.d1);
                     if (busProf.pickWeight > 0.01) {
                         pickBurstEnv = std::max(pickBurstEnv, vel * hybridPickAttack * busProf.pickWeight);
                     }
@@ -736,6 +742,7 @@ struct SayrDSPKernel {
                         }
                     }
                     hybridSampler.noteOff(targetF, sustainPedal);
+                    microRealism.onNoteOff(timbreId);
                     break;
                 }
                 case EventType::FXRack: {
@@ -753,6 +760,7 @@ struct SayrDSPKernel {
                     const double prevF = lastTriggeredFreqHz;
                     lastTriggeredFreqHz = ev.d1;
                     fxPhase8.noteTriggered(ev.d1, vel);
+                    microRealism.onNoteOn(timbreId, vel, ev.d1);
                     const double physScale = hybridSampler.triggerIfMatched(timbreId, ev.d1, vel, sampleRate, 0.0);
                     const double physVel = std::clamp(vel * physScale, 0.08, 1.0);
                     voices[nextVoiceSlot].trigger(ev.d1, sampleRate, physVel, timbreId, rishaPosition, 0.0, rng, exciterMode, prevF, portamentoGlideMs, vid);
@@ -767,6 +775,7 @@ struct SayrDSPKernel {
                             else v.released = true;
                         }
                     }
+                    microRealism.onNoteOff(timbreId);
                     break;
                 }
                 case EventType::VoicePitchBend: {
@@ -860,6 +869,17 @@ struct SayrDSPKernel {
                     fxPhase8.stage2D.distance = std::clamp(ev.d2, 0.0, 1.0);
                     break;
                 }
+                case EventType::MicroRealism: {
+                    microRealism.amount = std::clamp(ev.d1, 0.0, 1.0);
+                    microRealism.fretNoise = std::clamp(ev.d2, 0.0, 1.0);
+                    microRealism.keyRelease = std::clamp(ev.d3, 0.0, 1.0);
+                    microRealism.breathNoise = std::clamp(ev.d4, 0.0, 1.0);
+                    break;
+                }
+                case EventType::MicPreamp: {
+                    micPreamp.setParams(ev.iArg, ev.d1, ev.d2);
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -874,6 +894,8 @@ struct SayrDSPKernel {
                     for (auto& d : drums) d.active = false;
                     fxMod.reset();
                     fxPhase8.reset();
+                    microRealism.reset();
+                    micPreamp.reset();
                     break;
                 }
             }
@@ -986,6 +1008,7 @@ struct SayrDSPKernel {
 
             double procL = irSig + side * stereoWidth + sympL + frzL;
             double procR = irSig - side * stereoWidth + sympR + frzR;
+            micPreamp.processStereo(procL, procR, procL, procR);
             if (fxSaturationDrive > 0.005) {
                 const double drv = 1.0 + fxSaturationDrive * 3.2;
                 const double comp = 1.0 / (1.0 + fxSaturationDrive * 0.6);
@@ -1021,17 +1044,33 @@ struct SayrDSPKernel {
         }
     }
 
+    void renderMultibus(float* instLeft, float* instRight, float* percLeft, float* percRight, float* droneLeft, float* droneRight, int32_t frameCount) {
+        if (frameCount <= 0) return;
+        int32_t offset = 0;
+        while (offset < frameCount) {
+            const int32_t chunk = std::min<int32_t>(frameCount - offset, kMaxBlockFrames);
+            renderChunkInternal(
+                nullptr, nullptr,
+                instLeft ? (instLeft + offset) : nullptr, instRight ? (instRight + offset) : nullptr,
+                percLeft ? (percLeft + offset) : nullptr, percRight ? (percRight + offset) : nullptr,
+                droneLeft ? (droneLeft + offset) : nullptr, droneRight ? (droneRight + offset) : nullptr,
+                chunk, true
+            );
+            offset += chunk;
+        }
+    }
+
     void render(float* outLeft, float* outRight, int32_t frameCount) {
         if (frameCount <= 0) return;
         int32_t offset = 0;
         while (offset < frameCount) {
             const int32_t chunk = std::min<int32_t>(frameCount - offset, kMaxBlockFrames);
-            renderChunk(outLeft ? (outLeft + offset) : nullptr, outRight ? (outRight + offset) : nullptr, chunk);
+            renderChunkInternal(outLeft ? (outLeft + offset) : nullptr, outRight ? (outRight + offset) : nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, chunk, false);
             offset += chunk;
         }
     }
 
-    void renderChunk(float* outLeft, float* outRight, int32_t frameCount) {
+    void renderChunkInternal(float* outLeft, float* outRight, float* instLeft, float* instRight, float* percLeft, float* percRight, float* droneLeft, float* droneRight, int32_t frameCount, bool splitBus) {
         const auto renderStart = std::chrono::steady_clock::now();
         drainEvents();
         if (frameCount <= 0) return;
@@ -1195,7 +1234,8 @@ struct SayrDSPKernel {
                 plateRes = (plateM1.process(excite) * 0.45 + plateM2.process(excite) * 0.35 + plateM3.process(excite) * 0.20) * hybridBodyResonance * 0.42 * busProf.plateWeight;
             }
             const double loudTrim = timbreLoudnessTrim(timbreId);
-            const double rawInstMono = (bodyBase + formant + pickTransient + plateRes) * instrumentGain * loudTrim;
+            const double microNoise = microRealism.processSample(rng);
+            const double rawInstMono = (bodyBase + formant + pickTransient + plateRes + microNoise) * instrumentGain * loudTrim;
             const double instMono = micAir.process(micWarmth.process(rawInstMono));
             const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * loudTrim * 0.85 * stereoWidth;
 
@@ -1293,12 +1333,19 @@ struct SayrDSPKernel {
                 renderDrumSample(d, invSr, rng, dumGain, takGain, kaGain, riqqGain, percL, percR, percMembraneTension, percStrikePosition);
             }
 
-            const double preL = (instMono + instSide) + sympL + droneL + freezeL + percL * percussionGain;
-            const double preR = (instMono - instSide) + sympR + droneR + freezeR + percR * percussionGain;
+            const double preL = splitBus
+                ? ((instMono + instSide) + sympL)
+                : ((instMono + instSide) + sympL + droneL + freezeL + percL * percussionGain);
+            const double preR = splitBus
+                ? ((instMono - instSide) + sympR)
+                : ((instMono - instSide) + sympR + droneR + freezeR + percR * percussionGain);
             const double midBus = 0.5 * (preL + preR);
             const double sideBus = 0.5 * (preL - preR) * stereoWidth;
             double mixL = midBus + sideBus;
             double mixR = midBus - sideBus;
+
+            // Phase 9C: Mic & Preamp Modeling Stage
+            micPreamp.processStereo(mixL, mixR, mixL, mixR);
 
             // Post-FX Rack Stage 1: Asymmetric Tube Saturation
             if (fxSaturationDrive > 0.005) {
@@ -1351,25 +1398,50 @@ struct SayrDSPKernel {
             if (!std::isfinite(outL) || std::abs(outL) < 1e-24f) outL = 0.0f;
             if (!std::isfinite(outR) || std::abs(outR) < 1e-24f) outR = 0.0f;
 
-            if (outLeft) outLeft[f] = outL;
-            if (outRight) outRight[f] = outR;
+            float meterL = outL;
+            float meterR = outR;
+            if (splitBus) {
+                if (instLeft) instLeft[f] = outL;
+                if (instRight) instRight[f] = outR;
+                float pL = static_cast<float>(kTruePeakCeiling * std::tanh((percL * percussionGain) / kTruePeakCeiling));
+                float pR = static_cast<float>(kTruePeakCeiling * std::tanh((percR * percussionGain) / kTruePeakCeiling));
+                float dL = static_cast<float>(kTruePeakCeiling * std::tanh((droneL + freezeL) / kTruePeakCeiling));
+                float dR = static_cast<float>(kTruePeakCeiling * std::tanh((droneR + freezeR) / kTruePeakCeiling));
+                if (!std::isfinite(pL)) pL = 0.0f; if (!std::isfinite(pR)) pR = 0.0f;
+                if (!std::isfinite(dL)) dL = 0.0f; if (!std::isfinite(dR)) dR = 0.0f;
+                if (percLeft) percLeft[f] = pL;
+                if (percRight) percRight[f] = pR;
+                if (droneLeft) droneLeft[f] = dL;
+                if (droneRight) droneRight[f] = dR;
+                meterL = outL + pL + dL;
+                meterR = outR + pR + dR;
+            } else {
+                if (outLeft) outLeft[f] = outL;
+                if (outRight) outRight[f] = outR;
+            }
 
             // Decimate master mono output (every 6 samples -> 8kHz effective rate for 256-sample scope & spectrum)
             if (++scopeDecimCounter >= 6) {
                 scopeDecimCounter = 0;
                 const uint32_t wIdx = scopeWriteIdx.load(std::memory_order_relaxed);
-                scopeRing[wIdx & (kScopeSize - 1)] = 0.5f * (outL + outR);
+                scopeRing[wIdx & (kScopeSize - 1)] = 0.5f * (meterL + meterR);
                 scopeWriteIdx.store(wIdx + 1, std::memory_order_release);
             }
 
-            const float absMax = std::max(std::abs(outL), std::abs(outR));
+            const float absMax = std::max(std::abs(meterL), std::abs(meterR));
             if (absMax > peak) peak = absMax;
-            sumSq += 0.5 * (static_cast<double>(outL) * outL + static_cast<double>(outR) * outR);
+            sumSq += 0.5 * (static_cast<double>(meterL) * meterL + static_cast<double>(meterR) * meterR);
         }
 
         for (int f = frames; f < frameCount; ++f) {
             if (outLeft) outLeft[f] = 0.0f;
             if (outRight) outRight[f] = 0.0f;
+            if (instLeft) instLeft[f] = 0.0f;
+            if (instRight) instRight[f] = 0.0f;
+            if (percLeft) percLeft[f] = 0.0f;
+            if (percRight) percRight[f] = 0.0f;
+            if (droneLeft) droneLeft[f] = 0.0f;
+            if (droneRight) droneRight[f] = 0.0f;
         }
 
         const double blockMeanSq = sumSq / std::max(1, frames);

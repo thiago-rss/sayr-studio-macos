@@ -468,6 +468,79 @@ extension SayrAudioEngine {
             max(0.0, min(1.0, config.fxRack.saturationDrive)),
             max(0.0, min(1.0, config.fxRack.shimmerMix))
         )
+        // Phase 7B FX v2 + Modulation parity in offline 24-bit render
+        sayr_dsp_set_fx_rack_v2(
+            k,
+            Int32(max(0, min(3, config.fxRack.svfMode))),
+            max(45.0, min(18000.0, config.fxRack.svfCutoffHz)),
+            max(0.5, min(8.5, config.fxRack.svfResonance)),
+            max(0.0, min(1.0, config.fxRack.phaserMix)),
+            max(0.0, min(1.0, config.fxRack.tremoloDepth)),
+            max(0.2, min(16.0, config.fxRack.tremoloRateHz)),
+            max(0.0, min(1.0, config.fxRack.springMix))
+        )
+        sayr_dsp_set_modulation(
+            k,
+            max(0.05, min(12.0, config.fxRack.lfoRateHz)),
+            max(-1.0, min(1.0, config.fxRack.lfoToFilter)),
+            max(-1.0, min(1.0, config.fxRack.envToFilter)),
+            max(0.0, min(1.0, config.fxRack.tremoloStereoSpread)),
+            max(0.0, min(1.0, config.fxRack.duckShimmer))
+        )
+        // Phase 8B Microtonal FX + Mod Matrix + Stage 2D parity
+        sayr_dsp_set_harmonizer(
+            k,
+            max(0.0, min(1.0, config.fxPhase8.harmonizerMix)),
+            max(-2400.0, min(2400.0, config.fxPhase8.harmonizerVoice1Cents)),
+            max(-2400.0, min(2400.0, config.fxPhase8.harmonizerVoice2Cents))
+        )
+        sayr_dsp_set_granular(
+            k,
+            max(0.0, min(1.0, config.fxPhase8.granularMix)),
+            max(20.0, min(280.0, config.fxPhase8.granularGrainMs)),
+            max(-2400.0, min(2400.0, config.fxPhase8.granularPitchCents)),
+            max(0.0, min(1.0, config.fxPhase8.granularSpray))
+        )
+        sayr_dsp_set_tape_echo(
+            k,
+            max(0.0, min(1.0, config.fxPhase8.tapeEchoMix)),
+            max(40.0, min(1750.0, config.fxPhase8.tapeEchoTimeMs)),
+            max(0.0, min(0.90, config.fxPhase8.tapeEchoFeedback)),
+            max(0.0, min(1.0, config.fxPhase8.tapeEchoWowFlutter))
+        )
+        sayr_dsp_set_mid_side(
+            k,
+            max(0.0, min(2.0, config.fxPhase8.midSideWidth)),
+            max(0.0, min(350.0, config.fxPhase8.bassMonoHz))
+        )
+        sayr_dsp_set_stage_2d(
+            k,
+            max(-1.0, min(1.0, config.fxPhase8.stageAzimuth)),
+            max(0.0, min(1.0, config.fxPhase8.stageDistance))
+        )
+        for (slotIdx, slot) in config.fxPhase8.modSlots.prefix(6).enumerated() {
+            sayr_dsp_set_mod_slot(
+                k,
+                Int32(slotIdx),
+                Int32(max(0, min(5, slot.sourceId))),
+                Int32(max(0, min(6, slot.destId))),
+                max(-1.0, min(1.0, slot.amount))
+            )
+        }
+        // Phase 9C Micro-Realism + Mic/Preamp parity
+        sayr_dsp_set_micro_realism(
+            k,
+            max(0.0, min(1.0, config.microRealism.amount)),
+            max(0.0, min(1.0, config.microRealism.fretNoise)),
+            max(0.0, min(1.0, config.microRealism.keyRelease)),
+            max(0.0, min(1.0, config.microRealism.breathNoise))
+        )
+        sayr_dsp_set_mic_preamp(
+            k,
+            Int32(max(0, min(4, config.micPreamp.profile.rawValue))),
+            max(0.0, min(1.0, config.micPreamp.drive)),
+            max(0.0, min(1.0, config.micPreamp.color))
+        )
         if config.irPresetId > 0 {
             _ = sayr_dsp_load_ir_preset(k, Int32(config.irPresetId))
         }

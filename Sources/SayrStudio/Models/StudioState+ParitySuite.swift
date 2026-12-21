@@ -573,6 +573,7 @@ extension StudioState {
                        let act = self.handsFreeConfig.action(forMidiCC: Int(d1)) {
                         self.triggerHandsFreeAction(act)
                     }
+                    self.handleIncomingMidiCC(channel: Int(status & 0x0F) + 1, cc: Int(d1), value: Int(d2))
                 }
             }
         }

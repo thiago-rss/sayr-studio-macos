@@ -452,6 +452,27 @@ public struct SayrToneAndEffectsPopoverView: View {
                     .buttonStyle(.plain)
                 }
 
+                // 4e. Fase 9: Atalho direto para Audio Looper, Partitura 24-TET, Preset Vault, MIDI Learn e Pré-Amp
+                Button {
+                    onDismiss?()
+                    state.showPhase9StudioSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Audio Looper · Partitura 24-TET · Vault · MIDI Learn · Pré-Amp")
+                            .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(p.brass.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(p.brass)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.brass.opacity(0.45), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
                 Divider().overlay(p.line.opacity(0.5))
 
                 // 5. Bateria / Iqa' enxuto: apenas Play/Stop + seletor Overlay + link ao estúdio

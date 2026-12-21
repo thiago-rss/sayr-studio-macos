@@ -158,6 +158,17 @@ public final class SayrAUv3PluginHost: ObservableObject {
         loadedUnits.compactMap { $0 }
     }
 
+    /// Phase 9A: Returns instantiated `AVAudioUnit` effect nodes paired with their target `AUv3InsertBus`.
+    public func activeAudioUnitsByBus() -> [(unit: AVAudioUnit, bus: AUv3InsertBus)] {
+        var result: [(AVAudioUnit, AUv3InsertBus)] = []
+        for idx in 0..<Self.maxSlots {
+            if let unit = loadedUnits[idx], let st = slots[idx] {
+                result.append((unit, st.bus))
+            }
+        }
+        return result
+    }
+
     /// Instantiates an external AUv3 effect into the requested insert slot (0..2) and invokes `onChainChanged`.
     public func loadPlugin(
         _ info: ExternalAUv3PluginInfo,
@@ -218,11 +229,16 @@ public final class SayrAUv3PluginHost: ObservableObject {
         lastStatus = "Slot \(slot + 1) [\(bus.rawValue)]: \(info.displayLabel) ativo"
     }
 
-    /// Updates target bus metadata for a slot.
-    public func setSlotBus(slot: Int, bus: AUv3InsertBus) {
+    /// Updates target bus metadata for a slot and optionally notifies the engine to rewire per-bus inserts.
+    public func setSlotBus(
+        slot: Int,
+        bus: AUv3InsertBus,
+        onChainChanged: (([(unit: AVAudioUnit, bus: AUv3InsertBus)]) -> Void)? = nil
+    ) {
         guard slot >= 0 && slot < Self.maxSlots, var st = slots[slot] else { return }
         st.bus = bus
         slots[slot] = st
+        onChainChanged?(activeAudioUnitsByBus())
         lastStatus = "Slot \(slot + 1) roteado para \(bus.rawValue)"
     }
 

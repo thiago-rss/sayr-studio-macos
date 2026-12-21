@@ -147,6 +147,11 @@ void sayr_dsp_set_mid_side(SayrDSPKernel* kernel, double width, double bassMonoH
 void sayr_dsp_set_mod_slot(SayrDSPKernel* kernel, int32_t slotIndex, int32_t sourceId, int32_t destId, double amount);
 void sayr_dsp_set_stage_2d(SayrDSPKernel* kernel, double azimuth, double distance);
 
+/* Phase 9A & 9C: Organic Micro-Realism Transients, Mic/Preamp Modeling Stage & True Multi-Bus Render */
+void sayr_dsp_set_micro_realism(SayrDSPKernel* kernel, double amount, double fretNoise, double keyRelease, double breathNoise);
+void sayr_dsp_set_mic_preamp(SayrDSPKernel* kernel, int32_t profileId, double drive, double color);
+void sayr_dsp_render_multibus(SayrDSPKernel* kernel, float* instLeft, float* instRight, float* percLeft, float* percRight, float* droneLeft, float* droneRight, int32_t frameCount);
+
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);

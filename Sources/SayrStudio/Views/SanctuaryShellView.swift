@@ -238,6 +238,9 @@ struct SanctuaryShellView: View {
         .sheet(isPresented: $state.showLiveStageDeck) {
             SayrLiveStageDeckView(state: state)
         }
+        .sheet(isPresented: $state.showPhase9StudioSheet) {
+            SayrPhase9StudioSheetView(state: state)
+        }
     }
 
     // MARK: - Scrollable, Compartmentalized Smoked-Glass Left Studio Rail

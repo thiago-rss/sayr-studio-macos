@@ -87,9 +87,20 @@ extension StudioState {
             )
         }
         audio.setStage2D(azimuth: fxPhase8.stageAzimuth, distance: fxPhase8.stageDistance)
+        audio.setMicroRealism(
+            amount: microRealism.amount,
+            fretNoise: microRealism.fretNoise,
+            keyRelease: microRealism.keyRelease,
+            breathNoise: microRealism.breathNoise
+        )
+        audio.setMicPreamp(
+            profileId: micPreamp.profile.rawValue,
+            drive: micPreamp.drive,
+            color: micPreamp.color
+        )
     }
 
-    // MARK: - Phase 7A & 8A: Native AUv3 External Effects & Instrument Host Actions
+    // MARK: - Phase 7A, 8A & 9A: Native AUv3 External Effects (Per-Bus) & Instrument Host Actions
 
     public func refreshExternalAUv3Effects() {
         auv3Host.refreshAvailableEffects()
@@ -102,16 +113,20 @@ extension StudioState {
     }
 
     public func loadExternalAUv3(_ info: ExternalAUv3PluginInfo, intoSlot slot: Int, bus: AUv3InsertBus = .master) {
-        auv3Host.loadPlugin(info, intoSlot: slot, bus: bus) { [weak self] units in
-            self?.audio.setInsertAudioUnits(units)
-            if let status = self?.auv3Host.lastStatus, !status.isEmpty {
-                self?.whisper(status)
+        auv3Host.loadPlugin(info, intoSlot: slot, bus: bus) { [weak self] _ in
+            guard let self else { return }
+            self.audio.setInsertAudioUnitsByBus(self.auv3Host.activeAudioUnitsByBus())
+            if !self.auv3Host.lastStatus.isEmpty {
+                self.whisper(self.auv3Host.lastStatus)
             }
         }
     }
 
     public func setExternalAUv3Bus(slot: Int, bus: AUv3InsertBus) {
-        auv3Host.setSlotBus(slot: slot, bus: bus)
+        auv3Host.setSlotBus(slot: slot, bus: bus) { [weak self] _ in
+            guard let self else { return }
+            self.audio.setInsertAudioUnitsByBus(self.auv3Host.activeAudioUnitsByBus())
+        }
         if !auv3Host.lastStatus.isEmpty { whisper(auv3Host.lastStatus) }
     }
 
@@ -125,10 +140,11 @@ extension StudioState {
     }
 
     public func removeExternalAUv3(slot: Int) {
-        auv3Host.removePlugin(slot: slot) { [weak self] units in
-            self?.audio.setInsertAudioUnits(units)
-            if let status = self?.auv3Host.lastStatus, !status.isEmpty {
-                self?.whisper(status)
+        auv3Host.removePlugin(slot: slot) { [weak self] _ in
+            guard let self else { return }
+            self.audio.setInsertAudioUnitsByBus(self.auv3Host.activeAudioUnitsByBus())
+            if !self.auv3Host.lastStatus.isEmpty {
+                self.whisper(self.auv3Host.lastStatus)
             }
         }
     }
@@ -203,8 +219,9 @@ extension StudioState {
         fxPhase8 = preset.fxPhase8
         syncFXRack()
         if !preset.auv3Slots.isEmpty {
-            auv3Host.restoreSlotStates(preset.auv3Slots) { [weak self] units in
-                self?.audio.setInsertAudioUnits(units)
+            auv3Host.restoreSlotStates(preset.auv3Slots) { [weak self] _ in
+                guard let self else { return }
+                self.audio.setInsertAudioUnitsByBus(self.auv3Host.activeAudioUnitsByBus())
             }
         }
         whisper("Cadeia de FX aplicada: \(preset.name)")
@@ -393,7 +410,7 @@ extension StudioState {
     public func exportSayrProjectPanel() {
         let stringBindings = Dictionary(uniqueKeysWithValues: microLabCustomQwertyBindings.map { (String($0.key), $0.value) })
         let doc = SayrProjectDocument(
-            schemaVersion: "sayrproj/2.1",
+            schemaVersion: "sayrproj/2.2",
             title: "Sayr \(currentMaqam.name) · \(currentRoot.label)",
             maqamId: maqamId,
             rootQuarterTone: rootQ,
@@ -414,18 +431,20 @@ extension StudioState {
             culturalSwingRaw: iqaCulturalSwing.rawValue,
             looperTracks: looper.tracks,
             fxPhase8: fxPhase8,
-            externalAUv3Slots: auv3Host.exportSlotStates()
+            externalAUv3Slots: auv3Host.exportSlotStates(),
+            microRealism: microRealism,
+            micPreamp: micPreamp
         )
         guard let data = try? SayrProjectCodec.encode(doc) else {
             whisper("Falha ao serializar projeto .sayrproj")
             return
         }
         let panel = NSSavePanel()
-        panel.title = "Salvar Projeto Unificado (.sayrproj v2.1)"
+        panel.title = "Salvar Projeto Unificado (.sayrproj v2.2)"
         panel.nameFieldStringValue = "sayr-\(maqamId)-\(iqaId).sayrproj"
         if panel.runModal() == .OK, let url = panel.url {
             try? data.write(to: url, options: .atomic)
-            whisper("Projeto .sayrproj v2.1 salvo: \(url.lastPathComponent)")
+            whisper("Projeto .sayrproj v2.2 salvo: \(url.lastPathComponent)")
         }
     }
 
@@ -455,6 +474,8 @@ extension StudioState {
             iqaSwingAmount = doc.swingAmount
             fxRack = doc.fxRack
             fxPhase8 = doc.fxPhase8
+            microRealism = doc.microRealism
+            micPreamp = doc.micPreamp
             if let atm = SoundBodyAtmosphere(rawValue: doc.atmosphere) { soundBodyAtmosphere = atm }
             if let sw = IqaCulturalSwingPreset(rawValue: doc.culturalSwingRaw) { iqaCulturalSwing = sw }
             if let qp = MicroLabQwertyProfile(rawValue: doc.qwertyProfileRaw) { microLabQwertyProfile = qp }
@@ -473,8 +494,9 @@ extension StudioState {
             syncFXRack()
             syncDrone()
             if !doc.externalAUv3Slots.isEmpty {
-                auv3Host.restoreSlotStates(doc.externalAUv3Slots) { [weak self] units in
-                    self?.audio.setInsertAudioUnits(units)
+                auv3Host.restoreSlotStates(doc.externalAUv3Slots) { [weak self] _ in
+                    guard let self else { return }
+                    self.audio.setInsertAudioUnitsByBus(self.auv3Host.activeAudioUnitsByBus())
                 }
             }
             whisper("Projeto .sayrproj carregado: \(doc.title)")

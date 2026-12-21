@@ -41,6 +41,7 @@ public final class SayrMidiEngine {
     public var onSustainPedal: ((Bool) -> Void)?
     public var onPitchBend: ((Int, Double) -> Void)?
     public var onExpression: ((Int, Double, Double) -> Void)?
+    public var onControlChange: ((Int, Int, Int) -> Void)?
 
     public init() {
         setup()
@@ -272,21 +273,28 @@ public final class SayrMidiEngine {
             DispatchQueue.main.async { [weak self] in
                 self?.onExpression?(ch + 1, pressure, slide)
             }
-        } else if cmd == 0xB0 && data1 == 64 {
-            // MIDI CC64 Sustain Pedal
-            let isDown = data2 >= 64
-            DispatchQueue.main.async { [weak self] in
-                self?.onSustainPedal?(isDown)
+        } else if cmd == 0xB0 {
+            let ccNum = Int(data1)
+            let ccVal = Int(data2)
+            if data1 == 64 {
+                // MIDI CC64 Sustain Pedal
+                let isDown = data2 >= 64
+                DispatchQueue.main.async { [weak self] in
+                    self?.onSustainPedal?(isDown)
+                }
+            } else if data1 == 74 {
+                // MPE CC74 Slide (Y-axis -> Risha brightness / bow pressure)
+                let slide = Double(data2) / 127.0
+                stateLock.lock()
+                channelSlideCC74[ch] = slide
+                let pressure = channelPressure[ch]
+                stateLock.unlock()
+                DispatchQueue.main.async { [weak self] in
+                    self?.onExpression?(ch + 1, pressure, slide)
+                }
             }
-        } else if cmd == 0xB0 && data1 == 74 {
-            // MPE CC74 Slide (Y-axis -> Risha brightness / bow pressure)
-            let slide = Double(data2) / 127.0
-            stateLock.lock()
-            channelSlideCC74[ch] = slide
-            let pressure = channelPressure[ch]
-            stateLock.unlock()
             DispatchQueue.main.async { [weak self] in
-                self?.onExpression?(ch + 1, pressure, slide)
+                self?.onControlChange?(ch + 1, ccNum, ccVal)
             }
         } else if cmd == 0x80 || (cmd == 0x90 && data2 == 0) {
             // Note Off

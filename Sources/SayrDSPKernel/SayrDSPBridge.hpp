@@ -400,6 +400,32 @@ void sayr_dsp_set_stage_2d(SayrDSPKernel* kernel, double azimuth, double distanc
     kernel->pushEvent(ev);
 }
 
+void sayr_dsp_set_micro_realism(SayrDSPKernel* kernel, double amount, double fretNoise, double keyRelease, double breathNoise) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::MicroRealism;
+    ev.d1 = finiteOr(amount, 0.0);
+    ev.d2 = finiteOr(fretNoise, 0.45);
+    ev.d3 = finiteOr(keyRelease, 0.40);
+    ev.d4 = finiteOr(breathNoise, 0.45);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_set_mic_preamp(SayrDSPKernel* kernel, int32_t profileId, double drive, double color) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::MicPreamp;
+    ev.iArg = profileId;
+    ev.d1 = finiteOr(drive, 0.0);
+    ev.d2 = finiteOr(color, 0.5);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_render_multibus(SayrDSPKernel* kernel, float* instLeft, float* instRight, float* percLeft, float* percRight, float* droneLeft, float* droneRight, int32_t frameCount) {
+    if (!kernel) return;
+    kernel->renderMultibus(instLeft, instRight, percLeft, percRight, droneLeft, droneRight, frameCount);
+}
+
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount) {
     if (!kernel) return;
     kernel->render(outLeft, outRight, frameCount);

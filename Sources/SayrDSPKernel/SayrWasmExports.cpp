@@ -100,6 +100,14 @@ SAYR_WASM_KEEP void wasm_sayr_set_stage_2d(SayrDSPKernel* k, double azimuth, dou
     sayr_dsp_set_stage_2d(k, azimuth, distance);
 }
 
+SAYR_WASM_KEEP void wasm_sayr_set_micro_realism(SayrDSPKernel* k, double amount, double fretNoise, double keyRelease, double breathNoise) {
+    sayr_dsp_set_micro_realism(k, amount, fretNoise, keyRelease, breathNoise);
+}
+
+SAYR_WASM_KEEP void wasm_sayr_set_mic_preamp(SayrDSPKernel* k, int32_t profileId, double drive, double color) {
+    sayr_dsp_set_mic_preamp(k, profileId, drive, color);
+}
+
 SAYR_WASM_KEEP void wasm_sayr_process_effect(SayrDSPKernel* k, const float* inL, const float* inR, float* outL, float* outR, int32_t frames, double dryWetMix) {
     sayr_dsp_process_effect(k, inL, inR, outL, outR, frames, dryWetMix);
 }

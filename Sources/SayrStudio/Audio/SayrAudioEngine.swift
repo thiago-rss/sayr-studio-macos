@@ -65,6 +65,9 @@ public struct SayrStudioRenderConfig: Sendable {
     public let kaGain: Double
     public let riqqGain: Double
     public let fxRack: SayrFXRackSettings
+    public let fxPhase8: SayrFXPhase8Settings
+    public let microRealism: SayrMicroRealismSettings
+    public let micPreamp: SayrMicPreampSettings
     public let rootQ: Int
     public let a4Hz: Double
     public let temperament: TemperamentProfile
@@ -96,6 +99,9 @@ public struct SayrStudioRenderConfig: Sendable {
         kaGain: Double = 0.90,
         riqqGain: Double = 0.85,
         fxRack: SayrFXRackSettings = SayrFXRackSettings(),
+        fxPhase8: SayrFXPhase8Settings = SayrFXPhase8Settings(),
+        microRealism: SayrMicroRealismSettings = SayrMicroRealismSettings(),
+        micPreamp: SayrMicPreampSettings = SayrMicPreampSettings(),
         rootQ: Int = 0,
         a4Hz: Double = 440.0,
         temperament: TemperamentProfile = .tet24,
@@ -126,6 +132,9 @@ public struct SayrStudioRenderConfig: Sendable {
         self.kaGain = kaGain
         self.riqqGain = riqqGain
         self.fxRack = fxRack
+        self.fxPhase8 = fxPhase8
+        self.microRealism = microRealism
+        self.micPreamp = micPreamp
         self.rootQ = rootQ
         self.a4Hz = a4Hz
         self.temperament = temperament
@@ -188,20 +197,96 @@ struct MicCaptureRingState {
     }
 }
 
+/// Phase 9A: Pre-allocated multi-bus split scratch state for zero-allocation per-bus AUv3 rendering.
+struct MultibusSplitCache {
+    var percL: [Float] = [Float](repeating: 0.0, count: 4096)
+    var percR: [Float] = [Float](repeating: 0.0, count: 4096)
+    var droneL: [Float] = [Float](repeating: 0.0, count: 4096)
+    var droneR: [Float] = [Float](repeating: 0.0, count: 4096)
+    var lastFrameCount: Int = 0
+}
+
+/// Phase 9A: Pre-allocated ring buffer for low-latency live microphone monitoring with feedback guard.
+struct LiveMicMonitorRing {
+    var enabled: Bool = false
+    var inputGain: Float = 0.80
+    var wetMix: Float = 0.65
+    var feedbackGuard: Bool = true
+    var ring: [Float] = [Float](repeating: 0.0, count: 16384)
+    var writePos: Int = 0
+    var readPos: Int = 0
+    var available: Int = 0
+
+    mutating func push(_ samples: [Float], count: Int) {
+        guard enabled, count > 0 else { return }
+        let cap = ring.count
+        let n = min(count, samples.count)
+        for i in 0..<n {
+            ring[writePos] = samples[i]
+            writePos = (writePos + 1) % cap
+            if available < cap {
+                available += 1
+            } else {
+                readPos = (readPos + 1) % cap
+            }
+        }
+    }
+
+    mutating func pop(into left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>?, frames: Int) {
+        guard enabled, frames > 0 else {
+            for i in 0..<frames {
+                left[i] = 0.0
+                right?[i] = 0.0
+            }
+            return
+        }
+        let cap = ring.count
+        let gainCap: Float = feedbackGuard ? min(inputGain, 0.72) : min(inputGain, 1.45)
+        let effGain = gainCap * max(0.0, min(1.0, wetMix))
+        for i in 0..<frames {
+            let s: Float
+            if available > 0 {
+                let raw = ring[readPos] * effGain
+                readPos = (readPos + 1) % cap
+                available -= 1
+                s = feedbackGuard ? tanh(raw * 1.15) * 0.85 : max(-0.98, min(0.98, raw))
+            } else {
+                s = 0.0
+            }
+            left[i] = s
+            right?[i] = s
+        }
+    }
+
+    mutating func clear() {
+        writePos = 0
+        readPos = 0
+        available = 0
+    }
+}
+
 /// Real-Time CoreAudio Engine powered by SayrDSP Core (C++20 Lock-Free SPSC + Accelerate vDSP Convolution)
 public final class SayrAudioEngine {
     let engine = AVAudioEngine()
+    let masterBusMixer = AVAudioMixerNode()
     var micEngine: AVAudioEngine?
     var micSinkNode: AVAudioSinkNode?
     var sourceNode: AVAudioSourceNode?
+    var instrumentBusSourceNode: AVAudioSourceNode?
+    var percussionBusSourceNode: AVAudioSourceNode?
+    var liveMicBusSourceNode: AVAudioSourceNode?
+    var audioLooperSourceNode: AVAudioSourceNode?
     var renderFormat: AVAudioFormat?
     var attachedInsertUnits: [AVAudioUnit] = []
+    var attachedInsertUnitsByBus: [(unit: AVAudioUnit, bus: AUv3InsertBus)] = []
     var attachedExternalInstrument: AVAudioUnitMIDIInstrument? = nil
     var dspKernel: OpaquePointer?
     var micRing: OpaquePointer?
     let recorderLock = OSAllocatedUnfairLock(initialState: RecorderState())
     let micRingLock = OSAllocatedUnfairLock(initialState: MicCaptureRingState())
     let micAudioRecorderLock = OSAllocatedUnfairLock(initialState: MicAudioRecorderState())
+    let multibusCacheLock = OSAllocatedUnfairLock(initialState: MultibusSplitCache())
+    let liveMonitorLock = OSAllocatedUnfairLock(initialState: LiveMicMonitorRing())
     let micAnalysisQueue = DispatchQueue(label: "labs.sayraudio.melograph.yin", qos: .userInteractive)
     let micLock = NSLock()
     var micConfigObserver: NSObjectProtocol?
@@ -210,6 +295,9 @@ public final class SayrAudioEngine {
     var isStarted = false
     var micTapInstalled = false
     var micUsingSinkNode = false
+    var isMultibusSplitActive = false
+
+    public let audioLooperEngine = AudioIqaLooperEngine()
 
     public var onMicPitch: ((PitchSample) -> Void)?
     public var onMicOnset: ((Double, Float) -> Void)?
@@ -275,6 +363,7 @@ public final class SayrAudioEngine {
         let kernel = sayr_dsp_create(sr)
         self.dspKernel = kernel
         recorderLock.withLock { $0.sampleRate = sr }
+        audioLooperEngine.configureCycleSync(bpm: 96, beatsPerCycle: 8, cycles: 2, sampleRate: sr)
 
         guard let renderFormat = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else {
             return
@@ -304,20 +393,122 @@ public final class SayrAudioEngine {
             return noErr
         }
 
+        let busLock = multibusCacheLock
+        let instBusNode = AVAudioSourceNode(format: renderFormat) { _, _, frameCount, audioBufferList -> OSStatus in
+            let ablPointer = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            guard let leftPtr = ablPointer[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let rightPtr = ablPointer.count > 1 ? ablPointer[1].mData?.assumingMemoryBound(to: Float.self) : leftPtr
+            let n = Int(frameCount)
+            if let k = kernel {
+                busLock.withLock { cache in
+                    let safeN = min(n, cache.percL.count)
+                    cache.lastFrameCount = safeN
+                    cache.percL.withUnsafeMutableBufferPointer { pL in
+                        cache.percR.withUnsafeMutableBufferPointer { pR in
+                            cache.droneL.withUnsafeMutableBufferPointer { dL in
+                                cache.droneR.withUnsafeMutableBufferPointer { dR in
+                                    sayr_dsp_render_multibus(k, leftPtr, rightPtr, pL.baseAddress, pR.baseAddress, dL.baseAddress, dR.baseAddress, Int32(safeN))
+                                }
+                            }
+                        }
+                    }
+                    for i in 0..<safeN {
+                        leftPtr[i] += cache.droneL[i]
+                        rightPtr?[i] += cache.droneR[i]
+                    }
+                }
+            }
+            return noErr
+        }
+
+        let percBusNode = AVAudioSourceNode(format: renderFormat) { _, _, frameCount, audioBufferList -> OSStatus in
+            let ablPointer = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            guard let leftPtr = ablPointer[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let rightPtr = ablPointer.count > 1 ? ablPointer[1].mData?.assumingMemoryBound(to: Float.self) : leftPtr
+            let n = Int(frameCount)
+            busLock.withLock { cache in
+                let copyN = min(n, cache.lastFrameCount)
+                for i in 0..<copyN {
+                    leftPtr[i] = cache.percL[i]
+                    rightPtr?[i] = cache.percR[i]
+                }
+                if copyN < n {
+                    for i in copyN..<n {
+                        leftPtr[i] = 0.0
+                        rightPtr?[i] = 0.0
+                    }
+                }
+            }
+            return noErr
+        }
+
+        let monLock = liveMonitorLock
+        let liveMicNode = AVAudioSourceNode(format: renderFormat) { _, _, frameCount, audioBufferList -> OSStatus in
+            let ablPointer = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            guard let leftPtr = ablPointer[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let rightPtr = ablPointer.count > 1 ? ablPointer[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            monLock.withLock { ring in
+                ring.pop(into: leftPtr, right: rightPtr, frames: Int(frameCount))
+            }
+            return noErr
+        }
+
+        let looper = audioLooperEngine
+        let looperNode = AVAudioSourceNode(format: renderFormat) { _, _, frameCount, audioBufferList -> OSStatus in
+            let ablPointer = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            guard let leftPtr = ablPointer[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let rightPtr = ablPointer.count > 1 ? ablPointer[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            looper.renderPlayback(outLeft: leftPtr, outRight: rightPtr, frameCount: Int(frameCount))
+            return noErr
+        }
+
         self.renderFormat = renderFormat
         sourceNode = node
+        instrumentBusSourceNode = instBusNode
+        percussionBusSourceNode = percBusNode
+        liveMicBusSourceNode = liveMicNode
+        audioLooperSourceNode = looperNode
+
+        engine.attach(masterBusMixer)
         engine.attach(node)
-        engine.connect(node, to: engine.mainMixerNode, format: renderFormat)
+        engine.attach(liveMicNode)
+        engine.attach(looperNode)
+        engine.connect(node, to: masterBusMixer, format: renderFormat)
+        engine.connect(liveMicNode, to: masterBusMixer, format: renderFormat)
+        engine.connect(looperNode, to: masterBusMixer, format: renderFormat)
+        engine.connect(masterBusMixer, to: engine.mainMixerNode, format: renderFormat)
     }
 
-    /// Phase 7A: Rebuilds the serial AUv3 external effect insert chain (`sourceNode -> unit0 -> ... -> mainMixerNode`).
+    /// Phase 7A backward-compatible entry point (treats all units as `.master` bus).
     public func setInsertAudioUnits(_ units: [AVAudioUnit]) {
-        guard let src = sourceNode, let fmt = renderFormat else { return }
+        setInsertAudioUnitsByBus(units.map { ($0, .master) })
+    }
+
+    /// Phase 9A: True Per-Bus AUv3 Insert Routing (`Instrumento`, `Percussão`, `Mic / Input`, `Master`).
+    public func setInsertAudioUnitsByBus(_ items: [(unit: AVAudioUnit, bus: AUv3InsertBus)]) {
+        guard let src = sourceNode,
+              let instNode = instrumentBusSourceNode,
+              let percNode = percussionBusSourceNode,
+              let micNode = liveMicBusSourceNode,
+              let fmt = renderFormat else { return }
+
         let wasRunning = engine.isRunning
         if wasRunning {
             engine.pause()
         }
+
         engine.disconnectNodeOutput(src)
+        if instNode.engine === engine {
+            engine.disconnectNodeOutput(instNode)
+            engine.detach(instNode)
+        }
+        if percNode.engine === engine {
+            engine.disconnectNodeOutput(percNode)
+            engine.detach(percNode)
+        }
+        engine.disconnectNodeOutput(micNode)
+        engine.disconnectNodeOutput(masterBusMixer)
+
         for old in attachedInsertUnits {
             engine.disconnectNodeInput(old)
             engine.disconnectNodeOutput(old)
@@ -325,17 +516,41 @@ public final class SayrAudioEngine {
                 engine.detach(old)
             }
         }
-        attachedInsertUnits = units
 
-        var previous: AVAudioNode = src
-        for unit in units {
-            if unit.engine !== engine {
-                engine.attach(unit)
+        attachedInsertUnitsByBus = items
+        attachedInsertUnits = items.map { $0.unit }
+
+        let instUnits = items.filter { $0.bus == .instrument }.map { $0.unit }
+        let percUnits = items.filter { $0.bus == .percussion }.map { $0.unit }
+        let inputUnits = items.filter { $0.bus == .input }.map { $0.unit }
+        let masterUnits = items.filter { $0.bus == .master }.map { $0.unit }
+
+        func wireSerial(from startNode: AVAudioNode, through units: [AVAudioUnit], to destNode: AVAudioNode) {
+            var prev = startNode
+            for u in units {
+                if u.engine !== engine {
+                    engine.attach(u)
+                }
+                engine.connect(prev, to: u, format: fmt)
+                prev = u
             }
-            engine.connect(previous, to: unit, format: fmt)
-            previous = unit
+            engine.connect(prev, to: destNode, format: fmt)
         }
-        engine.connect(previous, to: engine.mainMixerNode, format: fmt)
+
+        isMultibusSplitActive = !instUnits.isEmpty || !percUnits.isEmpty
+        if isMultibusSplitActive {
+            if src.engine === engine { engine.detach(src) }
+            engine.attach(instNode)
+            engine.attach(percNode)
+            wireSerial(from: instNode, through: instUnits, to: masterBusMixer)
+            wireSerial(from: percNode, through: percUnits, to: masterBusMixer)
+        } else {
+            if src.engine !== engine { engine.attach(src) }
+            engine.connect(src, to: masterBusMixer, format: fmt)
+        }
+
+        wireSerial(from: micNode, through: inputUnits, to: masterBusMixer)
+        wireSerial(from: masterBusMixer, through: masterUnits, to: engine.mainMixerNode)
 
         if wasRunning {
             do {
@@ -346,6 +561,44 @@ public final class SayrAudioEngine {
                 isStarted = false
             }
         }
+    }
+
+    /// Phase 9A: Live Mic / Line Monitoring with FX & Feedback Guard.
+    public func setLiveMicMonitoring(enabled: Bool, inputGain: Double, wetMix: Double, feedbackGuard: Bool) {
+        if enabled { ensureStarted() }
+        liveMonitorLock.withLock { st in
+            let turnedOff = st.enabled && !enabled
+            st.enabled = enabled
+            st.inputGain = Float(max(0.0, min(1.5, inputGain)))
+            st.wetMix = Float(max(0.0, min(1.0, wetMix)))
+            st.feedbackGuard = feedbackGuard
+            if turnedOff {
+                st.clear()
+            }
+        }
+    }
+
+    /// Phase 9C: Micro-Realism Acoustic Transients (fret slide, damper release, breath chiff).
+    public func setMicroRealism(amount: Double, fretNoise: Double, keyRelease: Double, breathNoise: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_micro_realism(
+            k,
+            max(0.0, min(1.0, amount)),
+            max(0.0, min(1.0, fretNoise)),
+            max(0.0, min(1.0, keyRelease)),
+            max(0.0, min(1.0, breathNoise))
+        )
+    }
+
+    /// Phase 9C: Microphone & Preamp Coloration Stage (0=Flat, 1=LDC, 2=Ribbon, 3=Piezo, 4=Tube).
+    public func setMicPreamp(profileId: Int, drive: Double, color: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_mic_preamp(
+            k,
+            Int32(max(0, min(4, profileId))),
+            max(0.0, min(1.0, drive)),
+            max(0.0, min(1.0, color))
+        )
     }
 
     /// Phase 8A: Attaches or detaches an external AUv3 Instrument (aumu) in parallel into mainMixerNode.
@@ -1175,15 +1428,22 @@ public final class SayrAudioEngine {
             guard readCount >= Int32(MicCaptureRingState.windowSize) else { return }
             let immutableWindow = windowCopy
 
-            // Non-RT microphone audio capture (appends only non-overlapping hopSize samples)
+            // Non-RT microphone audio capture + Phase 9A Live Monitor + Phase 9D Audio Iqa' Looper
             let hopCount = min(MicCaptureRingState.hopSize, immutableWindow.count)
             if hopCount > 0 {
+                let hopSlice = Array(immutableWindow.suffix(hopCount))
+                self.liveMonitorLock.withLock { mon in
+                    if mon.enabled {
+                        mon.push(hopSlice, count: hopCount)
+                    }
+                }
+                self.audioLooperEngine.ingestInputSamples(hopSlice)
                 self.micAudioRecorderLock.withLock { rec in
                     guard rec.isRecording else { return }
                     rec.sampleRate = analysisSR
                     let maxSamples = Int(analysisSR * 600.0)
                     if rec.samples.count + hopCount <= maxSamples {
-                        rec.samples.append(contentsOf: immutableWindow.suffix(hopCount))
+                        rec.samples.append(contentsOf: hopSlice)
                     }
                 }
             }
