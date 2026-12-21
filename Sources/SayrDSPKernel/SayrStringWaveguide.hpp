@@ -67,6 +67,41 @@ struct KSStringVoice {
         return svfLow;
     }
 
+    // Phase 11A: Lock-free Legato / Hammer-on / Pull-off / Continuous Zahfa glide on an active voice
+    void legatoRetune(double newFreqHz, double glideMs, double vel, uint64_t& rng) {
+        const double clamped = std::clamp(newFreqHz, 28.0, 3600.0);
+        const double prevF = std::max(28.0, freqHz);
+        freqHz = clamped;
+        released = false;
+        sustainLatched = false;
+        releaseGain = 1.0;
+        ageSamples = std::min(ageSamples, std::max(0, maxSamples / 3));
+        const double effGlideMs = std::clamp(glideMs, 4.0, 600.0);
+        glideRatio = std::clamp(prevF / clamped, 0.25, 4.0);
+        const double tauSamples = std::max(16.0, (effGlideMs * 0.001) * sampleRate * 0.38);
+        glideCoeff = 1.0 - std::exp(-1.0 / tauSamples);
+
+        // Update delay line target for Karplus-Strong plucked strings with soft finger-impact excitation
+        const double exactDelay = std::clamp((sampleRate / clamped) - 0.5, 8.0, static_cast<double>(kMaxDelaySamples - 4));
+        const double apPhaseDelay = (dispCoeff > 0.001) ? ((1.0 - dispCoeff) / (1.0 + dispCoeff)) : 0.0;
+        delayLength = std::clamp(exactDelay - apPhaseDelay, 6.0, static_cast<double>(kMaxDelaySamples - 4));
+        const int neededLen = std::min(kMaxDelaySamples, static_cast<int>(std::ceil(exactDelay)) + 4);
+        if (neededLen > bufLen) {
+            for (int i = bufLen; i < neededLen; ++i) buf[i] = 0.0f;
+            bufLen = neededLen;
+        }
+        // Subtle hammer-on/pull-off finger tap energy injection without harsh pick attack
+        const float tapScale = static_cast<float>(std::clamp(vel, 0.1, 1.0) * 0.14);
+        const int injectLen = std::min(bufLen, 24);
+        for (int i = 0; i < injectLen; ++i) {
+            rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+            const double white = static_cast<double>(static_cast<int64_t>(rng) >> 33) / static_cast<double>(1 << 30);
+            const int pos = (writeIdx + i) % bufLen;
+            buf[pos] = std::clamp(buf[pos] + static_cast<float>(white) * tapScale * (1.0f - static_cast<float>(i) / static_cast<float>(injectLen)), -1.5f, 1.5f);
+        }
+        active = true;
+    }
+
     void trigger(double fHz, double sr, double vel, int timbreId, double rishaPos, double panOffset, uint64_t& rng, int exciterMode = 0, double prevFreqHz = 0.0, double glideMs = 0.0, int32_t mpeVoiceId = 0) {
         const double clamped = std::clamp(fHz, 28.0, 3600.0);
         freqHz = clamped;

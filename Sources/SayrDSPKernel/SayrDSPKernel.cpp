@@ -98,12 +98,17 @@ struct SayrDSPKernel {
     double dcPrevInL = 0.0, dcPrevOutL = 0.0;
     double dcPrevInR = 0.0, dcPrevOutR = 0.0;
 
-    /* Phase 2: Built-in 512-tap Acoustic Body & Cabinet IRs (8 dedicated luthiery/cab slots) + External Custom IR */
+    /* Phase 2 + Phase 11A: Built-in 512-tap IRs + External Custom Mono IR + True Stereo 4-Channel IR (LL/LR/RL/RR) */
     std::array<std::array<float, kBuiltInIRLength>, kBuiltInIRSlots> bodyIRs{};
     std::array<std::array<float, kMaxIRLength>, 2> customIRSlots{};
+    std::array<std::array<float, kMaxIRLength>, 2> trueStereoIRLL{};
+    std::array<std::array<float, kMaxIRLength>, 2> trueStereoIRLR{};
+    std::array<std::array<float, kMaxIRLength>, 2> trueStereoIRRL{};
+    std::array<std::array<float, kMaxIRLength>, 2> trueStereoIRRR{};
     std::atomic<int32_t> activeCustomIRSlot{0};
     std::atomic<int32_t> customIRLength{0};
     std::atomic<bool> useCustomIR{false};
+    std::atomic<bool> useTrueStereoIR{false};
     std::atomic<uint32_t> irGeneration{0};
     uint32_t lastSeenIrGeneration = 0;
     int32_t irFadeSamplesRemaining = 0;
@@ -111,9 +116,20 @@ struct SayrDSPKernel {
     float smoothedCpuPercent = 0.0f;
 
     std::array<float, kMaxBlockFrames + kMaxIRLength> convInputBuf{};
+    std::array<float, kMaxBlockFrames + kMaxIRLength> convInputBufR{};
     std::array<float, kMaxBlockFrames> dryMonoBuf{};
     std::array<float, kMaxBlockFrames> convOutputBuf{};
+    std::array<float, kMaxBlockFrames> convOutputBufR{};
+    std::array<float, kMaxBlockFrames> convScratchBuf{};
     std::array<float, kMaxBlockFrames> stereoDeltaBuf{};
+
+    /* Phase 11A: Expressive Articulation (Legato / Hammer-on / Pull-off / Continuous Zahfa / Rash Tremolo) */
+    bool legatoMode = false;
+    double zahfaGlideMs = 45.0;
+    double rashTremoloRateHz = 10.5;
+    double rashTremoloDepth = 0.0;
+    double rashPhase = 0.0;
+    int lastActiveVoiceIdx = -1;
 
     /* Lock-free Single-Producer Single-Consumer (SPSC) Ring Buffer */
     std::array<DSPEvent, kEventQueueSize> queue{};
@@ -153,9 +169,16 @@ struct SayrDSPKernel {
         buildBodyImpulseResponses();
         customIRSlots[0].fill(0.0f);
         customIRSlots[1].fill(0.0f);
+        trueStereoIRLL[0].fill(0.0f); trueStereoIRLL[1].fill(0.0f);
+        trueStereoIRLR[0].fill(0.0f); trueStereoIRLR[1].fill(0.0f);
+        trueStereoIRRL[0].fill(0.0f); trueStereoIRRL[1].fill(0.0f);
+        trueStereoIRRR[0].fill(0.0f); trueStereoIRRR[1].fill(0.0f);
         convInputBuf.fill(0.0f);
+        convInputBufR.fill(0.0f);
         dryMonoBuf.fill(0.0f);
         convOutputBuf.fill(0.0f);
+        convOutputBufR.fill(0.0f);
+        convScratchBuf.fill(0.0f);
         stereoDeltaBuf.fill(0.0f);
         scopeRing.fill(0.0f);
     }
@@ -376,6 +399,40 @@ struct SayrDSPKernel {
 
         activeCustomIRSlot.store(nextSlot, std::memory_order_release);
         customIRLength.store(len, std::memory_order_release);
+        useTrueStereoIR.store(false, std::memory_order_release);
+        useCustomIR.store(true, std::memory_order_release);
+        irGeneration.fetch_add(1, std::memory_order_release);
+        return len;
+    }
+
+    int32_t loadTrueStereoIR(const float* ll, const float* lr, const float* rl, const float* rr, int32_t count) {
+        if (!ll || !rr || count <= 0) return 0;
+        const int32_t len = std::min<int32_t>(count, kMaxIRLength);
+        const int32_t curSlot = activeCustomIRSlot.load(std::memory_order_acquire);
+        const int32_t nextSlot = 1 - curSlot;
+        auto& dLL = trueStereoIRLL[nextSlot];
+        auto& dLR = trueStereoIRLR[nextSlot];
+        auto& dRL = trueStereoIRRL[nextSlot];
+        auto& dRR = trueStereoIRRR[nextSlot];
+        dLL.fill(0.0f); dLR.fill(0.0f); dRL.fill(0.0f); dRR.fill(0.0f);
+
+        double energyL = 0.0, energyR = 0.0;
+        for (int32_t i = 0; i < len; ++i) {
+            const float vLL = (ll && std::isfinite(ll[i])) ? std::clamp(ll[i], -1.0f, 1.0f) : 0.0f;
+            const float vLR = (lr && std::isfinite(lr[i])) ? std::clamp(lr[i], -1.0f, 1.0f) : 0.0f;
+            const float vRL = (rl && std::isfinite(rl[i])) ? std::clamp(rl[i], -1.0f, 1.0f) : 0.0f;
+            const float vRR = (rr && std::isfinite(rr[i])) ? std::clamp(rr[i], -1.0f, 1.0f) : 0.0f;
+            dLL[i] = vLL; dLR[i] = vLR; dRL[i] = vRL; dRR[i] = vRR;
+            energyL += static_cast<double>(vLL) * vLL + static_cast<double>(vRL) * vRL;
+            energyR += static_cast<double>(vRR) * vRR + static_cast<double>(vLR) * vLR;
+        }
+        const float norm = 1.0f / std::max(0.15f, static_cast<float>(std::sqrt(0.5 * (energyL + energyR))));
+        for (int32_t i = 0; i < len; ++i) {
+            dLL[i] *= norm; dLR[i] *= norm; dRL[i] *= norm; dRR[i] *= norm;
+        }
+        activeCustomIRSlot.store(nextSlot, std::memory_order_release);
+        customIRLength.store(len, std::memory_order_release);
+        useTrueStereoIR.store(true, std::memory_order_release);
         useCustomIR.store(true, std::memory_order_release);
         irGeneration.fetch_add(1, std::memory_order_release);
         return len;
@@ -431,6 +488,7 @@ struct SayrDSPKernel {
     }
 
     void resetIR() {
+        useTrueStereoIR.store(false, std::memory_order_release);
         useCustomIR.store(false, std::memory_order_release);
         irGeneration.fetch_add(1, std::memory_order_release);
     }
@@ -584,15 +642,22 @@ struct SayrDSPKernel {
                     if (busProf.pickWeight > 0.01) {
                         pickBurstEnv = std::max(pickBurstEnv, vel * hybridPickAttack * busProf.pickWeight);
                     }
+                    // Phase 11A: Auto-legato / Hammer-on / Pull-off / Zahfa when legatoMode is enabled and a voice is singing
+                    if (legatoMode && lastActiveVoiceIdx >= 0 && lastActiveVoiceIdx < kMaxVoices && voices[lastActiveVoiceIdx].active && !voices[lastActiveVoiceIdx].released) {
+                        voices[lastActiveVoiceIdx].legatoRetune(ev.d1, std::max(zahfaGlideMs, portamentoGlideMs), vel, rng);
+                        break;
+                    }
                     // Phase 3: Trigger matched hybrid multi-sample zone if loaded; transparently falls back to 100% physics otherwise
                     const double physScale = hybridSampler.triggerIfMatched(timbreId, ev.d1, vel, sampleRate, spread);
                     const double physVel = std::clamp(vel * physScale, 0.08, 1.0);
-                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, physVel, timbreId, rishaPosition, spread, rng, exciterMode, prevF, portamentoGlideMs);
+                    const double effGlide = (zahfaGlideMs > 1.0) ? std::max(portamentoGlideMs, zahfaGlideMs) : portamentoGlideMs;
+                    lastActiveVoiceIdx = nextVoiceSlot;
+                    voices[nextVoiceSlot].trigger(ev.d1, sampleRate, physVel, timbreId, rishaPosition, spread, rng, exciterMode, prevF, effGlide);
                     nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
 
                     if (isDoubleCourse && courseDetuneCents > 0.05) {
                         const double detune = std::pow(2.0, courseDetuneCents / 1200.0);
-                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, physVel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode, prevF > 0.0 ? prevF * detune : 0.0, portamentoGlideMs);
+                        voices[nextVoiceSlot].trigger(ev.d1 * detune, sampleRate, physVel * 0.78, timbreId, std::min(1.0, rishaPosition + 0.08), 0.09, rng, exciterMode, prevF > 0.0 ? prevF * detune : 0.0, effGlide);
                         nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
                     }
                     break;
@@ -880,6 +945,26 @@ struct SayrDSPKernel {
                     micPreamp.setParams(ev.iArg, ev.d1, ev.d2);
                     break;
                 }
+                case EventType::ExpressiveArticulation: {
+                    legatoMode = (ev.iArg != 0);
+                    zahfaGlideMs = std::clamp(ev.d1, 0.0, 600.0);
+                    rashTremoloRateHz = std::clamp(ev.d2, 3.0, 20.0);
+                    rashTremoloDepth = std::clamp(ev.d3, 0.0, 1.0);
+                    break;
+                }
+                case EventType::LegatoNote: {
+                    const double vel = std::clamp(ev.d2, 0.1, 1.0);
+                    const double prevF = lastTriggeredFreqHz;
+                    lastTriggeredFreqHz = ev.d1;
+                    if (lastActiveVoiceIdx >= 0 && lastActiveVoiceIdx < kMaxVoices && voices[lastActiveVoiceIdx].active && !voices[lastActiveVoiceIdx].released) {
+                        voices[lastActiveVoiceIdx].legatoRetune(ev.d1, std::max(12.0, zahfaGlideMs), vel, rng);
+                    } else {
+                        lastActiveVoiceIdx = nextVoiceSlot;
+                        voices[nextVoiceSlot].trigger(ev.d1, sampleRate, vel * 0.86, timbreId, rishaPosition, 0.0, rng, exciterMode, prevF, std::max(12.0, zahfaGlideMs));
+                        nextVoiceSlot = (nextVoiceSlot + 1) % kMaxVoices;
+                    }
+                    break;
+                }
                 case EventType::Panic: {
                     targetPitchRatio = 1.0;
                     smoothPitchRatio = 1.0;
@@ -1108,15 +1193,18 @@ struct SayrDSPKernel {
             }
             // Phase 3: Blend active hybrid multi-sample voices (if any zones loaded)
             hybridSampler.renderSample(effPitchRatio, sampleRate, sustainPedal, sMono, sDiff);
-            convInputBuf[histOffset + f] = sMono;
+            convInputBuf[histOffset + f] = sMono + sDiff;
+            convInputBufR[histOffset + f] = sMono - sDiff;
             dryMonoBuf[f] = sMono;
             stereoDeltaBuf[f] = sDiff;
-            const float absS = std::fabs(sMono);
+            const float absS = std::max(std::fabs(sMono), std::fabs(sDiff));
             if (absS > voiceBlockPeak) voiceBlockPeak = absS;
         }
 
-        // Select active IR (external custom .wav IR or built-in 8-slot 512-tap acoustic body/cabinet IR)
+        // Select active IR (Phase 11A True Stereo 4ch, external custom .wav IR, or built-in 8-slot 512-tap IR)
         const bool customActive = useCustomIR.load(std::memory_order_acquire);
+        const bool trueStereoActive = customActive && useTrueStereoIR.load(std::memory_order_acquire);
+        const int32_t activeSlot = activeCustomIRSlot.load(std::memory_order_acquire);
         const int32_t irLen = customActive
             ? std::clamp(customIRLength.load(std::memory_order_acquire), 1, kMaxIRLength)
             : kBuiltInIRLength;
@@ -1155,50 +1243,75 @@ struct SayrDSPKernel {
             default: irSlotIdx = 0; break;
         }
         const float* irPtr = customActive
-            ? customIRSlots[activeCustomIRSlot.load(std::memory_order_acquire)].data()
+            ? customIRSlots[activeSlot].data()
             : bodyIRs[irSlotIdx].data();
 
-        // CPU Optimization: bypass convolution completely when voice energy & IR tail are silent
-        if (voiceBlockPeak > 1e-6f || activeCount > 0) {
-            convTailFramesRemaining = irLen + frames;
-        }
-        if (convTailFramesRemaining > 0 && irMix > 0.002) {
+        auto runConv = [&](const float* inBuf, const float* kernelIR, float* outBuf) {
             const int startIdx = histOffset - (irLen - 1);
 #ifdef __APPLE__
             vDSP_conv(
-                convInputBuf.data() + startIdx, 1,
-                irPtr + (irLen - 1), -1,
-                convOutputBuf.data(), 1,
+                inBuf + startIdx, 1,
+                kernelIR + (irLen - 1), -1,
+                outBuf, 1,
                 static_cast<vDSP_Length>(frames),
                 static_cast<vDSP_Length>(irLen)
             );
 #else
             for (int f = 0; f < frames; ++f) {
                 float acc = 0.0f;
-                const float* xPtr = convInputBuf.data() + startIdx + f;
+                const float* xPtr = inBuf + startIdx + f;
                 for (int k = 0; k < irLen; ++k) {
-                    acc += xPtr[irLen - 1 - k] * irPtr[k];
+                    acc += xPtr[irLen - 1 - k] * kernelIR[k];
                 }
-                convOutputBuf[f] = acc;
+                outBuf[f] = acc;
             }
 #endif
+        };
+
+        // CPU Optimization: bypass convolution completely when voice energy & IR tail are silent
+        if (voiceBlockPeak > 1e-6f || activeCount > 0) {
+            convTailFramesRemaining = irLen + frames;
+        }
+        if (convTailFramesRemaining > 0 && irMix > 0.002) {
+            if (trueStereoActive) {
+                // Phase 11A: 4-Channel True Stereo Convolution (outL = inL*LL + inR*RL, outR = inL*LR + inR*RR)
+                runConv(convInputBuf.data(), trueStereoIRLL[activeSlot].data(), convOutputBuf.data());
+                runConv(convInputBufR.data(), trueStereoIRRL[activeSlot].data(), convScratchBuf.data());
+                for (int f = 0; f < frames; ++f) convOutputBuf[f] += convScratchBuf[f];
+
+                runConv(convInputBuf.data(), trueStereoIRLR[activeSlot].data(), convOutputBufR.data());
+                runConv(convInputBufR.data(), trueStereoIRRR[activeSlot].data(), convScratchBuf.data());
+                for (int f = 0; f < frames; ++f) convOutputBufR[f] += convScratchBuf[f];
+            } else {
+                // Mono IR convolution on mid signal
+                for (int f = 0; f < frames; ++f) convInputBuf[histOffset + f] = dryMonoBuf[f];
+                runConv(convInputBuf.data(), irPtr, convOutputBuf.data());
+                std::memcpy(convOutputBufR.data(), convOutputBuf.data(), static_cast<size_t>(frames) * sizeof(float));
+            }
             if (irFadeSamplesRemaining > 0) {
                 for (int f = 0; f < frames && irFadeSamplesRemaining > 0; ++f) {
                     const double prog = 1.0 - (static_cast<double>(irFadeSamplesRemaining) / 256.0);
                     const float gain = static_cast<float>(0.5 - 0.5 * std::cos(3.14159265358979323846 * prog));
                     convOutputBuf[f] *= gain;
+                    convOutputBufR[f] *= gain;
                     --irFadeSamplesRemaining;
                 }
             }
             convTailFramesRemaining = std::max(0, convTailFramesRemaining - frames);
         } else {
             std::memset(convOutputBuf.data(), 0, static_cast<size_t>(frames) * sizeof(float));
+            std::memset(convOutputBufR.data(), 0, static_cast<size_t>(frames) * sizeof(float));
         }
 
-        // Shift overlap history for next block
+        // Shift overlap histories for next block
         std::memmove(
             convInputBuf.data(),
             convInputBuf.data() + frames,
+            static_cast<size_t>(histOffset) * sizeof(float)
+        );
+        std::memmove(
+            convInputBufR.data(),
+            convInputBufR.data() + frames,
             static_cast<size_t>(histOffset) * sizeof(float)
         );
 
@@ -1214,7 +1327,10 @@ struct SayrDSPKernel {
 
         for (int f = 0; f < frames; ++f) {
             const double drySample = static_cast<double>(dryMonoBuf[f]);
-            const double convSample = static_cast<double>(convOutputBuf[f]);
+            const double convL = static_cast<double>(convOutputBuf[f]);
+            const double convR = static_cast<double>(convOutputBufR[f]);
+            const double convSample = 0.5 * (convL + convR);
+            const double convSide = trueStereoActive ? (0.5 * (convL - convR) * effIRMix) : 0.0;
             const double bodyBase = drySample * effDryMix + convSample * effIRMix;
             const double formant = (bodyM1.process(bodyBase) * 0.48
                 + bodyM2.process(bodyBase) * 0.36
@@ -1233,11 +1349,20 @@ struct SayrDSPKernel {
                 const double excite = bodyBase + pickTransient;
                 plateRes = (plateM1.process(excite) * 0.45 + plateM2.process(excite) * 0.35 + plateM3.process(excite) * 0.20) * hybridBodyResonance * 0.42 * busProf.plateWeight;
             }
+            // Phase 11A: Expressive Tremolo Rash (modulated by rashTremoloDepth + aftertouch exprPressure)
+            double rashGain = 1.0;
+            const double effRashDepth = std::clamp(rashTremoloDepth + (rashTremoloDepth > 0.01 ? exprPressure * 0.35 : 0.0), 0.0, 0.92);
+            if (effRashDepth > 0.005) {
+                rashPhase = std::fmod(rashPhase + kTwoPi * rashTremoloRateHz * invSr, kTwoPi);
+                const double rishaPulse = 0.5 + 0.5 * std::sin(rashPhase);
+                const double shapedPulse = std::pow(rishaPulse, 0.65);
+                rashGain = (1.0 - effRashDepth * 0.58) + effRashDepth * 0.58 * shapedPulse;
+            }
             const double loudTrim = timbreLoudnessTrim(timbreId);
             const double microNoise = microRealism.processSample(rng);
-            const double rawInstMono = (bodyBase + formant + pickTransient + plateRes + microNoise) * instrumentGain * loudTrim;
+            const double rawInstMono = (bodyBase + formant + pickTransient + plateRes + microNoise) * rashGain * instrumentGain * loudTrim;
             const double instMono = micAir.process(micWarmth.process(rawInstMono));
-            const double instSide = static_cast<double>(stereoDeltaBuf[f]) * instrumentGain * loudTrim * 0.85 * stereoWidth;
+            const double instSide = (static_cast<double>(stereoDeltaBuf[f]) * 0.85 + convSide) * rashGain * instrumentGain * loudTrim * stereoWidth;
 
             // 5-String Modal Sympathetic Bank + Coupled 3-String Waveguide Bank
             double sympL = 0.0;

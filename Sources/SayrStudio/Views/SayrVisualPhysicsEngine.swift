@@ -83,6 +83,7 @@ final class SayrMetalRuntime {
     let spectrogramPipeline: MTLRenderPipelineState?
     let dreamMatterPipeline: MTLRenderPipelineState?
     let dreamHarmonicFieldPipeline: MTLRenderPipelineState?
+    let melographProMotionPipeline: MTLRenderPipelineState?
 
     var isAvailable: Bool {
         device != nil && commandQueue != nil && iqaMembranePipeline != nil && spectrogramPipeline != nil
@@ -96,6 +97,10 @@ final class SayrMetalRuntime {
         device != nil && commandQueue != nil && dreamHarmonicFieldPipeline != nil
     }
 
+    var isProMotionMelographAvailable: Bool {
+        device != nil && commandQueue != nil && melographProMotionPipeline != nil
+    }
+
     private init() {
         guard let dev = MTLCreateSystemDefaultDevice(),
               let queue = dev.makeCommandQueue() else {
@@ -105,6 +110,7 @@ final class SayrMetalRuntime {
             self.spectrogramPipeline = nil
             self.dreamMatterPipeline = nil
             self.dreamHarmonicFieldPipeline = nil
+            self.melographProMotionPipeline = nil
             return
         }
 
@@ -131,6 +137,7 @@ final class SayrMetalRuntime {
             self.spectrogramPipeline = nil
             self.dreamMatterPipeline = nil
             self.dreamHarmonicFieldPipeline = nil
+            self.melographProMotionPipeline = nil
             return
         }
 
@@ -153,6 +160,11 @@ final class SayrMetalRuntime {
             device: dev,
             vertex: vert,
             fragment: lib.makeFunction(name: "dreamHarmonicFieldFragment")
+        )
+        self.melographProMotionPipeline = SayrMetalRuntime.makeAlphaPipeline(
+            device: dev,
+            vertex: vert,
+            fragment: lib.makeFunction(name: "melographProMotionFragment")
         )
     }
 
@@ -260,6 +272,25 @@ final class SayrMetalRuntime {
             col += u.nodalColor.rgb * (n1 * 0.5 + n2 * 0.35) * u.nodalOverlay;
         }
         return float4(col, mask * clamp(0.24 + spot * 0.18 + u.energy * 0.18, 0.0, 0.56));
+    }
+    struct ProMotionMelographUniforms {
+        float time; float isLight; float pitchNormY; float centLockGlow;
+        float energy; float pad0; float pad1; float pad2;
+        float4 lowColor; float4 midColor; float4 highColor; float4 ribbonColor; float4 lockColor;
+    };
+    fragment float4 melographProMotionFragment(SayrVertexOut in [[stage_in]], texture2d<float, access::sample> specTex [[texture(0)]], constant ProMotionMelographUniforms &u [[buffer(0)]]) {
+        constexpr sampler linSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+        float mag = specTex.sample(linSampler, float2(in.uv.x, 1.0 - in.uv.y)).r;
+        float e = pow(clamp(mag, 0.0, 1.0), 0.78) * (0.9 + u.energy * 0.35);
+        float3 col = mix(u.lowColor.rgb, mix(u.midColor.rgb, u.highColor.rgb, smoothstep(0.35, 0.85, e)), smoothstep(0.0, 0.65, e));
+        float alpha = clamp(e * 0.44, 0.0, 0.52);
+        if (u.pitchNormY >= 0.0 && u.pitchNormY <= 1.0) {
+            float dy = abs(in.uv.y - u.pitchNormY);
+            float rib = exp(-dy * dy * 3600.0);
+            col += mix(u.ribbonColor.rgb, u.lockColor.rgb, clamp(u.centLockGlow, 0.0, 1.0)) * rib;
+            alpha = clamp(alpha + rib * 0.9, 0.0, 0.96);
+        }
+        return float4(col, alpha);
     }
     """
 }
@@ -741,6 +772,175 @@ struct SayrDreamFieldMetalView: NSViewRepresentable {
 
             enc.setRenderPipelineState(pipeline)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<HarmonicFieldUniformsSwift>.stride, index: 0)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            enc.endEncoding()
+            cmd.present(drawable)
+            cmd.commit()
+        }
+    }
+}
+
+// MARK: - Fase 11D: 120 Hz ProMotion GPU Melograph Metal View
+
+private struct ProMotionMelographUniformsSwift {
+    var time: Float
+    var isLight: Float
+    var pitchNormY: Float
+    var centLockGlow: Float
+    var energy: Float
+    var pad0: Float = 0
+    var pad1: Float = 0
+    var pad2: Float = 0
+    var lowColor: SIMD4<Float>
+    var midColor: SIMD4<Float>
+    var highColor: SIMD4<Float>
+    var ribbonColor: SIMD4<Float>
+    var lockColor: SIMD4<Float>
+}
+
+struct SayrProMotionMelographMetalView: NSViewRepresentable {
+    var history: [[Float]]
+    var pitchNormY: Double
+    var centLockGlow: Double
+    var energy: Double
+    var preferredFPS: Int
+    var palette: SayrPalette
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: SayrMetalRuntime.shared.device)
+        view.colorPixelFormat = .bgra8Unorm
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        view.layer?.isOpaque = false
+        view.preferredFramesPerSecond = max(60, min(120, preferredFPS))
+        view.enableSetNeedsDisplay = false
+        view.isPaused = false
+        view.delegate = context.coordinator
+        context.coordinator.update(history: history, pitchNormY: pitchNormY, centLockGlow: centLockGlow, energy: energy, palette: palette)
+        return view
+    }
+
+    func updateNSView(_ nsView: MTKView, context: Context) {
+        let targetFPS = max(60, min(120, preferredFPS))
+        if nsView.preferredFramesPerSecond != targetFPS {
+            nsView.preferredFramesPerSecond = targetFPS
+        }
+        context.coordinator.update(history: history, pitchNormY: pitchNormY, centLockGlow: centLockGlow, energy: energy, palette: palette)
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate {
+        private let texW = 120
+        private let texH = 32
+        private var texture: MTLTexture?
+        private var pixelBuffer: [Float]
+        private var isLight: Float = 0.0
+        private var targetPitchY: Float = -1.0
+        private var currentPitchY: Float = -1.0
+        private var targetLock: Float = 0.0
+        private var currentLock: Float = 0.0
+        private var targetEnergy: Float = 0.0
+        private var currentEnergy: Float = 0.0
+        private var lowCol = SIMD4<Float>(0.24, 0.56, 0.85, 1)
+        private var midCol = SIMD4<Float>(0.85, 0.45, 0.28, 1)
+        private var highCol = SIMD4<Float>(0.90, 0.74, 0.36, 1)
+        private var ribbonCol = SIMD4<Float>(0.94, 0.78, 0.38, 1)
+        private var lockCol = SIMD4<Float>(0.24, 0.82, 0.56, 1)
+
+        override init() {
+            self.pixelBuffer = [Float](repeating: 0.0, count: 120 * 32)
+            super.init()
+            if let dev = SayrMetalRuntime.shared.device {
+                let td = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .r32Float,
+                    width: texW,
+                    height: texH,
+                    mipmapped: false
+                )
+                td.usage = [.shaderRead]
+                self.texture = dev.makeTexture(descriptor: td)
+            }
+        }
+
+        func update(history: [[Float]], pitchNormY: Double, centLockGlow: Double, energy: Double, palette: SayrPalette) {
+            self.isLight = palette.isLight ? 1.0 : 0.0
+            self.targetPitchY = Float(pitchNormY)
+            self.targetLock = Float(max(0.0, min(1.0, centLockGlow)))
+            self.targetEnergy = Float(max(0.0, min(1.0, energy)))
+            self.lowCol = SayrVisualPhysics.rgba(palette.accentBlue)
+            self.midCol = SayrVisualPhysics.rgba(palette.micro)
+            self.highCol = SayrVisualPhysics.rgba(palette.brass)
+            self.ribbonCol = SayrVisualPhysics.rgba(palette.brass)
+            self.lockCol = SayrVisualPhysics.rgba(palette.statusOk)
+
+            pixelBuffer.withUnsafeMutableBufferPointer { buf in
+                buf.initialize(repeating: 0.0)
+                let sliceCount = min(texW, history.count)
+                let offset = max(0, history.count - sliceCount)
+                let xStart = texW - sliceCount
+                for s in 0..<sliceCount {
+                    let bands = history[offset + s]
+                    let bMax = min(texH, bands.count)
+                    let x = xStart + s
+                    for b in 0..<bMax {
+                        buf[b * texW + x] = max(0.0, min(1.0, bands[b]))
+                    }
+                }
+            }
+            if let tex = texture {
+                pixelBuffer.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    tex.replace(
+                        region: MTLRegionMake2D(0, 0, texW, texH),
+                        mipmapLevel: 0,
+                        withBytes: base,
+                        bytesPerRow: texW * MemoryLayout<Float>.stride
+                    )
+                }
+            }
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+        func draw(in view: MTKView) {
+            guard let queue = SayrMetalRuntime.shared.commandQueue,
+                  let pipeline = SayrMetalRuntime.shared.melographProMotionPipeline,
+                  let tex = texture,
+                  let rpd = view.currentRenderPassDescriptor,
+                  let drawable = view.currentDrawable,
+                  let cmd = queue.makeCommandBuffer(),
+                  let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else {
+                return
+            }
+
+            if targetPitchY < 0.0 {
+                currentPitchY = -1.0
+            } else if currentPitchY < 0.0 {
+                currentPitchY = targetPitchY
+            } else {
+                currentPitchY += (targetPitchY - currentPitchY) * 0.25
+            }
+            currentLock += (targetLock - currentLock) * 0.20
+            currentEnergy += (targetEnergy - currentEnergy) * 0.18
+
+            var uniforms = ProMotionMelographUniformsSwift(
+                time: Float(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600.0)),
+                isLight: isLight,
+                pitchNormY: currentPitchY,
+                centLockGlow: currentLock,
+                energy: currentEnergy,
+                lowColor: lowCol,
+                midColor: midCol,
+                highColor: highCol,
+                ribbonColor: ribbonCol,
+                lockColor: lockCol
+            )
+
+            enc.setRenderPipelineState(pipeline)
+            enc.setFragmentTexture(tex, index: 0)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<ProMotionMelographUniformsSwift>.stride, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             enc.endEncoding()
             cmd.present(drawable)

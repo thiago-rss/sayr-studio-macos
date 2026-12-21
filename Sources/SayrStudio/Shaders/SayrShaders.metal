@@ -319,3 +319,71 @@ fragment float4 dreamHarmonicFieldFragment(
     float alpha = mask * clamp(0.24 + spot * 0.18 + e * 0.16 + nodalLine * u.nodalOverlay * 0.14, 0.0, 0.62);
     return float4(col, alpha);
 }
+
+// MARK: - Fase 11D: 120 Hz ProMotion GPU Melograph (Spectrogram + Crisp Pitch Ribbon + Cent-Lock Glow)
+
+struct ProMotionMelographUniforms {
+    float time;
+    float isLight;
+    float pitchNormY;     // normalized [0..1] pitch trace height (negative if silent)
+    float centLockGlow;   // 0..1 emerald intonation lock-in glow
+    float energy;         // 0..1 audio RMS
+    float pad0;
+    float pad1;
+    float pad2;
+    float4 lowColor;
+    float4 midColor;
+    float4 highColor;
+    float4 ribbonColor;
+    float4 lockColor;
+};
+
+fragment float4 melographProMotionFragment(
+    SayrVertexOut in [[stage_in]],
+    texture2d<float, access::sample> specTex [[texture(0)]],
+    constant ProMotionMelographUniforms &u [[buffer(0)]]
+) {
+    constexpr sampler linSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 uv = float2(in.uv.x, 1.0 - in.uv.y);
+
+    float mag = specTex.sample(linSampler, uv).r;
+    float specE = pow(clamp(mag, 0.0, 1.0), 0.76) * (0.92 + u.energy * 0.35);
+    float3 col = float3(0.0);
+    float alpha = 0.0;
+
+    if (specE > 0.015) {
+        if (specE < 0.40) {
+            col = mix(u.lowColor.rgb * 0.5, u.lowColor.rgb, specE / 0.40);
+        } else if (specE < 0.75) {
+            col = mix(u.lowColor.rgb, u.midColor.rgb, (specE - 0.40) / 0.35);
+        } else {
+            col = mix(u.midColor.rgb, u.highColor.rgb, (specE - 0.75) / 0.25);
+        }
+        alpha = clamp(specE * (u.isLight > 0.5 ? 0.32 : 0.46), 0.0, 0.54);
+    }
+
+    float gridPhase = fract(in.uv.y * 12.0);
+    float gridLine = smoothstep(0.035, 0.0, min(gridPhase, 1.0 - gridPhase));
+    col += u.highColor.rgb * gridLine * 0.08;
+    alpha = max(alpha, gridLine * 0.08);
+
+    if (u.pitchNormY >= 0.0 && u.pitchNormY <= 1.0) {
+        float yTrace = u.pitchNormY + sin(in.uv.x * 16.0 - u.time * 4.5) * 0.008 * u.energy;
+        float dy = abs(in.uv.y - yTrace);
+        float ribbonCore = exp(-dy * dy * 4200.0);
+        float ribbonHalo = exp(-dy * dy * 380.0) * 0.55;
+        float rightFade = smoothstep(0.05, 0.88, in.uv.x);
+        float3 traceCol = mix(u.ribbonColor.rgb, u.lockColor.rgb, clamp(u.centLockGlow, 0.0, 1.0));
+        col += traceCol * (ribbonCore * 1.15 + ribbonHalo) * rightFade;
+        alpha = clamp(alpha + (ribbonCore * 0.92 + ribbonHalo * 0.45) * rightFade, 0.0, 0.96);
+
+        float dHead = length((in.uv - float2(0.94, u.pitchNormY)) * float2(1.0, 0.55));
+        float headGlow = exp(-dHead * dHead * 240.0);
+        col += mix(float3(1.0, 0.98, 0.92), u.lockColor.rgb, u.centLockGlow * 0.75) * headGlow;
+        alpha = clamp(alpha + headGlow * 0.85, 0.0, 1.0);
+    }
+
+    float edgeX = smoothstep(0.0, 0.025, in.uv.x) * smoothstep(1.0, 0.975, in.uv.x);
+    float edgeY = smoothstep(0.0, 0.04, in.uv.y) * smoothstep(1.0, 0.96, in.uv.y);
+    return float4(col, alpha * edgeX * edgeY);
+}

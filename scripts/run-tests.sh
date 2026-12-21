@@ -783,8 +783,75 @@ int main() {
         }
     }
 
+    // 20. Phase 11A QA: True Stereo 4ch Convolution (LL/LR/RL/RR via vDSP_conv) + Legato/Zahfa Glide + Rash Tremolo
+    {
+        SayrDSPKernel* p11 = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(p11, SAYR_TIMBRE_OUD, 0.45, 0.25, 0.65);
+        sayr_dsp_set_drone(p11, 0, 146.83, 0.0);
+
+        // 20a. Load True Stereo 4ch IR with asymmetric LR/RL cross-feed
+        const int irN = 512;
+        std::vector<float> ll(irN, 0.0f), lr(irN, 0.0f), rl(irN, 0.0f), rr(irN, 0.0f);
+        ll[0] = 0.85f; rr[0] = 0.80f;
+        for (int i = 1; i < irN; ++i) {
+            float env = std::exp(-static_cast<float>(i) / 140.0f);
+            ll[i] = env * 0.14f * std::sin(static_cast<float>(i) * 0.21f);
+            rr[i] = env * 0.14f * std::cos(static_cast<float>(i) * 0.19f);
+            lr[i] = env * 0.09f * std::sin(static_cast<float>(i) * 0.31f + 0.7f);
+            rl[i] = env * 0.08f * std::cos(static_cast<float>(i) * 0.27f - 0.5f);
+        }
+        int loadedTaps = sayr_dsp_load_true_stereo_ir(p11, ll.data(), lr.data(), rl.data(), rr.data(), irN);
+        require(loadedTaps == irN, "Phase 11A sayr_dsp_load_true_stereo_ir must return 512 taps");
+
+        // 20b. Expressive Articulation: Legato/Zahfa glide + Rash Tremolo modulation
+        sayr_dsp_set_expressive_articulation(p11, 1, 65.0, 12.0, 0.0);
+        sayr_dsp_enqueue_pluck(p11, 261.63, 0.88);
+        std::vector<float> legL(4096, 0.0f), legR(4096, 0.0f);
+        sayr_dsp_render(p11, legL.data(), legR.data(), 4096);
+        sayr_dsp_enqueue_legato_note(p11, 320.24, 0.82);
+        std::vector<float> noRashL(8192, 0.0f), noRashR(8192, 0.0f);
+        sayr_dsp_render(p11, noRashL.data(), noRashR.data(), 8192);
+
+        double stereoDiff = 0.0, legEnergy = 0.0;
+        for (int i = 0; i < 8192; ++i) {
+            require(std::isfinite(noRashL[i]) && std::isfinite(noRashR[i]), "Non-finite sample in Phase 11A True Stereo / Legato");
+            require(std::fabs(noRashL[i]) <= 0.90f && std::fabs(noRashR[i]) <= 0.90f, "Phase 11A breached -1.0 dBTP ceiling");
+            stereoDiff += std::fabs(static_cast<double>(noRashL[i]) - static_cast<double>(noRashR[i]));
+            legEnergy += static_cast<double>(noRashL[i]) * noRashL[i];
+        }
+        require(legEnergy > 0.2 && stereoDiff > 5.0, "Phase 11A True Stereo 4ch + Legato must produce audible decorrelated stereo");
+
+        // Compare with Rash Tremolo active
+        SayrDSPKernel* p11Rash = sayr_dsp_create(48000.0);
+        sayr_dsp_set_acoustic_model(p11Rash, SAYR_TIMBRE_OUD, 0.45, 0.25, 0.65);
+        sayr_dsp_load_true_stereo_ir(p11Rash, ll.data(), lr.data(), rl.data(), rr.data(), irN);
+        sayr_dsp_set_expressive_articulation(p11Rash, 1, 65.0, 14.0, 0.85);
+        sayr_dsp_enqueue_pluck(p11Rash, 261.63, 0.88);
+        sayr_dsp_render(p11Rash, legL.data(), legR.data(), 4096);
+        sayr_dsp_enqueue_legato_note(p11Rash, 320.24, 0.82);
+        std::vector<float> rashL(8192, 0.0f), rashR(8192, 0.0f);
+        sayr_dsp_render(p11Rash, rashL.data(), rashR.data(), 8192);
+        double rashDiff = 0.0;
+        for (int i = 0; i < 8192; ++i) {
+            require(std::isfinite(rashL[i]) && std::isfinite(rashR[i]), "Non-finite sample in Phase 11A Rash Tremolo");
+            rashDiff += std::fabs(static_cast<double>(rashL[i]) - static_cast<double>(noRashL[i]));
+        }
+        require(rashDiff > 8.0, "Phase 11A Rash Tremolo must audibly modulate sustained tone");
+
+        // Fuzz NaN/Inf on Phase 11A setters
+        sayr_dsp_set_expressive_articulation(p11, 1, nanVal, infVal, negInf);
+        sayr_dsp_enqueue_legato_note(p11, nanVal, negInf);
+        std::vector<float> f11L(512, 0.0f), f11R(512, 0.0f);
+        sayr_dsp_render(p11, f11L.data(), f11R.data(), 512);
+        for (int i = 0; i < 512; ++i) {
+            require(std::isfinite(f11L[i]) && std::isfinite(f11R[i]), "Non-finite sample after Phase 11A NaN/Inf fuzz");
+        }
+        sayr_dsp_destroy(p11);
+        sayr_dsp_destroy(p11Rash);
+    }
+
     sayr_dsp_destroy(k);
-    std::printf("PASS [DSP]: 28 models + Phase 1-9C (allpass dispersion, 8x512-tap IRs, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring, Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side, 6-Slot Mod Matrix, Stage 2D, True Multi-Bus, Micro-Realism, 5-Profile Mic/Preamp, -1.0 dBTP limiter), zero NaN/Inf.\n");
+    std::printf("PASS [DSP]: 28 models + Phase 1-11A (allpass dispersion, 8x512-tap & 4ch True Stereo IRs, Legato/Zahfa/Rash Tremolo, hybrid Hermite sampler, Per-Voice MPE, Spectral Freeze, Audio-Through Resonator, Percussion Physics, SVF/Phaser/Tremolo/Spring, Harmonizer 24-TET, Granular Cloud, Tape Echo, Mid/Side, 6-Slot Mod Matrix, Stage 2D, True Multi-Bus, Micro-Realism, 5-Profile Mic/Preamp, -1.0 dBTP limiter), zero NaN/Inf.\n");
     return 0;
 }
 EOF
@@ -1780,7 +1847,35 @@ projP9.micPreamp = SayrMicPreampSettings(profile: .tubePreamp, drive: 0.35, colo
 let decodedProjP9 = try SayrProjectCodec.decode(try SayrProjectCodec.encode(projP9))
 expect(decodedProjP9.microRealism.amount == 0.55 && decodedProjP9.micPreamp.profile == .tubePreamp, "SayrProjectDocument v2.2 Phase 9C round-trip failed")
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-9D (AUv3 Host Pro, Multi-Bus, FX v2/v3, Micro-Realism, Mic/Preamp, Audio Looper, MIDI Learn, 24-TET Score, Preset Vault), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 31. Phase 11A-11D QA: Arranger Timeline, Click-Free Scene Snapshots, Simultaneous Studio Bundle Export, DAW Drag Helper & App Group Vault Sync
+let p11Timeline = SayrArrangerTimelineState()
+expect(p11Timeline.sections.count == 4 && p11Timeline.totalBeats == 80 && p11Timeline.estimatedDurationSec(bpm: 120) == 40.0, "Phase 11B Arranger Timeline defaults mismatch")
+expect(SayrSceneMixSnapshot.factoryScenes.count == 4, "Phase 11B expected 4 factory scene snapshots")
+expect(abs(SayrSceneMixSnapshot.lerp(0.0, 10.0, t: 0.0) - 0.0) < 1e-6 && abs(SayrSceneMixSnapshot.lerp(0.0, 10.0, t: 0.5) - 5.0) < 1e-6 && abs(SayrSceneMixSnapshot.lerp(0.0, 10.0, t: 1.0) - 10.0) < 1e-6, "Phase 11B raised-cosine lerp mismatch")
+
+let tmpBundleDir = FileManager.default.temporaryDirectory.appendingPathComponent("sayr_qa_bundle_\(UUID().uuidString)", isDirectory: true)
+let bundleRes = try SayrStudioBundleExporter.exportStudioBundle(to: tmpBundleDir, timeline: p11Timeline, bpm: 120, rootQ: 0, a4Hz: 440.0, timbreRawValue: Int(SayrAudioEngine.dspTimbreID(for: .oud)), sampleRate: 24000.0)
+expect(bundleRes.filesWritten.count == 7 && bundleRes.totalBytes > 10000, "Phase 11B Studio Bundle must export 7 files (4 WAVs + MIDI + MusicXML + JSON)")
+let bundleMidiData = try Data(contentsOf: tmpBundleDir.appendingPathComponent("arrangement-24tet.mid"))
+expect(String(data: bundleMidiData.prefix(4), encoding: .ascii) == "MThd", "Phase 11B Bundle MIDI missing MThd header")
+let bundleXmlText = try String(contentsOf: tmpBundleDir.appendingPathComponent("arrangement-24tet.musicxml"), encoding: .utf8)
+expect(bundleXmlText.contains("<alter>-0.5</alter>"), "Phase 11B Bundle MusicXML missing 24-TET quarter-tone alter")
+try? FileManager.default.removeItem(at: tmpBundleDir)
+
+let dragMidUrl = SayrDAWDragExportHelper.materializeMIDIForDAWDrag(clipName: "QA Drag Test", sections: p11Timeline.sections, bpm: 108, rootQ: 0)
+expect(dragMidUrl != nil && FileManager.default.fileExists(atPath: dragMidUrl!.path), "Phase 11C DAW Drag MIDI materialization failed")
+if let dragMidUrl { try? FileManager.default.removeItem(at: dragMidUrl) }
+
+let tmpGroupDir = FileManager.default.temporaryDirectory.appendingPathComponent("sayr_qa_appgroup_\(UUID().uuidString)", isDirectory: true)
+let savedScales = SayrAppGroupVaultSync.saveSharedScalaScale(SayrSharedScalaEntry(name: "Rast QA", sclText: "! rast.scl\nRast\n 7\n!\n 200.0\n 350.0\n 500.0\n 700.0\n 900.0\n 1050.0\n 1200.0\n"), customContainer: tmpGroupDir)
+expect(savedScales.count == 1, "Phase 11C App Group Scala scale save failed")
+let syncStatus = SayrAppGroupVaultSync.syncPresetsToSharedVault(SayrPresetVaultStore.factoryPresets(), customContainer: tmpGroupDir)
+expect(syncStatus.syncedPresetCount == 6 && syncStatus.syncedScalaCount == 1, "Phase 11C App Group Vault sync count mismatch")
+let loadedSharedPresets = SayrAppGroupVaultSync.loadSharedPresets(customContainer: tmpGroupDir)
+expect(loadedSharedPresets.count == 6, "Phase 11C App Group Vault preset reload failed")
+try? FileManager.default.removeItem(at: tmpGroupDir)
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D (AUv3 Host Pro, Multi-Bus, FX v2/v3, Micro-Realism, Mic/Preamp, Audio Looper, MIDI Learn, 24-TET Score, Preset Vault, Arranger/Scenes/Bundle, DAW Drag, App Group Vault), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1813,6 +1908,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Models/MicrotonalLabProEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/Phase8InnovationEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Models/Phase11StudioEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/ExtendedRepertoireCatalog.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/FretLabPedagogyEngines.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Models/LuthierTensionEngine.swift" \
@@ -1894,6 +1990,14 @@ grep -q "AudioIqaLooperEngine" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9Studi
 grep -q "MidiLearnMappingStore" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
 grep -q "MicrotonalScoreEngine" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
 grep -q "SayrPresetVaultStore" "$MACOS_DIR/Sources/SayrStudio/Models/Phase9StudioEngines.swift"
+grep -q "sayr_dsp_load_true_stereo_ir" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_set_expressive_articulation" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "sayr_dsp_enqueue_legato_note" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDSPKernel.h"
+grep -q "SayrPhase11StudioSheetView" "$MACOS_DIR/Sources/SayrStudio/Views/Phase11StudioViews.swift"
+grep -q "melographProMotionFragment" "$MACOS_DIR/Sources/SayrStudio/Shaders/SayrShaders.metal"
+grep -q "SayrProMotionMelographMetalView" "$MACOS_DIR/Sources/SayrStudio/Views/SayrVisualPhysicsEngine.swift"
+grep -q "group.labs.sayraudio.studio.shared" "$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements"
+grep -q "group.labs.sayraudio.studio.shared" "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements"
 grep -q "em++" "$MACOS_DIR/scripts/build-wasm.sh"
 grep -q "sayr_dsp_kernel.wasm" "$MACOS_DIR/.github/workflows/build-wasm.yml"
 

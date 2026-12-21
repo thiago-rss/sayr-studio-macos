@@ -791,6 +791,130 @@ public final class SayrAudioEngine {
         sayr_dsp_reset_ir(k)
     }
 
+    // MARK: - Phase 11A: True Stereo 4-Channel Convolution (LL/LR/RL/RR) & Expressive Articulation
+
+    /// Loads a mono, stereo (auto-synthesizing decorrelated cross-feed), or 4-channel True Stereo .wav/.aiff/.caf IR (up to 8192 taps).
+    public func loadTrueStereoImpulseResponse(from url: URL) -> (taps: Int, channels: Int)? {
+        guard let k = dspKernel else { return nil }
+        do {
+            let file = try AVAudioFile(forReading: url)
+            let totalFrames = AVAudioFrameCount(min(file.length, 8192))
+            guard totalFrames > 0,
+                  let rb = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: totalFrames) else {
+                return nil
+            }
+            try file.read(into: rb, frameCount: totalFrames)
+            let count = Int(rb.frameLength)
+            let chCount = Int(rb.format.channelCount)
+            guard count > 0, let data = rb.floatChannelData else { return nil }
+
+            var ll = [Float](repeating: 0, count: count)
+            var lr = [Float](repeating: 0, count: count)
+            var rl = [Float](repeating: 0, count: count)
+            var rr = [Float](repeating: 0, count: count)
+
+            if chCount >= 4 {
+                for i in 0..<count {
+                    ll[i] = data[0][i]
+                    lr[i] = data[1][i]
+                    rl[i] = data[2][i]
+                    rr[i] = data[3][i]
+                }
+            } else if chCount >= 2 {
+                let crossDelay = min(37, max(1, count / 16))
+                for i in 0..<count {
+                    ll[i] = data[0][i]
+                    rr[i] = data[1][i]
+                    if i >= crossDelay {
+                        lr[i] = data[1][i - crossDelay] * 0.28
+                        rl[i] = data[0][i - crossDelay] * 0.28
+                    }
+                }
+            } else {
+                let crossDelay = min(29, max(1, count / 16))
+                for i in 0..<count {
+                    ll[i] = data[0][i]
+                    rr[i] = data[0][i] * (i % 2 == 0 ? 0.98 : 1.0)
+                    if i >= crossDelay {
+                        lr[i] = data[0][i - crossDelay] * 0.22
+                        rl[i] = -data[0][i - crossDelay] * 0.22
+                    }
+                }
+            }
+
+            let loaded: Int32 = ll.withUnsafeBufferPointer { pLL in
+                lr.withUnsafeBufferPointer { pLR in
+                    rl.withUnsafeBufferPointer { pRL in
+                        rr.withUnsafeBufferPointer { pRR in
+                            guard let bLL = pLL.baseAddress, let bLR = pLR.baseAddress,
+                                  let bRL = pRL.baseAddress, let bRR = pRR.baseAddress else { return 0 }
+                            return sayr_dsp_load_true_stereo_ir(k, bLL, bLR, bRL, bRR, Int32(count))
+                        }
+                    }
+                }
+            }
+            return loaded > 0 ? (Int(loaded), chCount >= 4 ? 4 : max(1, chCount)) : nil
+        } catch {
+            return nil
+        }
+    }
+
+    /// Loads a curated procedural 4-channel True Stereo IR preset (1=Damascus Chamber, 2=Ottoman Courtyard, 3=Silk Studio).
+    public func loadTrueStereoPreset(_ presetId: Int) -> Int {
+        guard let k = dspKernel else { return 0 }
+        let len = presetId == 2 ? 2048 : 1024
+        var ll = [Float](repeating: 0, count: len)
+        var lr = [Float](repeating: 0, count: len)
+        var rl = [Float](repeating: 0, count: len)
+        var rr = [Float](repeating: 0, count: len)
+        ll[0] = 0.64; rr[0] = 0.64
+        var seed: UInt64 = 0x5A7211A012345678 ^ UInt64(max(1, presetId) * 2654435761)
+        func nextRand() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(Int64(bitPattern: seed) >> 33) / Double(1 << 30)
+        }
+        let sr = 48000.0
+        let decayRate = presetId == 2 ? 11.5 : (presetId == 3 ? 28.0 : 18.0)
+        for n in 1..<len {
+            let t = Double(n) / sr
+            let env = exp(-t * decayRate)
+            let crossEnv = exp(-t * (decayRate * 1.15)) * (n > 24 ? 0.34 : 0.0)
+            ll[n] = Float(env * nextRand() * 0.22)
+            rr[n] = Float(env * nextRand() * 0.22)
+            lr[n] = Float(crossEnv * nextRand() * 0.18)
+            rl[n] = Float(crossEnv * nextRand() * 0.18)
+        }
+        let loaded: Int32 = ll.withUnsafeBufferPointer { pLL in
+            lr.withUnsafeBufferPointer { pLR in
+                rl.withUnsafeBufferPointer { pRL in
+                    rr.withUnsafeBufferPointer { pRR in
+                        guard let bLL = pLL.baseAddress, let bLR = pLR.baseAddress,
+                              let bRL = pRL.baseAddress, let bRR = pRR.baseAddress else { return 0 }
+                        return sayr_dsp_load_true_stereo_ir(k, bLL, bLR, bRL, bRR, Int32(len))
+                    }
+                }
+            }
+        }
+        return Int(loaded)
+    }
+
+    public func setExpressiveArticulation(legatoMode: Bool, zahfaGlideMs: Double, rashTremoloRateHz: Double, rashTremoloDepth: Double) {
+        guard let k = dspKernel else { return }
+        sayr_dsp_set_expressive_articulation(
+            k,
+            legatoMode ? 1 : 0,
+            max(0.0, min(600.0, zahfaGlideMs)),
+            max(3.0, min(20.0, rashTremoloRateHz)),
+            max(0.0, min(1.0, rashTremoloDepth))
+        )
+    }
+
+    public func playLegatoNote(frequencyHz: Double, velocity: Double = 0.72) {
+        ensureStarted()
+        guard let k = dspKernel, frequencyHz > 28.0 && frequencyHz < 3800.0 else { return }
+        sayr_dsp_enqueue_legato_note(k, frequencyHz, max(0.1, min(1.0, velocity)))
+    }
+
     public func playPluck(frequencyHz: Double, velocity: Double = 0.85) {
         ensureStarted()
         guard let k = dspKernel, frequencyHz > 28.0 && frequencyHz < 3800.0 else { return }

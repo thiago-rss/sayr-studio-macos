@@ -473,6 +473,27 @@ public struct SayrToneAndEffectsPopoverView: View {
                 }
                 .buttonStyle(.plain)
 
+                // 4f. Fase 11: Atalho direto para Expressividade/IR 4ch, Arranjador/Bundle, DAW Drag/App Group e Metal 120Hz
+                Button {
+                    onDismiss?()
+                    state.showPhase11StudioSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Fase 11 Pro · IR 4ch · Legato/Rash · Arranjador · DAW Drag · 120Hz")
+                            .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(p.accentBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(p.accentBlue)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.accentBlue.opacity(0.45), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
                 Divider().overlay(p.line.opacity(0.5))
 
                 // 5. Bateria / Iqa' enxuto: apenas Play/Stop + seletor Overlay + link ao estúdio

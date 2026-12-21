@@ -1048,6 +1048,19 @@ public final class StudioState: ObservableObject {
     @Published public var showCommandPaletteSheet: Bool = false
     @Published public var commandPaletteQuery: String = ""
     @Published public var activeUserProfile: SayrUserProfilePreset = .oudist
+    // Phase 11A–11D: Expressive DSP, Arranger & Scenes, DAW Drag/App Group, ProMotion 120Hz Metal
+    @Published public var expressiveArticulation = SayrExpressiveArticulationSettings()
+    @Published public var arrangerTimeline = SayrArrangerTimelineState()
+    @Published public var sceneMixSnapshots: [SayrSceneMixSnapshot] = SayrSceneMixSnapshot.factoryScenes
+    @Published public var activeSceneSnapshotId: String? = "scene_intimate_solo"
+    @Published public var sharedScalaScales: [SayrSharedScalaEntry] = []
+    @Published public var appGroupSyncStatus: SayrAppGroupSyncStatus? = nil
+    @Published public var proMotion120HzEnabled: Bool = true
+    @Published public var showPhase11StudioSheet: Bool = false
+    @Published public var phase11StudioTab: Int = 0
+    @Published public var phase11NewSceneName: String = ""
+    @Published public var phase11IsDropTargetedIR: Bool = false
+    internal var sceneCrossfadeTask: Task<Void, Never>? = nil
     public let midiLearnStore = MidiLearnMappingStore()
     public let presetVaultStore = SayrPresetVaultStore()
     public let retroactiveBuffer = RetroactiveCaptureBuffer(maxWindowSec: 90.0)
@@ -1287,6 +1300,8 @@ public final class StudioState: ObservableObject {
         midiLearnMappings = midiLearnStore.mappings
         presetVaultItems = presetVaultStore.presets
         syncMicroRealismAndPreamp()
+        syncExpressiveArticulation()
+        sharedScalaScales = SayrAppGroupVaultSync.loadSharedScalaScales()
     }
 
 }

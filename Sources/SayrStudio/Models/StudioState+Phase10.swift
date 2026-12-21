@@ -40,6 +40,10 @@ public struct SayrCommandAction: Identifiable, Sendable {
 extension StudioState {
     public var allCommandPaletteActions: [SayrCommandAction] {
         [
+            SayrCommandAction(id: "open_phase11_expressive", title: "Expressividade (Legato/Zahfa/Rash) & IR True Stereo 4ch", category: "Fase 11 Pro", detail: "Convolução 4 canais vDSP, legato físico, zahfa e tremolo rash", shortcutHint: "Fase 11A"),
+            SayrCommandAction(id: "open_phase11_arranger", title: "Arranjador Timeline, Cenas & Bundle de Estúdio", category: "Fase 11 Pro", detail: "Seções Khana/Taslim, crossfade sem clique e Stems 24-bit + MIDI + MusicXML", shortcutHint: "Fase 11B"),
+            SayrCommandAction(id: "open_phase11_daw", title: "DAW Drag-and-Drop & App Group AUv3 Sync", category: "Fase 11 Pro", detail: "Arrastar .mid/.wav direto para DAW e sincronizar Presets/Scala com os 3 AUv3", shortcutHint: "Fase 11C"),
+            SayrCommandAction(id: "open_phase11_metal", title: "Melograph ProMotion 120 Hz Metal & Release", category: "Fase 11 Pro", detail: "Espectrograma GPU 120 Hz e certificação Universal Binary / Notarization", shortcutHint: "Fase 11D"),
             SayrCommandAction(id: "open_phase9_looper", title: "Audio Looper Sincronizado ao Iqa'", category: "Estúdio Pro", detail: "Gravar, overdub e exportar loops 24-bit WAV no ciclo rítmico", shortcutHint: "Fase 9D"),
             SayrCommandAction(id: "open_phase9_midilearn", title: "MIDI Learn Universal", category: "Estúdio Pro", detail: "Mapear CCs MIDI para timbre, FX, pré-amp e micro-realismo", shortcutHint: "Fase 9D"),
             SayrCommandAction(id: "open_phase9_score", title: "Partitura & Tablatura 24-TET ao Vivo", category: "Estúdio Pro", detail: "Notação microtonal em tempo real com quartos de tom", shortcutHint: "Fase 9D"),
@@ -96,6 +100,18 @@ extension StudioState {
     public func executeCommandAction(_ action: SayrCommandAction) {
         showCommandPaletteSheet = false
         switch action.id {
+        case "open_phase11_expressive":
+            phase11StudioTab = 0
+            showPhase11StudioSheet = true
+        case "open_phase11_arranger":
+            phase11StudioTab = 1
+            showPhase11StudioSheet = true
+        case "open_phase11_daw":
+            phase11StudioTab = 2
+            showPhase11StudioSheet = true
+        case "open_phase11_metal":
+            phase11StudioTab = 3
+            showPhase11StudioSheet = true
         case "open_phase9_looper":
             phase9StudioTab = 0
             showPhase9StudioSheet = true

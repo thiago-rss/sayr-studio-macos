@@ -426,6 +426,31 @@ void sayr_dsp_render_multibus(SayrDSPKernel* kernel, float* instLeft, float* ins
     kernel->renderMultibus(instLeft, instRight, percLeft, percRight, droneLeft, droneRight, frameCount);
 }
 
+int32_t sayr_dsp_load_true_stereo_ir(SayrDSPKernel* kernel, const float* ll, const float* lr, const float* rl, const float* rr, int32_t count) {
+    if (!kernel) return 0;
+    return kernel->loadTrueStereoIR(ll, lr, rl, rr, count);
+}
+
+void sayr_dsp_set_expressive_articulation(SayrDSPKernel* kernel, int32_t legatoMode, double zahfaGlideMs, double rashTremoloRateHz, double rashTremoloDepth) {
+    if (!kernel) return;
+    DSPEvent ev;
+    ev.type = EventType::ExpressiveArticulation;
+    ev.iArg = legatoMode ? 1 : 0;
+    ev.d1 = finiteOr(zahfaGlideMs, 45.0);
+    ev.d2 = finiteOr(rashTremoloRateHz, 10.5);
+    ev.d3 = finiteOr(rashTremoloDepth, 0.0);
+    kernel->pushEvent(ev);
+}
+
+void sayr_dsp_enqueue_legato_note(SayrDSPKernel* kernel, double frequencyHz, double velocity) {
+    if (!kernel || !std::isfinite(frequencyHz) || frequencyHz < 20.0 || frequencyHz > 16000.0) return;
+    DSPEvent ev;
+    ev.type = EventType::LegatoNote;
+    ev.d1 = frequencyHz;
+    ev.d2 = finiteOr(velocity, 0.72);
+    kernel->pushEvent(ev);
+}
+
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount) {
     if (!kernel) return;
     kernel->render(outLeft, outRight, frameCount);

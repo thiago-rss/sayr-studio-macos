@@ -241,6 +241,9 @@ struct SanctuaryShellView: View {
         .sheet(isPresented: $state.showPhase9StudioSheet) {
             SayrPhase9StudioSheetView(state: state)
         }
+        .sheet(isPresented: $state.showPhase11StudioSheet) {
+            SayrPhase11StudioSheetView(state: state)
+        }
         .sheet(isPresented: $state.showCommandPaletteSheet) {
             SayrCommandPaletteSheetView(state: state)
         }

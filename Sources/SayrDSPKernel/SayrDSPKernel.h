@@ -152,6 +152,11 @@ void sayr_dsp_set_micro_realism(SayrDSPKernel* kernel, double amount, double fre
 void sayr_dsp_set_mic_preamp(SayrDSPKernel* kernel, int32_t profileId, double drive, double color);
 void sayr_dsp_render_multibus(SayrDSPKernel* kernel, float* instLeft, float* instRight, float* percLeft, float* percRight, float* droneLeft, float* droneRight, int32_t frameCount);
 
+/* Phase 11A: True Stereo 4-Channel Convolution (LL/LR/RL/RR via Accelerate vDSP) & Expressive Microtonal Articulation (Legato/Zahfa/Rash Tremolo) */
+int32_t sayr_dsp_load_true_stereo_ir(SayrDSPKernel* kernel, const float* ll, const float* lr, const float* rl, const float* rr, int32_t count);
+void sayr_dsp_set_expressive_articulation(SayrDSPKernel* kernel, int32_t legatoMode, double zahfaGlideMs, double rashTremoloRateHz, double rashTremoloDepth);
+void sayr_dsp_enqueue_legato_note(SayrDSPKernel* kernel, double frequencyHz, double velocity);
+
 /* Real-time zero-allocation audio thread render callback */
 void sayr_dsp_render(SayrDSPKernel* kernel, float* outLeft, float* outRight, int32_t frameCount);
 SayrDSPTelemetry sayr_dsp_get_telemetry(SayrDSPKernel* kernel);

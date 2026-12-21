@@ -67,7 +67,9 @@ enum class EventType : uint8_t {
     ModSlot = 35,
     Stage2D = 36,
     MicroRealism = 37,
-    MicPreamp = 38
+    MicPreamp = 38,
+    ExpressiveArticulation = 39,
+    LegatoNote = 40
 };
 
 struct DSPEvent {
