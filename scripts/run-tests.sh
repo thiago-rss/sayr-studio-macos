@@ -1920,6 +1920,19 @@ expect(SayrWorkspaceProfile.allCases.first == .production, "v47.0.0 ADR-003 Fase
 let diagV47 = SayrDistributionDiagnostics.collect(bundleURL: nil, versionOverride: "47.0.0")
 expect(diagV47.appVersion == "47.0.0" && diagV47.embeddedAUv3Count == 0 && diagV47.schemaParityVersion.contains("adr003"), "v47.0.0 SayrDistributionDiagnostics 8-AUv3 schema mismatch")
 
+// 37. v48.0.0 Ciclo 1 QA: SayrMTSESPMasterBridge (ODDSound MTS-ESP + SharedVault + 408-byte SysEx Bulk Dump) & SayrAudioToMPEBridge v2
+let mtsBridge = SayrMTSESPMasterBridge()
+let rastMtsTable = mtsBridge.publishMaqam(name: "Rast C", rootPitchClass: 0, maqamSteps24: rast.steps24, a4Hz: 440.0, midiBridge: nil)
+expect(mtsBridge.publishCount >= 1, "v48.0.0 MTS-ESP publishCount must increment")
+let ehbCents = rastMtsTable.centsDeviationFrom12TET(forMidiNote: 63)
+expect(abs(ehbCents - 50.0) < 0.5, "v48.0.0 MTS-ESP Rast C MIDI 63 (Eb4 -> Ehb4) must deviate +50c, got \(ehbCents)")
+let mtsSysEx = rastMtsTable.encodeMTSBulkDumpSysEx(programNumber: 0)
+expect(mtsSysEx.count == 408 && mtsSysEx.first == 0xF0 && mtsSysEx.last == 0xF7, "v48.0.0 MTS Bulk Dump SysEx must be 408 bytes framed F0..F7, got \(mtsSysEx.count)")
+expect(SayrAudioToMPEBridge.InputCalibrationProfile.allCases.count == 4, "v48.0.0 Expected 4 InputCalibrationProfile presets")
+let mpeBridgeV2 = SayrAudioToMPEBridge()
+mpeBridgeV2.setDroneNote(midiNote: 48, active: true, velocity: 70)
+mpeBridgeV2.setDroneNote(midiNote: 48, active: false)
+
 print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0-v47.0.0 ADR-003 Fases A/B/C (Dream Suite + Oud Real Rig 8 AUv3s + CoreMIDI Audio-to-MPE + Desktop Production Hub), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
@@ -1979,6 +1992,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrReferenceAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioToMPEBridge.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrStudioInteroperability.swift" \
   "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
@@ -2183,8 +2197,38 @@ int main() {
     requireDream(noteOns >= 3 && noteOffs >= 1, "Kinetix v2 must emit Note-On and timed Gate Note-Off events");
     requireDream(mod.cc74 <= 127 && mod.cc1 <= 127 && mod.cc11 <= 127, "Kinetix v2 CC mod out of range");
 
+    // 5. Cycle 3 v4.1: Tape Polymetric Iqa' + 24-TET Varispeed, Optic 16-Band Sidechain Spectral Filter & Kinetix Audio-Driven Physics
+    sayr_dream_tape_reset(h);
+    sayr_dream_tape_set_iqa_mode(h, 1, 1); // 10/8 Sama'i + 24-TET quantized varispeed
+    sayr_dream_tape_set_params(h, 1.18f, 0.62f, 0.20f, 0.25f, 0.20f, 0.80f, 0);
+    sayr_dream_tape_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 4096);
+    for (int i = 0; i < 4096; ++i) {
+        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Tape v4.1 Iqa mode non-finite");
+        requireDream(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "Tape v4.1 Iqa mode breached -1.0 dBTP");
+    }
+
+    sayr_dream_optic_set_sidechain(h, 0.85f, 0, 0); // Rast on C
+    sayr_dream_optic_process_sidechain(h, inL.data(), inR.data(), outL.data(), outR.data(), 4096);
+    double scEnergy = 0.0;
+    for (int i = 0; i < 4096; ++i) {
+        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Optic v4.1 sidechain non-finite");
+        requireDream(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "Optic v4.1 sidechain breached -1.0 dBTP");
+        scEnergy += double(outL[i]) * outL[i] + double(outR[i]) * outR[i];
+    }
+    requireDream(scEnergy > 0.005, "Optic v4.1 16-band sidechain filter produced silence");
+
+    sayr_dream_kinetix_reset(h);
+    sayr_dream_kinetix_set_audio_trigger(h, 0.85f, -36.0f);
+    std::vector<float> burstL(1024, 0.0f), burstR(1024, 0.0f);
+    for (int i = 0; i < 1024; ++i) {
+        float v = (i < 256) ? 0.85f * std::sin(6.2831853f * 320.24f * i / 48000.0f) : 0.0f;
+        burstL[i] = v; burstR[i] = v;
+    }
+    int32_t impulses = sayr_dream_kinetix_feed_audio(h, burstL.data(), burstR.data(), 1024, 48000.0);
+    requireDream(impulses >= 1, "Kinetix v4.1 audio-driven physics must detect transient impulse");
+
     sayr_dream_destroy(h);
-    std::printf("PASS [DreamDSP v4.0]: Tape v2 + Body v2 (PitchLock/IR) + Optic v2 (6 Palettes/MPE/SVF) + Kinetix v2 (%d On/%d Off + CC Mod), ceiling <= -1.0 dBTP, zero NaN/Inf.\n", noteOns, noteOffs);
+    std::printf("PASS [DreamDSP v4.1]: Tape v2 + Body v2 (PitchLock/IR) + Optic v2 (6 Palettes/MPE/SVF) + Kinetix v2 (%d On/%d Off + CC Mod), ceiling <= -1.0 dBTP, zero NaN/Inf.\n", noteOns, noteOffs);
     return 0;
 }
 EOF
@@ -2349,8 +2393,36 @@ int main() {
         requireOud(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "OudRig breached -1.0 dBTP under fuzzing");
     }
 
+    // 5. Cycle 2 v48.0: Input Calibration Profiles (0..3), Jawari Bridge, 2-Voice 24-TET Harmonizer, Maqam-Locked Stereo Delay + Shimmer & NaN/Inf Fuzz
+    for (int prof = 0; prof < 4; ++prof) {
+        sayr_oud_rig_reset(h);
+        sayr_oud_rig_set_input_profile(h, prof);
+        sayr_oud_rig_set_maqam(h, 0, 0);
+        sayr_oud_rig_set_effects(h, 1, 0.40f, 0.45f, 1.0f);
+        sayr_oud_rig_set_v2_fx(h, 0.65f, 3200.0f, 3, 240.0f, 0.45f, 0.35f, 0.40f);
+        double profEnergy = 0.0;
+        for (int blk = 0; blk < 12; ++blk) {
+            for (int i = 0; i < 512; ++i) {
+                float v = (blk < 6) ? 0.50f * static_cast<float>(std::sin(kTwoPi * 261.63 * static_cast<double>(blk * 512 + i) / kSr)) : 0.0f;
+                inL[i] = v; inR[i] = v;
+            }
+            sayr_oud_rig_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 512);
+            for (int i = 0; i < 512; ++i) {
+                requireOud(std::isfinite(outL[i]) && std::isfinite(outR[i]), "OudRig v48.0 v2 FX non-finite sample");
+                requireOud(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "OudRig v48.0 v2 FX breached -1.0 dBTP");
+                profEnergy += static_cast<double>(outL[i]) * outL[i] + static_cast<double>(outR[i]) * outR[i];
+            }
+        }
+        requireOud(profEnergy > 0.1, "OudRig v48.0 input profile + v2 FX produced silence");
+    }
+    sayr_oud_rig_set_v2_fx(h, fNan, fInf, 99, -fInf, fNan, fInf, fNan);
+    sayr_oud_rig_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 512);
+    for (int i = 0; i < 512; ++i) {
+        requireOud(std::isfinite(outL[i]) && std::isfinite(outR[i]), "OudRig v48.0 leaked NaN/Inf after v2 FX fuzz");
+    }
+
     sayr_oud_rig_destroy(h);
-    std::printf("PASS [OudRig v46.0]: DoubleCourseTracker (0%% octave-flip, <3c err) + De-Piezo (%.1f dB @ 2.15kHz) + Custom IR + 24-TET Harmonizer + Sympathetic + Audio-to-MPE + NaN/Inf fuzz, ceiling <= -1.0 dBTP.\n", attenDb);
+    std::printf("PASS [OudRig v48.0]: DoubleCourseTracker (0%% octave-flip, <3c err) + De-Piezo (%.1f dB @ 2.15kHz) + Custom IR + 24-TET Harmonizer + Sympathetic + Audio-to-MPE + NaN/Inf fuzz, ceiling <= -1.0 dBTP.\n", attenDb);
     return 0;
 }
 EOF

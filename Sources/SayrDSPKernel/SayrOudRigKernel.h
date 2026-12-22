@@ -72,12 +72,28 @@ void sayr_oud_rig_set_scala_128(
 
 void sayr_oud_rig_clear_scala(SayrOudRigHandle* handle);
 
+void sayr_oud_rig_set_input_profile(
+    SayrOudRigHandle* handle,
+    int32_t profileIndex
+);
+
 void sayr_oud_rig_set_effects(
     SayrOudRigHandle* handle,
     int32_t harmMode,
     float harmMix,
     float sympAmount,
     float wetMix
+);
+
+void sayr_oud_rig_set_v2_fx(
+    SayrOudRigHandle* handle,
+    float jawariAmount,
+    float jawariToneHz,
+    int32_t harmVoice2Mode,
+    float delayTimeMs,
+    float delayFeedback,
+    float delayMix,
+    float shimmerAmount
 );
 
 void sayr_oud_rig_set_mpe(

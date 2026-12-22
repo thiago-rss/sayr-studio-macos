@@ -28,7 +28,22 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
         case mpeGravity = 16
         case mpeBendRange = 17
         case gateDb = 18
+        case inputProfile = 19
+        case jawariAmount = 20
+        case jawariToneHz = 21
+        case harmVoice2Mode = 22
+        case delayTimeMs = 23
+        case delayFeedback = 24
+        case delayMix = 25
+        case shimmerAmount = 26
     }
+
+    public static let inputProfileLabels = [
+        "Oud Piezo / Fishman Blend",
+        "Oud Mic Condensador",
+        "Guitarra Elétrica (Magnet)",
+        "Linha / Pré-amp Direto"
+    ]
 
     public static let bodyPresetLabels = [
         "Damascus Cedar (Quente)",
@@ -149,6 +164,14 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
         let pMpeGrav = AUParameterTree.createParameter(withIdentifier: "mpeGravity", name: "Gravity Assist", address: ParameterAddress.mpeGravity.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pMpeBend = AUParameterTree.createParameter(withIdentifier: "mpeBendRange", name: "MPE Bend Range", address: ParameterAddress.mpeBendRange.rawValue, min: 2, max: 48, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pGate = AUParameterTree.createParameter(withIdentifier: "gateDb", name: "Gate Tracker (dB)", address: ParameterAddress.gateDb.rawValue, min: -72, max: -18, unit: .decibels, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pProfile = AUParameterTree.createParameter(withIdentifier: "inputProfile", name: "Perfil de Entrada", address: ParameterAddress.inputProfile.rawValue, min: 0, max: 3, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.inputProfileLabels, dependentParameters: nil)
+        let pJawari = AUParameterTree.createParameter(withIdentifier: "jawariAmount", name: "Jawari Ponte Simpática", address: ParameterAddress.jawariAmount.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pJawariTone = AUParameterTree.createParameter(withIdentifier: "jawariToneHz", name: "Jawari Brilho (Hz)", address: ParameterAddress.jawariToneHz.rawValue, min: 800, max: 5500, unit: .hertz, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pHarm2 = AUParameterTree.createParameter(withIdentifier: "harmVoice2Mode", name: "Harmonizador Voz 2", address: ParameterAddress.harmVoice2Mode.rawValue, min: 0, max: 5, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.harmModeLabels, dependentParameters: nil)
+        let pDlyTime = AUParameterTree.createParameter(withIdentifier: "delayTimeMs", name: "Delay 24-TET (ms)", address: ParameterAddress.delayTimeMs.rawValue, min: 40, max: 1200, unit: .milliseconds, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pDlyFb = AUParameterTree.createParameter(withIdentifier: "delayFeedback", name: "Delay Feedback", address: ParameterAddress.delayFeedback.rawValue, min: 0, max: 0.82, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pDlyMix = AUParameterTree.createParameter(withIdentifier: "delayMix", name: "Delay Mix", address: ParameterAddress.delayMix.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pShim = AUParameterTree.createParameter(withIdentifier: "shimmerAmount", name: "Shimmer Oitava", address: ParameterAddress.shimmerAmount.rawValue, min: 0, max: 1, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
 
         pHpf.value = 70
         pDePiezo.value = 0.58
@@ -169,12 +192,21 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
         pMpeGrav.value = 0.35
         pMpeBend.value = 48
         pGate.value = -46
+        pProfile.value = 0
+        pJawari.value = 0.0
+        pJawariTone.value = 2600
+        pHarm2.value = 0
+        pDlyTime.value = 320
+        pDlyFb.value = 0.38
+        pDlyMix.value = 0.0
+        pShim.value = 0.0
 
         let allParams = [
             pHpf, pDePiezo, pSoft, pPhase, pDelay,
             pBodyPreset, pBodyMix, pAir,
             pRoot, pMaqam, pHarmMode, pHarmMix, pSymp, pWet,
-            pMpeEn, pMpeMode, pMpeGrav, pMpeBend, pGate
+            pMpeEn, pMpeMode, pMpeGrav, pMpeBend, pGate,
+            pProfile, pJawari, pJawariTone, pHarm2, pDlyTime, pDlyFb, pDlyMix, pShim
         ]
         _parameterTree = AUParameterTree.createTree(withChildren: allParams)
         _parameterTree.implementorValueObserver = { [weak self] _, _ in
@@ -260,6 +292,16 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
             val(.harmMix, fallback: 0.0),
             val(.sympAmount, fallback: 0.28),
             val(.wetMix, fallback: 0.90)
+        )
+        sayr_oud_rig_set_v2_fx(
+            kernel,
+            val(.jawariAmount, fallback: 0.0),
+            val(.jawariToneHz, fallback: 2600.0),
+            Int32(round(val(.harmVoice2Mode, fallback: 0))),
+            val(.delayTimeMs, fallback: 320.0),
+            val(.delayFeedback, fallback: 0.38),
+            val(.delayMix, fallback: 0.0),
+            val(.shimmerAmount, fallback: 0.0)
         )
         sayr_oud_rig_set_mpe(
             kernel,

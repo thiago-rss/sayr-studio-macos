@@ -215,6 +215,7 @@ public:
     static constexpr int kPitchBufSize = 4096;
     static constexpr int kSympStrings = 6;
     static constexpr int kSympBufSize = 2048;
+    static constexpr int kDelayBufSize = 65536;
     static constexpr int kMpeQueueCap = 64;
 
     void prepare(double sampleRate) noexcept;
@@ -222,6 +223,7 @@ public:
 
     // Stage 1: Input & De-Piezo
     void setInputParams(float hpfHz, float dePiezoAmount, float transientSoften, int phaseInvert, float phaseDelayMs) noexcept;
+    void setInputProfile(int profileIndex) noexcept;
     // Stage 2: Body Sculptor IR
     void setBodyParams(int bodyPreset, float bodyMix, float airGain) noexcept;
     int loadCustomIR(const float* monoSamples, int count) noexcept;
@@ -229,8 +231,9 @@ public:
     void setMaqam(int rootPitchClass, int maqamIndex) noexcept;
     void setCustomScala128(const double* freqTable128) noexcept;
     void clearCustomScala() noexcept;
-    // Stage 4: Modal Harmonizer & Dynamic Sympathetic Strings
+    // Stage 4: Modal Harmonizer (2 Voices), Jawari Bridge, Dynamic Sympathetic & Maqam-Locked Delay/Shimmer
     void setEffectsParams(int harmMode, float harmMix, float sympAmount, float wetMix) noexcept;
+    void setV2FxParams(float jawariAmount, float jawariToneHz, int harmVoice2Mode, float delayTimeMs, float delayFeedback, float delayMix, float shimmerAmount) noexcept;
     // Stage 5: Audio-to-MPE Bridge Parameters
     void setMpeParams(int enabled, int quantizeMode, float gravityAmount, float bendRangeSemitones, float gateDb) noexcept;
 
@@ -279,15 +282,35 @@ private:
     bool useCustomScala_ = false;
     std::array<double, 128> customScalaHz_{};
 
-    // Modal Harmonizer (Dual-Head Phase-Coherent PSOLA-style Pitch Shifter)
-    int harmMode_ = 0; // 0=Off, 1=Modal 3rd, 2=4th/Ghammaz, 3=5th, 4=-Oct, 5=+Oct
+    // Modal Harmonizer (2 independent voices, Dual-Head Phase-Coherent PSOLA-style Pitch Shifters)
+    int harmMode_ = 0;       // Voice 1: 0=Off, 1=Modal 3rd, 2=4th/Ghammaz, 3=5th, 4=-Oct, 5=+Oct
+    int harmVoice2Mode_ = 0; // Voice 2: 0=Off, 1=Modal 3rd, 2=4th/Ghammaz, 3=5th, 4=-Oct, 5=+Oct
     OnePoleSmoother harmMixSm_{};
     OnePoleSmoother sympSm_{};
     OnePoleSmoother wetMixSm_{};
+    OnePoleSmoother jawariSm_{};
+    OnePoleSmoother delayMixSm_{};
     std::array<float, kPitchBufSize> harmRing_{};
     int harmWrite_ = 0;
     double harmPhase_ = 0.0;
     float harmRatioSmoothed_ = 1.0f;
+    double harm2Phase_ = 0.0;
+    float harm2RatioSmoothed_ = 1.0f;
+
+    // Jawari / Modeled Sympathetic Bridge Stage (v48.0)
+    BiquadFilter jawariToneL_{}, jawariToneR_{};
+    float jawariToneHz_ = 2600.0f;
+
+    // Maqam-Locked Microtonal Delay / Shimmer (v48.0)
+    std::array<float, kDelayBufSize> delayBufL_{};
+    std::array<float, kDelayBufSize> delayBufR_{};
+    int delayWrite_ = 0;
+    float delayTimeMs_ = 320.0f;
+    float delayFeedback_ = 0.38f;
+    float shimmerAmount_ = 0.0f;
+    float delayLpL_ = 0.0f;
+    float delayLpR_ = 0.0f;
+    double shimmerPhase_ = 0.0;
 
     // Dynamic 6-String Sympathetic Bank
     std::array<std::array<float, kSympBufSize>, kSympStrings> sympBuf_{};
@@ -325,6 +348,7 @@ private:
     void buildPresetIR(int preset) noexcept;
     void updateSympatheticTunings() noexcept;
     double snapFrequencyToActiveScale(double hz, double& outNearestQ, double& outCentsDiff) const noexcept;
+    double computeModalHarmonyRatioForMode(double fundamentalHz, int mode) const noexcept;
     double computeModalHarmonyRatio(double fundamentalHz) const noexcept;
     void pushMpeEvent(const OudMpeEvent& ev) noexcept;
     void updateMpeFromTracker() noexcept;

@@ -1,10 +1,10 @@
 import CoreMIDI
 import Foundation
 
-/// ADR-003 Fase B (v46.0.0): Ponte Audio-to-MPE em tempo real via CoreMIDI Virtual Source.
+/// ADR-003 Fase B/C + v48.0.0: Ponte Audio-to-MPE em tempo real via CoreMIDI Virtual Source.
 /// Cria a porta virtual "Sayr Audio-to-MPE Out" visível diretamente em Logic Pro, Ableton Live,
 /// Reaper e Cubase, enviando MPE Lower Zone (Ch 2..15, ±48 st padrão), Pitch Bend 14-bit,
-/// CC74 (brilho/posição da risha) e Channel Pressure (dinâmica contínua).
+/// CC74 (brilho/posição da risha), Channel Pressure, Bordão no Ch 15 e MTS Bulk Dump SysEx.
 public final class SayrAudioToMPEBridge {
     public enum QuantizeMode: Int, CaseIterable, Codable, Sendable {
         case continuous = 0
@@ -20,12 +20,30 @@ public final class SayrAudioToMPEBridge {
         }
     }
 
+    public enum InputCalibrationProfile: Int, CaseIterable, Codable, Sendable {
+        case piezoBlend = 0
+        case acousticMic = 1
+        case electricGuitar = 2
+        case linePreamp = 3
+
+        public var label: String {
+            switch self {
+            case .piezoBlend: return "Oud Piezo / Fishman Blend"
+            case .acousticMic: return "Oud Mic Condensador"
+            case .electricGuitar: return "Guitarra Elétrica (Magnet/Pedalboard)"
+            case .linePreamp: return "Linha / Pré-amp Direto"
+            }
+        }
+    }
+
     public static let virtualPortName = "Sayr Audio-to-MPE Out"
 
     private var midiClient: MIDIClientRef = 0
     private var virtualSource: MIDIEndpointRef = 0
     public private(set) var isPortActive: Bool = false
     public private(set) var eventsSentCount: Int = 0
+    public private(set) var sysExSentCount: Int = 0
+    public private(set) var activeDroneNote: UInt8? = nil
     public var bendRangeSemitones: Float = 48.0
 
     public init() {}
@@ -123,6 +141,34 @@ public final class SayrAudioToMPEBridge {
         let bytes = Self.encodeMpeBytes(kind: kind, channel: channel, data1: data1, data2: data2, bend14: bend14)
         guard !bytes.isEmpty else { return }
         sendRawMidi(bytes)
+    }
+
+    /// Emite ou encerra um bordão (drone) no canal MPE 15 (0-based 14), liberando Ch 2..14 para melodia.
+    public func setDroneNote(midiNote: UInt8, active: Bool, velocity: UInt8 = 72, bend14: UInt16 = 8192) {
+        let droneChannel: UInt8 = 14
+        if let current = activeDroneNote {
+            emitMpeEvent(kind: 1, channel: droneChannel, data1: current, data2: 0, bend14: 8192)
+            activeDroneNote = nil
+        }
+        if active {
+            emitMpeEvent(kind: 2, channel: droneChannel, data1: 0, data2: 0, bend14: bend14)
+            emitMpeEvent(kind: 0, channel: droneChannel, data1: midiNote & 0x7F, data2: max(1, velocity & 0x7F), bend14: bend14)
+            activeDroneNote = midiNote & 0x7F
+        }
+    }
+
+    /// Envia pacote SysEx arbitrário (ex.: MTS Bulk Tuning Dump de 408 bytes) pela porta virtual CoreMIDI.
+    public func sendSysEx(_ data: Data) {
+        guard isPortActive, virtualSource != 0, data.count >= 3, data.first == 0xF0, data.last == 0xF7 else { return }
+        let bytes = [UInt8](data)
+        let bufferSize = max(512, bytes.count + 64)
+        let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: bufferSize, alignment: MemoryLayout<MIDIPacketList>.alignment)
+        defer { rawBuffer.deallocate() }
+        let packetListPtr = rawBuffer.assumingMemoryBound(to: MIDIPacketList.self)
+        let packet = MIDIPacketListInit(packetListPtr)
+        _ = MIDIPacketListAdd(packetListPtr, bufferSize, packet, 0, bytes.count, bytes)
+        MIDIReceived(virtualSource, packetListPtr)
+        sysExSentCount += 1
     }
 
     public func sendRawMidi(_ bytes: [UInt8]) {

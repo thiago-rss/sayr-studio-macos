@@ -257,11 +257,15 @@ void SayrOudRigKernel::prepare(double sampleRate) noexcept {
     harmMixSm_.configure(sr_, 22.0);
     sympSm_.configure(sr_, 25.0);
     wetMixSm_.configure(sr_, 15.0);
+    jawariSm_.configure(sr_, 20.0);
+    delayMixSm_.configure(sr_, 20.0);
 
     bodyMixSm_.setImmediate(0.45f);
     harmMixSm_.setImmediate(0.0f);
     sympSm_.setImmediate(0.28f);
     wetMixSm_.setImmediate(0.85f);
+    jawariSm_.setImmediate(0.0f);
+    delayMixSm_.setImmediate(0.0f);
 
     for (int m = 0; m < 128; ++m) {
         customScalaHz_[m] = 440.0 * std::pow(2.0, (m - 69) / 12.0);
@@ -271,6 +275,7 @@ void SayrOudRigKernel::prepare(double sampleRate) noexcept {
     buildPresetIR(0);
     setInputParams(70.0f, 0.55f, 0.30f, 0, 0.0f);
     setBodyParams(0, 0.45f, 0.0f);
+    setV2FxParams(0.0f, 2600.0f, 0, 320.0f, 0.38f, 0.0f, 0.0f);
     updateSympatheticTunings();
     reset();
 }
@@ -279,6 +284,7 @@ void SayrOudRigKernel::reset() noexcept {
     hpf1L_.reset(); hpf2L_.reset(); hpf1R_.reset(); hpf2R_.reset();
     quack1L_.reset(); quack2L_.reset(); quack1R_.reset(); quack2R_.reset();
     airShelfL_.reset(); airShelfR_.reset();
+    jawariToneL_.reset(); jawariToneR_.reset();
     microDelayL_.fill(0.0f);
     microDelayR_.fill(0.0f);
     microDelayWrite_ = 0;
@@ -289,6 +295,14 @@ void SayrOudRigKernel::reset() noexcept {
     harmWrite_ = 0;
     harmPhase_ = 0.0;
     harmRatioSmoothed_ = 1.0f;
+    harm2Phase_ = 0.0;
+    harm2RatioSmoothed_ = 1.0f;
+    delayBufL_.fill(0.0f);
+    delayBufR_.fill(0.0f);
+    delayWrite_ = 0;
+    delayLpL_ = 0.0f;
+    delayLpR_ = 0.0f;
+    shimmerPhase_ = 0.0;
     for (int s = 0; s < kSympStrings; ++s) {
         sympBuf_[s].fill(0.0f);
         sympWrite_[s] = 0;
@@ -322,6 +336,27 @@ void SayrOudRigKernel::setInputParams(
     hpf2L_.setHighpass(sr_, hpfHz_, 1.3066);
     hpf1R_.setHighpass(sr_, hpfHz_, 0.5412);
     hpf2R_.setHighpass(sr_, hpfHz_, 1.3066);
+}
+
+void SayrOudRigKernel::setInputProfile(int profileIndex) noexcept {
+    switch (profileIndex) {
+        case 0: // Oud Piezo / Fishman Blend
+            setInputParams(75.0f, 0.65f, 0.35f, 0, 0.0f);
+            gateDb_ = -46.0f;
+            break;
+        case 1: // Oud Mic Condensador
+            setInputParams(60.0f, 0.25f, 0.15f, 0, 0.0f);
+            gateDb_ = -50.0f;
+            break;
+        case 2: // Guitarra Eletrica (Magnet/Pedalboard)
+            setInputParams(82.0f, 0.18f, 0.10f, 0, 0.0f);
+            gateDb_ = -44.0f;
+            break;
+        default: // Linha / Pre-amp Direto
+            setInputParams(55.0f, 0.30f, 0.20f, 0, 0.0f);
+            gateDb_ = -48.0f;
+            break;
+    }
 }
 
 void SayrOudRigKernel::setBodyParams(int bodyPreset, float bodyMix, float airGain) noexcept {
@@ -457,6 +492,26 @@ void SayrOudRigKernel::setEffectsParams(int harmMode, float harmMix, float sympA
     wetMixSm_.setTarget(clampF(wetMix, 0.0f, 1.0f));
 }
 
+void SayrOudRigKernel::setV2FxParams(
+    float jawariAmount,
+    float jawariToneHz,
+    int harmVoice2Mode,
+    float delayTimeMs,
+    float delayFeedback,
+    float delayMix,
+    float shimmerAmount
+) noexcept {
+    jawariSm_.setTarget(clampF(jawariAmount, 0.0f, 1.0f));
+    jawariToneHz_ = clampF(jawariToneHz, 800.0f, 5500.0f);
+    jawariToneL_.setPeaking(sr_, jawariToneHz_, 1.6, 5.5);
+    jawariToneR_.setPeaking(sr_, jawariToneHz_, 1.6, 5.5);
+    harmVoice2Mode_ = std::max(0, std::min(5, harmVoice2Mode));
+    delayTimeMs_ = clampF(delayTimeMs, 40.0f, 1200.0f);
+    delayFeedback_ = clampF(delayFeedback, 0.0f, 0.82f);
+    delayMixSm_.setTarget(clampF(delayMix, 0.0f, 1.0f));
+    shimmerAmount_ = clampF(shimmerAmount, 0.0f, 1.0f);
+}
+
 void SayrOudRigKernel::setMpeParams(
     int enabled,
     int quantizeMode,
@@ -519,13 +574,13 @@ double SayrOudRigKernel::snapFrequencyToActiveScale(double hz, double& outNeares
     return 440.0 * std::pow(2.0, (bestTargetQ - 138.0) / 24.0);
 }
 
-double SayrOudRigKernel::computeModalHarmonyRatio(double fundamentalHz) const noexcept {
-    if (harmMode_ == 0 || fundamentalHz <= 40.0) return 1.0;
-    if (harmMode_ == 4) return 0.5;
-    if (harmMode_ == 5) return 2.0;
+double SayrOudRigKernel::computeModalHarmonyRatioForMode(double fundamentalHz, int mode) const noexcept {
+    if (mode <= 0 || fundamentalHz <= 40.0) return 1.0;
+    if (mode == 4) return 0.5;
+    if (mode == 5) return 2.0;
 
     // Degree shift in active Maqam: 1 -> +2 degrees (3rd), 2 -> +3 degrees (4th/Ghammaz), 3 -> +4 degrees (5th)
-    int shiftDeg = (harmMode_ == 1) ? 2 : ((harmMode_ == 2) ? 3 : 4);
+    int shiftDeg = (mode == 1) ? 2 : ((mode == 2) ? 3 : 4);
     double rawQ = 138.0 + 24.0 * std::log2(fundamentalHz / 440.0);
     int rootQ = rootPitchClass_ * 2;
     const auto& steps = kMaqamSteps24[maqamIndex_];
@@ -549,6 +604,10 @@ double SayrOudRigKernel::computeModalHarmonyRatio(double fundamentalHz) const no
     targetIdx %= 7;
     double deltaQ = static_cast<double>(steps[targetIdx] - steps[bestIdx] + octAdd * 24);
     return std::pow(2.0, deltaQ / 24.0);
+}
+
+double SayrOudRigKernel::computeModalHarmonyRatio(double fundamentalHz) const noexcept {
+    return computeModalHarmonyRatioForMode(fundamentalHz, harmMode_);
 }
 
 void SayrOudRigKernel::pushMpeEvent(const OudMpeEvent& ev) noexcept {
@@ -780,34 +839,61 @@ void SayrOudRigKernel::process(
             bodyR = airShelfR_.process(bodyR);
         }
 
-        // Stage 3: 24-TET Modal Harmonizer (dual-head Hann-windowed pitch shifter)
+        // Stage 2b (v48.0): Jawari / Modeled Sympathetic Bridge Harmonic Enrichment
+        float jawariAmt = jawariSm_.next();
+        if (jawariAmt > 0.002f) {
+            auto applyJawari = [&](float x, BiquadFilter& toneFlt) -> float {
+                float buzz = (x + 0.55f * jawariAmt * x * std::fabs(x) + 0.22f * jawariAmt * x * x * x);
+                float shaped = toneFlt.process(buzz) - x;
+                return x + shaped * (0.45f * jawariAmt);
+            };
+            bodyL = applyJawari(bodyL, jawariToneL_);
+            bodyR = applyJawari(bodyR, jawariToneR_);
+        }
+
+        // Stage 3: 24-TET Modal Harmonizer (2 independent voices, dual-head Hann-windowed pitch shifters)
         float harmMix = harmMixSm_.next();
         float bodyMono = 0.5f * (bodyL + bodyR);
         harmRing_[harmWrite_] = bodyMono;
 
-        float harmOut = 0.0f;
+        auto readPitchTap = [&](double ph) -> float {
+            double delay = ph * static_cast<double>(grainSamples);
+            double rPos = static_cast<double>(harmWrite_) - delay;
+            while (rPos < 0.0) rPos += static_cast<double>(kPitchBufSize);
+            int i0 = static_cast<int>(rPos) & (kPitchBufSize - 1);
+            int i1 = (i0 + 1) & (kPitchBufSize - 1);
+            float f = static_cast<float>(rPos - std::floor(rPos));
+            float win = 0.5f * (1.0f - std::cos(static_cast<float>(kTwoPi * ph)));
+            return (harmRing_[i0] * (1.0f - f) + harmRing_[i1] * f) * win;
+        };
+
+        float harmOutL = 0.0f;
+        float harmOutR = 0.0f;
         if (harmMode_ > 0 && harmMix > 0.002f) {
-            double targetRatio = computeModalHarmonyRatio(static_cast<double>(tracker_.detectedHz()));
+            double targetRatio = computeModalHarmonyRatioForMode(static_cast<double>(tracker_.detectedHz()), harmMode_);
             harmRatioSmoothed_ += (static_cast<float>(targetRatio) - harmRatioSmoothed_) * 0.0015f;
             double rate = (1.0 - static_cast<double>(harmRatioSmoothed_)) / static_cast<double>(grainSamples);
             harmPhase_ += rate;
             harmPhase_ -= std::floor(harmPhase_);
-
             double phA = harmPhase_;
             double phB = harmPhase_ + 0.5;
             if (phB >= 1.0) phB -= 1.0;
-
-            auto readTap = [&](double ph) -> float {
-                double delay = ph * static_cast<double>(grainSamples);
-                double rPos = static_cast<double>(harmWrite_) - delay;
-                while (rPos < 0.0) rPos += static_cast<double>(kPitchBufSize);
-                int i0 = static_cast<int>(rPos) & (kPitchBufSize - 1);
-                int i1 = (i0 + 1) & (kPitchBufSize - 1);
-                float f = static_cast<float>(rPos - std::floor(rPos));
-                float win = 0.5f * (1.0f - std::cos(static_cast<float>(kTwoPi * ph)));
-                return (harmRing_[i0] * (1.0f - f) + harmRing_[i1] * f) * win;
-            };
-            harmOut = (readTap(phA) + readTap(phB)) * harmMix;
+            float v1 = (readPitchTap(phA) + readPitchTap(phB)) * harmMix;
+            harmOutL += v1 * 0.92f;
+            harmOutR += v1 * 0.78f;
+        }
+        if (harmVoice2Mode_ > 0 && harmMix > 0.002f) {
+            double targetRatio2 = computeModalHarmonyRatioForMode(static_cast<double>(tracker_.detectedHz()), harmVoice2Mode_);
+            harm2RatioSmoothed_ += (static_cast<float>(targetRatio2) - harm2RatioSmoothed_) * 0.0015f;
+            double rate2 = (1.0 - static_cast<double>(harm2RatioSmoothed_)) / static_cast<double>(grainSamples);
+            harm2Phase_ += rate2;
+            harm2Phase_ -= std::floor(harm2Phase_);
+            double ph2A = harm2Phase_;
+            double ph2B = harm2Phase_ + 0.5;
+            if (ph2B >= 1.0) ph2B -= 1.0;
+            float v2 = (readPitchTap(ph2A) + readPitchTap(ph2B)) * harmMix * 0.80f;
+            harmOutL += v2 * 0.72f;
+            harmOutR += v2 * 0.96f;
         }
         harmWrite_ = (harmWrite_ + 1) & (kPitchBufSize - 1);
 
@@ -836,10 +922,41 @@ void SayrOudRigKernel::process(
             sympR *= (0.35f * sympDuckGain_);
         }
 
+        // Stage 5 (v48.0): Maqam-Locked Microtonal Delay / Octave Shimmer
+        float dMix = delayMixSm_.next();
+        float dlyOutL = 0.0f, dlyOutR = 0.0f;
+        if (dMix > 0.002f || delayFeedback_ > 0.01f) {
+            float dSamplesL = clampF(delayTimeMs_ * static_cast<float>(sr_ * 0.001), 64.0f, static_cast<float>(kDelayBufSize - 64));
+            float dSamplesR = clampF(dSamplesL * 0.75f, 64.0f, static_cast<float>(kDelayBufSize - 64));
+            int rL = (delayWrite_ - static_cast<int>(dSamplesL)) & (kDelayBufSize - 1);
+            int rR = (delayWrite_ - static_cast<int>(dSamplesR)) & (kDelayBufSize - 1);
+            float tapL = delayBufL_[rL];
+            float tapR = delayBufR_[rR];
+            delayLpL_ = delayLpL_ * 0.35f + tapL * 0.65f;
+            delayLpR_ = delayLpR_ * 0.35f + tapR * 0.65f;
+
+            float shimTap = 0.0f;
+            if (shimmerAmount_ > 0.01f) {
+                shimmerPhase_ += (-1.0) / static_cast<double>(grainSamples);
+                shimmerPhase_ -= std::floor(shimmerPhase_);
+                double sA = shimmerPhase_;
+                double sB = shimmerPhase_ + 0.5;
+                if (sB >= 1.0) sB -= 1.0;
+                shimTap = (readPitchTap(sA) + readPitchTap(sB)) * shimmerAmount_ * 0.42f;
+            }
+            float fbInL = (bodyL + harmOutL * 0.4f + sympL * 0.6f) + delayLpR_ * delayFeedback_ + shimTap;
+            float fbInR = (bodyR + harmOutR * 0.4f + sympR * 0.6f) + delayLpL_ * delayFeedback_ + shimTap;
+            delayBufL_[delayWrite_] = softLimitTruePeak(fbInL);
+            delayBufR_[delayWrite_] = softLimitTruePeak(fbInR);
+            delayWrite_ = (delayWrite_ + 1) & (kDelayBufSize - 1);
+            dlyOutL = delayLpL_ * dMix;
+            dlyOutR = delayLpR_ * dMix;
+        }
+
         // Master Wet/Dry Blend + Strict -1.0 dBTP True-Peak Limiter
         float wet = wetMixSm_.next();
-        float procL = bodyL + harmOut * 0.88f + sympL;
-        float procR = bodyR + harmOut * 0.92f + sympR;
+        float procL = bodyL + harmOutL + sympL + dlyOutL;
+        float procR = bodyR + harmOutR + sympR + dlyOutR;
         float yL = softLimitTruePeak(dryL * (1.0f - wet) + procL * wet);
         float yR = softLimitTruePeak(dryR * (1.0f - wet) + procR * wet);
 
@@ -950,6 +1067,13 @@ void sayr_oud_rig_clear_scala(SayrOudRigHandle* handle) {
     if (handle) handle->kernel.clearCustomScala();
 }
 
+void sayr_oud_rig_set_input_profile(
+    SayrOudRigHandle* handle,
+    int32_t profileIndex
+) {
+    if (handle) handle->kernel.setInputProfile(profileIndex);
+}
+
 void sayr_oud_rig_set_effects(
     SayrOudRigHandle* handle,
     int32_t harmMode,
@@ -958,6 +1082,24 @@ void sayr_oud_rig_set_effects(
     float wetMix
 ) {
     if (handle) handle->kernel.setEffectsParams(harmMode, harmMix, sympAmount, wetMix);
+}
+
+void sayr_oud_rig_set_v2_fx(
+    SayrOudRigHandle* handle,
+    float jawariAmount,
+    float jawariToneHz,
+    int32_t harmVoice2Mode,
+    float delayTimeMs,
+    float delayFeedback,
+    float delayMix,
+    float shimmerAmount
+) {
+    if (handle) {
+        handle->kernel.setV2FxParams(
+            jawariAmount, jawariToneHz, harmVoice2Mode,
+            delayTimeMs, delayFeedback, delayMix, shimmerAmount
+        );
+    }
 }
 
 void sayr_oud_rig_set_mpe(

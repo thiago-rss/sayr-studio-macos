@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // MARK: - v40.0.0 · ODDSound MTS-ESP Compatible Microtonal Table & Ableton Link-Style Phase Sync
@@ -70,19 +71,134 @@ public struct SayrMTSESPTuningTable: Sendable, Equatable {
     }
 }
 
-/// Thread-safe MTS-ESP master state container for live DAW / synth retuning.
+/// v48.0.0 · Thread-safe ODDSound MTS-ESP Master Bridge.
+/// Carrega dinamicamente `/Library/Application Support/MTS-ESP/libMTS.dylib` se instalada no macOS
+/// (zero dependência obrigatória de linkagem), publica tabela de 128 notas em tempo real para synths
+/// MTS-ESP na DAW (Vital, Surge XT, etc.), persiste snapshot no SharedVault e suporta broadcast MTS SysEx.
 public final class SayrMTSESPMasterBridge: @unchecked Sendable {
+    private typealias FnRegisterMaster = @convention(c) () -> Void
+    private typealias FnDeregisterMaster = @convention(c) () -> Void
+    private typealias FnSetNoteTunings = @convention(c) (UnsafePointer<Double>) -> Void
+    private typealias FnSetScaleName = @convention(c) (UnsafePointer<CChar>) -> Void
+    private typealias FnGetNumClients = @convention(c) () -> Int32
+
     private let lock = NSLock()
     private var activeTable: SayrMTSESPTuningTable
+    private var dylibHandle: UnsafeMutableRawPointer? = nil
+    private var fnRegister: FnRegisterMaster? = nil
+    private var fnDeregister: FnDeregisterMaster? = nil
+    private var fnSetTunings: FnSetNoteTunings? = nil
+    private var fnSetScaleName: FnSetScaleName? = nil
+    private var fnGetNumClients: FnGetNumClients? = nil
+
+    public private(set) var isLibMTSLoaded: Bool = false
+    public private(set) var isMasterRegistered: Bool = false
+    public private(set) var publishCount: Int = 0
 
     public init(initialTable: SayrMTSESPTuningTable = SayrMTSESPTuningTable(name: "Sayr 24-TET")) {
         self.activeTable = initialTable
     }
 
-    public func publish(_ table: SayrMTSESPTuningTable) {
+    deinit {
+        deregisterMaster()
+    }
+
+    /// Tenta carregar `libMTS.dylib` do sistema (ODDSound MTS-ESP) e registrar o Sayr Studio como Master.
+    @discardableResult
+    public func registerMasterIfAvailable() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if isMasterRegistered { return true }
+
+        let candidatePaths = [
+            "/Library/Application Support/MTS-ESP/libMTS.dylib",
+            (NSHomeDirectory() as NSString).appendingPathComponent("Library/Application Support/MTS-ESP/libMTS.dylib")
+        ]
+        for path in candidatePaths where FileManager.default.fileExists(atPath: path) {
+            if let handle = dlopen(path, RTLD_NOW | RTLD_LOCAL) {
+                dylibHandle = handle
+                if let symReg = dlsym(handle, "MTS_RegisterMaster") {
+                    fnRegister = unsafeBitCast(symReg, to: FnRegisterMaster.self)
+                }
+                if let symDereg = dlsym(handle, "MTS_DeregisterMaster") {
+                    fnDeregister = unsafeBitCast(symDereg, to: FnDeregisterMaster.self)
+                }
+                if let symSet = dlsym(handle, "MTS_SetNoteTunings") {
+                    fnSetTunings = unsafeBitCast(symSet, to: FnSetNoteTunings.self)
+                }
+                if let symName = dlsym(handle, "MTS_SetScaleName") {
+                    fnSetScaleName = unsafeBitCast(symName, to: FnSetScaleName.self)
+                }
+                if let symCli = dlsym(handle, "MTS_GetNumClients") {
+                    fnGetNumClients = unsafeBitCast(symCli, to: FnGetNumClients.self)
+                }
+                isLibMTSLoaded = (fnRegister != nil && fnSetTunings != nil)
+                if isLibMTSLoaded {
+                    fnRegister?()
+                    isMasterRegistered = true
+                    pushCurrentTableToLibMTSLocked()
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    public func deregisterMaster() {
+        lock.lock()
+        defer { lock.unlock() }
+        if isMasterRegistered {
+            fnDeregister?()
+            isMasterRegistered = false
+        }
+        if let h = dylibHandle {
+            dlclose(h)
+            dylibHandle = nil
+        }
+        isLibMTSLoaded = false
+    }
+
+    public func connectedClientsCount() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isMasterRegistered, let fn = fnGetNumClients else { return 0 }
+        return max(0, Int(fn()))
+    }
+
+    public func publish(_ table: SayrMTSESPTuningTable, midiBridge: SayrAudioToMPEBridge? = nil) {
         lock.lock()
         activeTable = table
+        publishCount += 1
+        if isMasterRegistered {
+            pushCurrentTableToLibMTSLocked()
+        }
         lock.unlock()
+
+        persistSnapshotToSharedVault(table)
+        if let bridge = midiBridge, bridge.isPortActive {
+            bridge.sendSysEx(table.encodeMTSBulkDumpSysEx())
+        }
+    }
+
+    /// Constrói e publica uma tabela 128-notas MTS-ESP a partir de um Maqam 24-TET (7 graus em passos de quarto de tom).
+    public func publishMaqam(
+        name: String,
+        rootPitchClass: Int,
+        maqamSteps24: [Int],
+        a4Hz: Double = 440.0,
+        midiBridge: SayrAudioToMPEBridge? = nil
+    ) -> SayrMTSESPTuningTable {
+        let root = ((rootPitchClass % 12) + 12) % 12
+        var offsets: [Int: Double] = [:]
+        for step in maqamSteps24 {
+            let semi = ((step / 2) % 12 + 12) % 12
+            let quarterRemainder = step % 2
+            let pc = (root + semi) % 12
+            offsets[pc] = (quarterRemainder != 0) ? 50.0 : 0.0
+        }
+        let table = SayrMTSESPTuningTable(name: name, a4Hz: a4Hz, quarterToneOffsets: offsets)
+        publish(table, midiBridge: midiBridge)
+        return table
     }
 
     public func currentTable() -> SayrMTSESPTuningTable {
@@ -93,6 +209,42 @@ public final class SayrMTSESPMasterBridge: @unchecked Sendable {
 
     public func retuneNote(_ midiNote: Int) -> Double {
         currentTable().frequency(forMidiNote: midiNote)
+    }
+
+    private func pushCurrentTableToLibMTSLocked() {
+        let freqs = activeTable.frequenciesHz
+        if freqs.count == 128 {
+            freqs.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress {
+                    fnSetTunings?(base)
+                }
+            }
+        }
+        activeTable.name.withCString { cstr in
+            fnSetScaleName?(cstr)
+        }
+    }
+
+    private func persistSnapshotToSharedVault(_ table: SayrMTSESPTuningTable) {
+        let dir: URL
+        if let grp = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.labs.sayraudio.studio.shared") {
+            dir = grp.appendingPathComponent("SayrSharedVault", isDirectory: true)
+        } else if let appSup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            dir = appSup.appendingPathComponent("SayrAudioLabs/SayrSharedVault", isDirectory: true)
+        } else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let payload: [String: Any] = [
+            "schema": "sayr-mts-esp/1.0",
+            "name": table.name,
+            "a4Hz": table.a4Hz,
+            "frequenciesHz": table.frequenciesHz,
+            "updatedAt": ISO8601DateFormatter().string(from: Date())
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
+            try? data.write(to: dir.appendingPathComponent("mts-esp-active.json"), options: .atomic)
+        }
     }
 }
 

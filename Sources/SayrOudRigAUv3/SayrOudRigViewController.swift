@@ -68,6 +68,14 @@ private final class SayrOudRigViewModel: ObservableObject {
     @Published var mpeGravity: Float = 0.35 { didSet { push(.mpeGravity, mpeGravity) } }
     @Published var mpeBendRange: Float = 48.0 { didSet { push(.mpeBendRange, mpeBendRange) } }
     @Published var gateDb: Float = -46.0 { didSet { push(.gateDb, gateDb) } }
+    @Published var inputProfile: Int = 0 { didSet { push(.inputProfile, Float(inputProfile)) } }
+    @Published var jawariAmount: Float = 0.0 { didSet { push(.jawariAmount, jawariAmount) } }
+    @Published var jawariToneHz: Float = 2600.0 { didSet { push(.jawariToneHz, jawariToneHz) } }
+    @Published var harmVoice2Mode: Int = 0 { didSet { push(.harmVoice2Mode, Float(harmVoice2Mode)) } }
+    @Published var delayTimeMs: Float = 320.0 { didSet { push(.delayTimeMs, delayTimeMs) } }
+    @Published var delayFeedback: Float = 0.38 { didSet { push(.delayFeedback, delayFeedback) } }
+    @Published var delayMix: Float = 0.0 { didSet { push(.delayMix, delayMix) } }
+    @Published var shimmerAmount: Float = 0.0 { didSet { push(.shimmerAmount, shimmerAmount) } }
 
     @Published var selectedPreset: Int = 0
     @Published var sharedScales: [SayrOudRigAudioUnit.SharedVaultScalaSummary] = []
@@ -146,6 +154,14 @@ private final class SayrOudRigViewModel: ObservableObject {
         mpeGravity = read(.mpeGravity, fallback: 0.35)
         mpeBendRange = read(.mpeBendRange, fallback: 48)
         gateDb = read(.gateDb, fallback: -46)
+        inputProfile = Int(round(read(.inputProfile, fallback: 0)))
+        jawariAmount = read(.jawariAmount, fallback: 0.0)
+        jawariToneHz = read(.jawariToneHz, fallback: 2600)
+        harmVoice2Mode = Int(round(read(.harmVoice2Mode, fallback: 0)))
+        delayTimeMs = read(.delayTimeMs, fallback: 320)
+        delayFeedback = read(.delayFeedback, fallback: 0.38)
+        delayMix = read(.delayMix, fallback: 0.0)
+        shimmerAmount = read(.shimmerAmount, fallback: 0.0)
     }
 }
 
@@ -289,9 +305,29 @@ private struct SayrOudRigAUv3Panel: View {
                         .controlSize(.small)
                     }
                 }
+                HStack(spacing: 8) {
+                    Picker("Voz 2", selection: $model.harmVoice2Mode) {
+                        ForEach(0..<SayrOudRigAudioUnit.harmModeLabels.count, id: \.self) { idx in
+                            Text(SayrOudRigAudioUnit.harmModeLabels[idx]).tag(idx)
+                        }
+                    }
+                    .frame(width: 190)
+                    Picker("Perfil", selection: $model.inputProfile) {
+                        ForEach(0..<SayrOudRigAudioUnit.inputProfileLabels.count, id: \.self) { idx in
+                            Text(SayrOudRigAudioUnit.inputProfileLabels[idx]).tag(idx)
+                        }
+                    }
+                    .frame(width: 230)
+                    Spacer()
+                }
                 VStack(spacing: 5) {
-                    sliderRow("Harmonizador Modal Mix", value: $model.harmMix, range: 0...1, format: "%.0f%%", scale: 100)
+                    sliderRow("Harmonizador Modal Mix (2 Vozes)", value: $model.harmMix, range: 0...1, format: "%.0f%%", scale: 100)
+                    sliderRow("Jawari / Ponte Simpática", value: $model.jawariAmount, range: 0...1, format: "%.0f%%", scale: 100)
+                    sliderRow("Jawari Brilho Harmônico", value: $model.jawariToneHz, range: 800...5500, format: "%.0f Hz")
                     sliderRow("Cordas Simpáticas (6 Cordas)", value: $model.sympAmount, range: 0...1, format: "%.0f%%", scale: 100)
+                    sliderRow("Delay 24-TET Tempo", value: $model.delayTimeMs, range: 40...1200, format: "%.0f ms")
+                    sliderRow("Delay Mix", value: $model.delayMix, range: 0...1, format: "%.0f%%", scale: 100)
+                    sliderRow("Shimmer Oitava Maqam", value: $model.shimmerAmount, range: 0...1, format: "%.0f%%", scale: 100)
                     sliderRow("Dry / Wet Global", value: $model.wetMix, range: 0...1, format: "%.0f%%", scale: 100)
                 }
 
