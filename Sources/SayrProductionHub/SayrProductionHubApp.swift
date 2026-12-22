@@ -3,13 +3,13 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
-// MARK: - Sayr Production Hub (App Hospedeiro dos 8 Plugins AUv3 · Estética Sayr Studio)
+// MARK: - Sayr Production Hub (Integrador Microtonal Universal & Rack 4 Core AUv3s)
 
 enum ProductionHubTab: String, CaseIterable, Identifiable {
     case tuning = "Mestre Microtonal"
     case bridge = "Ponte DAW & MPE"
     case vault = "Cofre SharedVault"
-    case plugins = "8 Plugins AUv3"
+    case plugins = "4 Plugins Core"
 
     var id: String { rawValue }
     var symbol: String {
@@ -25,7 +25,7 @@ enum ProductionHubTab: String, CaseIterable, Identifiable {
         case .tuning: return "MTS-ESP · Mandala 24-TET · Drone"
         case .bridge: return "CoreMIDI Live · SysEx 408B · MPE"
         case .vault: return "IRs .wav · Scala .scl · Snapshots"
-        case .plugins: return "Rack 8 AUv3s · auval · pluginkit"
+        case .plugins: return "4 Core AUv3s · Integração Dream"
         }
     }
 }
@@ -98,11 +98,7 @@ final class ProductionHubState: ObservableObject {
         HubPluginSpec(bundleName: "SayrAUv3.appex", displayName: "Sayr 24-TET Synth", role: "Instrumento", auType: "aumu", auSubtype: "s24t", fourCC: "aumu / s24t / Sayr", detail: "28 modelos físicos Karplus-Strong, IR estéreo real, MPE e MTS-ESP vivo"),
         HubPluginSpec(bundleName: "SayrRetunerAUv3.appex", displayName: "Sayr Microtonal Retuner", role: "MIDI FX", auType: "aumi", auSubtype: "sret", fourCC: "aumi / sret / Sayr", detail: "Converte MIDI 12-TET da DAW em MPE 14-bit afinado no Maqam/Scala"),
         HubPluginSpec(bundleName: "SayrResonatorAUv3.appex", displayName: "Sayr Acoustic Resonator", role: "Audio FX", auType: "aufx", auSubtype: "sres", fourCC: "aufx / sres / Sayr", detail: "Corpos acústicos IR, ressonância simpática modal e Spectral Freeze"),
-        HubPluginSpec(bundleName: "SayrOudRigAUv3.appex", displayName: "Sayr Oud Real Rig", role: "Audio FX", auType: "aufx", auSubtype: "soud", fourCC: "aufx / soud / Sayr", detail: "De-Piezo, Jawari, Harmonizer 24-TET de 2 vozes e Audio-to-MPE"),
-        HubPluginSpec(bundleName: "SayrTapeAUv3.appex", displayName: "Sayr Tape (Dream Suite)", role: "Audio FX", auType: "aufx", auSubtype: "stpe", fourCC: "aufx / stpe / Sayr", detail: "Live Tape Looper polimétrico de Iqa' (10/8, 9/8, 7/8, 10/16) e varispeed 24-TET"),
-        HubPluginSpec(bundleName: "SayrBodyAUv3.appex", displayName: "Sayr Body (Dream Suite)", role: "Audio FX", auType: "aufx", auSubtype: "sbdy", fourCC: "aufx / sbdy / Sayr", detail: "Ressonador modal acústico com Pitch Lock e exportação de IR ao SharedVault"),
-        HubPluginSpec(bundleName: "SayrKinetixAUv3.appex", displayName: "Sayr Kinetix (Dream Suite)", role: "MIDI FX", auType: "aumi", auSubtype: "sknx", fourCC: "aumi / sknx / Sayr", detail: "Gerador físico MIDI-MPE/CC74 com Audio-Driven Physics"),
-        HubPluginSpec(bundleName: "SayrOpticAUv3.appex", displayName: "Sayr Optic (Dream Suite)", role: "Instrumento", auType: "aumu", auSubtype: "sopt", fourCC: "aumu / sopt / Sayr", detail: "Síntese aditiva microtonal + Sidechain Spectral Filter de 16 bandas")
+        HubPluginSpec(bundleName: "SayrOudRigAUv3.appex", displayName: "Sayr Oud Real Rig", role: "Audio FX", auType: "aufx", auSubtype: "soud", fourCC: "aufx / soud / Sayr", detail: "De-Piezo, Jawari, Harmonizer 24-TET de 2 vozes e Audio-to-MPE")
     ]
 
     static let trails: [HubTrailPreset] = [
@@ -419,6 +415,21 @@ final class ProductionHubState: ObservableObject {
         return FileManager.default.fileExists(atPath: plugInsURL.appendingPathComponent(bundleName).path)
     }
 
+    func dreamSuiteAppURL() -> URL? {
+        let candidates = [
+            Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Sayr Dream Suite.app"),
+            URL(fileURLWithPath: "/Applications/Sayr Dream Suite.app")
+        ]
+        return candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    func openDreamSuiteApp() {
+        if let url = dreamSuiteAppURL() {
+            NSWorkspace.shared.open(url)
+            statusMessage = "Sayr Dream Suite aberto · sincronização MTS-ESP ativa via SharedVault."
+        }
+    }
+
     func runAuvalForPlugin(_ plugin: HubPluginSpec) {
         runningAuvalId = plugin.id
         statusMessage = "Executando auval -v \(plugin.auType) \(plugin.auSubtype) Sayr..."
@@ -554,7 +565,7 @@ struct ProductionHubContentView: View {
                         label: "DRONE / AUDITION"
                     )
                     HStack {
-                        Text("8/8 AUv3s")
+                        Text("4/4 Core AUv3s")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .foregroundStyle(SayrVisualPalette.emerald)
                         Spacer()
@@ -611,7 +622,7 @@ struct ProductionHubContentView: View {
                         .lineLimit(1)
                     Spacer()
                     SayrLiveStatusPill(
-                        label: state.isLibMTSActive ? "MTS-ESP (\(state.mtsClientsCount) CLIENTES)" : "SHAREDVAULT 8 AUv3s",
+                        label: state.isLibMTSActive ? "MTS-ESP (\(state.mtsClientsCount) CLIENTES)" : "SHAREDVAULT MTS-ESP",
                         color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.cyan
                     )
                 }
@@ -985,9 +996,9 @@ struct ProductionHubContentView: View {
     private var pluginsView: some View {
         VStack(alignment: .leading, spacing: 16) {
             SayrStudioHeaderBar(
-                title: "RACK AO VIVO & DIAGNÓSTICO DOS 8 PLUGINS AUV3",
-                subtitle: "Hospedeiro AUv3 nativo com audição MIDI/Áudio ao vivo · Validação auval e registro pluginkit",
-                badgeText: auHost.loadedPlugin != nil ? "HOST ATIVO" : "8/8 EMBUTIDOS",
+                title: "RACK CORE (4 PLUGINS AUV3) & INTEGRAÇÃO DREAM SUITE",
+                subtitle: "Integrador microtonal MTS-ESP para os 4 plugins Core e sincronização automática com Sayr Dream Suite",
+                badgeText: auHost.loadedPlugin != nil ? "HOST ATIVO" : "4/4 CORE",
                 ledColor: SayrVisualPalette.emerald
             ) {
                 HStack(spacing: 8) {
@@ -998,7 +1009,7 @@ struct ProductionHubContentView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
-                    Button("Registrar 8 AUv3s (pluginkit)") {
+                    Button("Registrar 4 AUv3s (pluginkit)") {
                         state.registerPluginsWithPluginKit()
                     }
                     .buttonStyle(.borderedProminent)
@@ -1135,6 +1146,34 @@ struct ProductionHubContentView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(isLoaded ? SayrVisualPalette.brass : SayrVisualPalette.line, lineWidth: isLoaded ? 1.4 : 1)
                     )
+                }
+            }
+
+            // Optional Companion Integration Card for Sayr Dream Suite.app
+            SayrStudioCard(
+                title: "INTEGRAÇÃO OPCIONAL · SAYR DREAM SUITE (APP SEPARADO)",
+                accent: SayrVisualPalette.micro,
+                trailingText: state.dreamSuiteAppURL() != nil ? "DETECTADO" : "MODULAR"
+            ) {
+                HStack(spacing: 12) {
+                    SayrPulseLED(color: state.dreamSuiteAppURL() != nil ? SayrVisualPalette.emerald : SayrVisualPalette.micro, active: true, size: 7)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Sayr Tape · Sayr Kinetix · Sayr Body · Sayr Optic")
+                            .font(.system(size: 12, weight: .bold, design: .serif))
+                            .foregroundStyle(SayrVisualPalette.ink)
+                        Text("Distribuídos no app independente Sayr Dream Suite.app. Toda afinação publicada neste Hub via MTS-ESP/SharedVault sincroniza automaticamente com a Dream Suite quando instalada.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(SayrVisualPalette.muted)
+                    }
+                    Spacer()
+                    if state.dreamSuiteAppURL() != nil {
+                        Button("Abrir Sayr Dream Suite") {
+                            state.openDreamSuiteApp()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(SayrVisualPalette.micro)
+                        .controlSize(.small)
+                    }
                 }
             }
         }
