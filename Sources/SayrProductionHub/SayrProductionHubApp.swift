@@ -462,19 +462,31 @@ struct ProductionHubContentView: View {
         HStack(spacing: 0) {
             // Left Studio Sidebar
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("SAYR AUDIO LABS")
-                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                        .tracking(1.4)
-                        .foregroundStyle(SayrVisualPalette.brass)
-                    Text("Production Hub")
-                        .font(.system(size: 18, weight: .bold, design: .serif))
-                        .foregroundStyle(SayrVisualPalette.ink)
-                    HStack(spacing: 6) {
-                        SayrPulseLED(color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.brass, active: true, size: 6)
-                        Text(state.isLibMTSActive ? "MTS-ESP MASTER" : "SHAREDVAULT LIVE")
-                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(SayrVisualPalette.muted)
+                HStack(alignment: .center, spacing: 10) {
+                    if let url = Bundle.main.url(forResource: "production-hub-emblem", withExtension: "png"),
+                       let nsImg = NSImage(contentsOf: url) {
+                        Image(nsImage: nsImg)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 38, height: 38)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("SAYR AUDIO LABS")
+                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                            .tracking(1.3)
+                            .foregroundStyle(SayrVisualPalette.brass)
+                        Text("Production Hub")
+                            .font(.system(size: 16.5, weight: .bold, design: .serif))
+                            .foregroundStyle(SayrVisualPalette.ink)
+                        HStack(spacing: 5) {
+                            SayrPulseLED(color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.brass, active: true, size: 5.5)
+                            Text(state.isLibMTSActive ? "MTS-ESP MASTER" : "SHAREDVAULT LIVE")
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SayrVisualPalette.muted)
+                        }
                     }
                 }
                 .padding(.horizontal, 14)
@@ -1156,7 +1168,17 @@ struct ProductionHubContentView: View {
                 trailingText: state.dreamSuiteAppURL() != nil ? "DETECTADO" : "MODULAR"
             ) {
                 HStack(spacing: 12) {
-                    SayrPulseLED(color: state.dreamSuiteAppURL() != nil ? SayrVisualPalette.emerald : SayrVisualPalette.micro, active: true, size: 7)
+                    if let url = Bundle.main.url(forResource: "dream-suite-emblem", withExtension: "png"),
+                       let nsImg = NSImage(contentsOf: url) {
+                        Image(nsImage: nsImg)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 32, height: 32)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    } else {
+                        SayrPulseLED(color: state.dreamSuiteAppURL() != nil ? SayrVisualPalette.emerald : SayrVisualPalette.micro, active: true, size: 7)
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Sayr Tape · Sayr Kinetix · Sayr Body · Sayr Optic")
                             .font(.system(size: 12, weight: .bold, design: .serif))

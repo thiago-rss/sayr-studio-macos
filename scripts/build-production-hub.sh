@@ -57,6 +57,16 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/PlugIns" "$APP_BUNDLE/Contents/Resources"
 cp "$BUILD_DIR/SayrProductionHub" "$APP_BUNDLE/Contents/MacOS/SayrProductionHub"
 
+# Embute ícone macOS Retina (.icns) e emblemas visuais oficiais
+if [ -f "$MACOS_DIR/Resources/ProductionHubIcon.icns" ]; then
+  cp "$MACOS_DIR/Resources/ProductionHubIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
+for asset in production-hub-emblem.png dream-suite-emblem.png; do
+  if [ -f "$MACOS_DIR/Resources/VisualAssets/$asset" ]; then
+    cp "$MACOS_DIR/Resources/VisualAssets/$asset" "$APP_BUNDLE/Contents/Resources/$asset"
+  fi
+done
+
 cat << EOF > "$APP_BUNDLE/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -66,6 +76,8 @@ cat << EOF > "$APP_BUNDLE/Contents/Info.plist"
   <string>pt-BR</string>
   <key>CFBundleExecutable</key>
   <string>SayrProductionHub</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>labs.sayraudio.production-hub</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -93,7 +105,8 @@ for p in "${CORE_PLUGINS[@]}"; do
 done
 
 codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements" "$APP_BUNDLE" >/dev/null 2>&1 || true
+touch "$APP_BUNDLE"
 
-echo "✓ Sayr Production Hub.app v${VERSION} (Integrador Microtonal + 4 Core AUv3s) gerado com sucesso:"
+echo "✓ Sayr Production Hub.app v${VERSION} (Integrador Microtonal + 4 Core AUv3s + Ícone Retina) gerado com sucesso:"
 echo "  $APP_BUNDLE"
 ls -1 "$APP_BUNDLE/Contents/PlugIns"

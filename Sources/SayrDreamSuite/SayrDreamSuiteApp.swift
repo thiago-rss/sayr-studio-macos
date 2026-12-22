@@ -37,8 +37,20 @@ struct DreamSessionProfile: Identifiable {
     let macroX: Double
     let macroY: Double
     let bodyMaterial: String
+    let bodyGeometry: DreamBodyGeometry
     let opticPalette: String
     let kinetixMode: String
+}
+
+extension DreamEngineId {
+    var iconResourceName: String {
+        switch self {
+        case .tape: return "tape-icon"
+        case .kinetix: return "kinetix-icon"
+        case .body: return "body-icon"
+        case .optic: return "optic-icon"
+        }
+    }
 }
 
 @MainActor
@@ -54,26 +66,53 @@ final class DreamSuiteObservatoryState: ObservableObject {
     static let profiles: [DreamSessionProfile] = [
         DreamSessionProfile(
             id: "oudista", title: "Oudista & Maqam",
-            subtitle: "Sama'i 10/8 · Corpo Cedro/Oud · Pitch Lock ativo",
+            subtitle: "Sama'i 10/8 · Monólito Cedro/Oud · Pitch Lock ativo",
             layout: .split, activeEngine: .tape, iqaId: "samai", bpm: 92,
-            macroX: 0.38, macroY: 0.56, bodyMaterial: "Cedro Oud",
+            macroX: 0.38, macroY: 0.56, bodyMaterial: "Cedro Oud", bodyGeometry: .monolith,
             opticPalette: "Âmbar Harmônico", kinetixMode: "Órbitas"
         ),
         DreamSessionProfile(
             id: "spectral", title: "Escultor Espectral",
-            subtitle: "Matriz 2×2 · Optic 32 parciais + Sidechain + Body FDN",
+            subtitle: "Matriz 2×2 · Optic Caligráfico + Sidechain + Lâmina de Möbius",
             layout: .quad, activeEngine: .optic, iqaId: "aksak", bpm: 108,
-            macroX: 0.68, macroY: 0.72, bodyMaterial: "Vidro Dicróico",
+            macroX: 0.68, macroY: 0.72, bodyMaterial: "Vidro Dicróico", bodyGeometry: .plate,
             opticPalette: "Prisma Abissal", kinetixMode: "Colisões"
         ),
         DreamSessionProfile(
             id: "live", title: "Performance ao Vivo",
-            subtitle: "Clock 118 BPM · Kinetix Audio-Driven + 3D HRTF Global",
+            subtitle: "Clock 118 BPM · Kinetix Audio-Driven + Vórtice de Klein",
             layout: .quad, activeEngine: .kinetix, iqaId: "maqsum", bpm: 118,
-            macroX: 0.55, macroY: 0.80, bodyMaterial: "Bronze Ressonante",
+            macroX: 0.55, macroY: 0.80, bodyMaterial: "Bronze Ressonante", bodyGeometry: .tube,
             opticPalette: "Aurora Ciano", kinetixMode: "Pêndulos"
         )
     ]
+
+    static func defaultOpticStrokes() -> [DreamOpticStroke] {
+        // 3 calligraphic harmonic ribbons inspired by optic-canvas.js presets
+        let s1: [CGPoint] = (0...20).map { i in
+            let u = Double(i) / 20.0
+            let x = 0.08 + u * 0.84
+            let y = 0.56 - 0.22 * sin(u * Double.pi * 1.4) + 0.05 * cos(u * Double.pi * 4.0)
+            return CGPoint(x: x, y: y)
+        }
+        let s2: [CGPoint] = (0...18).map { i in
+            let u = Double(i) / 18.0
+            let x = 0.14 + u * 0.72
+            let y = 0.72 - 0.14 * sin(u * Double.pi * 2.1 + 0.6)
+            return CGPoint(x: x, y: y)
+        }
+        let s3: [CGPoint] = (0...16).map { i in
+            let u = Double(i) / 16.0
+            let x = 0.22 + u * 0.62
+            let y = 0.30 + 0.12 * sin(u * Double.pi * 1.8)
+            return CGPoint(x: x, y: y)
+        }
+        return [
+            DreamOpticStroke(points: s1, pigmentIndex: 0),
+            DreamOpticStroke(points: s2, pigmentIndex: 1),
+            DreamOpticStroke(points: s3, pigmentIndex: 2)
+        ]
+    }
 
     @Published var themeId: String = "abyssal_dichroic"
     @Published var railExpanded: Bool = true
@@ -89,21 +128,30 @@ final class DreamSuiteObservatoryState: ObservableObject {
     @Published var limiterEnabled: Bool = true
     private var lastTapDate: Date? = nil
 
-    // Engine Parameters (synced with Web Dream Suite v4.1)
+    // Engine Parameters (1:1 with Web Dream Suite v4.1)
     @Published var tapeIqaId: String = "samai"
     @Published var tapeVarispeed24: Int = 0
     @Published var tapeOxidation: Double = 0.28
     @Published var tapeFreeze: Bool = false
+    @Published var tapeActiveOrbit: Int = 0
+    @Published var tapeScrubOffset: Double = 0.0
 
     @Published var kinetixMode: String = "Órbitas"
     @Published var kinetixAudioDriven: Bool = true
+    @Published var kinetixShockDate: Date = .distantPast
 
     @Published var bodyMaterial: String = "Cedro Oud"
+    @Published var bodyGeometry: DreamBodyGeometry = .monolith
     @Published var bodyPitchLock: Bool = true
     @Published var bodyDecaySec: Double = 2.6
+    @Published var bodyUserRotY: Double = 0.0
+    @Published var bodyUserRotX: Double = 0.0
+    @Published var bodyStrikeDate: Date = .distantPast
 
     @Published var opticPalette: String = "Prisma Abissal"
     @Published var opticSidechainOn: Bool = true
+    @Published var opticStrokes: [DreamOpticStroke] = DreamSuiteObservatoryState.defaultOpticStrokes()
+    private var opticPigmentCounter: Int = 3
 
     // Cockpit Rack Controls
     @Published var macroX: Double = 0.50
@@ -183,6 +231,7 @@ final class DreamSuiteObservatoryState: ObservableObject {
         macroX = p.macroX
         macroY = p.macroY
         bodyMaterial = p.bodyMaterial
+        bodyGeometry = p.bodyGeometry
         opticPalette = p.opticPalette
         kinetixMode = p.kinetixMode
     }
@@ -192,6 +241,36 @@ final class DreamSuiteObservatoryState: ObservableObject {
             secondaryEngine = activeEngine
             activeEngine = id
         }
+    }
+
+    func beginOpticStroke(at pt: CGPoint) {
+        let stroke = DreamOpticStroke(points: [pt], pigmentIndex: opticPigmentCounter % 8)
+        opticPigmentCounter += 1
+        opticStrokes.append(stroke)
+        if opticStrokes.count > 12 {
+            opticStrokes.removeFirst()
+        }
+    }
+
+    func appendOpticPoint(_ pt: CGPoint) {
+        guard !opticStrokes.isEmpty else {
+            beginOpticStroke(at: pt)
+            return
+        }
+        let lastIdx = opticStrokes.count - 1
+        if let prev = opticStrokes[lastIdx].points.last {
+            let dist = hypot(pt.x - prev.x, pt.y - prev.y)
+            if dist < 0.012 { return }
+        }
+        opticStrokes[lastIdx].points.append(pt)
+    }
+
+    func clearOpticStrokes() {
+        opticStrokes.removeAll()
+    }
+
+    func restoreOpticStrokes() {
+        opticStrokes = Self.defaultOpticStrokes()
     }
 
     func openProductionHubIfInstalled() {
@@ -242,7 +321,7 @@ struct DreamSuiteContentView: View {
             }
         }
         .preferredColorScheme(th.isLight ? .light : .dark)
-        .frame(minWidth: 1080, minHeight: 720)
+        .frame(minWidth: 1120, minHeight: 740)
     }
 
     // MARK: - [L] Observatory Lateral Rail
@@ -250,17 +329,12 @@ struct DreamSuiteContentView: View {
     private func observatoryRail(th: DreamObservatoryTheme) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .stroke(
-                            LinearGradient(colors: [th.cyan, th.violet, th.coral], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 2
-                        )
-                        .frame(width: 28, height: 28)
-                    Circle()
-                        .fill(DreamObservatoryTheme.sayrGold)
-                        .frame(width: 8, height: 8)
-                }
+                SayrBundleEmblemView(
+                    resourceName: "dream-suite-emblem",
+                    fallbackSymbol: "sparkles",
+                    accent: th.accent,
+                    size: 30
+                )
                 if state.railExpanded {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("OBSERVATORY · v4.1")
@@ -302,10 +376,12 @@ struct DreamSuiteContentView: View {
                         state.selectEngine(eng)
                     } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: eng.symbol)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(isSelected ? th.bg : eng.signatureColor)
-                                .frame(width: 20)
+                            SayrBundleEmblemView(
+                                resourceName: eng.iconResourceName,
+                                fallbackSymbol: eng.symbol,
+                                accent: eng.signatureColor,
+                                size: 22
+                            )
                             if state.railExpanded {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("\(eng.number) · \(eng.title)")
@@ -423,9 +499,12 @@ struct DreamSuiteContentView: View {
     private func pulseTopBar(th: DreamObservatoryTheme) -> some View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(state.activeEngine.signatureColor)
-                    .frame(width: 8, height: 8)
+                SayrBundleEmblemView(
+                    resourceName: state.activeEngine.iconResourceName,
+                    fallbackSymbol: state.activeEngine.symbol,
+                    accent: state.activeEngine.signatureColor,
+                    size: 20
+                )
                 Text(state.activeEngine.title)
                     .font(.system(size: 13.5, weight: .bold, design: .serif))
                     .foregroundStyle(th.text)
@@ -577,7 +656,12 @@ struct DreamSuiteContentView: View {
         let isHosted = auHost.loadedEngine == id
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Circle().fill(id.signatureColor).frame(width: 7, height: 7)
+                SayrBundleEmblemView(
+                    resourceName: id.iconResourceName,
+                    fallbackSymbol: id.symbol,
+                    accent: id.signatureColor,
+                    size: 18
+                )
                 Text("\(id.title) · \(id.subtitle)")
                     .font(.system(size: 11, weight: .bold, design: .serif))
                     .foregroundStyle(th.text)
@@ -605,7 +689,7 @@ struct DreamSuiteContentView: View {
                 }
             }
 
-            // Live 30fps Graphical Canvas per Engine
+            // Live 30fps Graphical Canvas per Engine (1:1 Web Fidelity)
             Group {
                 switch id {
                 case .tape:
@@ -619,6 +703,12 @@ struct DreamSuiteContentView: View {
                         bpm: state.bpm,
                         macroX: state.macroX,
                         macroY: state.macroY,
+                        activeOrbitIndex: state.tapeActiveOrbit,
+                        scrubPhaseOffset: state.tapeScrubOffset,
+                        onScrub: { idx, angle in
+                            state.tapeActiveOrbit = idx
+                            state.tapeScrubOffset = angle
+                        },
                         theme: th
                     )
                 case .kinetix:
@@ -629,15 +719,26 @@ struct DreamSuiteContentView: View {
                         macroY: state.macroY,
                         bpm: state.bpm,
                         clockRunning: state.clockRunning,
+                        lastShockDate: state.kinetixShockDate,
+                        onShockwave: { state.kinetixShockDate = Date() },
                         theme: th
                     )
                 case .body:
                     DreamBodyReliquaryCanvas(
                         materialName: state.bodyMaterial,
+                        geometryKind: state.bodyGeometry,
                         pitchLock: state.bodyPitchLock,
                         decaySec: state.bodyDecaySec,
                         macroX: state.macroX,
                         macroY: state.macroY,
+                        userRotY: state.bodyUserRotY,
+                        userRotX: state.bodyUserRotX,
+                        lastStrikeDate: state.bodyStrikeDate,
+                        onStrike: { state.bodyStrikeDate = Date() },
+                        onSculpt: { dy, dx in
+                            state.bodyUserRotY = dy
+                            state.bodyUserRotX = max(-1.1, min(1.1, dx))
+                        },
                         theme: th
                     )
                 case .optic:
@@ -646,12 +747,17 @@ struct DreamSuiteContentView: View {
                         sidechainFilterOn: state.opticSidechainOn,
                         macroX: state.macroX,
                         macroY: state.macroY,
+                        clockRunning: state.clockRunning,
+                        bpm: state.bpm,
+                        strokes: state.opticStrokes,
+                        onBeginStroke: { pt in state.beginOpticStroke(at: pt) },
+                        onAppendPoint: { pt in state.appendOpticPoint(pt) },
                         theme: th
                     )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .frame(minHeight: state.layoutMode == .quad ? 140 : 250)
+            .frame(minHeight: state.layoutMode == .quad ? 160 : 280)
 
             // Quick Instrument Controls Row
             engineQuickControls(id, th: th)
@@ -677,7 +783,7 @@ struct DreamSuiteContentView: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 120)
+                .frame(width: 115)
                 Stepper("24-TET \(state.tapeVarispeed24)", value: $state.tapeVarispeed24, in: -24...24)
                     .font(.system(size: 9.5, design: .monospaced))
                     .controlSize(.small)
@@ -697,6 +803,9 @@ struct DreamSuiteContentView: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .controlSize(.small)
+                Button("Excitar") { state.kinetixShockDate = Date() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
                 Spacer()
                 Toggle("Audio-Driven", isOn: $state.kinetixAudioDriven)
                     .toggleStyle(.switch)
@@ -705,6 +814,12 @@ struct DreamSuiteContentView: View {
             }
         case .body:
             HStack(spacing: 8) {
+                Picker("", selection: $state.bodyGeometry) {
+                    ForEach(DreamBodyGeometry.allCases) { geom in Text(geom.rawValue).tag(geom) }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.small)
                 Picker("", selection: $state.bodyMaterial) {
                     Text("Cedro Oud").tag("Cedro Oud")
                     Text("Vidro Dicróico").tag("Vidro Dicróico")
@@ -712,10 +827,7 @@ struct DreamSuiteContentView: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 135)
-                Slider(value: $state.bodyDecaySec, in: 0.4...6.0)
-                    .tint(DreamObservatoryTheme.instBody)
-                    .frame(width: 75)
+                .frame(width: 112)
                 Spacer()
                 Toggle("Pitch Lock", isOn: $state.bodyPitchLock)
                     .toggleStyle(.switch)
@@ -731,7 +843,11 @@ struct DreamSuiteContentView: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 135)
+                .frame(width: 122)
+                Button("Limpar") { state.clearOpticStrokes() }
+                    .buttonStyle(.bordered).controlSize(.mini)
+                Button("Restaurar") { state.restoreOpticStrokes() }
+                    .buttonStyle(.bordered).controlSize(.mini)
                 Spacer()
                 Toggle("Sidechain 16B", isOn: $state.opticSidechainOn)
                     .toggleStyle(.switch)
@@ -771,7 +887,7 @@ struct DreamSuiteContentView: View {
                         DreamXYMacroPadView(x: $state.macroX, y: $state.macroY, theme: th)
                             .frame(width: 210, height: 112)
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Arraste no pad para modular os 4 motores simultaneamente (X: Crosstalk / Gravidade / Quimera / Vida · Y: Arco / Força / Parciais).")
+                            Text("Arraste no pad para modular os 4 motores simultaneamente (X: Deformação / Gravidade / Abstração 3D / Filtro · Y: Cometa / Velocidade / Harmônicos).")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(th.muted)
                             HStack(spacing: 14) {
@@ -836,7 +952,7 @@ struct DreamSuiteContentView: View {
                         Image(systemName: "arrow.right").foregroundStyle(th.coral)
                         patchNode(title: "Sayr Body", sub: "16 Modos FDN -> Tape", color: DreamObservatoryTheme.instBody, th: th)
                         Image(systemName: "arrow.right").foregroundStyle(th.violet)
-                        patchNode(title: "Sayr Tape", sub: "4 Rolos Iqa' -> 3D Out", color: DreamObservatoryTheme.instTape, th: th)
+                        patchNode(title: "Sayr Tape", sub: "4 Órbitas Iqa' -> 3D Out", color: DreamObservatoryTheme.instTape, th: th)
                     }
                     .frame(height: 112)
                 case .stage:
@@ -878,7 +994,7 @@ struct DreamSuiteContentView: View {
                                 let res = auHost.auvalResults[eng]
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Circle().fill(auHost.isEmbedded(eng) ? eng.signatureColor : th.muted).frame(width: 6, height: 6)
+                                        SayrBundleEmblemView(resourceName: eng.iconResourceName, fallbackSymbol: eng.symbol, accent: eng.signatureColor, size: 15)
                                         Text(eng.title).font(.system(size: 10.5, weight: .bold)).foregroundStyle(th.text)
                                         Spacer()
                                         if let res {
@@ -937,6 +1053,6 @@ struct SayrDreamSuiteApp: App {
         WindowGroup("Sayr Dream Suite") {
             DreamSuiteContentView()
         }
-        .defaultSize(width: 1180, height: 780)
+        .defaultSize(width: 1200, height: 800)
     }
 }
