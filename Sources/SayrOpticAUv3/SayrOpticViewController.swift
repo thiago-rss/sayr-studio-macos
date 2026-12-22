@@ -27,8 +27,10 @@ public final class SayrOpticViewController: AUViewController, AUAudioUnitFactory
     private func embedUI() {
         guard isViewLoaded, let unit = audioUnit else { return }
         hostingController?.view.removeFromSuperview()
+        hostingController?.removeFromParent()
         let model = SayrOpticViewModel(audioUnit: unit)
         let hc = NSHostingController(rootView: SayrOpticAUv3Panel(model: model))
+        addChild(hc)
         hc.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hc.view)
         NSLayoutConstraint.activate([
@@ -153,7 +155,7 @@ private final class SayrOpticViewModel: ObservableObject {
 
     private func push(_ addr: SayrOpticAudioUnit.ParameterAddress, _ val: Float) {
         guard !isSyncing else { return }
-        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
+        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.setValue(val, originator: observerToken)
     }
 
     private func syncFromParameterTree() {

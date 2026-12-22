@@ -659,14 +659,13 @@ struct ProductionHubContentView: View {
             ) {
                 HStack(spacing: 8) {
                     if let scl = state.customScalaName {
-                        Button("Sair Scala: \(scl)") { state.clearCustomScala() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                        SayrGlassActionButton(title: "Sair Scala: \(scl)", icon: "xmark", accent: SayrVisualPalette.cyan) {
+                            state.clearCustomScala()
+                        }
                     }
-                    Button("Publicar MTS-ESP") { state.publishTuningToSharedVault() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(SayrVisualPalette.brass)
-                        .controlSize(.small)
+                    SayrGlassActionButton(title: "Publicar MTS-ESP", icon: "antenna.radiowaves.left.and.right", accent: SayrVisualPalette.brass, prominent: true) {
+                        state.publishTuningToSharedVault()
+                    }
                 }
             }
 
@@ -704,20 +703,30 @@ struct ProductionHubContentView: View {
                         )
                         .frame(height: 92)
 
-                        HStack(spacing: 14) {
-                            Toggle("Drone Modal (Qarar + 5ª)", isOn: $state.droneEnabled)
-                                .toggleStyle(.switch)
-                                .tint(SayrVisualPalette.brass)
-                            Slider(value: $state.droneGain, in: 0.05...0.45)
-                                .tint(SayrVisualPalette.brass)
-                                .frame(width: 130)
+                        HStack(spacing: 12) {
+                            SayrGlassTogglePill(
+                                label: "Drone Modal (Qarar + 5ª)",
+                                isOn: $state.droneEnabled,
+                                accent: SayrVisualPalette.brass,
+                                icon: "infinity"
+                            )
+                            SayrLuminousFader(
+                                label: "GAIN",
+                                value: $state.droneGain,
+                                range: 0.05...0.45,
+                                accent: SayrVisualPalette.brass,
+                                format: "%.0f%%",
+                                displayScale: 222.2,
+                                labelWidth: 36
+                            )
+                            .frame(width: 170)
                             Spacer()
                             SayrSegmentedVUMeter(
                                 level: min(1.0, state.audioPeak * 1.6),
                                 segments: 16,
                                 label: "LEVEL"
                             )
-                            .frame(width: 150)
+                            .frame(width: 145)
                         }
 
                         // Microtonal Degree Audition Strip
@@ -758,55 +767,84 @@ struct ProductionHubContentView: View {
                 }
             }
 
-            // Parameters Control Card
-            SayrStudioCard(title: "CONTROLE DE AFINAÇÃO & IMPORTAÇÃO", accent: SayrVisualPalette.brass) {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("MAQAM").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                        Picker("", selection: $state.selectedMaqamId) {
-                            ForEach(ProductionHubState.maqamat) { m in Text(m.name).tag(m.id) }
+            // Parameters Control Deck (Sculptural Glass Pickers & Rotary A4 Knob)
+            SayrConsoleDeck(title: "CONTROLE DE AFINAÇÃO & IMPORTAÇÃO", accent: SayrVisualPalette.brass) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 10) {
+                            SayrGlassMenuPicker(
+                                caption: "MAQAM",
+                                options: ProductionHubState.maqamat.map { $0.name },
+                                selection: Binding(
+                                    get: { ProductionHubState.maqamat.firstIndex(where: { $0.id == state.selectedMaqamId }) ?? 0 },
+                                    set: {
+                                        state.selectedMaqamId = ProductionHubState.maqamat[$0].id
+                                        state.customScalaName = nil
+                                        state.customScalaCents = []
+                                        state.publishTuningToSharedVault()
+                                    }
+                                ),
+                                accent: SayrVisualPalette.brass
+                            )
+                            SayrGlassMenuPicker(
+                                caption: "QARAR",
+                                options: ProductionHubState.roots.map { $0.label },
+                                selection: Binding(
+                                    get: { ProductionHubState.roots.firstIndex(where: { $0.offset == state.selectedRootOffset }) ?? 0 },
+                                    set: {
+                                        state.selectedRootOffset = ProductionHubState.roots[$0].offset
+                                        state.publishTuningToSharedVault()
+                                    }
+                                ),
+                                accent: SayrVisualPalette.brass
+                            )
+                            SayrGlassMenuPicker(
+                                caption: "TEMP.",
+                                options: ProductionHubState.temperaments.map { $0.label },
+                                selection: Binding(
+                                    get: { ProductionHubState.temperaments.firstIndex(where: { $0.id == state.selectedTemperament }) ?? 0 },
+                                    set: {
+                                        state.selectedTemperament = ProductionHubState.temperaments[$0].id
+                                        state.publishTuningToSharedVault()
+                                    }
+                                ),
+                                accent: SayrVisualPalette.cyan
+                            )
                         }
-                        .labelsHidden()
-                        .onChange(of: state.selectedMaqamId) { _, _ in
-                            state.customScalaName = nil
-                            state.customScalaCents = []
-                            state.publishTuningToSharedVault()
+                        HStack(spacing: 8) {
+                            SayrGlassActionButton(title: "Importar .sayrpack.json", icon: "doc.badge.plus", accent: SayrVisualPalette.brass) {
+                                state.importSayrPackFile()
+                            }
+                            SayrGlassActionButton(title: "Importar Scala .scl", icon: "arrow.down.doc", accent: SayrVisualPalette.cyan) {
+                                state.importScalaFile()
+                            }
+                            SayrGlassActionButton(title: "Exportar Scala .scl", icon: "arrow.up.doc", accent: SayrVisualPalette.micro) {
+                                state.exportScalaFile()
+                            }
+                            Spacer()
                         }
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("TÔNICA (QARAR)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                        Picker("", selection: $state.selectedRootOffset) {
-                            ForEach(ProductionHubState.roots, id: \.offset) { r in Text(r.label).tag(r.offset) }
-                        }
-                        .labelsHidden()
-                        .onChange(of: state.selectedRootOffset) { _, _ in state.publishTuningToSharedVault() }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("TEMPERAMENTO").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                        Picker("", selection: $state.selectedTemperament) {
-                            ForEach(ProductionHubState.temperaments, id: \.id) { t in Text(t.label).tag(t.id) }
-                        }
-                        .labelsHidden()
-                        .onChange(of: state.selectedTemperament) { _, _ in state.publishTuningToSharedVault() }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("DIAPASÃO A4 (\(Int(state.a4Hz)) HZ)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                            .tint(SayrVisualPalette.brass)
-                            .onChange(of: state.a4Hz) { _, _ in state.publishTuningToSharedVault() }
-                    }
-                }
 
-                HStack(spacing: 10) {
-                    Button("Importar .sayrpack.json...") { state.importSayrPackFile() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Importar Scala .scl...") { state.importScalaFile() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Exportar Scala .scl...") { state.exportScalaFile() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    SayrSculpturalKnob(
+                        label: "Diapasão A4",
+                        value: Binding(
+                            get: { state.a4Hz },
+                            set: {
+                                let rounded = round($0)
+                                if rounded != state.a4Hz {
+                                    state.a4Hz = rounded
+                                    state.publishTuningToSharedVault()
+                                }
+                            }
+                        ),
+                        range: 415...446,
+                        defaultValue: 440,
+                        accent: SayrVisualPalette.brass,
+                        format: "%.0f Hz",
+                        displayScale: 1,
+                        size: 50
+                    )
+                    .frame(width: 96)
                 }
             }
 
@@ -849,16 +887,17 @@ struct ProductionHubContentView: View {
     // MARK: - Tab 2: Ponte DAW & MPE
 
     private var bridgeView: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let profiles = ["Piezo / Fishman Blend", "Microfone Acústico", "Guitarra Elétrica", "Linha / Preamp"]
+        return VStack(alignment: .leading, spacing: 16) {
             SayrStudioHeaderBar(
                 title: "PONTE DAW · COREMIDI SYSEX & AUDIO-TO-MPE",
                 subtitle: "Transmissão MTS Bulk Dump (408 bytes) ao vivo para sintetizadores externos, barramento IAC e cadeia de plugins",
                 badgeText: "MTS 408B / MPE",
                 ledColor: state.midiDestinations.isEmpty ? SayrVisualPalette.amber : SayrVisualPalette.emerald
             ) {
-                Button("Atualizar Portas") { state.refreshMIDIDestinations() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                SayrGlassActionButton(title: "Atualizar Portas", icon: "arrow.clockwise", accent: SayrVisualPalette.cyan) {
+                    state.refreshMIDIDestinations()
+                }
             }
 
             // Signal Flow Visualization Strip
@@ -874,39 +913,46 @@ struct ProductionHubContentView: View {
                 }
             }
 
-            SayrStudioCard(title: "SAÍDA COREMIDI LIVE (MTS BULK DUMP 408 BYTES)", accent: SayrVisualPalette.brass) {
+            SayrConsoleDeck(title: "SAÍDA COREMIDI LIVE (MTS BULK DUMP 408 BYTES)", accent: SayrVisualPalette.brass) {
                 HStack(spacing: 12) {
                     if state.midiDestinations.isEmpty {
                         Text("Nenhuma porta CoreMIDI detectada (ative IAC Driver no Audio MIDI Setup).")
                             .font(.system(size: 11))
                             .foregroundStyle(SayrVisualPalette.muted)
                     } else {
-                        Picker("Destino MIDI", selection: $state.selectedMIDIDestinationId) {
-                            ForEach(state.midiDestinations) { dest in
-                                Text(dest.name).tag(dest.id)
-                            }
-                        }
-                        .frame(width: 280)
+                        SayrGlassMenuPicker(
+                            caption: "MIDI OUT",
+                            options: state.midiDestinations.map { $0.name },
+                            selection: Binding(
+                                get: { state.midiDestinations.firstIndex(where: { $0.id == state.selectedMIDIDestinationId }) ?? 0 },
+                                set: { state.selectedMIDIDestinationId = state.midiDestinations[$0].id }
+                            ),
+                            accent: SayrVisualPalette.cyan,
+                            maxWidth: 300
+                        )
                     }
                     Spacer()
-                    Button("Enviar MTS SysEx ao Vivo") { state.sendLiveMTSSysExOverCoreMIDI() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(SayrVisualPalette.brass)
-                        .disabled(state.midiDestinations.isEmpty)
-                    Button("Exportar .syx") { state.exportMTSBulkDumpSysEx() }
-                        .buttonStyle(.bordered)
+                    if !state.midiDestinations.isEmpty {
+                        SayrGlassActionButton(title: "Enviar MTS SysEx", icon: "paperplane.fill", accent: SayrVisualPalette.brass, prominent: true) {
+                            state.sendLiveMTSSysExOverCoreMIDI()
+                        }
+                    }
+                    SayrGlassActionButton(title: "Exportar .syx", icon: "arrow.up.doc", accent: SayrVisualPalette.cyan) {
+                        state.exportMTSBulkDumpSysEx()
+                    }
                 }
             }
 
-            SayrStudioCard(title: "PERFIL DE ENTRADA & CADEIAS RECOMENDADAS", accent: SayrVisualPalette.brass) {
+            SayrConsoleDeck(title: "PERFIL DE ENTRADA & CADEIAS RECOMENDADAS", accent: SayrVisualPalette.brass) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("Perfil", selection: $state.inputProfile) {
-                        Text("Piezo / Fishman Blend").tag("Piezo / Fishman Blend")
-                        Text("Microfone Acústico").tag("Microfone Acústico")
-                        Text("Guitarra Elétrica").tag("Guitarra Elétrica")
-                        Text("Linha / Preamp").tag("Linha / Preamp")
-                    }
-                    .pickerStyle(.segmented)
+                    SayrGlassSegmentedBar(
+                        options: profiles,
+                        selection: Binding(
+                            get: { profiles.firstIndex(of: state.inputProfile) ?? 0 },
+                            set: { state.inputProfile = profiles[$0] }
+                        ),
+                        accent: SayrVisualPalette.brass
+                    )
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("1. Oud Real -> SayrOudRigAUv3 (aufx/soud) -> SayrBodyAUv3 (aufx/sbdy) -> SayrTapeAUv3 (aufx/stpe)")
@@ -951,16 +997,15 @@ struct ProductionHubContentView: View {
                 ledColor: SayrVisualPalette.emerald
             ) {
                 HStack(spacing: 8) {
-                    Button("Importar IR .wav...") { state.importIRWavFile() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(SayrVisualPalette.brass)
-                        .controlSize(.small)
-                    Button("Importar .scl...") { state.importScalaFile() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Finder") { state.openVaultInFinder() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    SayrGlassActionButton(title: "Importar IR .wav", icon: "waveform.badge.plus", accent: SayrVisualPalette.brass, prominent: true) {
+                        state.importIRWavFile()
+                    }
+                    SayrGlassActionButton(title: "Importar .scl", icon: "doc.badge.plus", accent: SayrVisualPalette.cyan) {
+                        state.importScalaFile()
+                    }
+                    SayrGlassActionButton(title: "Finder", icon: "folder", accent: SayrVisualPalette.muted) {
+                        state.openVaultInFinder()
+                    }
                 }
             }
 
@@ -971,9 +1016,9 @@ struct ProductionHubContentView: View {
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(SayrVisualPalette.ink)
                     Spacer()
-                    Button("Atualizar") { state.refreshVault() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    SayrGlassActionButton(title: "Atualizar", icon: "arrow.clockwise", accent: SayrVisualPalette.emerald) {
+                        state.refreshVault()
+                    }
                 }
             }
 
@@ -1003,7 +1048,7 @@ struct ProductionHubContentView: View {
         }
     }
 
-    // MARK: - Tab 4: 8 Plugins AUv3
+    // MARK: - Tab 4: 4 Plugins Core AUv3
 
     private var pluginsView: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -1015,18 +1060,13 @@ struct ProductionHubContentView: View {
             ) {
                 HStack(spacing: 8) {
                     if auHost.loadedPlugin != nil {
-                        Button("Fechar Plugin") {
+                        SayrGlassActionButton(title: "Fechar Plugin", icon: "xmark", accent: SayrVisualPalette.micro) {
                             auHost.unload()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
                     }
-                    Button("Registrar 4 AUv3s (pluginkit)") {
+                    SayrGlassActionButton(title: "Registrar 4 AUv3s", icon: "checkmark.seal", accent: SayrVisualPalette.brass, prominent: true) {
                         state.registerPluginsWithPluginKit()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SayrVisualPalette.brass)
-                    .controlSize(.small)
                 }
             }
 
@@ -1047,26 +1087,18 @@ struct ProductionHubContentView: View {
                             if activePlugin.auType == "aumu" {
                                 HStack(spacing: 6) {
                                     ForEach(state.activeOctaveDegrees().prefix(5)) { deg in
-                                        Button(deg.label) {
+                                        SayrGlassActionButton(title: deg.label, accent: SayrVisualPalette.brass) {
                                             auHost.triggerTestSound(midiNote: UInt8(deg.midiNote), hz: deg.hz)
                                         }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.mini)
                                     }
                                 }
                             } else if activePlugin.auType == "aufx" {
                                 HStack(spacing: 8) {
-                                    Toggle("Drone Feed FX", isOn: $auHost.fxFeedDroneEnabled)
-                                        .toggleStyle(.switch)
-                                        .controlSize(.mini)
-                                        .tint(SayrVisualPalette.brass)
-                                    Button("Pulso Acústico") {
+                                    SayrGlassTogglePill(label: "Drone Feed FX", isOn: $auHost.fxFeedDroneEnabled, accent: SayrVisualPalette.brass, icon: "waveform")
+                                    SayrGlassActionButton(title: "Pulso Acústico", icon: "bolt.fill", accent: SayrVisualPalette.cyan, prominent: true) {
                                         let deg = state.activeOctaveDegrees().first
                                         auHost.triggerTestSound(midiNote: 60, hz: deg?.hz ?? 261.62556)
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(SayrVisualPalette.cyan)
-                                    .controlSize(.mini)
                                 }
                             } else {
                                 SayrLiveStatusPill(label: "MIDI FX AO VIVO", color: SayrVisualPalette.micro)
@@ -1075,6 +1107,7 @@ struct ProductionHubContentView: View {
 
                         if let vc = auHost.hostedViewController {
                             AUv3ViewControllerHost(viewController: vc)
+                                .id(activePlugin.id)
                                 .frame(minHeight: 580, idealHeight: 640, maxHeight: 720)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
@@ -1128,22 +1161,26 @@ struct ProductionHubContentView: View {
                                 color: res.passed ? SayrVisualPalette.emerald : SayrVisualPalette.ruby
                             )
                         }
-                        Button(isLoaded ? "Fechar" : "Abrir ao Vivo") {
+                        SayrGlassActionButton(
+                            title: isLoaded ? "Fechar" : "Abrir ao Vivo",
+                            icon: isLoaded ? "xmark" : "play.fill",
+                            accent: isLoaded ? SayrVisualPalette.micro : SayrVisualPalette.brass,
+                            prominent: true
+                        ) {
                             if isLoaded {
                                 auHost.unload()
                             } else {
                                 auHost.load(plugin: plugin)
                             }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(isLoaded ? SayrVisualPalette.micro : SayrVisualPalette.brass)
-                        .controlSize(.small)
-                        Button(state.runningAuvalId == plugin.id ? "Validando..." : "auval") {
-                            state.runAuvalForPlugin(plugin)
+                        SayrGlassActionButton(
+                            title: state.runningAuvalId == plugin.id ? "..." : "auval",
+                            accent: SayrVisualPalette.cyan
+                        ) {
+                            if state.runningAuvalId == nil {
+                                state.runAuvalForPlugin(plugin)
+                            }
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(state.runningAuvalId != nil)
                     }
                     .padding(12)
                     .background(
@@ -1189,12 +1226,9 @@ struct ProductionHubContentView: View {
                     }
                     Spacer()
                     if state.dreamSuiteAppURL() != nil {
-                        Button("Abrir Sayr Dream Suite") {
+                        SayrGlassActionButton(title: "Abrir Dream Suite", icon: "sparkles", accent: SayrVisualPalette.micro, prominent: true) {
                             state.openDreamSuiteApp()
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(SayrVisualPalette.micro)
-                        .controlSize(.small)
                     }
                 }
             }

@@ -27,6 +27,7 @@ swiftc -O -parse-as-library \
   -framework UniformTypeIdentifiers \
   "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
   "$MACOS_DIR/Sources/SayrAUv3Shared/SayrStudioVisualKit.swift" \
+  "$MACOS_DIR/Sources/SayrAUv3Shared/SayrAudioControlKit.swift" \
   "$MACOS_DIR/Sources/SayrProductionHub/ProductionHubAudioMidiBridge.swift" \
   "$MACOS_DIR/Sources/SayrProductionHub/ProductionHubVaultAndDiagnostics.swift" \
   "$MACOS_DIR/Sources/SayrProductionHub/ProductionHubAUv3HostRack.swift" \

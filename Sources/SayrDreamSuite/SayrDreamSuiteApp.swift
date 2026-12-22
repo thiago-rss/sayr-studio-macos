@@ -308,8 +308,9 @@ struct DreamSuiteContentView: View {
                     VStack(spacing: 12) {
                         if let loaded = auHost.loadedEngine {
                             liveAUv3StageBanner(engine: loaded, th: th)
+                        } else {
+                            stageGrid(th: th)
                         }
-                        stageGrid(th: th)
                     }
                     .padding(14)
                 }
@@ -515,29 +516,33 @@ struct DreamSuiteContentView: View {
 
             Spacer()
 
-            // Master Clock Strip
+            // Master Clock Strip (Sculptural Glass Controls)
             HStack(spacing: 8) {
-                Button(state.clockRunning ? "Pausar Clock" : "Iniciar Clock") {
+                SayrGlassActionButton(
+                    title: state.clockRunning ? "Pausar" : "Clock",
+                    icon: state.clockRunning ? "pause.fill" : "play.fill",
+                    accent: th.accent,
+                    prominent: state.clockRunning
+                ) {
                     state.clockRunning.toggle()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(state.clockRunning ? th.accent : th.muted)
-                .controlSize(.small)
 
                 SayrPulseLED(color: state.clockRunning ? th.cyan : th.muted, active: state.clockRunning, size: 6)
 
-                Slider(value: $state.bpm, in: 40...220, step: 1)
-                    .tint(th.accent)
-                    .frame(width: 105)
+                SayrLuminousFader(
+                    label: "",
+                    value: $state.bpm,
+                    range: 40...220,
+                    accent: th.accent,
+                    format: "%.0f BPM",
+                    displayScale: 1,
+                    labelWidth: 0
+                )
+                .frame(width: 175)
 
-                Text("\(Int(state.bpm)) BPM")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(th.text)
-                    .frame(width: 54, alignment: .trailing)
-
-                Button("Tap") { state.tapTempo() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                SayrGlassActionButton(title: "Tap", icon: "hand.tap", accent: th.cyan) {
+                    state.tapTempo()
+                }
             }
 
             Spacer()
@@ -554,75 +559,94 @@ struct DreamSuiteContentView: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                .padding(.vertical, 4.5)
                 .background(th.surface2, in: Capsule())
                 .overlay(Capsule().stroke((state.hubSynced ? SayrVisualPalette.emerald : DreamObservatoryTheme.sayrGold).opacity(0.45), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .help("Clique para abrir o Sayr Production Hub (se instalado)")
 
-            Button(state.limiterEnabled ? "LIM ON" : "LIM OFF") {
-                state.limiterEnabled.toggle()
-            }
-            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(state.limiterEnabled ? th.accent.opacity(0.20) : th.surface2, in: Capsule())
-            .foregroundStyle(state.limiterEnabled ? th.accent : th.muted)
-            .overlay(Capsule().stroke(th.border, lineWidth: 1))
-            .buttonStyle(.plain)
+            SayrGlassTogglePill(
+                label: state.limiterEnabled ? "LIM ON" : "LIM OFF",
+                isOn: $state.limiterEnabled,
+                accent: th.accent
+            )
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .background(th.surface)
     }
 
-    // MARK: - Live Hosted AUv3 Stage (when any of the 4 Dream AUv3s is opened)
+    // MARK: - Live Hosted AUv3 Stage (Full Dedicated Stage — zero overlapping views)
 
     private func liveAUv3StageBanner(engine: DreamEngineId, th: DreamObservatoryTheme) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 SayrPulseLED(color: engine.signatureColor, active: true, size: 6)
-                Text("PLUGIN AUV3 AO VIVO · \(engine.title.uppercased()) (\(engine.fourCC))")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                Text("AUV3 AO VIVO · \(engine.title.uppercased())")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(engine.signatureColor)
-                Text("· \(auHost.status)")
-                    .font(.system(size: 9.5, design: .monospaced))
+                Text("(\(engine.fourCC))")
+                    .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(th.muted)
-                    .lineLimit(1)
-                Spacer()
-                if engine.auType == "aumu" {
-                    Button("Disparar Nota C4") { auHost.triggerTest(midiNote: 60, hz: 261.62556) }
-                        .buttonStyle(.borderedProminent).tint(engine.signatureColor).controlSize(.mini)
-                    Button("Nota G4") { auHost.triggerTest(midiNote: 67, hz: 391.9954) }
-                        .buttonStyle(.bordered).controlSize(.mini)
-                } else if engine.auType == "aufx" {
-                    Toggle("Drone Feed", isOn: $auHost.fxDroneOn)
-                        .toggleStyle(.switch).controlSize(.mini).tint(engine.signatureColor)
-                    Button("Pulso Acústico") { auHost.triggerTest(midiNote: 60, hz: 261.62556) }
-                        .buttonStyle(.borderedProminent).tint(engine.signatureColor).controlSize(.mini)
+
+                // Quick 1-click switcher between all 4 Dream AUv3s
+                HStack(spacing: 4) {
+                    ForEach(DreamEngineId.allCases) { eng in
+                        let active = (eng == engine)
+                        SayrGlassActionButton(
+                            title: eng.title.replacingOccurrences(of: "Sayr ", with: ""),
+                            accent: eng.signatureColor,
+                            prominent: active
+                        ) {
+                            if !active {
+                                state.selectEngine(eng)
+                                auHost.load(eng)
+                            }
+                        }
+                    }
                 }
-                Button("Fechar AUv3") { auHost.unload() }
-                    .buttonStyle(.bordered).controlSize(.mini)
+
+                Spacer()
+
+                if engine.auType == "aumu" {
+                    SayrGlassActionButton(title: "Nota C4", icon: "play.fill", accent: engine.signatureColor, prominent: true) {
+                        auHost.triggerTest(midiNote: 60, hz: 261.62556)
+                    }
+                    SayrGlassActionButton(title: "G4", accent: engine.signatureColor) {
+                        auHost.triggerTest(midiNote: 67, hz: 391.9954)
+                    }
+                } else if engine.auType == "aufx" {
+                    SayrGlassTogglePill(label: "Drone Feed", isOn: $auHost.fxDroneOn, accent: engine.signatureColor, icon: "waveform")
+                    SayrGlassActionButton(title: "Pulso", icon: "bolt.fill", accent: engine.signatureColor, prominent: true) {
+                        auHost.triggerTest(midiNote: 60, hz: 261.62556)
+                    }
+                }
+                SayrGlassActionButton(title: "Observatório", icon: "square.grid.2x2", accent: DreamObservatoryTheme.sayrGold) {
+                    auHost.unload()
+                }
             }
+
             if let vc = auHost.hostedVC {
                 DreamAUv3HostView(viewController: vc)
-                    .frame(minHeight: 500, idealHeight: 540, maxHeight: 600)
+                    .id(engine.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(engine.signatureColor.opacity(0.5), lineWidth: 1))
             } else if auHost.isLoading {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                VStack(spacing: 10) {
+                    ProgressView().controlSize(.regular)
                     Text("Carregando extensão XPC \(engine.bundleName)...")
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(th.muted)
                 }
-                .frame(maxWidth: .infinity, minHeight: 80)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(11)
-        .background(th.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(engine.signatureColor.opacity(0.55), lineWidth: 1.2))
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(th.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(engine.signatureColor.opacity(0.55), lineWidth: 1.2))
     }
 
     // MARK: - [M] Adaptive Central Stage (1x1 / 2x1 / 2x2)
@@ -672,20 +696,20 @@ struct DreamSuiteContentView: View {
                     .background(id.signatureColor.opacity(0.18), in: Capsule())
                     .foregroundStyle(id.signatureColor)
                 Spacer()
-                Button(isHosted ? "Fechar AUv3" : "Abrir AUv3") {
+                SayrGlassActionButton(
+                    title: isHosted ? "Fechar AUv3" : "Abrir AUv3",
+                    icon: isHosted ? "xmark" : "puzzlepiece.extension",
+                    accent: isHosted ? th.violet : id.signatureColor,
+                    prominent: true
+                ) {
                     if isHosted { auHost.unload() } else { auHost.load(id) }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(isHosted ? th.violet : id.signatureColor)
-                .controlSize(.mini)
 
                 if state.layoutMode != .single {
-                    Button("Focar") {
+                    SayrGlassActionButton(title: "Focar", icon: "arrow.up.left.and.arrow.down.right", accent: th.muted) {
                         state.activeEngine = id
                         state.layoutMode = .single
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
                 }
             }
 
@@ -777,82 +801,83 @@ struct DreamSuiteContentView: View {
     private func engineQuickControls(_ id: DreamEngineId, th: DreamObservatoryTheme) -> some View {
         switch id {
         case .tape:
+            let iqaNames = DreamSuiteObservatoryState.iqas.map { $0.name }
             HStack(spacing: 8) {
-                Picker("", selection: $state.tapeIqaId) {
-                    ForEach(DreamSuiteObservatoryState.iqas) { iqa in Text(iqa.name).tag(iqa.id) }
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 115)
-                Stepper("24-TET \(state.tapeVarispeed24)", value: $state.tapeVarispeed24, in: -24...24)
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .controlSize(.small)
+                SayrGlassMenuPicker(
+                    caption: "IQA'",
+                    options: iqaNames,
+                    selection: Binding(
+                        get: { DreamSuiteObservatoryState.iqas.firstIndex(where: { $0.id == state.tapeIqaId }) ?? 0 },
+                        set: { state.tapeIqaId = DreamSuiteObservatoryState.iqas[$0].id }
+                    ),
+                    accent: DreamObservatoryTheme.instTape,
+                    maxWidth: 145
+                )
+                SayrGlassStepper(caption: "24-TET", value: $state.tapeVarispeed24, range: -24...24, accent: DreamObservatoryTheme.instTape)
                 Spacer()
-                Toggle("Freeze", isOn: $state.tapeFreeze)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .tint(th.cyan)
+                SayrGlassTogglePill(label: "Freeze", isOn: $state.tapeFreeze, accent: th.cyan, icon: "snowflake")
             }
         case .kinetix:
+            let modes = ["Órbitas", "Pêndulos", "Colisões"]
             HStack(spacing: 8) {
-                Picker("", selection: $state.kinetixMode) {
-                    Text("Órbitas").tag("Órbitas")
-                    Text("Pêndulos").tag("Pêndulos")
-                    Text("Colisões").tag("Colisões")
+                SayrGlassSegmentedBar(
+                    options: modes,
+                    selection: Binding(
+                        get: { modes.firstIndex(of: state.kinetixMode) ?? 0 },
+                        set: { state.kinetixMode = modes[$0] }
+                    ),
+                    accent: DreamObservatoryTheme.instKinetix
+                )
+                .frame(maxWidth: 240)
+                SayrGlassActionButton(title: "Excitar", icon: "bolt.fill", accent: DreamObservatoryTheme.instKinetix) {
+                    state.kinetixShockDate = Date()
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                Button("Excitar") { state.kinetixShockDate = Date() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
                 Spacer()
-                Toggle("Audio-Driven", isOn: $state.kinetixAudioDriven)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .tint(DreamObservatoryTheme.instKinetix)
+                SayrGlassTogglePill(label: "Audio-Driven", isOn: $state.kinetixAudioDriven, accent: DreamObservatoryTheme.instKinetix)
             }
         case .body:
+            let geoms = DreamBodyGeometry.allCases
+            let mats = ["Cedro Oud", "Vidro Dicróico", "Bronze Ressonante"]
             HStack(spacing: 8) {
-                Picker("", selection: $state.bodyGeometry) {
-                    ForEach(DreamBodyGeometry.allCases) { geom in Text(geom.rawValue).tag(geom) }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                Picker("", selection: $state.bodyMaterial) {
-                    Text("Cedro Oud").tag("Cedro Oud")
-                    Text("Vidro Dicróico").tag("Vidro Dicróico")
-                    Text("Bronze Ressonante").tag("Bronze Ressonante")
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 112)
+                SayrGlassSegmentedBar(
+                    options: geoms.map { $0.rawValue },
+                    selection: Binding(
+                        get: { geoms.firstIndex(of: state.bodyGeometry) ?? 0 },
+                        set: { state.bodyGeometry = geoms[$0] }
+                    ),
+                    accent: DreamObservatoryTheme.instBody
+                )
+                .frame(maxWidth: 230)
+                SayrGlassMenuPicker(
+                    caption: "MAT",
+                    options: mats,
+                    selection: Binding(
+                        get: { mats.firstIndex(of: state.bodyMaterial) ?? 0 },
+                        set: { state.bodyMaterial = mats[$0] }
+                    ),
+                    accent: DreamObservatoryTheme.instBody,
+                    maxWidth: 148
+                )
                 Spacer()
-                Toggle("Pitch Lock", isOn: $state.bodyPitchLock)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .tint(DreamObservatoryTheme.instBody)
+                SayrGlassTogglePill(label: "Pitch Lock", isOn: $state.bodyPitchLock, accent: DreamObservatoryTheme.instBody)
             }
         case .optic:
+            let palettes = ["Prisma Abissal", "Âmbar Harmônico", "Aurora Ciano"]
             HStack(spacing: 8) {
-                Picker("", selection: $state.opticPalette) {
-                    Text("Prisma Abissal").tag("Prisma Abissal")
-                    Text("Âmbar Harmônico").tag("Âmbar Harmônico")
-                    Text("Aurora Ciano").tag("Aurora Ciano")
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 122)
-                Button("Limpar") { state.clearOpticStrokes() }
-                    .buttonStyle(.bordered).controlSize(.mini)
-                Button("Restaurar") { state.restoreOpticStrokes() }
-                    .buttonStyle(.bordered).controlSize(.mini)
+                SayrGlassMenuPicker(
+                    caption: "PALETA",
+                    options: palettes,
+                    selection: Binding(
+                        get: { palettes.firstIndex(of: state.opticPalette) ?? 0 },
+                        set: { state.opticPalette = palettes[$0] }
+                    ),
+                    accent: DreamObservatoryTheme.instOptic,
+                    maxWidth: 165
+                )
+                SayrGlassActionButton(title: "Limpar", icon: "trash", accent: th.muted) { state.clearOpticStrokes() }
+                SayrGlassActionButton(title: "Restaurar", icon: "arrow.counterclockwise", accent: DreamObservatoryTheme.instOptic) { state.restoreOpticStrokes() }
                 Spacer()
-                Toggle("Sidechain 16B", isOn: $state.opticSidechainOn)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .tint(DreamObservatoryTheme.instOptic)
+                SayrGlassTogglePill(label: "Sidechain 16B", isOn: $state.opticSidechainOn, accent: DreamObservatoryTheme.instOptic)
             }
         }
     }
@@ -883,6 +908,7 @@ struct DreamSuiteContentView: View {
             Group {
                 switch state.activeRackTab {
                 case .xy:
+                    let curves = ["Linear", "Exponencial", "Logarítmica", "S-Curve"]
                     HStack(spacing: 16) {
                         DreamXYMacroPadView(x: $state.macroX, y: $state.macroY, theme: th)
                             .frame(width: 210, height: 112)
@@ -890,29 +916,32 @@ struct DreamSuiteContentView: View {
                             Text("Arraste no pad para modular os 4 motores simultaneamente (X: Deformação / Gravidade / Abstração 3D / Filtro · Y: Cometa / Velocidade / Harmônicos).")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(th.muted)
-                            HStack(spacing: 14) {
+                            HStack(spacing: 12) {
                                 Text(String(format: "X: %.0f%%", state.macroX * 100))
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                                     .foregroundStyle(th.cyan)
                                 Text(String(format: "Y: %.0f%%", state.macroY * 100))
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                                     .foregroundStyle(th.violet)
-                                Picker("Curva", selection: $state.macroCurve) {
-                                    Text("Linear").tag("Linear")
-                                    Text("Exponencial").tag("Exponencial")
-                                    Text("Logarítmica").tag("Logarítmica")
-                                    Text("S-Curve").tag("S-Curve")
+                                SayrGlassMenuPicker(
+                                    caption: "CURVA",
+                                    options: curves,
+                                    selection: Binding(
+                                        get: { curves.firstIndex(of: state.macroCurve) ?? 3 },
+                                        set: { state.macroCurve = curves[$0] }
+                                    ),
+                                    accent: th.cyan,
+                                    maxWidth: 165
+                                )
+                                SayrGlassActionButton(title: "Centralizar", icon: "scope", accent: th.accent) {
+                                    state.macroX = 0.5; state.macroY = 0.5
                                 }
-                                .frame(width: 170)
-                                .controlSize(.small)
-                                Button("Centralizar") { state.macroX = 0.5; state.macroY = 0.5 }
-                                    .buttonStyle(.bordered).controlSize(.small)
                             }
                         }
                         Spacer()
                     }
                 case .spatial3d:
-                    HStack(spacing: 16) {
+                    HStack(spacing: 18) {
                         DreamRadar3DView(
                             azimuthDeg: $state.spatialAzimuthDeg,
                             elevationDeg: state.spatialElevationDeg,
@@ -922,22 +951,36 @@ struct DreamSuiteContentView: View {
                         )
                         .frame(width: 112, height: 112)
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 14) {
-                                Toggle("3D HRTF Global", isOn: $state.spatial3DEnabled)
-                                    .toggleStyle(.switch).tint(th.cyan)
+                            HStack(spacing: 12) {
+                                SayrGlassTogglePill(label: "3D HRTF Global", isOn: $state.spatial3DEnabled, accent: th.cyan, icon: "globe")
                                 Text(String(format: "Azimute %.0f° · Elevação %.0f°", state.spatialAzimuthDeg, state.spatialElevationDeg))
                                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                                     .foregroundStyle(th.text)
                             }
-                            HStack(spacing: 16) {
-                                HStack {
-                                    Text("Elevação").font(.system(size: 10, design: .monospaced)).foregroundStyle(th.muted)
-                                    Slider(value: $state.spatialElevationDeg, in: -60...60).frame(width: 120).tint(th.violet)
-                                }
-                                HStack {
-                                    Text(String(format: "Auto-Órbita %.2f Hz", state.spatialAutoOrbitHz)).font(.system(size: 10, design: .monospaced)).foregroundStyle(th.muted)
-                                    Slider(value: $state.spatialAutoOrbitHz, in: 0...0.8).frame(width: 120).tint(th.cyan)
-                                }
+                            HStack(spacing: 14) {
+                                SayrSculpturalKnob(
+                                    label: "Elevação",
+                                    value: $state.spatialElevationDeg,
+                                    range: -60...60,
+                                    defaultValue: 12,
+                                    accent: th.violet,
+                                    bipolar: true,
+                                    format: "%+.0f°",
+                                    displayScale: 1,
+                                    size: 46
+                                )
+                                .frame(width: 105)
+                                SayrSculpturalKnob(
+                                    label: "Auto-Órbita",
+                                    value: $state.spatialAutoOrbitHz,
+                                    range: 0...0.8,
+                                    defaultValue: 0.14,
+                                    accent: th.cyan,
+                                    format: "%.2f Hz",
+                                    displayScale: 1,
+                                    size: 46
+                                )
+                                .frame(width: 105)
                             }
                         }
                         Spacer()
@@ -986,8 +1029,9 @@ struct DreamSuiteContentView: View {
                                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(th.muted)
                             Spacer()
-                            Button("Registrar 4 AUv3s (pluginkit)") { auHost.registerDreamAUv3s() }
-                                .buttonStyle(.borderedProminent).tint(DreamObservatoryTheme.sayrGold).controlSize(.mini)
+                            SayrGlassActionButton(title: "Registrar 4 AUv3s", icon: "checkmark.seal", accent: DreamObservatoryTheme.sayrGold, prominent: true) {
+                                auHost.registerDreamAUv3s()
+                            }
                         }
                         HStack(spacing: 8) {
                             ForEach(DreamEngineId.allCases) { eng in
@@ -1005,15 +1049,19 @@ struct DreamSuiteContentView: View {
                                     }
                                     Text(eng.fourCC).font(.system(size: 8.5, design: .monospaced)).foregroundStyle(th.muted)
                                     HStack(spacing: 6) {
-                                        Button(auHost.loadedEngine == eng ? "Fechar" : "Abrir") {
+                                        SayrGlassActionButton(
+                                            title: auHost.loadedEngine == eng ? "Fechar" : "Abrir",
+                                            accent: eng.signatureColor,
+                                            prominent: true
+                                        ) {
                                             if auHost.loadedEngine == eng { auHost.unload() } else { auHost.load(eng) }
                                         }
-                                        .buttonStyle(.borderedProminent).tint(eng.signatureColor).controlSize(.mini)
-                                        Button(auHost.runningAuval == eng ? "..." : "auval") {
-                                            auHost.runAuval(for: eng)
+                                        SayrGlassActionButton(
+                                            title: auHost.runningAuval == eng ? "..." : "auval",
+                                            accent: th.muted
+                                        ) {
+                                            if auHost.runningAuval == nil { auHost.runAuval(for: eng) }
                                         }
-                                        .buttonStyle(.bordered).controlSize(.mini)
-                                        .disabled(auHost.runningAuval != nil)
                                     }
                                 }
                                 .padding(8)

@@ -25,6 +25,7 @@ swiftc -O -parse-as-library \
   -framework CoreAudioKit \
   "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
   "$MACOS_DIR/Sources/SayrAUv3Shared/SayrStudioVisualKit.swift" \
+  "$MACOS_DIR/Sources/SayrAUv3Shared/SayrAudioControlKit.swift" \
   "$MACOS_DIR/Sources/SayrDreamSuite/DreamObservatoryVisualKit.swift" \
   "$MACOS_DIR/Sources/SayrDreamSuite/DreamSuiteAUv3Host.swift" \
   "$MACOS_DIR/Sources/SayrDreamSuite/SayrDreamSuiteApp.swift" \

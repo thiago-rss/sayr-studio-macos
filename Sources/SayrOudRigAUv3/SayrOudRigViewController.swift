@@ -29,8 +29,10 @@ public final class SayrOudRigViewController: AUViewController, AUAudioUnitFactor
     private func embedUI() {
         guard isViewLoaded, let unit = audioUnit else { return }
         hostingController?.view.removeFromSuperview()
+        hostingController?.removeFromParent()
         let model = SayrOudRigViewModel(audioUnit: unit)
         let hc = NSHostingController(rootView: SayrOudRigAUv3Panel(model: model))
+        addChild(hc)
         hc.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hc.view)
         NSLayoutConstraint.activate([
@@ -127,7 +129,7 @@ private final class SayrOudRigViewModel: ObservableObject {
 
     private func push(_ addr: SayrOudRigAudioUnit.ParameterAddress, _ val: Float) {
         guard !isSyncing else { return }
-        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
+        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.setValue(val, originator: observerToken)
     }
 
     private func syncFromParameterTree() {

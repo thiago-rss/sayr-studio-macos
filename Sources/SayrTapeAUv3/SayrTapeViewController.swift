@@ -27,8 +27,10 @@ public final class SayrTapeViewController: AUViewController, AUAudioUnitFactory 
     private func embedUI() {
         guard isViewLoaded, let unit = audioUnit else { return }
         hostingController?.view.removeFromSuperview()
+        hostingController?.removeFromParent()
         let model = SayrTapeViewModel(audioUnit: unit)
         let hc = NSHostingController(rootView: SayrTapeAUv3Panel(model: model))
+        addChild(hc)
         hc.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hc.view)
         NSLayoutConstraint.activate([
@@ -117,7 +119,7 @@ private final class SayrTapeViewModel: ObservableObject {
 
     private func push(_ addr: SayrTapeAudioUnit.ParameterAddress, _ val: Float) {
         guard !isSyncing else { return }
-        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
+        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.setValue(val, originator: observerToken)
     }
 
     private func syncFromParameterTree() {

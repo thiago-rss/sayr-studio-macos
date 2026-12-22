@@ -27,8 +27,10 @@ public final class SayrKinetixViewController: AUViewController, AUAudioUnitFacto
     private func embedUI() {
         guard isViewLoaded, let unit = audioUnit else { return }
         hostingController?.view.removeFromSuperview()
+        hostingController?.removeFromParent()
         let model = SayrKinetixViewModel(audioUnit: unit)
         let hc = NSHostingController(rootView: SayrKinetixAUv3Panel(model: model))
+        addChild(hc)
         hc.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hc.view)
         NSLayoutConstraint.activate([
@@ -114,7 +116,7 @@ private final class SayrKinetixViewModel: ObservableObject {
 
     private func push(_ addr: SayrKinetixAudioUnit.ParameterAddress, _ val: Float) {
         guard !isSyncing else { return }
-        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
+        audioUnit.parameterTree?.parameter(withAddress: addr.rawValue)?.setValue(val, originator: observerToken)
     }
 
     private func syncFromParameterTree() {

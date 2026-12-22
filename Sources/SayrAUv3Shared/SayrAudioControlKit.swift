@@ -6,7 +6,9 @@ import SwiftUI
 // Glass Toggle Pills, Glass Segmented Bars, Glass Menu Pickers, Glass Steppers, Action Pills).
 // Designed for zero @State usage so CommandLineTools swiftc compiles cleanly without SwiftUIMacros.
 
-final class SayrKnobDragAnchor {
+final class SayrKnobDragSession {
+    static let shared = SayrKnobDragSession()
+    var activeKey: String? = nil
     var startValue: Double? = nil
 }
 
@@ -23,8 +25,6 @@ struct SayrSculpturalKnob: View {
     var displayScale: Double = 100.0
     var size: CGFloat = 52
     var disabled: Bool = false
-
-    private let dragAnchor = SayrKnobDragAnchor()
 
     init(
         label: String,
@@ -196,21 +196,26 @@ struct SayrSculpturalKnob: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
                         guard !disabled else { return }
-                        if dragAnchor.startValue == nil {
-                            dragAnchor.startValue = value
+                        let key = "\(label)_\(range.lowerBound)_\(range.upperBound)"
+                        let session = SayrKnobDragSession.shared
+                        if session.activeKey != key || session.startValue == nil {
+                            session.activeKey = key
+                            session.startValue = value
                         }
-                        let base = dragAnchor.startValue ?? value
+                        let base = session.startValue ?? value
                         let span = range.upperBound - range.lowerBound
-                        let deltaNorm = Double(-drag.translation.height) / 135.0
+                        let deltaNorm = Double(-drag.translation.height) / 130.0
                         let next = max(range.lowerBound, min(range.upperBound, base + deltaNorm * span))
                         value = next
                     }
                     .onEnded { _ in
-                        dragAnchor.startValue = nil
+                        let session = SayrKnobDragSession.shared
+                        session.activeKey = nil
+                        session.startValue = nil
                     }
             )
             .onTapGesture(count: 2) {
@@ -244,6 +249,7 @@ struct SayrLuminousFader: View {
     var accent: Color = SayrVisualPalette.brass
     var format: String = "%.0f%%"
     var displayScale: Double = 100.0
+    var labelWidth: CGFloat = 132
     var disabled: Bool = false
 
     init(
@@ -253,6 +259,7 @@ struct SayrLuminousFader: View {
         accent: Color = SayrVisualPalette.brass,
         format: String = "%.0f%%",
         displayScale: Double = 100.0,
+        labelWidth: CGFloat = 132,
         disabled: Bool = false
     ) {
         self.label = label
@@ -261,6 +268,7 @@ struct SayrLuminousFader: View {
         self.accent = accent
         self.format = format
         self.displayScale = displayScale
+        self.labelWidth = labelWidth
         self.disabled = disabled
     }
 
@@ -271,6 +279,7 @@ struct SayrLuminousFader: View {
         accent: Color = SayrVisualPalette.brass,
         format: String = "%.0f%%",
         displayScale: Double = 100.0,
+        labelWidth: CGFloat = 132,
         disabled: Bool = false
     ) {
         self.label = label
@@ -282,6 +291,7 @@ struct SayrLuminousFader: View {
         self.accent = accent
         self.format = format
         self.displayScale = displayScale
+        self.labelWidth = labelWidth
         self.disabled = disabled
     }
 
@@ -292,12 +302,14 @@ struct SayrLuminousFader: View {
 
     var body: some View {
         let activeColor = disabled ? SayrVisualPalette.muted.opacity(0.4) : accent
-        HStack(spacing: 10) {
-            Text(label.uppercased())
-                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.5) : SayrVisualPalette.muted)
-                .frame(width: 132, alignment: .leading)
-                .lineLimit(1)
+        HStack(spacing: 8) {
+            if !label.isEmpty && labelWidth > 0 {
+                Text(label.uppercased())
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.5) : SayrVisualPalette.muted)
+                    .frame(width: labelWidth, alignment: .leading)
+                    .lineLimit(1)
+            }
 
             GeometryReader { geo in
                 let w = max(20, geo.size.width)
@@ -327,7 +339,7 @@ struct SayrLuminousFader: View {
                 }
                 .frame(height: 18)
                 .contentShape(Rectangle())
-                .gesture(
+                .highPriorityGesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { drag in
                             guard !disabled else { return }
