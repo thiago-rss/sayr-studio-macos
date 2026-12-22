@@ -1109,8 +1109,6 @@ struct ProductionHubContentView: View {
                             AUv3ViewControllerHost(viewController: vc)
                                 .id(activePlugin.id)
                                 .frame(minHeight: 580, idealHeight: 640, maxHeight: 720)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
                         } else if auHost.isLoading {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)

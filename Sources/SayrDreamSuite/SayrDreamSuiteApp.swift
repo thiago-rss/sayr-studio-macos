@@ -622,6 +622,9 @@ struct DreamSuiteContentView: View {
                         auHost.triggerTest(midiNote: 60, hz: 261.62556)
                     }
                 }
+                SayrGlassActionButton(title: "Janela", icon: "macwindow.on.rectangle", accent: engine.signatureColor) {
+                    auHost.openFloatingPanel()
+                }
                 SayrGlassActionButton(title: "Observatório", icon: "square.grid.2x2", accent: DreamObservatoryTheme.sayrGold) {
                     auHost.unload()
                 }
@@ -631,8 +634,6 @@ struct DreamSuiteContentView: View {
                 DreamAUv3HostView(viewController: vc)
                     .id(engine.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(engine.signatureColor.opacity(0.5), lineWidth: 1))
             } else if auHost.isLoading {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.regular)

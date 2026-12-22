@@ -199,12 +199,46 @@ final class HubAUv3HostController: ObservableObject {
 
 // MARK: - SwiftUI Wrapper for Embedded AUv3 NSViewController
 
+final class HubAUv3ContainerViewController: NSViewController {
+    private var embeddedVC: NSViewController?
+
+    override func loadView() {
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 620))
+        v.wantsLayer = true
+        v.layer?.cornerRadius = 12
+        v.layer?.masksToBounds = true
+        self.view = v
+    }
+
+    func embed(_ child: NSViewController) {
+        guard embeddedVC !== child else { return }
+        if let old = embeddedVC {
+            old.view.removeFromSuperview()
+            old.removeFromParent()
+        }
+        addChild(child)
+        child.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(child.view)
+        NSLayoutConstraint.activate([
+            child.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            child.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            child.view.topAnchor.constraint(equalTo: view.topAnchor),
+            child.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        embeddedVC = child
+    }
+}
+
 struct AUv3ViewControllerHost: NSViewControllerRepresentable {
     let viewController: NSViewController
 
-    func makeNSViewController(context: Context) -> NSViewController {
-        viewController
+    func makeNSViewController(context: Context) -> HubAUv3ContainerViewController {
+        let container = HubAUv3ContainerViewController()
+        container.embed(viewController)
+        return container
     }
 
-    func updateNSViewController(_ nsViewController: NSViewController, context: Context) {}
+    func updateNSViewController(_ nsViewController: HubAUv3ContainerViewController, context: Context) {
+        nsViewController.embed(viewController)
+    }
 }

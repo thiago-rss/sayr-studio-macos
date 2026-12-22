@@ -82,9 +82,12 @@ private final class SayrKinetixViewModel: ObservableObject {
         observerToken = audioUnit.parameterTree?.token(byAddingParameterObserver: { [weak self] _, _ in
             DispatchQueue.main.async { self?.syncFromParameterTree() }
         })
-        uiTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        uiTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.modFrame = self.audioUnit.latestModFrame
+            let f = self.audioUnit.latestModFrame
+            if f.cc74 != self.modFrame.cc74 || f.cc1 != self.modFrame.cc1 || f.cc11 != self.modFrame.cc11 {
+                self.modFrame = f
+            }
         }
     }
 

@@ -6,13 +6,128 @@ import SwiftUI
 // Glass Toggle Pills, Glass Segmented Bars, Glass Menu Pickers, Glass Steppers, Action Pills).
 // Designed for zero @State usage so CommandLineTools swiftc compiles cleanly without SwiftUIMacros.
 
-final class SayrKnobDragSession {
-    static let shared = SayrKnobDragSession()
-    var activeKey: String? = nil
-    var startValue: Double? = nil
+// MARK: - Native AppKit Mouse-Tracking Pads (Immune to ScrollView & AUv3 NSRemoteView Drag Cancellation)
+
+final class SayrAppKitKnobPadNSView: NSView {
+    var getValue: () -> Double = { 0 }
+    var setValue: (Double) -> Void = { _ in }
+    var onReset: (() -> Void)? = nil
+    var range: ClosedRange<Double> = 0...1
+    var isDisabled: Bool = false
+
+    private var dragStartY: CGFloat = 0
+    private var dragStartValue: Double = 0
+    private var isDragging: Bool = false
+
+    override var isOpaque: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard !isDisabled else { return }
+        window?.makeFirstResponder(self)
+        if event.clickCount == 2 {
+            isDragging = false
+            onReset?()
+            return
+        }
+        isDragging = true
+        dragStartY = event.locationInWindow.y
+        dragStartValue = getValue()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard !isDisabled, isDragging else { return }
+        let dy = Double(event.locationInWindow.y - dragStartY)
+        let sensitivity: Double = event.modifierFlags.contains(.shift) ? 360.0 : 125.0
+        let span = range.upperBound - range.lowerBound
+        let next = max(range.lowerBound, min(range.upperBound, dragStartValue + (dy / sensitivity) * span))
+        setValue(next)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        isDragging = false
+    }
 }
 
-// MARK: - 1. Sculptural Rotary Arc Knob (Vertical Drag + Double-Click Reset)
+private struct SayrAppKitKnobMousePad: NSViewRepresentable {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let defaultValue: Double?
+    let disabled: Bool
+
+    func makeNSView(context: Context) -> SayrAppKitKnobPadNSView {
+        let v = SayrAppKitKnobPadNSView()
+        configure(v)
+        return v
+    }
+
+    func updateNSView(_ nsView: SayrAppKitKnobPadNSView, context: Context) {
+        configure(nsView)
+    }
+
+    private func configure(_ v: SayrAppKitKnobPadNSView) {
+        v.range = range
+        v.isDisabled = disabled
+        v.getValue = { value }
+        v.setValue = { newVal in value = newVal }
+        v.onReset = {
+            guard let def = defaultValue else { return }
+            value = max(range.lowerBound, min(range.upperBound, def))
+        }
+    }
+}
+
+final class SayrAppKitFaderPadNSView: NSView {
+    var setValue: (Double) -> Void = { _ in }
+    var range: ClosedRange<Double> = 0...1
+    var isDisabled: Bool = false
+
+    override var isOpaque: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    private func apply(event: NSEvent) {
+        guard !isDisabled else { return }
+        let local = convert(event.locationInWindow, from: nil)
+        let w = max(1.0, Double(bounds.width))
+        let u = max(0.0, min(1.0, Double(local.x) / w))
+        setValue(range.lowerBound + u * (range.upperBound - range.lowerBound))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        apply(event: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        apply(event: event)
+    }
+}
+
+private struct SayrAppKitFaderMousePad: NSViewRepresentable {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let disabled: Bool
+
+    func makeNSView(context: Context) -> SayrAppKitFaderPadNSView {
+        let v = SayrAppKitFaderPadNSView()
+        configure(v)
+        return v
+    }
+
+    func updateNSView(_ nsView: SayrAppKitFaderPadNSView, context: Context) {
+        configure(nsView)
+    }
+
+    private func configure(_ v: SayrAppKitFaderPadNSView) {
+        v.range = range
+        v.isDisabled = disabled
+        v.setValue = { newVal in value = newVal }
+    }
+}
+
+// MARK: - 1. Sculptural Rotary Arc Knob (Native AppKit Vertical Drag + Double-Click Reset)
 
 struct SayrSculpturalKnob: View {
     let label: String
@@ -193,35 +308,16 @@ struct SayrSculpturalKnob: View {
                         with: .color(Color.white.opacity(disabled ? 0.3 : 0.92))
                     )
                 }
+                .allowsHitTesting(false)
+
+                SayrAppKitKnobMousePad(
+                    value: $value,
+                    range: range,
+                    defaultValue: defaultValue,
+                    disabled: disabled
+                )
             }
             .frame(width: size, height: size)
-            .contentShape(Rectangle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { drag in
-                        guard !disabled else { return }
-                        let key = "\(label)_\(range.lowerBound)_\(range.upperBound)"
-                        let session = SayrKnobDragSession.shared
-                        if session.activeKey != key || session.startValue == nil {
-                            session.activeKey = key
-                            session.startValue = value
-                        }
-                        let base = session.startValue ?? value
-                        let span = range.upperBound - range.lowerBound
-                        let deltaNorm = Double(-drag.translation.height) / 130.0
-                        let next = max(range.lowerBound, min(range.upperBound, base + deltaNorm * span))
-                        value = next
-                    }
-                    .onEnded { _ in
-                        let session = SayrKnobDragSession.shared
-                        session.activeKey = nil
-                        session.startValue = nil
-                    }
-            )
-            .onTapGesture(count: 2) {
-                guard !disabled, let def = defaultValue else { return }
-                value = max(range.lowerBound, min(range.upperBound, def))
-            }
 
             Text(label.uppercased())
                 .font(.system(size: 8.2, weight: .bold, design: .monospaced))
@@ -337,15 +433,10 @@ struct SayrLuminousFader: View {
                         .shadow(color: activeColor.opacity(0.75), radius: 4)
                         .offset(x: max(0, min(w - 5, fillW - 2.5)))
                 }
+                .allowsHitTesting(false)
                 .frame(height: 18)
-                .contentShape(Rectangle())
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { drag in
-                            guard !disabled else { return }
-                            let u = max(0.0, min(1.0, Double(drag.location.x / w)))
-                            value = range.lowerBound + u * (range.upperBound - range.lowerBound)
-                        }
+                .overlay(
+                    SayrAppKitFaderMousePad(value: $value, range: range, disabled: disabled)
                 )
             }
             .frame(height: 18)

@@ -93,10 +93,16 @@ private final class SayrOpticViewModel: ObservableObject {
         observerToken = audioUnit.parameterTree?.token(byAddingParameterObserver: { [weak self] _, _ in
             DispatchQueue.main.async { self?.syncFromParameterTree() }
         })
-        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.peakLevel = self.audioUnit.currentPeakLevel()
-            self.activeVoices = self.audioUnit.activeVoiceCount()
+            let p = self.audioUnit.currentPeakLevel()
+            if abs(p - self.peakLevel) > 0.002 {
+                self.peakLevel = p
+            }
+            let v = self.audioUnit.activeVoiceCount()
+            if v != self.activeVoices {
+                self.activeVoices = v
+            }
         }
     }
 

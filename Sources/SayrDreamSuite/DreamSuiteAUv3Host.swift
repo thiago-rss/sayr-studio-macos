@@ -257,6 +257,8 @@ final class DreamSuiteAUv3Host: ObservableObject {
     }
 
     func unload() {
+        floatingPanel?.close()
+        floatingPanel = nil
         fxDroneOn = false
         lock.lock(); droneOn = false; pluckEnv = 0; lock.unlock()
         if engine.isRunning { engine.stop() }
@@ -320,10 +322,67 @@ final class DreamSuiteAUv3Host: ObservableObject {
             }
         }
     }
+    private var floatingPanel: NSPanel?
+
+    func openFloatingPanel() {
+        guard let vc = hostedVC, let eng = loadedEngine else { return }
+        if let existing = floatingPanel {
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 740, height: 650),
+            styleMask: [.titled, .closable, .resizable, .utilityWindow],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Sayr Dream Suite · \(eng.title) AUv3"
+        panel.contentViewController = vc
+        panel.isFloatingPanel = true
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        floatingPanel = panel
+    }
+}
+
+final class DreamAUv3ContainerViewController: NSViewController {
+    private var embeddedVC: NSViewController?
+
+    override func loadView() {
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 620))
+        v.wantsLayer = true
+        v.layer?.cornerRadius = 10
+        v.layer?.masksToBounds = true
+        self.view = v
+    }
+
+    func embed(_ child: NSViewController) {
+        guard embeddedVC !== child else { return }
+        if let old = embeddedVC {
+            old.view.removeFromSuperview()
+            old.removeFromParent()
+        }
+        addChild(child)
+        child.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(child.view)
+        NSLayoutConstraint.activate([
+            child.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            child.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            child.view.topAnchor.constraint(equalTo: view.topAnchor),
+            child.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        embeddedVC = child
+    }
 }
 
 struct DreamAUv3HostView: NSViewControllerRepresentable {
     let viewController: NSViewController
-    func makeNSViewController(context: Context) -> NSViewController { viewController }
-    func updateNSViewController(_ nsViewController: NSViewController, context: Context) {}
+    func makeNSViewController(context: Context) -> DreamAUv3ContainerViewController {
+        let container = DreamAUv3ContainerViewController()
+        container.embed(viewController)
+        return container
+    }
+    func updateNSViewController(_ nsViewController: DreamAUv3ContainerViewController, context: Context) {
+        nsViewController.embed(viewController)
+    }
 }
