@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sayr Studio macOS — Pipeline de Assinatura Developer ID, Universal Binary, Notarização Apple & Certificação auval
+# Sayr Studio macOS — Pipeline de Assinatura Developer ID, Universal Binary, Notarização Apple & Certificação auval (8 AUv3s)
 # Uso:
 #   SIGN_IDENTITY="Developer ID Application: Seu Nome (TEAMID)" \
 #   NOTARY_PROFILE="sayr-notary" \
@@ -9,10 +9,21 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION" 2>/dev/null || echo "41.0.0")"
+APP_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION" 2>/dev/null || echo "49.0.0")"
 APP_BUNDLE="$ROOT_DIR/build/Sayr Studio.app"
 APP_ENTITLEMENTS="$ROOT_DIR/Sources/SayrStudio/SayrStudio.entitlements"
 AUV3_ENTITLEMENTS="$ROOT_DIR/Sources/SayrAUv3/SayrAUv3.entitlements"
+
+ALL_AUV3_APPEX=(
+  SayrAUv3.appex
+  SayrRetunerAUv3.appex
+  SayrResonatorAUv3.appex
+  SayrTapeAUv3.appex
+  SayrBodyAUv3.appex
+  SayrKinetixAUv3.appex
+  SayrOpticAUv3.appex
+  SayrOudRigAUv3.appex
+)
 
 BUILD_UNIVERSAL=0
 BUILD_DMG=0
@@ -30,7 +41,7 @@ fi
 ARCHIVE_ZIP="$ROOT_DIR/build/Sayr-Studio-v${APP_VERSION}-${ARCH_TAG}.zip"
 DMG_PATH="$ROOT_DIR/build/Sayr-Studio-v${APP_VERSION}-${ARCH_TAG}.dmg"
 
-echo "==> [1/5] Compilando App Nativo v${APP_VERSION} + 3 Extensões AUv3 (${ARCH_TAG})..."
+echo "==> [1/5] Compilando App Nativo v${APP_VERSION} + 8 Extensões AUv3 (${ARCH_TAG})..."
 if [[ "$BUILD_UNIVERSAL" -eq 1 ]]; then
   bash "$SCRIPT_DIR/build-app.sh" --universal
   bash "$SCRIPT_DIR/build-auv3.sh" --universal
@@ -40,15 +51,15 @@ else
 fi
 
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
-  echo "==> [2/5] Assinando as 3 extensões AUv3 e bundle com Developer ID ($SIGN_IDENTITY)..."
-  for ext in SayrAUv3.appex SayrRetunerAUv3.appex SayrResonatorAUv3.appex; do
+  echo "==> [2/5] Assinando inside-out as 8 extensões AUv3 e bundle com Developer ID ($SIGN_IDENTITY)..."
+  for ext in "${ALL_AUV3_APPEX[@]}"; do
     if [[ -d "$APP_BUNDLE/Contents/PlugIns/$ext" ]]; then
       codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
         --entitlements "$AUV3_ENTITLEMENTS" \
         "$APP_BUNDLE/Contents/PlugIns/$ext"
     fi
   done
-  codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" \
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
     --entitlements "$APP_ENTITLEMENTS" \
     "$APP_BUNDLE"
 else
@@ -85,20 +96,12 @@ else
   echo "==> [4/5] NOTARY_PROFILE não definida — pulando submissão ao Apple Notary Service."
 fi
 
-echo "==> [5/5] Validando todas as 3 extensões AUv3 e auval..."
+echo "==> [5/5] Validando todas as 8 extensões AUv3 e auval..."
 bash "$SCRIPT_DIR/validate-auv3.sh"
 if command -v auval >/dev/null 2>&1 && [[ -n "${SIGN_IDENTITY:-}" ]]; then
-  echo "    Registrando PlugIns no pluginkit e executando auval (aumu + aumi + aufx)..."
-  for ext in SayrAUv3.appex SayrRetunerAUv3.appex SayrResonatorAUv3.appex; do
-    if [[ -d "$APP_BUNDLE/Contents/PlugIns/$ext" ]]; then
-      pluginkit -a "$APP_BUNDLE/Contents/PlugIns/$ext" || true
-    fi
-  done
-  auval -v aumu s24t Sayr
-  auval -v aumi sret Sayr
-  auval -v aufx sres Sayr
+  bash "$SCRIPT_DIR/validate-auv3.sh" --auval
 else
   echo "    Nota: para auval local ad-hoc use: bash scripts/validate-auv3.sh --auval"
 fi
 
-echo "✓ Pipeline de certificação Sayr Studio v${APP_VERSION} (${ARCH_TAG}) concluído!"
+echo "✓ Pipeline de certificação Sayr Studio v${APP_VERSION} (${ARCH_TAG}, 8 AUv3s) concluído!"

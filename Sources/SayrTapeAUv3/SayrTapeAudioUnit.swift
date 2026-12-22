@@ -19,7 +19,18 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         case hissAmount = 8
         case hostSync = 9
         case beatsPerCycle = 10
+        case iqaPreset = 11
+        case quantizeVarispeed24TET = 12
     }
+
+    public static let iqaPresetLabels = [
+        "Livre",
+        "10/8 Sama'i",
+        "9/8 Aksak",
+        "7/8 Dawr Hindi",
+        "10/16 Jurjina",
+        "4/4 Maqsum"
+    ]
 
     private var kernel: OpaquePointer?
     private var inputBus: AUAudioUnitBus?
@@ -69,26 +80,32 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
             set(.speed, 1.0); set(.feedback, 0.42); set(.wowDepth, 0.16); set(.wear, 0.22)
             set(.crosstalk, 0.14); set(.mix, 0.45); set(.freeze, 0)
             set(.hpfHz, 70); set(.hissAmount, 0.06); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
         case 1: // Meia Velocidade · -1 Oitava
             set(.speed, 0.5); set(.feedback, 0.58); set(.wowDepth, 0.26); set(.wear, 0.35)
             set(.crosstalk, 0.22); set(.mix, 0.65); set(.freeze, 0)
             set(.hpfHz, 90); set(.hissAmount, 0.10); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
         case 2: // Rolo Desgastado · Lo-Fi
             set(.speed, 0.96); set(.feedback, 0.64); set(.wowDepth, 0.52); set(.wear, 0.72)
             set(.crosstalk, 0.36); set(.mix, 0.60); set(.freeze, 0)
             set(.hpfHz, 120); set(.hissAmount, 0.35); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
         case 3: // Fita Reversa · Espelho
             set(.speed, -1.0); set(.feedback, 0.55); set(.wowDepth, 0.22); set(.wear, 0.28)
             set(.crosstalk, 0.20); set(.mix, 0.68); set(.freeze, 0)
             set(.hpfHz, 85); set(.hissAmount, 0.08); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
         case 4: // Drone Congelado · Freeze
             set(.speed, 0.5); set(.feedback, 0.85); set(.wowDepth, 0.28); set(.wear, 0.40)
             set(.crosstalk, 0.30); set(.mix, 0.75); set(.freeze, 1)
             set(.hpfHz, 110); set(.hissAmount, 0.12); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 1)
         case 5: // Oud Sync Iqa' · 8 Tempos Limpo
             set(.speed, 1.0); set(.feedback, 0.52); set(.wowDepth, 0.14); set(.wear, 0.24)
             set(.crosstalk, 0.18); set(.mix, 0.48); set(.freeze, 0)
             set(.hpfHz, 140); set(.hissAmount, 0.05); set(.hostSync, 1); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 5); set(.quantizeVarispeed24TET, 1)
         default:
             break
         }
@@ -162,6 +179,8 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         let pHiss = AUParameterTree.createParameter(withIdentifier: "hissAmount", name: "Tape Hiss", address: ParameterAddress.hissAmount.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pHostSync = AUParameterTree.createParameter(withIdentifier: "hostSync", name: "Host / Iqa' Sync", address: ParameterAddress.hostSync.rawValue, min: 0.0, max: 1.0, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pBeats = AUParameterTree.createParameter(withIdentifier: "beatsPerCycle", name: "Iqa' Cycle Beats", address: ParameterAddress.beatsPerCycle.rawValue, min: 2.0, max: 16.0, unit: .generic, unitName: "beats", flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pIqaPreset = AUParameterTree.createParameter(withIdentifier: "iqaPreset", name: "Polymetric Iqa' Mode", address: ParameterAddress.iqaPreset.rawValue, min: 0.0, max: Float(Self.iqaPresetLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.iqaPresetLabels, dependentParameters: nil)
+        let pQuantVarispeed = AUParameterTree.createParameter(withIdentifier: "quantizeVarispeed24TET", name: "Varispeed 24-TET Quantize", address: ParameterAddress.quantizeVarispeed24TET.rawValue, min: 0.0, max: 1.0, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
 
         pSpeed.value = 1.0
         pFeedback.value = 0.45
@@ -174,10 +193,12 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         pHiss.value = 0.08
         pHostSync.value = 0.0
         pBeats.value = 8.0
+        pIqaPreset.value = 0.0
+        pQuantVarispeed.value = 0.0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pSpeed, pFeedback, pWow, pWear, pCrosstalk, pMix, pFreeze,
-            pHpf, pHiss, pHostSync, pBeats
+            pHpf, pHiss, pHostSync, pBeats, pIqaPreset, pQuantVarispeed
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] _, _ in
@@ -208,6 +229,9 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
             val(.hissAmount, fallback: 0.08)
         )
         sayr_dream_tape_set_host_sync(k, cachedHostSync ? 1 : 0, lastSyncedBpm, cachedBeatsPerCycle)
+        let iqaIdx = Int32(max(0, min(Self.iqaPresetLabels.count - 1, Int(round(val(.iqaPreset, fallback: 0.0))))))
+        let quant24: Int32 = val(.quantizeVarispeed24TET, fallback: 0.0) >= 0.5 ? 1 : 0
+        sayr_dream_tape_set_iqa_mode(k, iqaIdx, quant24)
     }
 
     public override var inputBusses: AUAudioUnitBusArray {

@@ -2,9 +2,10 @@ import AudioToolbox
 import AVFoundation
 import Foundation
 
-/// ADR-003 Fase A (v45.0.0): Sayr Optic AUv3 Instrument (`aumu` / `sopt` / `Sayr`).
+/// ADR-003 Fase A + Ciclo 5 (v49.0.0): Sayr Optic AUv3 Instrument (`aumu` / `sopt` / `Sayr`).
 /// Sintetizador aditivo microtonal de 32 parciais (8 vozes, 6 paletas espectrais,
 /// Per-Voice MPE completo com Pitch Bend/Slide CC74/Pressure, envelope ADSR + filtro ZDF SVF)
+/// + Sidechain Spectral Filter de 16 bandas afinadas no Maqam/Scala
 /// com tabela de 128 notas Scala (.scl) sincronizada via App Group Shared Vault.
 public final class SayrOpticAudioUnit: AUAudioUnit {
     public enum ParameterAddress: AUParameterAddress {
@@ -20,6 +21,7 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         case filterCutoffHz = 9
         case filterResonance = 10
         case mpeBendRange = 11
+        case sidechainMix = 12
     }
 
     public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
@@ -52,14 +54,18 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
     }
 
     private var kernel: OpaquePointer?
+    private var inputBus: AUAudioUnitBus?
     private var outputBus: AUAudioUnitBus?
+    private var inputBusArray: AUAudioUnitBusArray?
     private var outputBusArray: AUAudioUnitBusArray?
+    private var inputPCMBuffer: AVAudioPCMBuffer?
     private var _parameterTree: AUParameterTree?
     private var _currentPreset: AUAudioUnitPreset?
 
     private var cachedMaqamIndex: Int = 1
     private var cachedRootPitchClass: Int = 0
     private var cachedMpeBendRange: Double = 48.0
+    private var cachedSidechainMix: Float = 0.0
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
 
@@ -97,22 +103,27 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
             set(.palette, 0); set(.brightness, 0.58); set(.organicDrift, 0.24)
             set(.attackMs, 24); set(.decayMs, 220); set(.sustainLevel, 0.78); set(.releaseMs, 420)
             set(.filterCutoffHz, 7800); set(.filterResonance, 0.22); set(.maqamIndex, 1); set(.rootPitchClass, 0)
+            set(.sidechainMix, 0.0)
         case 1: // Coral Formante · Bayati
             set(.palette, 3); set(.brightness, 0.54); set(.organicDrift, 0.36)
             set(.attackMs, 95); set(.decayMs, 340); set(.sustainLevel, 0.84); set(.releaseMs, 860)
             set(.filterCutoffHz, 5400); set(.filterResonance, 0.32); set(.maqamIndex, 2); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
         case 2: // Sino Inarmônico · Hijaz
             set(.palette, 4); set(.brightness, 0.74); set(.organicDrift, 0.14)
             set(.attackMs, 6); set(.decayMs, 480); set(.sustainLevel, 0.35); set(.releaseMs, 920)
             set(.filterCutoffHz, 9600); set(.filterResonance, 0.18); set(.maqamIndex, 3); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
         case 3: // Corda 24-TET · Nahawand
             set(.palette, 5); set(.brightness, 0.66); set(.organicDrift, 0.18)
             set(.attackMs, 10); set(.decayMs, 280); set(.sustainLevel, 0.55); set(.releaseMs, 540)
             set(.filterCutoffHz, 6400); set(.filterResonance, 0.26); set(.maqamIndex, 5); set(.rootPitchClass, 0)
+            set(.sidechainMix, 0.0)
         case 4: // Pad Espectral MPE · Saba
             set(.palette, 2); set(.brightness, 0.42); set(.organicDrift, 0.48)
             set(.attackMs, 180); set(.decayMs, 450); set(.sustainLevel, 0.86); set(.releaseMs, 1300)
             set(.filterCutoffHz, 3800); set(.filterResonance, 0.42); set(.maqamIndex, 4); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
         default:
             break
         }
@@ -238,8 +249,11 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000.0, channels: 2) else {
             throw NSError(domain: "labs.sayraudio.optic.auv3", code: -10868, userInfo: [NSLocalizedDescriptionKey: "Falha ao criar AVAudioFormat estéreo 48 kHz"])
         }
+        let inBus = try AUAudioUnitBus(format: format)
         let outBus = try AUAudioUnitBus(format: format)
+        inputBus = inBus
         outputBus = outBus
+        inputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [inBus])
         outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outBus])
 
         let pPalette = AUParameterTree.createParameter(withIdentifier: "palette", name: "Spectral Palette", address: ParameterAddress.palette.rawValue, min: 0, max: Float(Self.paletteLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.paletteLabels, dependentParameters: nil)
@@ -254,6 +268,7 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         let pCutoff = AUParameterTree.createParameter(withIdentifier: "filterCutoffHz", name: "ZDF SVF Cutoff", address: ParameterAddress.filterCutoffHz.rawValue, min: 140.0, max: 16000.0, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pReso = AUParameterTree.createParameter(withIdentifier: "filterResonance", name: "ZDF SVF Resonance", address: ParameterAddress.filterResonance.rawValue, min: 0.0, max: 0.92, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pBendRange = AUParameterTree.createParameter(withIdentifier: "mpeBendRange", name: "MPE Bend Range", address: ParameterAddress.mpeBendRange.rawValue, min: 2.0, max: 48.0, unit: .relativeSemiTones, unitName: "st", flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pSidechainMix = AUParameterTree.createParameter(withIdentifier: "sidechainMix", name: "Sidechain Spectral Filter", address: ParameterAddress.sidechainMix.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
 
         pPalette.value = 0
         pBright.value = 0.58
@@ -267,10 +282,11 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         pCutoff.value = 7200.0
         pReso.value = 0.25
         pBendRange.value = 48.0
+        pSidechainMix.value = 0.0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pPalette, pBright, pDrift, pAttack, pRelease, pMaqam, pRoot,
-            pDecay, pSustain, pCutoff, pReso, pBendRange
+            pDecay, pSustain, pCutoff, pReso, pBendRange, pSidechainMix
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] _, _ in
@@ -327,6 +343,7 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         cachedMaqamIndex = max(0, min(Self.maqamIntervals24.count - 1, Int(round(val(.maqamIndex, fallback: 1)))))
         cachedRootPitchClass = max(0, min(11, Int(round(val(.rootPitchClass)))))
         cachedMpeBendRange = Double(max(2.0, min(48.0, val(.mpeBendRange, fallback: 48.0))))
+        cachedSidechainMix = max(0.0, min(1.0, val(.sidechainMix, fallback: 0.0)))
         guard let k = kernel else { return }
         let atk = val(.attackMs, fallback: 25.0)
         let rel = val(.releaseMs, fallback: 420.0)
@@ -350,9 +367,18 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
             val(.filterCutoffHz, fallback: 7200.0),
             val(.filterResonance, fallback: 0.25)
         )
+        sayr_dream_optic_set_sidechain(
+            k,
+            cachedSidechainMix,
+            Int32(cachedRootPitchClass),
+            Int32(max(0, cachedMaqamIndex - 1))
+        )
         pushTuningTableToKernel()
     }
 
+    public override var inputBusses: AUAudioUnitBusArray {
+        inputBusArray ?? AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [])
+    }
     public override var outputBusses: AUAudioUnitBusArray {
         outputBusArray ?? AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [])
     }
@@ -363,7 +389,10 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
 
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
-        let sr = outputBus?.format.sampleRate ?? 48000.0
+        let format = outputBus?.format ?? AVAudioFormat(standardFormatWithSampleRate: 48000.0, channels: 2)!
+        let maxFrames = max(maximumFramesToRender, 4096)
+        inputPCMBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: maxFrames)
+        let sr = format.sampleRate
         if let existing = kernel {
             sayr_dream_destroy(existing)
         }
@@ -372,6 +401,7 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
     }
 
     public override func deallocateRenderResources() {
+        inputPCMBuffer = nil
         if let existing = kernel {
             sayr_dream_destroy(existing)
             kernel = nil
@@ -380,7 +410,7 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
     }
 
     public override var internalRenderBlock: AUInternalRenderBlock {
-        return { [weak self] _, _, frameCount, _, outputData, realtimeEventListHead, _ in
+        return { [weak self] _, timestamp, frameCount, _, outputData, realtimeEventListHead, pullInputBlock in
             guard let self, let k = self.kernel else { return noErr }
 
             var eventPtr = realtimeEventListHead
@@ -416,6 +446,27 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
 
             let abl = UnsafeMutableAudioBufferListPointer(outputData)
             let nFrames = Int32(frameCount)
+            if self.cachedSidechainMix > 0.001,
+               let pull = pullInputBlock,
+               let inBuf = self.inputPCMBuffer,
+               frameCount <= inBuf.frameCapacity,
+               let outL = abl.first?.mData?.assumingMemoryBound(to: Float.self) {
+                inBuf.frameLength = frameCount
+                var pullFlags: AudioUnitRenderActionFlags = []
+                if pull(&pullFlags, timestamp, frameCount, 0, inBuf.mutableAudioBufferList) == noErr {
+                    let inAbl = UnsafeMutableAudioBufferListPointer(inBuf.mutableAudioBufferList)
+                    let inL = inAbl.first?.mData?.assumingMemoryBound(to: Float.self)
+                    let inR: UnsafePointer<Float>? = inAbl.count >= 2
+                        ? UnsafePointer(inAbl[1].mData?.assumingMemoryBound(to: Float.self))
+                        : UnsafePointer(inL)
+                    let outR: UnsafeMutablePointer<Float>? = abl.count >= 2
+                        ? abl[1].mData?.assumingMemoryBound(to: Float.self)
+                        : nil
+                    sayr_dream_optic_process_sidechain(k, inL, inR, outL, outR, nFrames)
+                    return noErr
+                }
+            }
+
             if abl.count >= 2,
                let outL = abl[0].mData?.assumingMemoryBound(to: Float.self),
                let outR = abl[1].mData?.assumingMemoryBound(to: Float.self) {

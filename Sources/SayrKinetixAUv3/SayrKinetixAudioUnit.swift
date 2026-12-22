@@ -2,10 +2,11 @@ import AudioToolbox
 import AVFoundation
 import Foundation
 
-/// ADR-003 Fase A (v45.0.0): Sayr Kinetix AUv3 MIDI FX (`aumi` / `sknx` / `Sayr`).
+/// ADR-003 Fase A + Ciclo 5 (v49.0.0): Sayr Kinetix AUv3 MIDI FX (`aumi` / `sknx` / `Sayr`).
 /// Sequenciador/Modulador físico determinístico multi-partícula (1..4 corpos, Euler dt=1/120),
 /// sincronização de transporte e quantização rítmica na DAW, Gate Length com Note-Off temporizado,
-/// Scala .scl / Maqam 24-TET + Bend Range MPE configurável e saída contínua de CC74/CC1/CC11.
+/// Audio-Driven Physics (envelope-follower), Scala .scl / Maqam 24-TET + Bend Range MPE configurável
+/// e saída contínua de CC74/CC1/CC11.
 public final class SayrKinetixAudioUnit: AUAudioUnit {
     public enum ParameterAddress: AUParameterAddress {
         case scene = 0
@@ -20,6 +21,8 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
         case syncToHost = 9
         case quantizeDiv = 10
         case emitContinuousCC = 11
+        case audioTriggerSensitivity = 12
+        case audioTriggerThresholdDb = 13
     }
 
     public struct SharedVaultScalaSummary: Sendable {
@@ -229,6 +232,8 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
         let pSync = AUParameterTree.createParameter(withIdentifier: "syncToHost", name: "Sync DAW Transport", address: ParameterAddress.syncToHost.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
         let pQuant = AUParameterTree.createParameter(withIdentifier: "quantizeDiv", name: "Grid Quantize", address: ParameterAddress.quantizeDiv.rawValue, min: 0, max: Float(Self.quantizeLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.quantizeLabels, dependentParameters: nil)
         let pEmitCC = AUParameterTree.createParameter(withIdentifier: "emitContinuousCC", name: "Continuous CC74/1/11", address: ParameterAddress.emitContinuousCC.rawValue, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pAudioSens = AUParameterTree.createParameter(withIdentifier: "audioTriggerSensitivity", name: "Audio-Trigger Sensitivity", address: ParameterAddress.audioTriggerSensitivity.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pAudioThresh = AUParameterTree.createParameter(withIdentifier: "audioTriggerThresholdDb", name: "Audio-Trigger Threshold", address: ParameterAddress.audioTriggerThresholdDb.rawValue, min: -60.0, max: 0.0, unit: .decibels, unitName: "dB", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
 
         pScene.value = 1
         pGravity.value = 0.58
@@ -242,10 +247,13 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
         pSync.value = 0
         pQuant.value = 0
         pEmitCC.value = 1
+        pAudioSens.value = 0.0
+        pAudioThresh.value = -30.0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
             pScene, pGravity, pEnergy, pRoot, pMaqam, pRunning,
-            pParticles, pGate, pBend, pSync, pQuant, pEmitCC
+            pParticles, pGate, pBend, pSync, pQuant, pEmitCC,
+            pAudioSens, pAudioThresh
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] _, _ in
@@ -257,6 +265,12 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
         if let k = kernel {
             sayr_dream_kinetix_reset(k)
         }
+    }
+
+    @discardableResult
+    public func feedExternalAudio(left: UnsafePointer<Float>, right: UnsafePointer<Float>?, frameCount: Int32) -> Int32 {
+        guard let k = kernel, frameCount > 0 else { return 0 }
+        return sayr_dream_kinetix_feed_audio(k, left, right, frameCount, cachedSampleRate)
     }
 
     private func pushTuningTableToKernel() {
@@ -309,6 +323,11 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
             lastHostPlaying ? 1 : 0,
             lastHostBpm,
             cachedQuantizeDiv
+        )
+        sayr_dream_kinetix_set_audio_trigger(
+            k,
+            val(.audioTriggerSensitivity, fallback: 0.0),
+            val(.audioTriggerThresholdDb, fallback: -30.0)
         )
     }
 

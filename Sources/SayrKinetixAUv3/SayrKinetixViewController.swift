@@ -61,6 +61,8 @@ private final class SayrKinetixViewModel: ObservableObject {
     @Published var syncToHost: Bool = false { didSet { push(.syncToHost, syncToHost ? 1 : 0) } }
     @Published var quantizeDiv: Int = 0 { didSet { push(.quantizeDiv, Float(quantizeDiv)) } }
     @Published var emitContinuousCC: Bool = true { didSet { push(.emitContinuousCC, emitContinuousCC ? 1 : 0) } }
+    @Published var audioTriggerSensitivity: Float = 0.0 { didSet { push(.audioTriggerSensitivity, audioTriggerSensitivity) } }
+    @Published var audioTriggerThresholdDb: Float = -30.0 { didSet { push(.audioTriggerThresholdDb, audioTriggerThresholdDb) } }
     @Published var selectedPreset: Int = 0
     @Published var sharedScales: [SayrKinetixAudioUnit.SharedVaultScalaSummary] = []
     @Published var activeScalaName: String? = nil
@@ -121,6 +123,8 @@ private final class SayrKinetixViewModel: ObservableObject {
         syncToHost = read(.syncToHost, fallback: 0) >= 0.5
         quantizeDiv = Int(round(read(.quantizeDiv, fallback: 0)))
         emitContinuousCC = read(.emitContinuousCC, fallback: 1) >= 0.5
+        audioTriggerSensitivity = read(.audioTriggerSensitivity, fallback: 0.0)
+        audioTriggerThresholdDb = read(.audioTriggerThresholdDb, fallback: -30.0)
     }
 }
 
@@ -267,6 +271,8 @@ private struct SayrKinetixAUv3Panel: View {
                     sliderRow("Energia Cinética", value: $model.energy, range: 0.1...1.4, format: "%.0f%%", scale: 100)
                     sliderRow("Gate Length (Note-Off)", value: $model.gateLengthSec, range: 0.05...2.0, format: "%.2fs")
                     sliderRow("MPE Bend Range", value: $model.bendRangeSemitones, range: 2.0...48.0, format: "±%.0f st")
+                    sliderRow("Audio-Trigger Sensibilidade", value: $model.audioTriggerSensitivity, range: 0.0...1.0, format: "%.0f%%", scale: 100)
+                    sliderRow("Audio-Trigger Limiar", value: $model.audioTriggerThresholdDb, range: -60.0...0.0, format: "%.0f dB")
                 }
             }
             .padding(16)

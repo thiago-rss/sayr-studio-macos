@@ -60,6 +60,8 @@ private final class SayrTapeViewModel: ObservableObject {
     @Published var hissAmount: Float = 0.08 { didSet { push(.hissAmount, hissAmount) } }
     @Published var hostSync: Bool = false { didSet { push(.hostSync, hostSync ? 1 : 0) } }
     @Published var beatsPerCycle: Float = 8.0 { didSet { push(.beatsPerCycle, beatsPerCycle) } }
+    @Published var iqaPreset: Int = 0 { didSet { push(.iqaPreset, Float(iqaPreset)) } }
+    @Published var quantizeVarispeed24TET: Bool = false { didSet { push(.quantizeVarispeed24TET, quantizeVarispeed24TET ? 1 : 0) } }
     @Published var selectedPreset: Int = 0
     @Published var peakLevel: Float = 0.0
     @Published var reelPhases: [Float] = [0, 0.25, 0.5, 0.75]
@@ -116,6 +118,8 @@ private final class SayrTapeViewModel: ObservableObject {
         hissAmount = read(.hissAmount, fallback: 0.08)
         hostSync = read(.hostSync, fallback: 0) >= 0.5
         beatsPerCycle = read(.beatsPerCycle, fallback: 8.0)
+        iqaPreset = Int(round(read(.iqaPreset, fallback: 0.0)))
+        quantizeVarispeed24TET = read(.quantizeVarispeed24TET, fallback: 0.0) >= 0.5
     }
 }
 
@@ -197,6 +201,18 @@ private struct SayrTapeAUv3Panel: View {
                     Button("Limpar Rolos") { model.resetReels() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                }
+
+                HStack(spacing: 12) {
+                    Picker("Iqa' Polimétrico", selection: $model.iqaPreset) {
+                        ForEach(0..<SayrTapeAudioUnit.iqaPresetLabels.count, id: \.self) { idx in
+                            Text(SayrTapeAudioUnit.iqaPresetLabels[idx]).tag(idx)
+                        }
+                    }
+                    .frame(width: 215)
+                    Spacer()
+                    Toggle("Varispeed 24-TET", isOn: $model.quantizeVarispeed24TET)
+                        .toggleStyle(.switch)
                 }
 
                 Divider().opacity(0.2)

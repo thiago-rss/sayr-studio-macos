@@ -24,9 +24,20 @@ echo "==> [Release v${VERSION} (${ARCH_LABEL})] 3/5 Compilando e embutindo exten
 bash "$SCRIPT_DIR/build-auv3.sh" ${UNIVERSAL_FLAG}
 
 # Assinatura opcional Developer ID (Hardened Runtime) quando SIGN_IDENTITY está definido
+ALL_AUV3_APPEX=(
+  SayrAUv3.appex
+  SayrRetunerAUv3.appex
+  SayrResonatorAUv3.appex
+  SayrTapeAUv3.appex
+  SayrBodyAUv3.appex
+  SayrKinetixAUv3.appex
+  SayrOpticAUv3.appex
+  SayrOudRigAUv3.appex
+)
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
-  echo "==> [Release] Assinando inside-out com Developer ID: ${SIGN_IDENTITY}..."
-  for appex in "$APP_BUNDLE/Contents/PlugIns/SayrAUv3.appex" "$APP_BUNDLE/Contents/PlugIns/SayrRetunerAUv3.appex"; do
+  echo "==> [Release] Assinando inside-out todos os 8 AUv3s com Developer ID: ${SIGN_IDENTITY}..."
+  for ext in "${ALL_AUV3_APPEX[@]}"; do
+    appex="$APP_BUNDLE/Contents/PlugIns/$ext"
     if [[ -d "$appex" ]]; then
       codesign --force --options runtime --timestamp \
         --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" \

@@ -2094,6 +2094,12 @@ grep -q "sayr_oud_rig_process" "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigAudi
 grep -q "sayr_oud_rig_poll_mpe_events" "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigAudioUnit.swift"
 grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigViewController.swift"
 grep -q "SayrAudioToMPEBridge" "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioToMPEBridge.swift"
+grep -q "sayr_dream_tape_set_iqa_mode" "$MACOS_DIR/Sources/SayrTapeAUv3/SayrTapeAudioUnit.swift"
+grep -q "sayr_dream_optic_process_sidechain" "$MACOS_DIR/Sources/SayrOpticAUv3/SayrOpticAudioUnit.swift"
+grep -q "sayr_dream_kinetix_set_audio_trigger" "$MACOS_DIR/Sources/SayrKinetixAUv3/SayrKinetixAudioUnit.swift"
+grep -q "SayrOudRigAUv3.appex" "$MACOS_DIR/scripts/release-macos.sh"
+grep -q "SayrOudRigAUv3" "$MACOS_DIR/scripts/smoke-test.sh"
+grep -q "SayrOudRigAUv3.appex" "$MACOS_DIR/scripts/notarize-and-certify.sh"
 
 echo "==> [1b/2] Compilando e executando bateria C++20 v4.0 do SayrDreamDSPKernel (Tape v2, Body v2, Optic v2, Kinetix v2)..."
 cat > "$TEST_BUILD/dream_dsp_tests.cpp" <<'EOF'

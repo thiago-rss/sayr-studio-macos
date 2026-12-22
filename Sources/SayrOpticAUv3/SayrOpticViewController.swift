@@ -61,6 +61,7 @@ private final class SayrOpticViewModel: ObservableObject {
     @Published var mpeBendRange: Float = 48.0 { didSet { push(.mpeBendRange, mpeBendRange) } }
     @Published var maqamIndex: Int = 1 { didSet { push(.maqamIndex, Float(maqamIndex)) } }
     @Published var rootPitchClass: Int = 0 { didSet { push(.rootPitchClass, Float(rootPitchClass)) } }
+    @Published var sidechainMix: Float = 0.0 { didSet { push(.sidechainMix, sidechainMix) } }
     @Published var selectedPreset: Int = 0
     @Published var sharedScales: [SayrOpticAudioUnit.SharedVaultScalaSummary] = []
     @Published var activeScalaName: String? = nil
@@ -118,6 +119,7 @@ private final class SayrOpticViewModel: ObservableObject {
         mpeBendRange = read(.mpeBendRange, fallback: 48.0)
         maqamIndex = Int(round(read(.maqamIndex, fallback: 1)))
         rootPitchClass = Int(round(read(.rootPitchClass, fallback: 0)))
+        sidechainMix = read(.sidechainMix, fallback: 0.0)
     }
 }
 
@@ -242,6 +244,7 @@ private struct SayrOpticAUv3Panel: View {
                     sliderRow("Sustain", value: $model.sustainLevel, range: 0.05...1.0, format: "%.0f%%", scale: 100)
                     sliderRow("Release", value: $model.releaseMs, range: 15.0...4000.0, format: "%.0f ms")
                     sliderRow("MPE Bend Range", value: $model.mpeBendRange, range: 2.0...48.0, format: "±%.0f st")
+                    sliderRow("Sidechain Spectral (16-Band)", value: $model.sidechainMix, range: 0.0...1.0, format: "%.0f%%", scale: 100)
                 }
             }
             .padding(16)
