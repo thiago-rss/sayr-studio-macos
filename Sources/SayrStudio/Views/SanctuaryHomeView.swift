@@ -19,6 +19,8 @@ private struct GuidedTrainingTrack: Identifiable {
 private final class HomeUIState: ObservableObject {
     @Published var hoveredPortal: PortalKind? = nil
     @Published var hoveredTrainingId: String? = nil
+    @Published var hoveredPackId: String? = nil
+    @Published var expandedPackId: String? = nil
 }
 
 struct SanctuaryHomeView: View {
@@ -164,6 +166,9 @@ struct SanctuaryHomeView: View {
 
                     // Cenas & Snapshots da Sessão + Cofre .sayrpack (Paridade Portal Web)
                     scenesQuickHubStrip(palette: p, arch: arch)
+
+                    // Trilhas .sayrpack/v3 (Paridade 1:1 com Portal Web + Sincronização MTS-ESP Master)
+                    communityPacksHubSection(palette: p, arch: arch, cols: trainCols)
 
                     // Interactive Guided Training Section ("Treinamento Guiado")
                     VStack(alignment: .leading, spacing: 11) {
@@ -433,6 +438,193 @@ struct SanctuaryHomeView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .sayrSmokeGlass(palette: p, cornerRadius: r, material: .hudWindow, tintOpacity: p.isLight ? 0.54 : 0.48, shadowRadius: 12)
+    }
+
+    private func communityPacksHubSection(palette p: SayrPalette, arch: SayrArchitecture, cols: [GridItem]) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 10) {
+                Text("TRILHAS .SAYRPACK/V3 · WEB ↔ MACOS + MTS-ESP")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.7)
+                    .foregroundStyle(p.brass)
+
+                if !state.lastMTSESPStatus.isEmpty {
+                    Text(state.lastMTSESPStatus)
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(p.statusOk)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(p.statusOk.opacity(0.12)))
+                        .overlay(Capsule().stroke(p.statusOk.opacity(0.32), lineWidth: 0.75))
+                }
+
+                Spacer()
+
+                Button {
+                    state.openSayrPackPanel()
+                } label: {
+                    Label("Importar .sayrpack.json", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5.5)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.85))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+            }
+
+            LazyVGrid(columns: cols, spacing: 14) {
+                ForEach(SayrCommunityPacksCatalog.all) { pack in
+                    communityPackCard(pack, palette: p, arch: arch)
+                }
+            }
+        }
+    }
+
+    private func communityPackCard(_ pack: SayrCommunityPackPreset, palette p: SayrPalette, arch: SayrArchitecture) -> some View {
+        let isHovered = ui.hoveredPackId == pack.id
+        let isExpanded = ui.expandedPackId == pack.id
+        let isActive = state.activeTrailPack?.title == pack.title
+        let r: CGFloat = arch == .monolith ? 10 : 20
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text(pack.level.uppercased())
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .tracking(0.9)
+                    .foregroundStyle(p.brass)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.14 : 0.18)))
+
+                Text(pack.maqamLabel)
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(p.ink)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.06 : 0.09)))
+
+                Text(pack.temperamentLabel)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(p.micro)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.micro.opacity(0.12)))
+
+                Spacer()
+
+                Text("\(pack.iqaLabel) · \(pack.bpm) BPM")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(p.muted)
+            }
+
+            Text(pack.title)
+                .font(.system(size: 15.5, weight: .semibold, design: .serif))
+                .foregroundStyle(p.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(pack.description)
+                .font(.system(size: 11.5))
+                .foregroundStyle(p.muted)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(pack.steps.enumerated()), id: \.offset) { idx, step in
+                        Button {
+                            state.applyCommunityPack(pack, stepIndex: idx, openStudio: true)
+                        } label: {
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("\(idx + 1)")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(p.brass)
+                                    .frame(width: 18, height: 18)
+                                    .background(Circle().fill(p.brass.opacity(0.16)))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(step.title)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(p.ink)
+                                        Spacer()
+                                        Text(step.studio.uppercased())
+                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(p.accentBlue)
+                                    }
+                                    if let goal = step.goal {
+                                        Text(goal)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(p.muted)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                            .padding(8)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 8) {
+                Button {
+                    state.applyCommunityPack(pack, stepIndex: 0, openStudio: true)
+                } label: {
+                    Label(isActive ? "Trilha Ativa · Abrir" : "Aplicar + MTS-ESP", systemImage: "bolt.horizontal.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6.5)
+                        .background(Capsule().fill(p.brass.opacity(p.isLight ? 0.22 : 0.24)))
+                        .overlay(Capsule().stroke(p.brass.opacity(0.58), lineWidth: 0.9))
+                        .foregroundStyle(p.ink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                        ui.expandedPackId = isExpanded ? nil : pack.id
+                    }
+                } label: {
+                    Label(isExpanded ? "Ocultar etapas" : "Etapas (\(pack.steps.count))", systemImage: isExpanded ? "chevron.up" : "list.number")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6.5)
+                        .background(Capsule().fill(p.ink.opacity(p.isLight ? 0.05 : 0.08)))
+                        .overlay(Capsule().stroke(p.ink.opacity(0.14), lineWidth: 0.8))
+                        .foregroundStyle(p.muted)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                HStack(spacing: 4) {
+                    ForEach(pack.studios) { portal in
+                        Image(systemName: portal.sfSymbol)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(p.muted)
+                            .help(portal.title)
+                    }
+                }
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, minHeight: 162, alignment: .topLeading)
+        .sayrSmokeGlass(
+            palette: p,
+            cornerRadius: r,
+            material: .hudWindow,
+            tintOpacity: isHovered ? 0.62 : 0.50,
+            borderAccent: isActive ? p.statusOk.opacity(0.55) : (isHovered ? p.brass.opacity(0.55) : nil),
+            shadowRadius: isHovered ? 18 : 11
+        )
+        .offset(y: isHovered ? -2 : 0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isHovered)
+        .onHover { hovering in ui.hoveredPackId = hovering ? pack.id : nil }
     }
 
     private func launchTraining(_ track: GuidedTrainingTrack) {

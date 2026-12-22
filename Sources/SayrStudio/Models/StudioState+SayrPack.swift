@@ -98,8 +98,11 @@ extension StudioState {
         rootQ = max(0, min(22, doc.rootQ))
         bpm = max(40, min(220, doc.bpm))
         a4Hz = max(415, min(446, doc.a4Hz))
-        if let iqa = doc.iqaId, MicrotonalTheory.iqaPatterns.contains(where: { $0.id == iqa }) {
-            selectIqa(iqa)
+        if let iqa = doc.iqaId {
+            let normalizedIqa = SayrPackCodec.normalizeIqaId(iqa)
+            if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == normalizedIqa }) {
+                selectIqa(normalizedIqa)
+            }
         }
         if let th = doc.themeId {
             let target = SayrPalette.find(th)
@@ -110,7 +113,8 @@ extension StudioState {
         if let archId = doc.architectureId, let arch = SayrArchitecture(rawValue: archId) {
             architecture = arch
         }
-        if let tempId = doc.temperamentId, let t = TemperamentProfile(rawValue: tempId) {
+        if let tempId = doc.temperamentId,
+           let t = TemperamentProfile(rawValue: SayrPackCodec.normalizeTemperamentId(tempId)) {
             temperament = t
         }
         if let table = doc.customCentsTable, !table.isEmpty {
@@ -152,7 +156,26 @@ extension StudioState {
         syncDrone()
         syncAcousticModel()
         rescheduleTransportIfRunning()
-        whisper("Pacote \(doc.schema) carregado: \(label)")
+        publishActiveMaqamToMTSESP(labelOverride: label)
+        whisper("Pacote \(doc.schema) carregado + MTS-ESP: \(label)")
+    }
+
+    /// Publica a tabela microtonal de 128 notas do Maqam ativo no MTS-ESP Master + SharedVault (para os 8 AUv3s e DAW).
+    public func publishActiveMaqamToMTSESP(labelOverride: String? = nil) {
+        let rootPC = ((rootQ / 2) % 12 + 12) % 12
+        let scaleName = labelOverride ?? "\(currentMaqam.name) \(currentRoot.label)"
+        _ = mtsEspMaster.publishMaqam(
+            name: scaleName,
+            rootPitchClass: rootPC,
+            maqamSteps24: currentMaqam.steps24,
+            a4Hz: a4Hz
+        )
+        if mtsEspMaster.isMasterRegistered {
+            let clients = mtsEspMaster.connectedClientsCount()
+            lastMTSESPStatus = "MTS-ESP Master · \(currentMaqam.name) (\(clients) clientes)"
+        } else {
+            lastMTSESPStatus = "MTS-ESP Vault · \(currentMaqam.name) (\(currentRoot.label))"
+        }
     }
 
     public func resolveSharedSyncURL() -> URL {
@@ -221,14 +244,18 @@ extension StudioState {
         entityMode = .maqam
         rootQ = max(0, min(22, doc.rootQuarterTone))
         a4Hz = max(415, min(446, doc.a4Hz))
-        if let t = TemperamentProfile(rawValue: doc.temperament) { temperament = t }
+        let normalizedTemp = SayrPackCodec.normalizeTemperamentId(doc.temperament)
+        if let t = TemperamentProfile(rawValue: normalizedTemp) { temperament = t }
         if let tm = AcousticTimbre(rawValue: doc.timbre) { acousticTimbre = tm }
         customEdoDivisions = doc.customEDO
         if !doc.customCentsTable.isEmpty {
             customCentsTable = doc.customCentsTable
             useCustomCentsMode = true
+        } else {
+            useCustomCentsMode = false
         }
-        if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == doc.iqaId }) { selectIqa(doc.iqaId) }
+        let normalizedIqa = SayrPackCodec.normalizeIqaId(doc.iqaId)
+        if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == normalizedIqa }) { selectIqa(normalizedIqa) }
         bpm = max(40, min(220, doc.bpm))
         iqaSwingAmount = doc.swingAmount
         fxRack = doc.fxRack
@@ -249,13 +276,68 @@ extension StudioState {
         if let assign = bundle.assignments.first { activeAssignment = assign }
         if let cbRaw = bundle.colorblindModeRaw, let cb = SayrColorblindMode(rawValue: cbRaw) { colorblindMode = cb }
         if let langRaw = bundle.languageRaw, let lang = SayrLanguage(rawValue: langRaw) { appLanguage = lang }
+        activeTrailPack = bundle.trail
+        activeTrailStepIndex = 0
         syncAcousticModel()
         syncFXRack()
         syncDrone()
         rescheduleTransportIfRunning()
+        publishActiveMaqamToMTSESP(labelOverride: bundle.title)
         persistPrefs()
         persistParitySuitePrefs()
-        whisper("Pacote .sayrpack (\(bundle.originPlatform)) aplicado: \(label)")
+        whisper("Trilha .sayrpack/v3 (\(bundle.originPlatform)) aplicada + MTS-ESP: \(label)")
+    }
+
+    public func applyCommunityPack(_ preset: SayrCommunityPackPreset, stepIndex: Int = 0, openStudio: Bool = true) {
+        applySayrPackBundle(preset.toBundle(), label: preset.title)
+        applyTrailStep(index: stepIndex, openStudio: openStudio)
+    }
+
+    public func applyTrailStep(index: Int, openStudio: Bool = true) {
+        guard let trail = activeTrailPack, !trail.steps.isEmpty else { return }
+        let clamped = max(0, min(trail.steps.count - 1, index))
+        let step = trail.steps[clamped]
+        activeTrailStepIndex = clamped
+
+        if let eid = step.entityId, allMaqamat.contains(where: { $0.id == eid }) {
+            entityMode = .maqam
+            maqamId = eid
+        }
+        if let rq = step.rootQ {
+            rootQ = max(0, min(22, rq))
+        }
+        if let b = step.bpm {
+            bpm = max(40, min(220, b))
+        }
+        if let tempRaw = step.temperamentId,
+           let t = TemperamentProfile(rawValue: SayrPackCodec.normalizeTemperamentId(tempRaw)) {
+            temperament = t
+        }
+        if let rid = step.rhythmId {
+            let normIqa = SayrPackCodec.normalizeIqaId(rid)
+            if MicrotonalTheory.iqaPatterns.contains(where: { $0.id == normIqa }) {
+                selectIqa(normIqa)
+            }
+        }
+        if openStudio, let targetPortal = PortalKind(rawValue: step.studio.lowercased()) {
+            activePortal = targetPortal
+            let nextIdx = (clamped + 1) % trail.steps.count
+            if trail.steps.count > 1,
+               let companion = PortalKind(rawValue: trail.steps[nextIdx].studio.lowercased()),
+               companion != targetPortal {
+                mirrorPortal = companion
+                mirrorOpen = true
+            } else {
+                mirrorOpen = false
+            }
+            inSanctuary = false
+            coerceTimbreForActivePortal(silent: true)
+        }
+        syncAcousticModel()
+        syncDrone()
+        rescheduleTransportIfRunning()
+        publishActiveMaqamToMTSESP(labelOverride: "\(currentMaqam.name) · \(step.title)")
+        whisper("Etapa \(clamped + 1)/\(trail.steps.count): \(step.title)")
     }
 
     public func openSayrPackPanel() {

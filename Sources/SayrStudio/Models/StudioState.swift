@@ -4,7 +4,7 @@ import CoreAudio
 import Foundation
 import SwiftUI
 
-public enum PortalKind: String, CaseIterable, Identifiable, Codable {
+public enum PortalKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case oud
     case fretlab
     case basslab
@@ -1141,6 +1141,10 @@ public final class StudioState: ObservableObject {
 
     public let oscBridge = SayrOSCBridge()
     public let bleMidi = SayrBLEMidiManager()
+    public let mtsEspMaster = SayrMTSESPMasterBridge()
+    @Published public var activeTrailPack: SayrPackTrail? = nil
+    @Published public var activeTrailStepIndex: Int = 0
+    @Published public var lastMTSESPStatus: String = ""
     @Published public var connectivitySheetOpen: Bool = false
 
     @Published public var appLanguage: SayrLanguage = .ptBR
@@ -1338,6 +1342,8 @@ public final class StudioState: ObservableObject {
         syncMicroRealismAndPreamp()
         syncExpressiveArticulation()
         sharedScalaScales = SayrAppGroupVaultSync.loadSharedScalaScales()
+        _ = mtsEspMaster.registerMasterIfAvailable()
+        publishActiveMaqamToMTSESP()
     }
 
     /// ADR-002: Alterna entre os perfis modulares de superfície (Pedagogia, Modo Lousa, Produção).

@@ -2,6 +2,64 @@ import Foundation
 
 // MARK: - Frente 3: Portable .sayrpack Bundle Codec (Web <-> macOS Sync)
 
+public struct SayrPackTrailStep: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { "\(studio)-\(title)-\(lessonId ?? "")" }
+    public let studio: String
+    public let title: String
+    public let lessonId: String?
+    public let entityId: String?
+    public let rootQ: Int?
+    public let bpm: Int?
+    public let temperamentId: String?
+    public let rhythmId: String?
+    public let toleranceCents: Int?
+    public let goal: String?
+
+    public init(
+        studio: String,
+        title: String,
+        lessonId: String? = nil,
+        entityId: String? = nil,
+        rootQ: Int? = nil,
+        bpm: Int? = nil,
+        temperamentId: String? = nil,
+        rhythmId: String? = nil,
+        toleranceCents: Int? = nil,
+        goal: String? = nil
+    ) {
+        self.studio = studio
+        self.title = title
+        self.lessonId = lessonId
+        self.entityId = entityId
+        self.rootQ = rootQ
+        self.bpm = bpm
+        self.temperamentId = temperamentId
+        self.rhythmId = rhythmId
+        self.toleranceCents = toleranceCents
+        self.goal = goal
+    }
+}
+
+public struct SayrPackTrail: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { title }
+    public let title: String
+    public let teacher: String?
+    public let description: String?
+    public let steps: [SayrPackTrailStep]
+
+    public init(
+        title: String,
+        teacher: String? = nil,
+        description: String? = nil,
+        steps: [SayrPackTrailStep] = []
+    ) {
+        self.title = title
+        self.teacher = teacher
+        self.description = description
+        self.steps = steps
+    }
+}
+
 public struct SayrPackBundle: Codable, Sendable {
     public var schemaVersion: String = "sayrpack/1.0"
     public var originPlatform: String = "macos-native"
@@ -14,6 +72,7 @@ public struct SayrPackBundle: Codable, Sendable {
     public var assignments: [ClassroomAssignment]
     public var colorblindModeRaw: String?
     public var languageRaw: String?
+    public var trail: SayrPackTrail?
     public var checksumHex: String?
 
     public init(
@@ -25,7 +84,8 @@ public struct SayrPackBundle: Codable, Sendable {
         assignments: [ClassroomAssignment] = [],
         colorblindModeRaw: String? = nil,
         languageRaw: String? = nil,
-        originPlatform: String = "macos-native"
+        originPlatform: String = "macos-native",
+        trail: SayrPackTrail? = nil
     ) {
         self.title = title
         self.project = project
@@ -36,6 +96,7 @@ public struct SayrPackBundle: Codable, Sendable {
         self.colorblindModeRaw = colorblindModeRaw
         self.languageRaw = languageRaw
         self.originPlatform = originPlatform
+        self.trail = trail
     }
 }
 
@@ -100,9 +161,73 @@ public enum SayrPackCodec {
         return decoded
     }
 
+    /// Normalizes Web/Portal temperament identifiers to native `TemperamentProfile.rawValue`.
+    public static func normalizeTemperamentId(_ raw: String?) -> String {
+        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return TemperamentProfile.tet24.rawValue
+        }
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if TemperamentProfile(rawValue: key) != nil {
+            return key
+        }
+        switch key.lowercased() {
+        case "24-tet", "24tet", "arabic_24tet", "tet24":
+            return TemperamentProfile.tet24.rawValue
+        case "cairo", "egyptian_cairo":
+            return TemperamentProfile.cairo.rawValue
+        case "levant", "syrian_levant":
+            return TemperamentProfile.levant.rawValue
+        case "istanbul53", "turkish_53tet", "53-tet", "53tet":
+            return TemperamentProfile.istanbul53.rawValue
+        case "just_zalzal", "justzalzal", "zalzal":
+            return TemperamentProfile.justZalzal.rawValue
+        case "equal_32tet", "32-tet", "32tet", "edo32":
+            return TemperamentProfile.edo32.rawValue
+        case "just_5limit", "just5", "5limit":
+            return TemperamentProfile.just5.rawValue
+        case "just_7limit", "just7limit", "7limit":
+            return TemperamentProfile.just7Limit.rawValue
+        case "pythagorean":
+            return TemperamentProfile.pythagorean.rawValue
+        case "meantone_quarter", "meantonequarter":
+            return TemperamentProfile.meantoneQuarter.rawValue
+        case "werckmeister_iii", "werckmeisteriii":
+            return TemperamentProfile.werckmeisterIII.rawValue
+        case "kirnberger_iii", "kirnbergeriii":
+            return TemperamentProfile.kirnbergerIII.rawValue
+        case "vallotti":
+            return TemperamentProfile.vallotti.rawValue
+        case "young_ii", "youngii":
+            return TemperamentProfile.youngII.rawValue
+        default:
+            return TemperamentProfile.tet24.rawValue
+        }
+    }
+
+    /// Normalizes Web/Portal rhythm identifiers (e.g. `samai_thaqil`, `iqa_maqsum`) to native `IqaPattern.id`.
+    public static func normalizeIqaId(_ raw: String?) -> String {
+        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "maqsum"
+        }
+        var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if cleaned.hasPrefix("iqa_") {
+            cleaned = String(cleaned.dropFirst(4))
+        }
+        switch cleaned {
+        case "samai_thaqil", "samaithaqil", "samai_10_8":
+            return "samai"
+        case "wahda_kabira", "wahda_saghira":
+            return "wahda"
+        case "jurjina_10_16":
+            return "jurjina"
+        default:
+            return cleaned
+        }
+    }
+
     /// Universal cross-platform decoder accepting native `SayrPackBundle` (sayrpack/1.0..2.0),
-    /// Web/Tauri nested envelopes (`sayrpack/v1`, `sayrpack/v2`, `oudpack/v1`), and flat `sayrpack/v3`,
-    /// normalizing all 5 schemas into a unified `SayrPackBundle`.
+    /// Web/Tauri nested envelopes (`sayrpack/v1`, `sayrpack/v2`, `oudpack/v1`), and `sayrpack/v3` multi-studio trails,
+    /// normalizing all schemas into a unified `SayrPackBundle`.
     public static func decodeUniversal(_ data: Data) throws -> SayrPackBundle {
         guard data.count <= maxBundleBytes else {
             throw SayrPackError.oversizeBundle
@@ -128,9 +253,12 @@ public enum SayrPackCodec {
         struct WebTrailBlock: Decodable {
             let title: String?
             let teacher: String?
+            let description: String?
+            let steps: [SayrPackTrailStep]?
         }
         struct WebSayrPackPayload: Decodable {
             let schema: String
+            let originPlatform: String?
             let app: String?
             let source: String?
             let entityId: String?
@@ -162,10 +290,18 @@ public enum SayrPackCodec {
         let rawA4 = web.assignment?.a4Hz ?? web.session?.a4Hz ?? web.a4Hz ?? 440.0
         let a4 = max(415.0, min(446.0, rawA4.isFinite ? rawA4 : 440.0))
         let rawIqa = web.assignment?.rhythmId ?? web.session?.rhythmId ?? web.session?.iqaId ?? web.iqaId ?? web.rhythmId ?? "maqsum"
-        let iqaId = rawIqa.hasPrefix("iqa_") ? String(rawIqa.dropFirst(4)) : rawIqa
-        let tempRaw = web.assignment?.temperamentId ?? web.session?.temperamentId ?? web.temperamentId ?? TemperamentProfile.tet24.rawValue
+        let iqaId = normalizeIqaId(rawIqa)
+        let tempRaw = normalizeTemperamentId(web.assignment?.temperamentId ?? web.session?.temperamentId ?? web.temperamentId)
         let title = web.trail?.title ?? web.meta?.title ?? web.title ?? "Web Session · \(maqamId.capitalized)"
-        let origin = web.source ?? web.app ?? "web"
+        let origin = web.originPlatform ?? web.source ?? web.app ?? "web"
+        let parsedTrail: SayrPackTrail? = web.trail.map { t in
+            SayrPackTrail(
+                title: t.title ?? title,
+                teacher: t.teacher ?? web.meta?.author,
+                description: t.description ?? web.meta?.description,
+                steps: t.steps ?? []
+            )
+        }
         let proj = SayrProjectDocument(
             title: title,
             maqamId: maqamId,
@@ -185,7 +321,8 @@ public enum SayrPackCodec {
         return SayrPackBundle(
             title: title,
             project: proj,
-            originPlatform: origin
+            originPlatform: origin,
+            trail: parsedTrail
         )
     }
 
