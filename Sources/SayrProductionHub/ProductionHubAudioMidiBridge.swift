@@ -197,6 +197,9 @@ final class HubDroneAndPreviewEngine: @unchecked Sendable {
     private var previewHz: Double = 261.62556
     private var previewPhase: Double = 0.0
     private var previewEnv: Double = 0.0
+    private var latestPeak: Double = 0.0
+    private var scopeRing = [Float](repeating: 0, count: 64)
+    private var scopeWriteIdx: Int = 0
 
     private var isStarted = false
 
@@ -235,6 +238,10 @@ final class HubDroneAndPreviewEngine: @unchecked Sendable {
             let inc3 = twoPi * (dHz * 2.0) / sr       // Octave warmth
             let pInc = twoPi * pHz / sr
             let decay = exp(-3.4 / sr)
+            var blockPeak = 0.0
+            let strideStep = max(1, frames / 16)
+            var localSamples: [Float] = []
+            localSamples.reserveCapacity(16)
 
             for i in 0..<frames {
                 var s = 0.0
@@ -254,6 +261,11 @@ final class HubDroneAndPreviewEngine: @unchecked Sendable {
                 let clamped = Float(max(-0.85, min(0.85, s)))
                 outL[i] = clamped
                 outR[i] = clamped
+                let absS = abs(Double(clamped))
+                if absS > blockPeak { blockPeak = absS }
+                if i % strideStep == 0 && localSamples.count < 16 {
+                    localSamples.append(clamped)
+                }
             }
 
             self.lock.lock()
@@ -262,6 +274,11 @@ final class HubDroneAndPreviewEngine: @unchecked Sendable {
             self.dronePhase3 = dp3
             self.previewPhase = pp
             self.previewEnv = pEnv
+            self.latestPeak = max(blockPeak, self.latestPeak * 0.86)
+            for sample in localSamples {
+                self.scopeRing[self.scopeWriteIdx] = sample
+                self.scopeWriteIdx = (self.scopeWriteIdx + 1) % self.scopeRing.count
+            }
             self.lock.unlock()
             return noErr
         }
@@ -275,6 +292,16 @@ final class HubDroneAndPreviewEngine: @unchecked Sendable {
         } catch {
             isStarted = false
         }
+    }
+
+    func telemetrySnapshot() -> (peak: Double, samples: [Float]) {
+        lock.lock()
+        defer { lock.unlock() }
+        var ordered = [Float](repeating: 0, count: scopeRing.count)
+        for i in 0..<scopeRing.count {
+            ordered[i] = scopeRing[(scopeWriteIdx + i) % scopeRing.count]
+        }
+        return (latestPeak, ordered)
     }
 
     func setDrone(enabled: Bool, rootHz: Double, gain: Double) {
@@ -298,6 +325,7 @@ final class HubDroneAndPreviewEngine: @unchecked Sendable {
         lock.lock()
         droneEnabled = false
         previewEnv = 0.0
+        latestPeak = 0.0
         lock.unlock()
         if isStarted {
             engine.stop()

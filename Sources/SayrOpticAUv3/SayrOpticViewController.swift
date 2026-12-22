@@ -129,16 +129,12 @@ private struct SayrOpticAUv3Panel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR OPTIC · 32-PARTIAL MPE ADDITIVE SYNTH")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(red: 0.94, green: 0.80, blue: 0.48))
-                        Text("AUv3 aumu/sopt · 6 Paletas · Per-Voice MPE · ADSR + ZDF SVF · Scala 128")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SayrStudioHeaderBar(
+                    title: "SAYR OPTIC · 32-PARTIAL MPE SYNTH",
+                    subtitle: "6 Paletas Espectrais · Per-Voice MPE · ADSR + ZDF SVF · Sidechain 16-Band",
+                    badgeText: "aumu / sopt / Sayr",
+                    ledColor: model.activeVoices > 0 ? SayrVisualPalette.emerald : SayrVisualPalette.cyan
+                ) {
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -148,36 +144,30 @@ private struct SayrOpticAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 210)
+                    .frame(width: 205)
                 }
 
-                HStack(alignment: .bottom, spacing: 6) {
-                    ForEach(0..<16, id: \.self) { idx in
-                        let hFactor = spectralPreviewHeight(partialIndex: idx)
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(red: 0.94, green: 0.78, blue: 0.42).opacity(0.35 + 0.65 * Double(hFactor)))
-                            .frame(maxWidth: .infinity, minHeight: 4, maxHeight: max(4, CGFloat(hFactor) * 34))
-                    }
-                    Spacer().frame(width: 10)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("VOZES \(model.activeVoices)/8 · PEAK \(Int(min(100, model.peakLevel * 112)))%")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(model.peakLevel > 0.85 ? .orange : .secondary)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.1))
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(model.peakLevel > 0.85 ? Color.orange : Color(red: 0.42, green: 0.86, blue: 0.66))
-                                    .frame(width: geo.size.width * CGFloat(min(1.0, model.peakLevel / 0.891)))
-                            }
-                        }
-                        .frame(width: 130, height: 8)
+                SayrStudioCard(
+                    title: "ESPECTRO ADITIVO (16 PARCIAIS) & VOZES MPE",
+                    accent: SayrVisualPalette.brass,
+                    trailingText: "VOZES \(model.activeVoices)/8"
+                ) {
+                    HStack(spacing: 12) {
+                        SayrModalSpectrumCanvas(
+                            energies: (0..<16).map { spectralPreviewHeight(partialIndex: $0) },
+                            highlightCyan: model.sidechainMix > 0.05,
+                            freezeGlow: model.activeVoices > 0
+                        )
+                        .frame(height: 60)
+
+                        SayrSegmentedVUMeter(
+                            level: Double(min(1.0, model.peakLevel / 0.891)),
+                            segments: 16,
+                            label: "OUT PEAK"
+                        )
+                        .frame(width: 145)
                     }
                 }
-                .frame(height: 40)
-                .padding(8)
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 HStack(spacing: 8) {
                     Picker("Paleta", selection: $model.palette) {

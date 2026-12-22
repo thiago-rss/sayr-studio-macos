@@ -171,16 +171,12 @@ private struct SayrOudRigAUv3Panel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR OUD RIG · REAL DOUBLE-COURSE CHANNEL STRIP")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(red: 0.94, green: 0.80, blue: 0.48))
-                        Text("AUv3 aufx/soud · De-Piezo · Body IR Vault · Tracker Cordas Duplas · 24-TET MPE Out")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SayrStudioHeaderBar(
+                    title: "SAYR OUD RIG · DOUBLE-COURSE STRIP",
+                    subtitle: "De-Piezo Dinâmico · Body IR Vault · Tracker Cordas Duplas · Harmonizer 24-TET · MPE Out",
+                    badgeText: "aufx / soud / Sayr",
+                    ledColor: model.telemetry.detectedHz > 45 ? SayrVisualPalette.emerald : SayrVisualPalette.brass
+                ) {
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -190,44 +186,38 @@ private struct SayrOudRigAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 230)
+                    .frame(width: 215)
                 }
 
-                // Live Double-Course Tracker + De-Piezo + True-Peak Telemetry Strip
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(model.telemetry.detectedHz > 45 ? model.quarterToneLabel(model.telemetry.nearestQuarterTone) : "--")
-                                .font(.system(size: 20, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color(red: 0.96, green: 0.80, blue: 0.42))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(model.telemetry.detectedHz > 45 ? String(format: "%.1f Hz (%+.1fc)", model.telemetry.detectedHz, model.telemetry.centsDeviation) : "Aguardando Oud...")
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                Text(model.telemetry.beatingSuppressed != 0 ? "Anti-Batimento Ativo (Cordas Duplas)" : String(format: "Conf %.0f%% · De-Piezo -%.1f dB", model.telemetry.confidence * 100, model.telemetry.dePiezoReductionDb))
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(model.telemetry.beatingSuppressed != 0 ? Color.cyan : .secondary)
-                            }
+                // Live Double-Course Pitch Needle + De-Piezo + Dual Segmented VU Meters
+                SayrStudioCard(
+                    title: "AFINADOR 24-TET (CORDAS DUPLAS) & TELEMETRIA IN/OUT",
+                    accent: model.telemetry.beatingSuppressed != 0 ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
+                    trailingText: model.telemetry.beatingSuppressed != 0 ? "ANTI-BATIMENTO ATIVO" : String(format: "DE-PIEZO -%.1f dB", model.telemetry.dePiezoReductionDb)
+                ) {
+                    VStack(spacing: 10) {
+                        SayrPitchNeedleGauge(
+                            cents: Double(model.telemetry.centsDeviation),
+                            active: model.telemetry.detectedHz > 45,
+                            noteLabel: model.quarterToneLabel(model.telemetry.nearestQuarterTone),
+                            subtitle: model.telemetry.detectedHz > 45
+                                ? String(format: "%.1f Hz (%+.1fc) · Conf %.0f%%", model.telemetry.detectedHz, model.telemetry.centsDeviation, model.telemetry.confidence * 100)
+                                : "Aguardando sinal do Oud..."
+                        )
+                        HStack(spacing: 14) {
+                            SayrSegmentedVUMeter(
+                                level: Double(min(1.0, model.telemetry.inputPeak)),
+                                segments: 14,
+                                label: "INPUT"
+                            )
+                            SayrSegmentedVUMeter(
+                                level: Double(min(1.0, model.telemetry.outputPeak / 0.891)),
+                                segments: 14,
+                                label: "OUTPUT"
+                            )
                         }
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(String(format: "IN %.0f%% · OUT %.0f%%", min(100, model.telemetry.inputPeak * 100), min(100, model.telemetry.outputPeak * 112)))
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(model.telemetry.outputPeak > 0.85 ? .orange : .secondary)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.1))
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(model.telemetry.outputPeak > 0.85 ? Color.orange : Color(red: 0.42, green: 0.86, blue: 0.66))
-                                    .frame(width: geo.size.width * CGFloat(min(1.0, model.telemetry.outputPeak / 0.891)))
-                            }
-                        }
-                        .frame(width: 150, height: 8)
                     }
                 }
-                .padding(9)
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 // Stage 1: Input, De-Piezo & Phase
                 sectionHeader("1. ENTRADA PIEZO / MIC & FASE")

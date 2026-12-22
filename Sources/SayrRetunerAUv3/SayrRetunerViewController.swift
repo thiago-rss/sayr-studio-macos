@@ -13,6 +13,35 @@ final class SayrRetunerViewModel: ObservableObject {
 
     weak var audioUnit: SayrRetunerAudioUnit?
 
+    static let maqamIntervals24: [[Int]] = [
+        [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24],
+        [0, 4, 7, 10, 14, 18, 21, 24], // Rast
+        [0, 3, 6, 10, 14, 16, 20, 24], // Bayati
+        [0, 2, 8, 10, 14, 16, 20, 24], // Hijaz
+        [0, 3, 6, 8, 14, 16, 20, 24],  // Saba
+        [0, 4, 6, 10, 14, 16, 22, 24], // Nahawand
+        [0, 2, 6, 10, 14, 16, 20, 24], // Kurd
+        [0, 3, 7, 11, 14, 17, 21, 24], // Sikah
+        [0, 4, 8, 10, 14, 18, 22, 24], // Ajam
+        [0, 3, 7, 9, 14, 17, 21, 24],  // Huzam
+        [0, 4, 6, 12, 14, 18, 20, 24]  // Nikriz
+    ]
+
+    var currentIntervals24: [Int] {
+        let idx = max(0, min(Self.maqamIntervals24.count - 1, maqamIndex))
+        return Self.maqamIntervals24[idx]
+    }
+
+    var currentMaqamLabel: String {
+        let idx = max(0, min(SayrRetunerEngine.maqamLabels.count - 1, maqamIndex))
+        return SayrRetunerEngine.maqamLabels[idx]
+    }
+
+    var currentRootLabel: String {
+        let idx = max(0, min(SayrRetunerEngine.rootLabels.count - 1, rootIndex))
+        return SayrRetunerEngine.rootLabels[idx]
+    }
+
     func bind(to au: SayrRetunerAudioUnit) {
         audioUnit = au
         guard let tree = au.parameterTree else { return }
@@ -34,94 +63,121 @@ struct SayrRetunerControlView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("SAYR MICROTONAL RETUNER")
-                        .font(.system(size: 12, weight: .bold))
-                        .tracking(1.2)
-                        .foregroundStyle(Color(red: 0.86, green: 0.72, blue: 0.44))
-                    Text("AUv3 MIDI FX (aumi) · MPE 14-bit Pitch Bend para qualquer Synth")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("Bypass", isOn: Binding(
-                    get: { vm.bypass },
-                    set: { vm.bypass = $0; vm.setParam(.bypass, value: $0 ? 1 : 0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            }
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Maqam").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                    Picker("Maqam", selection: Binding(
-                        get: { vm.maqamIndex },
-                        set: { vm.maqamIndex = $0; vm.setParam(.maqamIndex, value: Double($0)) }
-                    )) {
-                        ForEach(Array(SayrRetunerEngine.maqamLabels.enumerated()), id: \.offset) { idx, name in
-                            Text(name).tag(idx)
-                        }
-                    }
-                    .labelsHidden()
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Tônica").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                    Picker("Tônica", selection: Binding(
-                        get: { vm.rootIndex },
-                        set: { vm.rootIndex = $0; vm.setParam(.rootPitchClass, value: Double($0)) }
-                    )) {
-                        ForEach(Array(SayrRetunerEngine.rootLabels.enumerated()), id: \.offset) { idx, name in
-                            Text(name).tag(idx)
-                        }
-                    }
-                    .labelsHidden()
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Temperamento").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                    Picker("Temperamento", selection: Binding(
-                        get: { vm.temperamentIndex },
-                        set: { vm.temperamentIndex = $0; vm.setParam(.temperamentId, value: Double($0)) }
-                    )) {
-                        ForEach(Array(SayrRetunerEngine.temperamentLabels.enumerated()), id: \.offset) { idx, name in
-                            Text(name).tag(idx)
-                        }
-                    }
-                    .labelsHidden()
+            SayrStudioHeaderBar(
+                title: "SAYR MICROTONAL RETUNER",
+                subtitle: "Converte MIDI 12-TET em MPE 14-bit afinado em 24-TET / 53-TET / SharedVault MTS-ESP",
+                badgeText: "aumi / sret / Sayr",
+                ledColor: vm.bypass ? SayrVisualPalette.amber : SayrVisualPalette.emerald,
+                ledActive: !vm.bypass
+            ) {
+                HStack(spacing: 8) {
+                    SayrLiveStatusPill(
+                        label: vm.bypass ? "BYPASS" : (vm.mpeEnabled ? "MPE 14-BIT" : "MONO BEND"),
+                        color: vm.bypass ? SayrVisualPalette.amber : SayrVisualPalette.cyan,
+                        active: !vm.bypass
+                    )
+                    Toggle("Bypass", isOn: Binding(
+                        get: { vm.bypass },
+                        set: { vm.bypass = $0; vm.setParam(.bypass, value: $0 ? 1 : 0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
             }
 
-            HStack(spacing: 16) {
-                Toggle("MPE Polifônico (Ch 2–15)", isOn: Binding(
-                    get: { vm.mpeEnabled },
-                    set: { vm.mpeEnabled = $0; vm.setParam(.mpeEnabled, value: $0 ? 1 : 0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            HStack(alignment: .top, spacing: 12) {
+                SayrStudioCard(title: "MANDALA 24-TET", accent: SayrVisualPalette.brass, trailingText: vm.currentRootLabel) {
+                    SayrMicrotonalWheelCanvas(
+                        intervals24: vm.currentIntervals24,
+                        maqamLabel: vm.currentMaqamLabel,
+                        rootLabel: "Tônica \(vm.currentRootLabel)",
+                        energy: vm.bypass ? 0.08 : 0.48
+                    )
+                    .frame(width: 148, height: 138)
+                }
+                .frame(width: 174)
 
-                HStack(spacing: 6) {
-                    Text("Bend Range: ±\(Int(vm.bendRangeSemitones)) st")
-                        .font(.system(size: 10.5, design: .monospaced))
-                    Picker("Bend", selection: Binding(
-                        get: { Int(vm.bendRangeSemitones) },
-                        set: { vm.bendRangeSemitones = Double($0); vm.setParam(.bendRangeSemitones, value: Double($0)) }
-                    )) {
-                        Text("±2 st").tag(2)
-                        Text("±12 st").tag(12)
-                        Text("±24 st").tag(24)
-                        Text("±48 st (MPE)").tag(48)
+                VStack(spacing: 10) {
+                    SayrStudioCard(title: "AFINAÇÃO & TEMPERAMENTO", accent: SayrVisualPalette.cyan) {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("MAQAM").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                                Picker("Maqam", selection: Binding(
+                                    get: { vm.maqamIndex },
+                                    set: { vm.maqamIndex = $0; vm.setParam(.maqamIndex, value: Double($0)) }
+                                )) {
+                                    ForEach(Array(SayrRetunerEngine.maqamLabels.enumerated()), id: \.offset) { idx, name in
+                                        Text(name).tag(idx)
+                                    }
+                                }
+                                .labelsHidden()
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("TÔNICA").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                                Picker("Tônica", selection: Binding(
+                                    get: { vm.rootIndex },
+                                    set: { vm.rootIndex = $0; vm.setParam(.rootPitchClass, value: Double($0)) }
+                                )) {
+                                    ForEach(Array(SayrRetunerEngine.rootLabels.enumerated()), id: \.offset) { idx, name in
+                                        Text(name).tag(idx)
+                                    }
+                                }
+                                .labelsHidden()
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("TEMPERAMENTO").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                                Picker("Temperamento", selection: Binding(
+                                    get: { vm.temperamentIndex },
+                                    set: { vm.temperamentIndex = $0; vm.setParam(.temperamentId, value: Double($0)) }
+                                )) {
+                                    ForEach(Array(SayrRetunerEngine.temperamentLabels.enumerated()), id: \.offset) { idx, name in
+                                        Text(name).tag(idx)
+                                    }
+                                }
+                                .labelsHidden()
+                            }
+                        }
                     }
-                    .labelsHidden()
-                    .frame(width: 110)
+
+                    SayrStudioCard(title: "MOTOR MPE & PITCH BEND 14-BIT", accent: SayrVisualPalette.brass) {
+                        HStack(spacing: 14) {
+                            Toggle("MPE Polifônico (Ch 2–15)", isOn: Binding(
+                                get: { vm.mpeEnabled },
+                                set: { vm.mpeEnabled = $0; vm.setParam(.mpeEnabled, value: $0 ? 1 : 0) }
+                            ))
+                            .toggleStyle(.switch)
+                            .tint(SayrVisualPalette.brass)
+                            .controlSize(.small)
+
+                            Spacer()
+
+                            HStack(spacing: 6) {
+                                Text("Range ±\(Int(vm.bendRangeSemitones)) st")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.cyan)
+                                Picker("Bend", selection: Binding(
+                                    get: { Int(vm.bendRangeSemitones) },
+                                    set: { vm.bendRangeSemitones = Double($0); vm.setParam(.bendRangeSemitones, value: Double($0)) }
+                                )) {
+                                    Text("±2 st").tag(2)
+                                    Text("±12 st").tag(12)
+                                    Text("±24 st").tag(24)
+                                    Text("±48 st (MPE)").tag(48)
+                                }
+                                .labelsHidden()
+                                .frame(width: 112)
+                            }
+                        }
+                    }
                 }
             }
         }
-        .padding(16)
-        .frame(minWidth: 460, minHeight: 170)
-        .background(Color(red: 0.09, green: 0.09, blue: 0.11))
+        .padding(14)
+        .frame(minWidth: 580, minHeight: 265)
+        .background(SayrVisualPalette.ground)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -140,6 +196,6 @@ public final class SayrRetunerViewController: AUViewController, AUAudioUnitFacto
     public override func loadView() {
         let hosting = NSHostingView(rootView: SayrRetunerControlView(vm: vm))
         self.view = hosting
-        self.preferredContentSize = NSSize(width: 480, height: 185)
+        self.preferredContentSize = NSSize(width: 600, height: 275)
     }
 }

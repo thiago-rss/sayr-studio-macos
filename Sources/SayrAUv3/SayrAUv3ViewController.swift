@@ -222,58 +222,82 @@ private struct SayrAUv3DashboardView: View {
     private let micro = Color(red: 0.42, green: 0.72, blue: 0.88)
     private let syncGreen = Color(red: 0.36, green: 0.82, blue: 0.56)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Top Bar: Brand + DAW Host Sync HUD + Audition + LUFS-M
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("SAYR STUDIO AUv3")
-                        .font(.system(size: 13, weight: .bold, design: .serif))
-                        .foregroundStyle(gold)
-                    Text("Motor Microtonal C++20 · 28 Timbres · MPE · FX v3 · Pré-Amp")
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.65))
-                }
-                Spacer()
-                HStack(spacing: 7) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(vm.hostSynced ? syncGreen : Color.white.opacity(0.32))
-                            .frame(width: 6, height: 6)
-                        if vm.hostSynced {
-                            Text(String(format: "SYNC · %.1f BPM · B%.1f", vm.hostTempoBpm, vm.hostBeatPosition + 1.0))
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(syncGreen)
-                        } else {
-                            Text("STANDALONE")
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.60))
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(card))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke((vm.hostSynced ? syncGreen : Color.white.opacity(0.18)).opacity(0.45), lineWidth: 1))
+    private static let maqamIntervals24: [[Int]] = [
+        [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24],
+        [0, 4, 7, 10, 14, 18, 21, 24],
+        [0, 3, 6, 10, 14, 16, 20, 24],
+        [0, 2, 8, 10, 14, 16, 20, 24],
+        [0, 3, 6, 8, 14, 16, 20, 24],
+        [0, 4, 6, 10, 14, 16, 22, 24],
+        [0, 2, 6, 10, 14, 16, 20, 24],
+        [0, 3, 7, 11, 14, 17, 21, 24],
+        [0, 4, 8, 10, 14, 18, 22, 24],
+        [0, 3, 7, 9, 14, 17, 21, 24],
+        [0, 4, 6, 12, 14, 18, 20, 24]
+    ]
 
+    var body: some View {
+        let lufsNorm = max(0.0, min(1.0, (Double(vm.lufsMomentary) + 60.0) / 56.0))
+        let intervals = Self.maqamIntervals24[max(0, min(Self.maqamIntervals24.count - 1, vm.maqamIndex))]
+        VStack(alignment: .leading, spacing: 10) {
+            SayrStudioHeaderBar(
+                title: "SAYR STUDIO AUv3 · 24-TET SYNTH",
+                subtitle: "28 Timbres Físicos Karplus-Strong · MPE · IR 4ch · FX v3 · Pré-Amp",
+                badgeText: "aumu / s24t / Sayr",
+                ledColor: vm.hostSynced ? syncGreen : gold
+            ) {
+                HStack(spacing: 8) {
+                    SayrLiveStatusPill(
+                        label: vm.hostSynced ? String(format: "SYNC %.0f BPM", vm.hostTempoBpm) : "STANDALONE",
+                        color: vm.hostSynced ? syncGreen : micro,
+                        active: true
+                    )
                     Button("Ouvir Tônica") {
                         vm.audioUnit?.triggerPreviewNote(midiNote: UInt8(60 + vm.rootIndex))
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(gold)
                     .controlSize(.small)
-
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("LUFS-M")
-                            .font(.system(size: 8, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.55))
-                        Text(String(format: "%.1f dB", vm.lufsMomentary))
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(vm.lufsMomentary > -6 ? Color.red : micro)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(card))
                 }
+            }
+
+            // Live Visual Telemetry Strip: 24-TET Mandala + Harmonic Oscilloscope + LUFS-M Segmented VU
+            HStack(spacing: 10) {
+                SayrMicrotonalWheelCanvas(
+                    intervals24: intervals,
+                    maqamLabel: SayrAUv3ViewModel.maqamNames[vm.maqamIndex],
+                    rootLabel: SayrAUv3ViewModel.rootNames[vm.rootIndex],
+                    energy: max(0.22, lufsNorm)
+                )
+                .frame(width: 96, height: 64)
+                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
+
+                SayrOscilloscopeCanvas(
+                    level: max(vm.droneOn ? 0.28 : 0.10, lufsNorm),
+                    accent: micro,
+                    secondaryAccent: gold
+                )
+                .frame(height: 64)
+
+                VStack(alignment: .trailing, spacing: 6) {
+                    SayrSegmentedVUMeter(
+                        level: lufsNorm,
+                        segments: 14,
+                        label: "LUFS-M",
+                        valueText: String(format: "%.1f dB", vm.lufsMomentary)
+                    )
+                    HStack(spacing: 6) {
+                        SayrPulseLED(color: vm.droneOn ? gold : Color.white.opacity(0.25), active: vm.droneOn, size: 5)
+                        Text(vm.droneOn ? "DRONE 3:2" : "DRONE OFF")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(vm.droneOn ? gold : SayrVisualPalette.muted)
+                    }
+                }
+                .padding(8)
+                .frame(width: 155, height: 64)
+                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
             }
 
             // Tab Switcher + Factory Presets Bar (Phase 10B)

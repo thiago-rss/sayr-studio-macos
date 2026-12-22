@@ -138,16 +138,12 @@ private struct SayrBodyAUv3Panel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR BODY · MODAL ACOUSTIC SCULPTOR")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(red: 0.94, green: 0.80, blue: 0.48))
-                        Text("AUv3 aufx/sbdy · 16 Modos + Pitch Lock 24-TET/Scala + FDN 8ch + IR Vault")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SayrStudioHeaderBar(
+                    title: "SAYR BODY · MODAL ACOUSTIC SCULPTOR",
+                    subtitle: "16 Modos Acústicos · Pitch Lock 24-TET/Scala · FDN 8ch · Exportador IR SharedVault",
+                    badgeText: "aufx / sbdy / Sayr",
+                    ledColor: model.pitchLock ? SayrVisualPalette.cyan : SayrVisualPalette.emerald
+                ) {
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -157,35 +153,30 @@ private struct SayrBodyAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 215)
+                    .frame(width: 205)
                 }
 
-                HStack(alignment: .bottom, spacing: 4) {
-                    ForEach(0..<16, id: \.self) { idx in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(model.pitchLock ? Color(red: 0.44, green: 0.84, blue: 0.96) : Color(red: 0.92, green: 0.72, blue: 0.38))
-                            .frame(maxWidth: .infinity, minHeight: 3, maxHeight: max(3, CGFloat(model.modeEnergies[idx]) * 38))
-                    }
-                    Spacer().frame(width: 10)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(String(format: "PEAK %.0f%%", min(100, model.peakLevel * 112)))
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(model.peakLevel > 0.85 ? .orange : .secondary)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.1))
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(model.peakLevel > 0.85 ? Color.orange : Color(red: 0.42, green: 0.86, blue: 0.66))
-                                    .frame(width: geo.size.width * CGFloat(min(1.0, model.peakLevel / 0.891)))
-                            }
-                        }
-                        .frame(width: 110, height: 8)
+                SayrStudioCard(
+                    title: "ANALISADOR MODAL DE 16 BANDAS & TRUE PEAK",
+                    accent: model.pitchLock ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
+                    trailingText: model.pitchLock ? "PITCH LOCK ATIVO" : "LIVRE"
+                ) {
+                    HStack(spacing: 12) {
+                        SayrModalSpectrumCanvas(
+                            energies: model.modeEnergies,
+                            highlightCyan: model.pitchLock,
+                            freezeGlow: model.freeze
+                        )
+                        .frame(height: 60)
+
+                        SayrSegmentedVUMeter(
+                            level: Double(min(1.0, model.peakLevel / 0.891)),
+                            segments: 16,
+                            label: "PEAK"
+                        )
+                        .frame(width: 135)
                     }
                 }
-                .frame(height: 44)
-                .padding(8)
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 HStack(spacing: 8) {
                     Picker("Geometria", selection: $model.geometry) {

@@ -134,16 +134,13 @@ private struct SayrKinetixAUv3Panel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR KINETIX · 24-TET MPE PHYSICS & MODULATOR")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(red: 0.94, green: 0.80, blue: 0.48))
-                        Text("AUv3 aumi/sknx · 1..4 Partículas · Gate Note-Off · CC74/CC1/CC11")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SayrStudioHeaderBar(
+                    title: "SAYR KINETIX · 24-TET MPE PHYSICS",
+                    subtitle: "1..4 Corpos Físicos · Audio-Driven Trigger · Gate Note-Off · CC74/CC1/CC11",
+                    badgeText: "aumi / sknx / Sayr",
+                    ledColor: model.running ? SayrVisualPalette.emerald : SayrVisualPalette.amber,
+                    ledActive: model.running
+                ) {
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -153,52 +150,70 @@ private struct SayrKinetixAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 215)
+                    .frame(width: 205)
                 }
 
-                HStack(spacing: 12) {
-                    Canvas { ctx, size in
-                        let w = size.width
-                        let h = size.height
-                        var grid = Path()
-                        grid.move(to: CGPoint(x: w * 0.5, y: 0))
-                        grid.addLine(to: CGPoint(x: w * 0.5, y: h))
-                        grid.move(to: CGPoint(x: 0, y: h * 0.5))
-                        grid.addLine(to: CGPoint(x: w, y: h * 0.5))
-                        ctx.stroke(grid, with: .color(.white.opacity(0.12)), lineWidth: 1)
+                SayrStudioCard(
+                    title: "CAMPO FÍSICO 2D & TELEMETRIA CC / MPE",
+                    accent: SayrVisualPalette.cyan,
+                    trailingText: model.running ? "SIMULAÇÃO ATIVA" : "PAUSADO"
+                ) {
+                    HStack(spacing: 12) {
+                        Canvas { ctx, size in
+                            let w = size.width
+                            let h = size.height
+                            let cx = w * 0.5
+                            let cy = h * 0.5
+                            for rf in [0.35, 0.72] {
+                                let r = min(w, h) * 0.45 * rf
+                                ctx.stroke(
+                                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                                    with: .color(Color.white.opacity(0.08)),
+                                    lineWidth: 0.8
+                                )
+                            }
+                            var grid = Path()
+                            grid.move(to: CGPoint(x: cx, y: 0))
+                            grid.addLine(to: CGPoint(x: cx, y: h))
+                            grid.move(to: CGPoint(x: 0, y: cy))
+                            grid.addLine(to: CGPoint(x: w, y: cy))
+                            ctx.stroke(grid, with: .color(.white.opacity(0.12)), lineWidth: 1)
 
-                        let mf = model.modFrame
-                        let xs = [mf.particleX.0, mf.particleX.1, mf.particleX.2, mf.particleX.3]
-                        let ys = [mf.particleY.0, mf.particleY.1, mf.particleY.2, mf.particleY.3]
-                        let colors: [Color] = [
-                            Color(red: 0.96, green: 0.78, blue: 0.36),
-                            Color(red: 0.42, green: 0.86, blue: 0.78),
-                            Color(red: 0.86, green: 0.54, blue: 0.92),
-                            Color(red: 0.95, green: 0.55, blue: 0.42)
-                        ]
-                        for idx in 0..<max(1, min(4, model.particleCount)) {
-                            let px = CGFloat((xs[idx] + 1.0) * 0.5) * (w - 14) + 7
-                            let py = CGFloat((1.0 - (ys[idx] + 1.0) * 0.5)) * (h - 14) + 7
-                            let rect = CGRect(x: px - 5, y: py - 5, width: 10, height: 10)
-                            ctx.fill(Path(ellipseIn: rect), with: .color(colors[idx]))
+                            let mf = model.modFrame
+                            let xs = [mf.particleX.0, mf.particleX.1, mf.particleX.2, mf.particleX.3]
+                            let ys = [mf.particleY.0, mf.particleY.1, mf.particleY.2, mf.particleY.3]
+                            let colors: [Color] = [
+                                SayrVisualPalette.brass,
+                                SayrVisualPalette.cyan,
+                                Color(red: 0.86, green: 0.54, blue: 0.92),
+                                SayrVisualPalette.amber
+                            ]
+                            for idx in 0..<max(1, min(4, model.particleCount)) {
+                                let px = CGFloat((xs[idx] + 1.0) * 0.5) * (w - 16) + 8
+                                let py = CGFloat((1.0 - (ys[idx] + 1.0) * 0.5)) * (h - 16) + 8
+                                var vec = Path()
+                                vec.move(to: CGPoint(x: cx, y: cy))
+                                vec.addLine(to: CGPoint(x: px, y: py))
+                                ctx.stroke(vec, with: .color(colors[idx].opacity(0.28)), lineWidth: 1)
+                                ctx.fill(Path(ellipseIn: CGRect(x: px - 10, y: py - 10, width: 20, height: 20)), with: .color(colors[idx].opacity(0.22)))
+                                ctx.fill(Path(ellipseIn: CGRect(x: px - 5, y: py - 5, width: 10, height: 10)), with: .color(colors[idx]))
+                            }
+                        }
+                        .frame(width: 230, height: 92)
+                        .background(Color.black.opacity(0.42))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
+
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text("MODULAÇÃO CONTÍNUA (CH 1)")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SayrVisualPalette.brass)
+                            ccBar("CC74 (X / Slide)", value: model.modFrame.cc74)
+                            ccBar("CC1  (Y / Mod)", value: model.modFrame.cc1)
+                            ccBar("CC11 (Vel / Expr)", value: model.modFrame.cc11)
                         }
                     }
-                    .frame(width: 220, height: 86)
-                    .background(Color.black.opacity(0.35))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("MODULAÇÃO CONTÍNUA (CH 1)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                        ccBar("CC74 (X / Slide)", value: model.modFrame.cc74)
-                        ccBar("CC1  (Y / Mod)", value: model.modFrame.cc1)
-                        ccBar("CC11 (Vel / Expr)", value: model.modFrame.cc11)
-                    }
                 }
-                .padding(8)
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 HStack(spacing: 10) {
                     Picker("Cena", selection: $model.scene) {

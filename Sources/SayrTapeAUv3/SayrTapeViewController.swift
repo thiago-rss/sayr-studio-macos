@@ -129,16 +129,12 @@ private struct SayrTapeAUv3Panel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR TAPE · 4-REEL MAGNETIC FX")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(red: 0.94, green: 0.80, blue: 0.48))
-                        Text("AUv3 aufx/stpe · Host/Iqa' Sync · Feedback HPF · -1.0 dBTP")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SayrStudioHeaderBar(
+                    title: "SAYR TAPE · 4-REEL MAGNETIC FX",
+                    subtitle: "Live Tape Looper Polimétrico · Host/Iqa' Sync · Feedback HPF · -1.0 dBTP",
+                    badgeText: "aufx / stpe / Sayr",
+                    ledColor: model.freeze ? SayrVisualPalette.cyan : SayrVisualPalette.emerald
+                ) {
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -148,45 +144,31 @@ private struct SayrTapeAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 215)
+                    .frame(width: 205)
                 }
 
-                // Live 4-Reel Visualizer + True-Peak Meter
-                HStack(spacing: 12) {
-                    ForEach(0..<4, id: \.self) { idx in
-                        ZStack {
-                            Circle()
-                                .stroke(Color.white.opacity(0.14), lineWidth: 2)
-                                .frame(width: 34, height: 34)
-                            Circle()
-                                .trim(from: 0, to: CGFloat(max(0.05, model.reelPhases[idx])))
-                                .stroke(model.freeze ? Color.cyan : Color(red: 0.94, green: 0.78, blue: 0.42), lineWidth: 2.5)
-                                .frame(width: 34, height: 34)
-                                .rotationEffect(.degrees(-90))
-                            Text("R\(idx + 1)")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(String(format: "PEAK %.0f%%", min(100, model.peakLevel * 112)))
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(model.peakLevel > 0.85 ? .orange : .secondary)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.1))
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(model.peakLevel > 0.85 ? Color.orange : Color(red: 0.42, green: 0.86, blue: 0.66))
-                                    .frame(width: geo.size.width * CGFloat(min(1.0, model.peakLevel / 0.891)))
-                            }
-                        }
-                        .frame(width: 140, height: 8)
+                // Live 4-Reel Magnetic Tape Deck + Segmented True-Peak VU Meter
+                SayrStudioCard(
+                    title: "TRANSPORTE MAGNÉTICO · 4 ROLOS EM TEMPO REAL",
+                    accent: model.freeze ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
+                    trailingText: String(format: "%.2fx · %@", model.speed, model.freeze ? "FREEZE" : "PLAY")
+                ) {
+                    HStack(spacing: 14) {
+                        SayrMagneticReelsCanvas(
+                            phases: model.reelPhases,
+                            freeze: model.freeze,
+                            speed: model.speed
+                        )
+                        .frame(height: 66)
+
+                        SayrSegmentedVUMeter(
+                            level: Double(min(1.0, model.peakLevel / 0.891)),
+                            segments: 16,
+                            label: "TRUE PEAK"
+                        )
+                        .frame(width: 155)
                     }
                 }
-                .padding(8)
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 HStack(spacing: 10) {
                     Toggle("Sync BPM / Iqa'", isOn: $model.hostSync)

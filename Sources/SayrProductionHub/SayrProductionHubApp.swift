@@ -3,7 +3,7 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
-// MARK: - Sayr Production Hub (App Hospedeiro Enxuto dos 8 Plugins AUv3 · ADR-003)
+// MARK: - Sayr Production Hub (App Hospedeiro dos 8 Plugins AUv3 · Estética Sayr Studio)
 
 enum ProductionHubTab: String, CaseIterable, Identifiable {
     case tuning = "Mestre Microtonal"
@@ -18,6 +18,14 @@ enum ProductionHubTab: String, CaseIterable, Identifiable {
         case .bridge: return "cable.connector"
         case .vault: return "tray.full"
         case .plugins: return "puzzlepiece.extension"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .tuning: return "MTS-ESP · Mandala 24-TET · Drone"
+        case .bridge: return "CoreMIDI Live · SysEx 408B · MPE"
+        case .vault: return "IRs .wav · Scala .scl · Snapshots"
+        case .plugins: return "Rack 8 AUv3s · auval · pluginkit"
         }
     }
 }
@@ -51,6 +59,7 @@ struct HubTrailPreset: Identifiable {
 struct HubDegreePreview: Identifiable {
     let id: Int
     let midiNote: Int
+    let step24: Int
     let label: String
     let hz: Double
     let centsFrom12: Double
@@ -110,6 +119,7 @@ final class ProductionHubState: ObservableObject {
     let mtsMaster = HubMTSESPMaster()
     let midiSender = HubCoreMIDISender()
     let audioEngine = HubDroneAndPreviewEngine()
+    private var scopeTimer: Timer?
 
     @Published var selectedTab: ProductionHubTab = .tuning
     @Published var selectedMaqamId: String = "rast"
@@ -118,6 +128,7 @@ final class ProductionHubState: ObservableObject {
     @Published var a4Hz: Double = 440.0
     @Published var customScalaName: String? = nil
     @Published var customScalaCents: [Double] = []
+    @Published var activeTrailId: String = "rast-cairo-six-courses"
 
     @Published var droneEnabled: Bool = false {
         didSet { updateDrone() }
@@ -138,12 +149,40 @@ final class ProductionHubState: ObservableObject {
     @Published var auvalResults: [String: AuvalRunResult] = [:]
     @Published var runningAuvalId: String? = nil
 
+    // Live visual telemetry for Studio oscilloscope, VU & mandala
+    @Published var audioPeak: Double = 0.0
+    @Published var audioSamples: [Float] = [Float](repeating: 0, count: 64)
+    @Published var lastAuditionStep24: Int? = nil
+
     init() {
         isLibMTSActive = mtsMaster.registerIfAvailable()
         mtsClientsCount = mtsMaster.connectedClients()
         refreshMIDIDestinations()
         refreshVault()
         publishTuningToSharedVault()
+        scopeTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let snap = self.audioEngine.telemetrySnapshot()
+                self.audioPeak = snap.peak
+                self.audioSamples = snap.samples
+                if self.isLibMTSActive {
+                    self.mtsClientsCount = self.mtsMaster.connectedClients()
+                }
+            }
+        }
+    }
+
+    deinit {
+        scopeTimer?.invalidate()
+    }
+
+    var currentMaqamSpec: HubMaqamSpec {
+        Self.maqamat.first(where: { $0.id == selectedMaqamId }) ?? Self.maqamat[0]
+    }
+
+    var currentRootLabel: String {
+        Self.roots.first(where: { $0.offset == selectedRootOffset })?.label ?? "C"
     }
 
     var sharedVaultDirectory: URL {
@@ -159,7 +198,7 @@ final class ProductionHubState: ObservableObject {
         if !customScalaCents.isEmpty {
             return HubVaultToolkit.frequencies128(fromScalaCents: customScalaCents, rootMidi: 60 + selectedRootOffset, a4Hz: a4Hz)
         }
-        let maqam = Self.maqamat.first(where: { $0.id == selectedMaqamId }) ?? Self.maqamat[0]
+        let maqam = currentMaqamSpec
         let neutralShift = Self.temperaments.first(where: { $0.id == selectedTemperament })?.neutralShiftCents ?? 0.0
         var freqs = [Double](repeating: 440.0, count: 128)
         for midi in 0..<128 {
@@ -186,15 +225,18 @@ final class ProductionHubState: ObservableObject {
         let freqs = compute128NoteFrequencies()
         let baseMidi = 60 + selectedRootOffset
         var out: [HubDegreePreview] = []
-        let maqam = Self.maqamat.first(where: { $0.id == selectedMaqamId }) ?? Self.maqamat[0]
-        let uniqueSemis = Array(Set(maqam.intervals24.map { Int(floor(Double($0) / 2.0)) })).sorted()
-        for (idx, semi) in uniqueSemis.enumerated() {
+        let maqam = currentMaqamSpec
+        var seenSemis = Set<Int>()
+        for (idx, q) in maqam.intervals24.enumerated() {
+            let semi = Int(floor(Double(q) / 2.0))
+            if seenSemis.contains(semi) { continue }
+            seenSemis.insert(semi)
             let m = min(127, baseMidi + semi)
             let f = freqs[m]
             let f12 = a4Hz * pow(2.0, (Double(m) - 69.0) / 12.0)
             let cents = (f12 > 0 && f > 0) ? 1200.0 * log2(f / f12) : 0.0
             let pcName = Self.noteNames12[m % 12]
-            out.append(HubDegreePreview(id: idx, midiNote: m, label: pcName, hz: f, centsFrom12: cents))
+            out.append(HubDegreePreview(id: idx, midiNote: m, step24: q, label: pcName, hz: f, centsFrom12: cents))
         }
         return out
     }
@@ -206,13 +248,14 @@ final class ProductionHubState: ObservableObject {
     }
 
     func auditionDegree(_ deg: HubDegreePreview) {
+        lastAuditionStep24 = deg.step24
         audioEngine.pluckPreview(hz: deg.hz)
     }
 
     func publishTuningToSharedVault(labelOverride: String? = nil) {
         let dir = sharedVaultDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let maqamName = customScalaName ?? (Self.maqamat.first(where: { $0.id == selectedMaqamId })?.name ?? selectedMaqamId)
+        let maqamName = customScalaName ?? currentMaqamSpec.name
         let tempLabel = Self.temperaments.first(where: { $0.id == selectedTemperament })?.label ?? selectedTemperament
         let title = labelOverride ?? (customScalaName != nil ? maqamName : "\(maqamName) · \(tempLabel)")
         let freqs = compute128NoteFrequencies()
@@ -239,6 +282,7 @@ final class ProductionHubState: ObservableObject {
     }
 
     func applyTrail(_ trail: HubTrailPreset) {
+        activeTrailId = trail.id
         customScalaName = nil
         customScalaCents = []
         selectedMaqamId = trail.maqamId
@@ -398,17 +442,97 @@ struct ProductionHubContentView: View {
     @StateObject private var state = ProductionHubState()
 
     var body: some View {
-        NavigationSplitView {
-            List(ProductionHubTab.allCases, selection: $state.selectedTab) { tab in
-                Label(tab.rawValue, systemImage: tab.symbol)
-                    .tag(tab)
+        HStack(spacing: 0) {
+            // Left Studio Sidebar
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("SAYR AUDIO LABS")
+                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(SayrVisualPalette.brass)
+                    Text("Production Hub")
+                        .font(.system(size: 18, weight: .bold, design: .serif))
+                        .foregroundStyle(SayrVisualPalette.ink)
+                    HStack(spacing: 6) {
+                        SayrPulseLED(color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.brass, active: true, size: 6)
+                        Text(state.isLibMTSActive ? "MTS-ESP MASTER" : "SHAREDVAULT LIVE")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SayrVisualPalette.muted)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 16)
+
+                Divider().overlay(SayrVisualPalette.line)
+
+                VStack(spacing: 6) {
+                    ForEach(ProductionHubTab.allCases) { tab in
+                        let selected = state.selectedTab == tab
+                        Button {
+                            state.selectedTab = tab
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: tab.symbol)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(selected ? SayrVisualPalette.ground : SayrVisualPalette.brass)
+                                    .frame(width: 20)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(tab.rawValue)
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(selected ? SayrVisualPalette.ground : SayrVisualPalette.ink)
+                                    Text(tab.subtitle)
+                                        .font(.system(size: 8.5, design: .monospaced))
+                                        .foregroundStyle(selected ? SayrVisualPalette.ground.opacity(0.75) : SayrVisualPalette.muted)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 9)
+                            .background(selected ? SayrVisualPalette.brass : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(selected ? SayrVisualPalette.brass : Color.clear, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+
+                Spacer()
+
+                // Compact live telemetry footer inside sidebar
+                VStack(alignment: .leading, spacing: 8) {
+                    SayrSegmentedVUMeter(
+                        level: min(1.0, state.audioPeak * 1.4),
+                        segments: 14,
+                        label: "DRONE / AUDITION"
+                    )
+                    HStack {
+                        Text("8/8 AUv3s")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SayrVisualPalette.emerald)
+                        Spacer()
+                        Text("A4 \(Int(state.a4Hz)) Hz")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SayrVisualPalette.brass)
+                    }
+                }
+                .padding(12)
+                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(SayrVisualPalette.line, lineWidth: 1))
+                .padding(10)
             }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
-        } detail: {
+            .frame(width: 235)
+            .background(SayrVisualPalette.elevated)
+
+            Divider().overlay(SayrVisualPalette.line)
+
+            // Main Studio Canvas
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 16) {
                         switch state.selectedTab {
                         case .tuning: tuningView
                         case .bridge: bridgeView
@@ -416,171 +540,271 @@ struct ProductionHubContentView: View {
                         case .plugins: pluginsView
                         }
                     }
-                    .padding(22)
+                    .padding(20)
                 }
-                Divider()
+                .background(SayrVisualPalette.ground)
+
+                Divider().overlay(SayrVisualPalette.line)
+
+                // Bottom Status Strip
                 HStack(spacing: 12) {
-                    Circle()
-                        .fill(state.isLibMTSActive ? Color.green : Color.orange)
-                        .frame(width: 8, height: 8)
+                    SayrPulseLED(
+                        color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.brass,
+                        active: true,
+                        size: 6
+                    )
                     Text(state.statusMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.muted)
                         .lineLimit(1)
                     Spacer()
-                    Text(state.isLibMTSActive ? "MTS-ESP Master (\(state.mtsClientsCount) clientes)" : "SharedVault Live (8 AUv3s)")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
+                    SayrLiveStatusPill(
+                        label: state.isLibMTSActive ? "MTS-ESP (\(state.mtsClientsCount) CLIENTES)" : "SHAREDVAULT 8 AUv3s",
+                        color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.cyan
+                    )
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                .background(SayrVisualPalette.elevated)
             }
         }
         .preferredColorScheme(.dark)
-        .frame(minWidth: 900, minHeight: 620)
+        .frame(minWidth: 980, minHeight: 680)
     }
+
+    // MARK: - Tab 1: Mestre Microtonal
 
     private var tuningView: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Mestre Microtonal (MTS-ESP & SharedVault)")
-                        .font(.title2.bold())
-                    Text("Publica a tabela de 128 notas em tempo real para os 8 plugins AUv3 e para synths compatíveis com ODDSound MTS-ESP na DAW.")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let scl = state.customScalaName {
-                    Button("Sair do Scala: \(scl)") { state.clearCustomScala() }
-                        .controlSize(.small)
-                }
-            }
-
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-                GridRow {
-                    Text("Maqam").fontWeight(.semibold)
-                    Picker("", selection: $state.selectedMaqamId) {
-                        ForEach(ProductionHubState.maqamat) { m in
-                            Text(m.name).tag(m.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 220)
-                    .onChange(of: state.selectedMaqamId) { _, _ in
-                        state.customScalaName = nil
-                        state.customScalaCents = []
-                        state.publishTuningToSharedVault()
-                    }
-                }
-                GridRow {
-                    Text("Tônica (Qarar)").fontWeight(.semibold)
-                    Picker("", selection: $state.selectedRootOffset) {
-                        ForEach(ProductionHubState.roots, id: \.offset) { r in
-                            Text(r.label).tag(r.offset)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 220)
-                    .onChange(of: state.selectedRootOffset) { _, _ in state.publishTuningToSharedVault() }
-                }
-                GridRow {
-                    Text("Temperamento").fontWeight(.semibold)
-                    Picker("", selection: $state.selectedTemperament) {
-                        ForEach(ProductionHubState.temperaments, id: \.id) { t in
-                            Text(t.label).tag(t.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 240)
-                    .onChange(of: state.selectedTemperament) { _, _ in state.publishTuningToSharedVault() }
-                }
-                GridRow {
-                    Text("Diapasão A4").fontWeight(.semibold)
-                    HStack {
-                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
-                            .frame(width: 190)
-                            .onChange(of: state.a4Hz) { _, _ in state.publishTuningToSharedVault() }
-                        Text("\(Int(state.a4Hz)) Hz").monospacedDigit()
-                    }
-                }
-            }
-
-            HStack(spacing: 10) {
-                Button("Publicar MTS-ESP") { state.publishTuningToSharedVault() }
-                    .buttonStyle(.borderedProminent)
-                Button("Importar .sayrpack.json...") { state.importSayrPackFile() }
-                Button("Importar Scala .scl...") { state.importScalaFile() }
-                Button("Exportar Scala .scl...") { state.exportScalaFile() }
-            }
-
-            GroupBox("Audição Microtonal & Drone Modal (Referência Acústica ao Vivo)") {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 14) {
-                        Toggle("Drone Modal (Qarar + 5ª)", isOn: $state.droneEnabled)
-                            .toggleStyle(.switch)
-                        Slider(value: $state.droneGain, in: 0.05...0.45)
-                            .frame(width: 140)
-                        Spacer()
-                        Text("Clique nos graus para ouvir a frequência exata da tabela MTS-ESP")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        ForEach(state.activeOctaveDegrees()) { deg in
-                            Button {
-                                state.auditionDegree(deg)
-                            } label: {
-                                VStack(spacing: 3) {
-                                    Text(deg.label).font(.headline)
-                                    Text(String(format: "%.1f Hz", deg.hz)).font(.caption2.monospacedDigit())
-                                    Text(String(format: "%+.0fc", deg.centsFrom12))
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(abs(deg.centsFrom12) > 15 ? .yellow : .secondary)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                            }
+            SayrStudioHeaderBar(
+                title: "MESTRE MICROTONAL · MTS-ESP & SHAREDVAULT",
+                subtitle: "Transmissão em tempo real de 128 notas para os 8 plugins AUv3 e instrumentos compatíveis na DAW",
+                badgeText: state.customScalaName != nil ? "SCALA .SCL" : "24-TET / 53-TET",
+                ledColor: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.cyan
+            ) {
+                HStack(spacing: 8) {
+                    if let scl = state.customScalaName {
+                        Button("Sair Scala: \(scl)") { state.clearCustomScala() }
                             .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                    Button("Publicar MTS-ESP") { state.publishTuningToSharedVault() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(SayrVisualPalette.brass)
+                        .controlSize(.small)
+                }
+            }
+
+            // Hero Visual Row: 24-TET Mandala Wheel + Live Oscilloscope & Drone Control
+            HStack(alignment: .top, spacing: 14) {
+                SayrStudioCard(
+                    title: "MANDALA MICROTONAL 24-TET",
+                    accent: SayrVisualPalette.brass,
+                    trailingText: state.currentRootLabel
+                ) {
+                    SayrMicrotonalWheelCanvas(
+                        intervals24: state.currentMaqamSpec.intervals24,
+                        maqamLabel: state.customScalaName ?? state.currentMaqamSpec.name,
+                        rootLabel: "Qarar \(state.currentRootLabel) · A4 \(Int(state.a4Hz))Hz",
+                        highlightStep24: state.lastAuditionStep24,
+                        energy: state.droneEnabled ? max(0.35, state.audioPeak * 2.0) : max(0.15, state.audioPeak * 2.5)
+                    )
+                    .frame(width: 195, height: 180)
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(width: 240)
+
+                SayrStudioCard(
+                    title: "OSCILOSCÓPIO ACÚSTICO & DRONE MODAL",
+                    accent: SayrVisualPalette.cyan,
+                    trailingText: state.droneEnabled ? "DRONE ATIVO" : "STANDBY"
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SayrOscilloscopeCanvas(
+                            level: max(state.droneEnabled ? 0.25 : 0.08, state.audioPeak * 1.8),
+                            samples: state.audioSamples,
+                            accent: state.droneEnabled ? SayrVisualPalette.emerald : SayrVisualPalette.cyan,
+                            secondaryAccent: SayrVisualPalette.brass,
+                            active: state.droneEnabled || state.audioPeak > 0.005
+                        )
+                        .frame(height: 92)
+
+                        HStack(spacing: 14) {
+                            Toggle("Drone Modal (Qarar + 5ª)", isOn: $state.droneEnabled)
+                                .toggleStyle(.switch)
+                                .tint(SayrVisualPalette.brass)
+                            Slider(value: $state.droneGain, in: 0.05...0.45)
+                                .tint(SayrVisualPalette.brass)
+                                .frame(width: 130)
+                            Spacer()
+                            SayrSegmentedVUMeter(
+                                level: min(1.0, state.audioPeak * 1.6),
+                                segments: 16,
+                                label: "LEVEL"
+                            )
+                            .frame(width: 150)
+                        }
+
+                        // Microtonal Degree Audition Strip
+                        HStack(spacing: 6) {
+                            ForEach(state.activeOctaveDegrees()) { deg in
+                                let isQuarter = abs(deg.centsFrom12) > 15
+                                let isRoot = deg.step24 == 0 || deg.step24 == 24
+                                let isSelected = state.lastAuditionStep24 == deg.step24
+                                Button {
+                                    state.auditionDegree(deg)
+                                } label: {
+                                    VStack(spacing: 2) {
+                                        Text(deg.label)
+                                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(isRoot ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.cyan : SayrVisualPalette.ink))
+                                        Text(String(format: "%.0f Hz", deg.hz))
+                                            .font(.system(size: 8.5, design: .monospaced))
+                                            .foregroundStyle(SayrVisualPalette.muted)
+                                        Text(String(format: "%+.0fc", deg.centsFrom12))
+                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(isQuarter ? SayrVisualPalette.cyan : SayrVisualPalette.muted)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        (isSelected ? SayrVisualPalette.brass.opacity(0.24) : (isQuarter ? SayrVisualPalette.cyan.opacity(0.10) : SayrVisualPalette.elevated)),
+                                        in: RoundedRectangle(cornerRadius: 7)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .stroke(isSelected ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.cyan.opacity(0.45) : SayrVisualPalette.line), lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
-                .padding(6)
             }
 
-            Divider()
-            Text("Trilhas .sayrpack/v3 (8 Presets de Produção & Estudo)")
-                .font(.headline)
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], spacing: 10) {
-                ForEach(ProductionHubState.trails) { trail in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(trail.title).font(.subheadline.bold())
-                        Text(trail.detail).font(.caption).foregroundStyle(.secondary)
-                        Button("Aplicar & Sincronizar AUv3s") {
-                            state.applyTrail(trail)
+            // Parameters Control Card
+            SayrStudioCard(title: "CONTROLE DE AFINAÇÃO & IMPORTAÇÃO", accent: SayrVisualPalette.brass) {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("MAQAM").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                        Picker("", selection: $state.selectedMaqamId) {
+                            ForEach(ProductionHubState.maqamat) { m in Text(m.name).tag(m.id) }
                         }
-                        .controlSize(.small)
+                        .labelsHidden()
+                        .onChange(of: state.selectedMaqamId) { _, _ in
+                            state.customScalaName = nil
+                            state.customScalaCents = []
+                            state.publishTuningToSharedVault()
+                        }
                     }
-                    .padding(11)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("TÔNICA (QARAR)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                        Picker("", selection: $state.selectedRootOffset) {
+                            ForEach(ProductionHubState.roots, id: \.offset) { r in Text(r.label).tag(r.offset) }
+                        }
+                        .labelsHidden()
+                        .onChange(of: state.selectedRootOffset) { _, _ in state.publishTuningToSharedVault() }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("TEMPERAMENTO").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                        Picker("", selection: $state.selectedTemperament) {
+                            ForEach(ProductionHubState.temperaments, id: \.id) { t in Text(t.label).tag(t.id) }
+                        }
+                        .labelsHidden()
+                        .onChange(of: state.selectedTemperament) { _, _ in state.publishTuningToSharedVault() }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("DIAPASÃO A4 (\(Int(state.a4Hz)) HZ)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
+                        Slider(value: $state.a4Hz, in: 415...446, step: 1)
+                            .tint(SayrVisualPalette.brass)
+                            .onChange(of: state.a4Hz) { _, _ in state.publishTuningToSharedVault() }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button("Importar .sayrpack.json...") { state.importSayrPackFile() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Importar Scala .scl...") { state.importScalaFile() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Exportar Scala .scl...") { state.exportScalaFile() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
+
+            // 8 Curated Trails
+            SayrStudioCard(title: "8 TRILHAS .SAYRPACK/V3 (PRODUÇÃO & ESTUDO)", accent: SayrVisualPalette.brass) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+                    ForEach(ProductionHubState.trails) { trail in
+                        let isActive = state.activeTrailId == trail.id
+                        Button {
+                            state.applyTrail(trail)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(trail.title)
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(isActive ? SayrVisualPalette.brass : SayrVisualPalette.ink)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if isActive {
+                                        SayrPulseLED(color: SayrVisualPalette.emerald, active: true, size: 5)
+                                    }
+                                }
+                                Text(trail.detail)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.muted)
+                                    .lineLimit(2)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(isActive ? SayrVisualPalette.brass.opacity(0.12) : SayrVisualPalette.elevated, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(isActive ? SayrVisualPalette.brass : SayrVisualPalette.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
     }
 
+    // MARK: - Tab 2: Ponte DAW & MPE
+
     private var bridgeView: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Ponte Instrumento Real (Audio-to-MPE & CoreMIDI)")
-                .font(.title2.bold())
-            Text("Envie a tabela MTS Bulk Dump (408 bytes) diretamente via CoreMIDI para synths externos ou barramentos IAC da DAW, ou exporte como arquivo .syx.")
-                .foregroundStyle(.secondary)
+            SayrStudioHeaderBar(
+                title: "PONTE DAW · COREMIDI SYSEX & AUDIO-TO-MPE",
+                subtitle: "Transmissão MTS Bulk Dump (408 bytes) ao vivo para sintetizadores externos, barramento IAC e cadeia de plugins",
+                badgeText: "MTS 408B / MPE",
+                ledColor: state.midiDestinations.isEmpty ? SayrVisualPalette.amber : SayrVisualPalette.emerald
+            ) {
+                Button("Atualizar Portas") { state.refreshMIDIDestinations() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
 
-            GroupBox("Saída CoreMIDI Live (MTS Bulk Dump 408 bytes)") {
+            // Signal Flow Visualization Strip
+            SayrStudioCard(title: "FLUXO DE SINAL EM TEMPO REAL", accent: SayrVisualPalette.cyan) {
+                HStack(spacing: 10) {
+                    signalNode(title: state.inputProfile, sub: "Entrada / MIDI", color: SayrVisualPalette.brass)
+                    Image(systemName: "arrow.right").foregroundStyle(SayrVisualPalette.brass)
+                    signalNode(title: "Sayr Production Hub", sub: "MTS-ESP + CoreMIDI", color: SayrVisualPalette.cyan)
+                    Image(systemName: "arrow.right").foregroundStyle(SayrVisualPalette.cyan)
+                    signalNode(title: "8 Extensões AUv3", sub: "SharedVault Lock-Free", color: SayrVisualPalette.emerald)
+                    Image(systemName: "arrow.right").foregroundStyle(SayrVisualPalette.emerald)
+                    signalNode(title: "DAW (Logic/Reaper/Live)", sub: "Audio + MPE 14-bit", color: SayrVisualPalette.ink)
+                }
+            }
+
+            SayrStudioCard(title: "SAÍDA COREMIDI LIVE (MTS BULK DUMP 408 BYTES)", accent: SayrVisualPalette.brass) {
                 HStack(spacing: 12) {
                     if state.midiDestinations.isEmpty {
                         Text("Nenhuma porta CoreMIDI detectada (ative IAC Driver no Audio MIDI Setup).")
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11))
+                            .foregroundStyle(SayrVisualPalette.muted)
                     } else {
                         Picker("Destino MIDI", selection: $state.selectedMIDIDestinationId) {
                             ForEach(state.midiDestinations) { dest in
@@ -589,126 +813,186 @@ struct ProductionHubContentView: View {
                         }
                         .frame(width: 280)
                     }
-                    Button("Atualizar Portas") { state.refreshMIDIDestinations() }
+                    Spacer()
                     Button("Enviar MTS SysEx ao Vivo") { state.sendLiveMTSSysExOverCoreMIDI() }
                         .buttonStyle(.borderedProminent)
+                        .tint(SayrVisualPalette.brass)
                         .disabled(state.midiDestinations.isEmpty)
-                }
-                .padding(6)
-            }
-
-            Picker("Perfil de Entrada do Instrumento Real", selection: $state.inputProfile) {
-                Text("Piezo / Fishman Blend").tag("Piezo / Fishman Blend")
-                Text("Microfone Acústico").tag("Microfone Acústico")
-                Text("Guitarra Elétrica").tag("Guitarra Elétrica")
-                Text("Linha / Preamp").tag("Linha / Preamp")
-            }
-            .pickerStyle(.segmented)
-
-            HStack(spacing: 12) {
-                Button("Exportar MTS Bulk Dump (.syx · 408 bytes)") {
-                    state.exportMTSBulkDumpSysEx()
-                }
-                Button("Exportar Scala (.scl)") {
-                    state.exportScalaFile()
+                    Button("Exportar .syx") { state.exportMTSBulkDumpSysEx() }
+                        .buttonStyle(.bordered)
                 }
             }
 
-            GroupBox("Cadeias Recomendadas na DAW (Logic Pro · Reaper · Ableton Live)") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("1. Oud Real -> SayrOudRigAUv3 (aufx/soud) -> SayrBodyAUv3 (aufx/sbdy) -> SayrTapeAUv3 (aufx/stpe)")
-                    Text("2. Teclado 12-TET -> SayrRetunerAUv3 (aumi/sret) -> SayrAUv3 (aumu/s24t) ou SayrOpticAUv3 (aumu/sopt)")
-                    Text("3. Modulação Física -> SayrKinetixAUv3 (aumi/sknx) -> qualquer synth MPE/CC74 da DAW")
+            SayrStudioCard(title: "PERFIL DE ENTRADA & CADEIAS RECOMENDADAS", accent: SayrVisualPalette.brass) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Perfil", selection: $state.inputProfile) {
+                        Text("Piezo / Fishman Blend").tag("Piezo / Fishman Blend")
+                        Text("Microfone Acústico").tag("Microfone Acústico")
+                        Text("Guitarra Elétrica").tag("Guitarra Elétrica")
+                        Text("Linha / Preamp").tag("Linha / Preamp")
+                    }
+                    .pickerStyle(.segmented)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("1. Oud Real -> SayrOudRigAUv3 (aufx/soud) -> SayrBodyAUv3 (aufx/sbdy) -> SayrTapeAUv3 (aufx/stpe)")
+                        Text("2. Teclado 12-TET -> SayrRetunerAUv3 (aumi/sret) -> SayrAUv3 (aumu/s24t) ou SayrOpticAUv3 (aumu/sopt)")
+                        Text("3. Modulação Física -> SayrKinetixAUv3 (aumi/sknx) -> qualquer synth MPE/CC74 da DAW")
+                    }
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(SayrVisualPalette.muted)
                 }
-                .font(.callout)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(6)
             }
         }
     }
+
+    private func signalNode(title: String, sub: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                SayrPulseLED(color: color, active: true, size: 5)
+                Text(title)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(SayrVisualPalette.ink)
+                    .lineLimit(1)
+            }
+            Text(sub)
+                .font(.system(size: 9, design: .monospaced))
+                .foregroundStyle(SayrVisualPalette.muted)
+                .lineLimit(1)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SayrVisualPalette.elevated, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(color.opacity(0.35), lineWidth: 1))
+    }
+
+    // MARK: - Tab 3: Cofre SharedVault
 
     private var vaultView: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Cofre SharedVault (Escalas, IRs & Presets Compartilhados)")
-                .font(.title2.bold())
-            Text("Snapshot ativo: \(state.activeSnapshotSummary)")
-                .font(.callout.bold())
-            Text(state.sharedVaultDirectory.path)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 10) {
-                Button("Importar IR Acústico (.wav)...") { state.importIRWavFile() }
-                    .buttonStyle(.borderedProminent)
-                Button("Importar Escala Scala (.scl)...") { state.importScalaFile() }
-                Button("Atualizar Lista") { state.refreshVault() }
-                Button("Abrir no Finder") { state.openVaultInFinder() }
+            SayrStudioHeaderBar(
+                title: "COFRE SHAREDVAULT · ESCALAS, IRS & SNAPSHOTS",
+                subtitle: state.sharedVaultDirectory.path,
+                badgeText: "\(state.vaultFiles.count) ITENS",
+                ledColor: SayrVisualPalette.emerald
+            ) {
+                HStack(spacing: 8) {
+                    Button("Importar IR .wav...") { state.importIRWavFile() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(SayrVisualPalette.brass)
+                        .controlSize(.small)
+                    Button("Importar .scl...") { state.importScalaFile() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Finder") { state.openVaultInFinder() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
 
-            GroupBox("Arquivos no SharedVault (\(state.vaultFiles.count))") {
+            SayrStudioCard(title: "SNAPSHOT MTS-ESP ATIVO", accent: SayrVisualPalette.emerald) {
+                HStack {
+                    SayrPulseLED(color: SayrVisualPalette.emerald, active: true, size: 7)
+                    Text(state.activeSnapshotSummary)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.ink)
+                    Spacer()
+                    Button("Atualizar") { state.refreshVault() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
+
+            SayrStudioCard(title: "ARQUIVOS NO SHAREDVAULT", accent: SayrVisualPalette.cyan) {
                 if state.vaultFiles.isEmpty {
                     Text("Nenhum arquivo encontrado no cofre.")
-                        .foregroundStyle(.secondary)
-                        .padding(8)
+                        .foregroundStyle(SayrVisualPalette.muted)
                 } else {
-                    VStack(alignment: .leading, spacing: 6) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 8)], spacing: 8) {
                         ForEach(state.vaultFiles, id: \.self) { file in
-                            Text(file).font(.caption.monospaced())
+                            HStack(spacing: 8) {
+                                Image(systemName: file.hasSuffix(".json") ? "doc.text" : (file.hasSuffix(".wav") ? "waveform" : "folder"))
+                                    .foregroundStyle(SayrVisualPalette.brass)
+                                Text(file)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.ink)
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(8)
+                            .background(SayrVisualPalette.elevated, in: RoundedRectangle(cornerRadius: 7))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(SayrVisualPalette.line, lineWidth: 1))
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(6)
                 }
             }
         }
     }
 
+    // MARK: - Tab 4: 8 Plugins AUv3
+
     private var pluginsView: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Rack & Diagnóstico dos 8 Plugins AUv3")
-                        .font(.title2.bold())
-                    Text("Valide cada extensão diretamente via auval ou atualize o registro no macOS via pluginkit.")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+            SayrStudioHeaderBar(
+                title: "RACK & DIAGNÓSTICO DOS 8 PLUGINS AUV3",
+                subtitle: "Extensões XPC embarcadas e assinadas inside-out · Validação ao vivo via auval e registro via pluginkit",
+                badgeText: "8/8 EMBUTIDOS",
+                ledColor: SayrVisualPalette.emerald
+            ) {
                 Button("Registrar 8 AUv3s (pluginkit)") {
                     state.registerPluginsWithPluginKit()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(SayrVisualPalette.brass)
+                .controlSize(.small)
             }
 
-            ForEach(ProductionHubState.plugins) { plugin in
-                let embedded = state.isPluginEmbedded(plugin.bundleName)
-                let auvalRes = state.auvalResults[plugin.id]
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .center, spacing: 10) {
-                        Image(systemName: embedded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(embedded ? .green : .orange)
-                        VStack(alignment: .leading, spacing: 2) {
+            VStack(spacing: 10) {
+                ForEach(ProductionHubState.plugins) { plugin in
+                    let embedded = state.isPluginEmbedded(plugin.bundleName)
+                    let auvalRes = state.auvalResults[plugin.id]
+                    HStack(alignment: .center, spacing: 12) {
+                        SayrPulseLED(
+                            color: embedded ? SayrVisualPalette.emerald : SayrVisualPalette.amber,
+                            active: embedded,
+                            size: 7
+                        )
+                        VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
-                                Text(plugin.displayName).font(.subheadline.bold())
-                                Text(plugin.role).font(.caption).foregroundStyle(.secondary)
-                                Text(plugin.fourCC).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Text(plugin.displayName)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(SayrVisualPalette.ink)
+                                Text(plugin.role.uppercased())
+                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(SayrVisualPalette.brassSoft, in: Capsule())
+                                    .foregroundStyle(SayrVisualPalette.brass)
+                                Text(plugin.fourCC)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.cyan)
                             }
-                            Text(plugin.detail).font(.caption).foregroundStyle(.secondary)
+                            Text(plugin.detail)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(SayrVisualPalette.muted)
                         }
                         Spacer()
                         if let res = auvalRes {
-                            Text(res.passed ? "auval PASS" : "auval FAIL")
-                                .font(.caption.bold())
-                                .foregroundStyle(res.passed ? .green : .red)
+                            SayrLiveStatusPill(
+                                label: res.passed ? "AUVAL PASS" : "AUVAL FAIL",
+                                color: res.passed ? SayrVisualPalette.emerald : SayrVisualPalette.ruby
+                            )
                         }
                         Button(state.runningAuvalId == plugin.id ? "Validando..." : "Validar auval") {
                             state.runAuvalForPlugin(plugin)
                         }
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(state.runningAuvalId != nil)
                     }
+                    .padding(12)
+                    .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(SayrVisualPalette.line, lineWidth: 1))
                 }
-                .padding(10)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
             }
         }
     }
@@ -720,6 +1004,6 @@ struct SayrProductionHubApp: App {
         WindowGroup("Sayr Production Hub") {
             ProductionHubContentView()
         }
-        .defaultSize(width: 960, height: 660)
+        .defaultSize(width: 1040, height: 700)
     }
 }
