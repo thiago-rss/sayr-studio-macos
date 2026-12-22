@@ -13,7 +13,7 @@ public final class SayrOudRigViewController: AUViewController, AUAudioUnitFactor
     private var hostingController: NSHostingController<SayrOudRigAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 690, height: 590))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 650))
         embedUI()
     }
 
@@ -177,17 +177,40 @@ private struct SayrOudRigAUv3Panel: View {
                     badgeText: "aufx / soud / Sayr",
                     ledColor: model.telemetry.detectedHz > 45 ? SayrVisualPalette.emerald : SayrVisualPalette.brass
                 ) {
-                    Picker("Preset", selection: Binding(
-                        get: { model.selectedPreset },
-                        set: { model.applyPreset($0) }
-                    )) {
-                        ForEach(model.audioUnit.factoryPresets ?? [], id: \.number) { p in
-                            Text(p.name).tag(p.number)
+                    HStack(spacing: 8) {
+                        SayrCoreBundleEmblemView(
+                            resourceName: "production-hub-emblem",
+                            fallbackSymbol: "waveform.badge.mic",
+                            accent: SayrVisualPalette.brass,
+                            size: 26
+                        )
+                        Picker("Preset", selection: Binding(
+                            get: { model.selectedPreset },
+                            set: { model.applyPreset($0) }
+                        )) {
+                            ForEach(model.audioUnit.factoryPresets ?? [], id: \.number) { p in
+                                Text(p.name).tag(p.number)
+                            }
                         }
+                        .labelsHidden()
+                        .frame(width: 215)
                     }
-                    .labelsHidden()
-                    .frame(width: 215)
                 }
+
+                // Live Double-Course Strings + De-Piezo Dynamic Notch + Jawari + MPE Out Stage
+                SayrOudRigSignalCanvas(
+                    detectedHz: Double(model.telemetry.detectedHz),
+                    inputPeak: Double(model.telemetry.inputPeak),
+                    outputPeak: Double(model.telemetry.outputPeak),
+                    dePiezoAmount: Double(model.dePiezoAmount),
+                    dePiezoReductionDb: Double(model.telemetry.dePiezoReductionDb),
+                    beatingSuppressed: model.telemetry.beatingSuppressed != 0,
+                    jawariAmount: Double(model.jawariAmount),
+                    harmMix: Double(model.harmMix),
+                    mpeEnabled: model.mpeEnabled,
+                    activeMpeNote: Int(model.telemetry.activeMpeNote)
+                )
+                .frame(height: 162)
 
                 // Live Double-Course Pitch Needle + De-Piezo + Dual Segmented VU Meters
                 SayrStudioCard(

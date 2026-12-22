@@ -62,7 +62,7 @@ struct SayrRetunerControlView: View {
     @ObservedObject var vm: SayrRetunerViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
             SayrStudioHeaderBar(
                 title: "SAYR MICROTONAL RETUNER",
                 subtitle: "Converte MIDI 12-TET em MPE 14-bit afinado em 24-TET / 53-TET / SharedVault MTS-ESP",
@@ -71,6 +71,12 @@ struct SayrRetunerControlView: View {
                 ledActive: !vm.bypass
             ) {
                 HStack(spacing: 8) {
+                    SayrCoreBundleEmblemView(
+                        resourceName: "production-hub-emblem",
+                        fallbackSymbol: "tuningfork",
+                        accent: SayrVisualPalette.micro,
+                        size: 26
+                    )
                     SayrLiveStatusPill(
                         label: vm.bypass ? "BYPASS" : (vm.mpeEnabled ? "MPE 14-BIT" : "MONO BEND"),
                         color: vm.bypass ? SayrVisualPalette.amber : SayrVisualPalette.cyan,
@@ -84,6 +90,18 @@ struct SayrRetunerControlView: View {
                     .controlSize(.small)
                 }
             }
+
+            // Live 12-TET -> 24-TET / 53-TET Bezier Retuning Lattice
+            SayrMicrotonalLatticeCanvas(
+                intervals24: vm.currentIntervals24,
+                rootLabel: vm.currentRootLabel,
+                maqamLabel: vm.currentMaqamLabel,
+                temperamentLabel: SayrRetunerEngine.temperamentLabels[max(0, min(SayrRetunerEngine.temperamentLabels.count - 1, vm.temperamentIndex))],
+                mpeEnabled: vm.mpeEnabled,
+                bendRangeSemitones: vm.bendRangeSemitones,
+                bypass: vm.bypass
+            )
+            .frame(height: 158)
 
             HStack(alignment: .top, spacing: 12) {
                 SayrStudioCard(title: "MANDALA 24-TET", accent: SayrVisualPalette.brass, trailingText: vm.currentRootLabel) {
@@ -175,7 +193,7 @@ struct SayrRetunerControlView: View {
             }
         }
         .padding(14)
-        .frame(minWidth: 580, minHeight: 265)
+        .frame(minWidth: 640, minHeight: 435)
         .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }
@@ -196,6 +214,6 @@ public final class SayrRetunerViewController: AUViewController, AUAudioUnitFacto
     public override func loadView() {
         let hosting = NSHostingView(rootView: SayrRetunerControlView(vm: vm))
         self.view = hosting
-        self.preferredContentSize = NSSize(width: 600, height: 275)
+        self.preferredContentSize = NSSize(width: 660, height: 450)
     }
 }

@@ -10,7 +10,7 @@ public final class SayrResonatorViewController: AUViewController, AUAudioUnitFac
     private var hostingController: NSHostingController<SayrResonatorView>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 500))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 600))
     }
 
     public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
@@ -127,34 +127,56 @@ private struct SayrResonatorView: View {
     @ObservedObject var model: SayrResonatorViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SayrStudioHeaderBar(
-                title: "SAYR ACOUSTIC RESONATOR",
-                subtitle: "Corpos Acústicos IR · Ressonância Simpática 24-TET · Spectral Freeze · Pré-Amp",
-                badgeText: "aufx / sres / Sayr",
-                ledColor: model.freezeEnabled ? SayrVisualPalette.cyan : SayrVisualPalette.emerald
-            ) {
-                HStack(spacing: 8) {
-                    if model.freezeEnabled {
-                        SayrLiveStatusPill(label: "FREEZE LOCK", color: SayrVisualPalette.cyan)
-                    }
-                    if let presets = model.audioUnit.factoryPresets, !presets.isEmpty {
-                        Menu {
-                            ForEach(presets, id: \.number) { preset in
-                                Button(preset.name) {
-                                    model.applyPreset(preset.number)
-                                }
-                            }
-                        } label: {
-                            Text(presets.first(where: { $0.number == model.selectedPreset })?.name ?? "Presets")
-                                .font(.system(size: 10.5, weight: .semibold))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 11) {
+                SayrStudioHeaderBar(
+                    title: "SAYR ACOUSTIC RESONATOR",
+                    subtitle: "Corpos Acústicos IR · Ressonância Simpática 24-TET · Spectral Freeze · Pré-Amp",
+                    badgeText: "aufx / sres / Sayr",
+                    ledColor: model.freezeEnabled ? SayrVisualPalette.cyan : SayrVisualPalette.emerald
+                ) {
+                    HStack(spacing: 8) {
+                        SayrCoreBundleEmblemView(
+                            resourceName: "production-hub-emblem",
+                            fallbackSymbol: "waveform.path.ecg",
+                            accent: model.freezeEnabled ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
+                            size: 26
+                        )
+                        if model.freezeEnabled {
+                            SayrLiveStatusPill(label: "FREEZE LOCK", color: SayrVisualPalette.cyan)
                         }
-                        .controlSize(.small)
+                        if let presets = model.audioUnit.factoryPresets, !presets.isEmpty {
+                            Menu {
+                                ForEach(presets, id: \.number) { preset in
+                                    Button(preset.name) {
+                                        model.applyPreset(preset.number)
+                                    }
+                                }
+                            } label: {
+                                Text(presets.first(where: { $0.number == model.selectedPreset })?.name ?? "Presets")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                            }
+                            .controlSize(.small)
+                        }
                     }
                 }
-            }
 
-            // Live Spectral + Acoustic Envelope Display
+                // Sculptural Acoustic Chamber 3D Rosette + 12 Sympathetic Strings + Spectral Freeze
+                SayrAcousticChamberCanvas(
+                    irPreset: model.irPreset,
+                    irMix: model.irMix,
+                    sympathetic: model.sympathetic,
+                    freezeEnabled: model.freezeEnabled,
+                    freezeMix: model.freezeMix,
+                    roomAmbience: model.roomAmbience,
+                    dryWetMix: model.dryWetMix,
+                    energies: model.simulatedModalEnergies,
+                    presetLabel: SayrResonatorAudioUnit.irPresetLabels[max(0, min(SayrResonatorAudioUnit.irPresetLabels.count - 1, model.irPreset))],
+                    maqamLabel: SayrResonatorAudioUnit.maqamLabels[max(0, min(SayrResonatorAudioUnit.maqamLabels.count - 1, model.maqamIndex))]
+                )
+                .frame(height: 164)
+
+                // Live Spectral + Acoustic Envelope Display
             HStack(spacing: 10) {
                 SayrModalSpectrumCanvas(
                     energies: model.simulatedModalEnergies,
@@ -237,6 +259,7 @@ private struct SayrResonatorView: View {
             }
         }
         .padding(14)
+        }
         .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }

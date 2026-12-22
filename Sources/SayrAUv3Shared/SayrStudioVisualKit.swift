@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - Sayr Audio Labs Unified Visual Kit ("Celestial Smoke & Mirrors" · Non-Skeuomorphic)
@@ -716,5 +717,666 @@ struct SayrPitchNeedleGauge: View {
             .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(SayrVisualPalette.line, lineWidth: 0.8))
         }
+    }
+}
+
+// MARK: - Core AUv3 Bundle Emblem Loader
+
+struct SayrCoreBundleEmblemView: View {
+    let resourceName: String
+    let fallbackSymbol: String
+    var accent: Color = SayrVisualPalette.brass
+    var size: CGFloat = 28
+
+    var body: some View {
+        Group {
+            if let url = Bundle.main.url(forResource: resourceName, withExtension: "png"),
+               let img = NSImage(contentsOf: url) {
+                Image(nsImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                        .fill(accent.opacity(0.16))
+                    Image(systemName: fallbackSymbol)
+                        .font(.system(size: size * 0.5, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+                .frame(width: size, height: size)
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .stroke(accent.opacity(0.45), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.35), radius: 4, y: 2)
+    }
+}
+
+// MARK: - Core AUv3 #1: Interactive Physical String & Oud Rosette Stage (SayrAUv3)
+
+struct SayrPhysicalStringStageCanvas: View {
+    let intervals24: [Int]
+    let energy: Double
+    let rishaPosition: Double
+    let droneOn: Bool
+    let shimmerMix: Double
+    let iqaSyncEnabled: Bool
+    let beatPos: Double
+    let timbreName: String
+    let maqamName: String
+    let rootName: String
+    var onPluck: ((Int) -> Void)? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                Canvas { g, size in
+                    let w = size.width
+                    let h = size.height
+                    let cx = w * 0.50
+                    let cy = h * 0.52
+                    let rosetteR = min(w * 0.20, h * 0.44)
+
+                    // Deep cedar & obsidian soundboard radial gradient
+                    g.fill(
+                        Path(CGRect(origin: .zero, size: size)),
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color(red: 0.14, green: 0.10, blue: 0.07),
+                                Color(red: 0.05, green: 0.04, blue: 0.035)
+                            ]),
+                            center: CGPoint(x: cx, y: cy),
+                            startRadius: 8,
+                            endRadius: max(w, h) * 0.62
+                        )
+                    )
+
+                    // Subtle wood grain lines
+                    for row in 0..<18 {
+                        let y = CGFloat(row) * (h / 18.0)
+                        var grain = Path()
+                        grain.move(to: CGPoint(x: 0, y: y))
+                        grain.addLine(to: CGPoint(x: w, y: y))
+                        g.stroke(grain, with: .color(SayrVisualPalette.brass.opacity(0.035)), lineWidth: 0.7)
+                    }
+
+                    // Carved geometric brass Oud Rosette (Shamsiyya)
+                    let breath = 1.0 + 0.03 * sin(t * 2.2) * max(0.3, energy)
+                    let rOut = rosetteR * breath
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: cx - rOut, y: cy - rOut, width: rOut * 2, height: rOut * 2)),
+                        with: .color(Color.black.opacity(0.62))
+                    )
+                    for factor in [1.0, 0.84, 0.56, 0.28] {
+                        let r = rOut * factor
+                        g.stroke(
+                            Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                            with: .color(SayrVisualPalette.brass.opacity(factor == 1.0 ? 0.55 : 0.28)),
+                            lineWidth: factor == 1.0 ? 1.6 : 0.9
+                        )
+                    }
+                    // 12-fold geometric star filigree
+                    let rot = t * (droneOn ? 0.18 : 0.06)
+                    for k in 0..<12 {
+                        let a1 = rot + Double(k) * (Double.pi / 6.0)
+                        let a2 = rot + Double(k + 5) * (Double.pi / 6.0)
+                        var chord = Path()
+                        chord.move(to: CGPoint(x: cx + cos(a1) * rOut * 0.82, y: cy + sin(a1) * rOut * 0.82))
+                        chord.addLine(to: CGPoint(x: cx + cos(a2) * rOut * 0.82, y: cy + sin(a2) * rOut * 0.82))
+                        g.stroke(chord, with: .color(SayrVisualPalette.brass.opacity(0.22 + 0.22 * energy)), lineWidth: 0.85)
+                    }
+
+                    // Shimmer modal aurora when shimmerMix > 0
+                    if shimmerMix > 0.02 {
+                        let auraR = rOut * (1.25 + 0.15 * sin(t * 3.1))
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: cx - auraR, y: cy - auraR, width: auraR * 2, height: auraR * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [SayrVisualPalette.micro.opacity(0.28 * shimmerMix), .clear]),
+                                center: CGPoint(x: cx, y: cy),
+                                startRadius: rOut * 0.3,
+                                endRadius: auraR
+                            )
+                        )
+                    }
+
+                    // Iqa' beat pulse ring when host-synced
+                    if iqaSyncEnabled {
+                        let frac = beatPos - floor(beatPos)
+                        let pulseR = rOut * (0.9 + CGFloat(frac) * 0.8)
+                        g.stroke(
+                            Path(ellipseIn: CGRect(x: cx - pulseR, y: cy - pulseR, width: pulseR * 2, height: pulseR * 2)),
+                            with: .color(SayrVisualPalette.emerald.opacity(max(0.0, 0.55 * (1.0 - frac)))),
+                            lineWidth: 1.5
+                        )
+                    }
+
+                    // Bridge (Faras) on right & Nut on left
+                    let leftX: CGFloat = 20
+                    let rightX: CGFloat = w - 20
+                    let bridgeRect = CGRect(x: rightX - 6, y: h * 0.14, width: 8, height: h * 0.72)
+                    g.fill(Path(roundedRect: bridgeRect, cornerRadius: 3), with: .color(SayrVisualPalette.brass.opacity(0.45)))
+                    let nutRect = CGRect(x: leftX - 2, y: h * 0.14, width: 4, height: h * 0.72)
+                    g.fill(Path(roundedRect: nutRect, cornerRadius: 2), with: .color(SayrVisualPalette.ink.opacity(0.35)))
+
+                    // Risha (plectrum) strike position indicator line
+                    let rishaX = leftX + CGFloat(max(0.05, min(0.95, rishaPosition))) * (rightX - leftX)
+                    var rishaLine = Path()
+                    rishaLine.move(to: CGPoint(x: rishaX, y: h * 0.12))
+                    rishaLine.addLine(to: CGPoint(x: rishaX, y: h * 0.88))
+                    g.stroke(
+                        rishaLine,
+                        with: .color(SayrVisualPalette.cyan.opacity(0.28)),
+                        style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                    )
+
+                    // 6 Physical Karplus-Strong Strings (mapped to active Maqam degrees)
+                    let stringCount = 6
+                    let usable = intervals24.isEmpty ? [0, 4, 7, 10, 14, 18] : intervals24
+                    let topY = h * 0.20
+                    let botY = h * 0.84
+                    let spanY = botY - topY
+
+                    for s in 0..<stringCount {
+                        let uS = CGFloat(s) / CGFloat(stringCount - 1)
+                        let baseY = topY + uS * spanY
+                        let q = usable[s % usable.count]
+                        let isQuarter = (q % 2 != 0)
+                        let isAnchor = (q == 0 || q == 14 || q == 24)
+                        let strColor: Color = isAnchor ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.micro : SayrVisualPalette.cyan)
+
+                        let baseAmp = (droneOn && (s == 0 || s == 4)) ? max(0.38, energy) : max(0.12, energy)
+                        let ampPx = CGFloat(baseAmp) * (3.2 + CGFloat(s) * 0.45)
+                        let freq = 10.0 + Double(s) * 2.7
+                        let phase = t * freq + Double(s) * 1.1
+
+                        var strPath = Path()
+                        var glowPath = Path()
+                        let segs = 48
+                        for i in 0...segs {
+                            let u = Double(i) / Double(segs)
+                            let x = leftX + CGFloat(u) * (rightX - leftX)
+                            let env = sin(u * Double.pi)
+                            let harmonic2 = 0.35 * sin(u * 2.0 * Double.pi) * cos(phase * 1.7)
+                            let disp = (sin(phase) * env + harmonic2 * rishaPosition) * Double(ampPx)
+                            let pt = CGPoint(x: x, y: baseY + CGFloat(disp))
+                            if i == 0 {
+                                strPath.move(to: pt)
+                                glowPath.move(to: pt)
+                            } else {
+                                strPath.addLine(to: pt)
+                                glowPath.addLine(to: pt)
+                            }
+                        }
+                        g.stroke(glowPath, with: .color(strColor.opacity(0.24)), lineWidth: 4.0)
+                        g.stroke(strPath, with: .color(strColor.opacity(0.86)), lineWidth: 1.1 + CGFloat(s) * 0.16)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onEnded { val in
+                            guard let onPluck else { return }
+                            let usable = intervals24.isEmpty ? [0, 4, 7, 10, 14, 18] : intervals24
+                            let normY = max(0.0, min(0.999, Double(val.location.y / max(1, geo.size.height))))
+                            let idx = Int(normY * 6.0)
+                            onPluck(usable[idx % usable.count])
+                        }
+                )
+            }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    Text(timbreName.uppercased())
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.brass)
+                    Text("·")
+                        .foregroundStyle(SayrVisualPalette.muted)
+                    Text("\(maqamName) (\(rootName))")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.ink.opacity(0.85))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .padding(8)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Text("CLIQUE NAS CORDAS PARA TOCAR O MAQAM")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SayrVisualPalette.muted.opacity(0.85))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .padding(7)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
+    }
+}
+
+// MARK: - Core AUv3 #2: 12-TET -> 24-TET/53-TET Microtonal Lattice Bridge (SayrRetunerAUv3)
+
+struct SayrMicrotonalLatticeCanvas: View {
+    let intervals24: [Int]
+    let rootLabel: String
+    let maqamLabel: String
+    let temperamentLabel: String
+    let mpeEnabled: Bool
+    let bendRangeSemitones: Double
+    let bypass: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            Canvas { g, size in
+                let w = size.width
+                let h = size.height
+                g.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(red: 0.05, green: 0.05, blue: 0.07), Color(red: 0.08, green: 0.06, blue: 0.05)]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: w, y: h)
+                    )
+                )
+
+                let padX: CGFloat = 26
+                let railTopY = h * 0.24
+                let railBotY = h * 0.78
+                let usableW = max(20, w - padX * 2)
+
+                var topRail = Path()
+                topRail.move(to: CGPoint(x: padX, y: railTopY))
+                topRail.addLine(to: CGPoint(x: w - padX, y: railTopY))
+                g.stroke(topRail, with: .color(SayrVisualPalette.ink.opacity(0.18)), lineWidth: 1.2)
+
+                var botRail = Path()
+                botRail.move(to: CGPoint(x: padX, y: railBotY))
+                botRail.addLine(to: CGPoint(x: w - padX, y: railBotY))
+                g.stroke(botRail, with: .color(SayrVisualPalette.brass.opacity(0.32)), lineWidth: 1.5)
+
+                for q in 0...24 {
+                    let x = padX + (CGFloat(q) / 24.0) * usableW
+                    let isSemi = (q % 2 == 0)
+                    var tick = Path()
+                    tick.move(to: CGPoint(x: x, y: railBotY - (isSemi ? 5 : 3)))
+                    tick.addLine(to: CGPoint(x: x, y: railBotY + (isSemi ? 5 : 3)))
+                    g.stroke(tick, with: .color(SayrVisualPalette.ink.opacity(isSemi ? 0.22 : 0.10)), lineWidth: 0.9)
+                }
+
+                let active = intervals24.isEmpty ? [0, 4, 7, 10, 14, 18, 21, 24] : intervals24
+                for semi in 0...12 {
+                    let inQ = semi * 2
+                    let xIn = padX + (CGFloat(semi) / 12.0) * usableW
+                    let pIn = CGPoint(x: xIn, y: railTopY)
+
+                    var nearestQ = inQ
+                    if !bypass {
+                        var bestDist = 999
+                        for q in active {
+                            let d = abs(q - inQ)
+                            if d < bestDist {
+                                bestDist = d
+                                nearestQ = q
+                            }
+                        }
+                    }
+                    let xOut = padX + (CGFloat(nearestQ) / 24.0) * usableW
+                    let pOut = CGPoint(x: xOut, y: railBotY)
+                    let deltaQ = nearestQ - inQ
+                    let isQuarter = (nearestQ % 2 != 0)
+                    let isAnchor = (nearestQ == 0 || nearestQ == 14 || nearestQ == 24)
+                    let curveColor: Color = bypass
+                        ? SayrVisualPalette.muted.opacity(0.30)
+                        : (isQuarter ? SayrVisualPalette.micro : (isAnchor ? SayrVisualPalette.brass : SayrVisualPalette.cyan))
+
+                    var bez = Path()
+                    bez.move(to: pIn)
+                    bez.addCurve(
+                        to: pOut,
+                        control1: CGPoint(x: xIn, y: railTopY + (railBotY - railTopY) * 0.48),
+                        control2: CGPoint(x: xOut, y: railTopY + (railBotY - railTopY) * 0.52)
+                    )
+                    g.stroke(bez, with: .color(curveColor.opacity(deltaQ == 0 ? 0.34 : 0.78)), lineWidth: isQuarter ? 1.8 : 1.1)
+
+                    if mpeEnabled && !bypass && (isQuarter || isAnchor) {
+                        let u = (t * 0.55 + Double(semi) * 0.19).truncatingRemainder(dividingBy: 1.0)
+                        let inv = 1.0 - u
+                        let c1 = CGPoint(x: xIn, y: railTopY + (railBotY - railTopY) * 0.48)
+                        let c2 = CGPoint(x: xOut, y: railTopY + (railBotY - railTopY) * 0.52)
+                        let px = inv*inv*inv * Double(pIn.x) + 3*inv*inv*u * Double(c1.x) + 3*inv*u*u * Double(c2.x) + u*u*u * Double(pOut.x)
+                        let py = inv*inv*inv * Double(pIn.y) + 3*inv*inv*u * Double(c1.y) + 3*inv*u*u * Double(c2.y) + u*u*u * Double(pOut.y)
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: px - 3, y: py - 3, width: 6, height: 6)),
+                            with: .color(curveColor.opacity(0.95))
+                        )
+                    }
+
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: pIn.x - 3, y: pIn.y - 3, width: 6, height: 6)),
+                        with: .color(SayrVisualPalette.ink.opacity(0.60))
+                    )
+
+                    let outR: CGFloat = isQuarter ? 4.6 : (isAnchor ? 4.4 : 3.2)
+                    if isQuarter && !bypass {
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: pOut.x - 8, y: pOut.y - 8, width: 16, height: 16)),
+                            with: .color(SayrVisualPalette.micro.opacity(0.24))
+                        )
+                    }
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: pOut.x - outR, y: pOut.y - outR, width: outR * 2, height: outR * 2)),
+                        with: .color(curveColor)
+                    )
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    Text("MIDI IN · 12-TET")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.muted)
+                    Text("→")
+                        .foregroundStyle(SayrVisualPalette.brass)
+                    Text("\(maqamLabel.uppercased()) · \(rootLabel) · \(temperamentLabel)")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.brass)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .padding(7)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(bypass ? "BYPASS ATIVO (12-TET DIRETO)" : String(format: "MPE 14-BIT ±%.0f st · AMETISTA = 1/4 DE TOM (-50c / +50c)", bendRangeSemitones))
+                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(bypass ? SayrVisualPalette.amber : SayrVisualPalette.micro)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .padding(7)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SayrVisualPalette.line, lineWidth: 1))
+    }
+}
+
+// MARK: - Core AUv3 #3: Acoustic Chamber, 3D Rosette & Sympathetic Strings (SayrResonatorAUv3)
+
+struct SayrAcousticChamberCanvas: View {
+    let irPreset: Int
+    let irMix: Double
+    let sympathetic: Double
+    let freezeEnabled: Bool
+    let freezeMix: Double
+    let roomAmbience: Double
+    let dryWetMix: Double
+    let energies: [Float]
+    let presetLabel: String
+    let maqamLabel: String
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            Canvas { g, size in
+                let w = size.width
+                let h = size.height
+                let cx = w * 0.5
+                let cy = h * 0.52
+                let baseR = min(w * 0.24, h * 0.42)
+                let chamberAccent = freezeEnabled ? SayrVisualPalette.cyan : SayrVisualPalette.brass
+
+                g.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            chamberAccent.opacity(0.14 + roomAmbience * 0.18),
+                            Color(red: 0.05, green: 0.045, blue: 0.04)
+                        ]),
+                        center: CGPoint(x: cx, y: cy),
+                        startRadius: 10,
+                        endRadius: max(w, h) * 0.65
+                    )
+                )
+
+                for k in 0..<4 {
+                    let phase = (t * 0.32 + Double(k) * 0.25).truncatingRemainder(dividingBy: 1.0)
+                    let r = baseR * (0.75 + CGFloat(phase) * (0.85 + CGFloat(roomAmbience) * 0.7))
+                    let alpha = max(0.0, (1.0 - phase) * (0.15 + roomAmbience * 0.35) * max(0.25, dryWetMix))
+                    g.stroke(
+                        Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                        with: .color(chamberAccent.opacity(alpha)),
+                        lineWidth: 1.1
+                    )
+                }
+
+                for side in [-1.0, 1.0] {
+                    for idx in 0..<6 {
+                        let frac = Double(idx) / 5.0
+                        let x = cx + CGFloat(side) * (baseR * 1.15 + CGFloat(idx) * (w * 0.045))
+                        let topY = h * (0.14 + CGFloat(frac) * 0.08)
+                        let botY = h * (0.86 - CGFloat(frac) * 0.08)
+                        let vib = CGFloat(sympathetic) * 3.8 * sin(t * (7.0 + Double(idx) * 1.3) + side)
+                        var sp = Path()
+                        sp.move(to: CGPoint(x: x, y: topY))
+                        sp.addQuadCurve(
+                            to: CGPoint(x: x, y: botY),
+                            control: CGPoint(x: x + vib, y: (topY + botY) * 0.5)
+                        )
+                        let sColor = (idx % 2 == 1) ? SayrVisualPalette.micro : chamberAccent
+                        g.stroke(sp, with: .color(sColor.opacity(0.18 + sympathetic * 0.68)), lineWidth: 1.0 + CGFloat(sympathetic) * 0.8)
+                    }
+                }
+
+                let spokes = 6 + (irPreset % 5) * 2
+                let avgEnergy = energies.isEmpty ? 0.35 : Double(energies.reduce(0, +)) / Double(energies.count)
+                let pulseR = baseR * CGFloat(0.92 + avgEnergy * 0.18 * (0.4 + irMix * 0.6))
+
+                g.fill(
+                    Path(ellipseIn: CGRect(x: cx - pulseR, y: cy - pulseR, width: pulseR * 2, height: pulseR * 2)),
+                    with: .color(Color.black.opacity(0.58))
+                )
+                g.stroke(
+                    Path(ellipseIn: CGRect(x: cx - pulseR, y: cy - pulseR, width: pulseR * 2, height: pulseR * 2)),
+                    with: .color(chamberAccent.opacity(0.45 + irMix * 0.45)),
+                    lineWidth: 1.8
+                )
+
+                let rot = t * (freezeEnabled ? 0.04 : 0.22)
+                for k in 0..<spokes {
+                    let a = rot + Double(k) * (2.0 * Double.pi / Double(spokes))
+                    let eVal = k < energies.count ? Double(energies[k]) : avgEnergy
+                    let rInner = pulseR * 0.24
+                    let rOuter = pulseR * CGFloat(0.55 + eVal * 0.42)
+                    var ray = Path()
+                    ray.move(to: CGPoint(x: cx + cos(a) * rInner, y: cy + sin(a) * rInner))
+                    ray.addLine(to: CGPoint(x: cx + cos(a) * rOuter, y: cy + sin(a) * rOuter))
+                    g.stroke(ray, with: .color(chamberAccent.opacity(0.32 + eVal * 0.58)), lineWidth: 1.2)
+                }
+
+                if freezeEnabled {
+                    for p in 0..<18 {
+                        let a = Double(p) * (2.0 * Double.pi / 18.0) + t * 0.35
+                        let dist = pulseR * CGFloat(0.65 + 0.55 * sin(Double(p) * 1.7 + t * 0.8))
+                        let pt = CGPoint(x: cx + cos(a) * dist, y: cy + sin(a) * dist)
+                        let pr: CGFloat = 2.0 + CGFloat(freezeMix) * 2.2
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: pt.x - pr, y: pt.y - pr, width: pr * 2, height: pr * 2)),
+                            with: .color(SayrVisualPalette.cyan.opacity(0.55 + freezeMix * 0.40))
+                        )
+                    }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    Text("CÂMARA IR · \(presetLabel.uppercased())")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(freezeEnabled ? SayrVisualPalette.cyan : SayrVisualPalette.brass)
+                    Text("· \(maqamLabel)")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.muted)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.black.opacity(0.48), in: Capsule())
+                .padding(7)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Text(String(format: "SIMPÁTICAS %.0f%% · SALA %.0f%% · WET %.0f%%", sympathetic * 100, roomAmbience * 100, dryWetMix * 100))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SayrVisualPalette.ink.opacity(0.75))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.48), in: Capsule())
+                    .padding(7)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(freezeEnabled ? SayrVisualPalette.cyan.opacity(0.55) : SayrVisualPalette.brassLine, lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Core AUv3 #4: Double-Course Oud Signal & De-Piezo Telemetry Stage (SayrOudRigAUv3)
+
+struct SayrOudRigSignalCanvas: View {
+    let detectedHz: Double
+    let inputPeak: Double
+    let outputPeak: Double
+    let dePiezoAmount: Double
+    let dePiezoReductionDb: Double
+    let beatingSuppressed: Bool
+    let jawariAmount: Double
+    let harmMix: Double
+    let mpeEnabled: Bool
+    let activeMpeNote: Int
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            Canvas { g, size in
+                let w = size.width
+                let h = size.height
+                let midY = h * 0.54
+
+                g.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(red: 0.055, green: 0.048, blue: 0.045), Color(red: 0.04, green: 0.05, blue: 0.065)]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: w, y: h)
+                    )
+                )
+
+                var grid = Path()
+                for col in 1..<8 {
+                    let x = w * CGFloat(col) / 8.0
+                    grid.move(to: CGPoint(x: x, y: 0))
+                    grid.addLine(to: CGPoint(x: x, y: h))
+                }
+                g.stroke(grid, with: .color(SayrVisualPalette.ink.opacity(0.05)), lineWidth: 0.75)
+
+                var eqPath = Path()
+                let notchDepth = CGFloat(max(0.06, min(1.0, dePiezoAmount * 0.65 + dePiezoReductionDb / 18.0))) * (h * 0.34)
+                for i in 0...60 {
+                    let u = Double(i) / 60.0
+                    let x = CGFloat(u) * w
+                    let bell = exp(-pow((u - 0.62) / 0.11, 2.0))
+                    let y = h * 0.28 + CGFloat(bell) * notchDepth
+                    if i == 0 { eqPath.move(to: CGPoint(x: x, y: y)) } else { eqPath.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                g.stroke(eqPath, with: .color(SayrVisualPalette.amber.opacity(0.65)), lineWidth: 1.5)
+
+                let activeSignal = max(0.14, min(1.0, max(inputPeak, outputPeak))) * (detectedHz > 45 ? 1.0 : 0.45)
+                let beatDrift = beatingSuppressed ? 0.0 : sin(t * 5.2) * 0.35
+                let courseColorA = beatingSuppressed ? SayrVisualPalette.cyan : SayrVisualPalette.brass
+                let courseColorB = beatingSuppressed ? SayrVisualPalette.emerald : SayrVisualPalette.micro
+
+                for (idx, offset) in [-8.0, 8.0].enumerated() {
+                    var wave = Path()
+                    var glow = Path()
+                    let pts = 72
+                    let amp = CGFloat(activeSignal) * (h * 0.22)
+                    let freqMul = (idx == 0) ? 1.0 : (1.0 + beatDrift * 0.08)
+                    for i in 0..<pts {
+                        let u = Double(i) / Double(pts - 1)
+                        let x = CGFloat(u) * w
+                        let env = sin(u * Double.pi)
+                        let jawari = jawariAmount * 0.32 * sin(u * 38.0 + t * 11.0)
+                        let val = (sin(u * 14.0 * freqMul + t * 5.8 + Double(idx) * 0.6) + jawari) * env
+                        let y = midY + CGFloat(offset) - CGFloat(val) * amp
+                        let pt = CGPoint(x: x, y: max(8, min(h - 8, y)))
+                        if i == 0 { wave.move(to: pt); glow.move(to: pt) } else { wave.addLine(to: pt); glow.addLine(to: pt) }
+                    }
+                    let c = (idx == 0) ? courseColorA : courseColorB
+                    g.stroke(glow, with: .color(c.opacity(0.24)), lineWidth: 4.5)
+                    g.stroke(wave, with: .color(c.opacity(0.90)), lineWidth: 1.6)
+                }
+
+                if harmMix > 0.02 {
+                    var hWave = Path()
+                    for i in 0..<64 {
+                        let u = Double(i) / 63.0
+                        let x = CGFloat(u) * w
+                        let env = sin(u * Double.pi)
+                        let y = midY - CGFloat(sin(u * 21.0 - t * 4.2) * env * harmMix) * (h * 0.26)
+                        if i == 0 { hWave.move(to: CGPoint(x: x, y: y)) } else { hWave.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    g.stroke(hWave, with: .color(SayrVisualPalette.micro.opacity(0.55 * harmMix)), lineWidth: 1.4)
+                }
+
+                if mpeEnabled {
+                    let pulse = 0.55 + 0.45 * sin(t * 6.0)
+                    let px = w - 22
+                    let py = h * 0.24
+                    let r: CGFloat = activeMpeNote >= 0 ? 5.5 : 3.5
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: px - r * 2, y: py - r * 2, width: r * 4, height: r * 4)),
+                        with: .color(SayrVisualPalette.emerald.opacity(0.28 * pulse))
+                    )
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
+                        with: .color(activeMpeNote >= 0 ? SayrVisualPalette.emerald : SayrVisualPalette.cyan.opacity(0.65))
+                    )
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    Text(beatingSuppressed ? "CORDAS DUPLAS · ANTI-BATIMENTO LOCK" : "CORDAS DUPLAS · TRACKER AO VIVO")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(beatingSuppressed ? SayrVisualPalette.cyan : SayrVisualPalette.brass)
+                    Text(String(format: "· DE-PIEZO -%.1f dB", dePiezoReductionDb))
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.amber)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.black.opacity(0.48), in: Capsule())
+                .padding(7)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(mpeEnabled ? (activeMpeNote >= 0 ? "MPE OUT · NOTA #\(activeMpeNote) ATIVA" : "MPE OUT · EM ESPERA") : "MPE OUT DESATIVADO")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(mpeEnabled ? SayrVisualPalette.emerald : SayrVisualPalette.muted)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.48), in: Capsule())
+                    .padding(7)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(beatingSuppressed ? SayrVisualPalette.cyan.opacity(0.55) : SayrVisualPalette.brassLine, lineWidth: 1)
+        )
     }
 }

@@ -1075,7 +1075,7 @@ struct ProductionHubContentView: View {
 
                         if let vc = auHost.hostedViewController {
                             AUv3ViewControllerHost(viewController: vc)
-                                .frame(minHeight: 500, idealHeight: 540, maxHeight: 620)
+                                .frame(minHeight: 580, idealHeight: 640, maxHeight: 720)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
                         } else if auHost.isLoading {

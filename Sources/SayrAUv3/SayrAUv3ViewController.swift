@@ -239,29 +239,54 @@ private struct SayrAUv3DashboardView: View {
     var body: some View {
         let lufsNorm = max(0.0, min(1.0, (Double(vm.lufsMomentary) + 60.0) / 56.0))
         let intervals = Self.maqamIntervals24[max(0, min(Self.maqamIntervals24.count - 1, vm.maqamIndex))]
-        VStack(alignment: .leading, spacing: 10) {
-            SayrStudioHeaderBar(
-                title: "SAYR STUDIO AUv3 · 24-TET SYNTH",
-                subtitle: "28 Timbres Físicos Karplus-Strong · MPE · IR 4ch · FX v3 · Pré-Amp",
-                badgeText: "aumu / s24t / Sayr",
-                ledColor: vm.hostSynced ? syncGreen : gold
-            ) {
-                HStack(spacing: 8) {
-                    SayrLiveStatusPill(
-                        label: vm.hostSynced ? String(format: "SYNC %.0f BPM", vm.hostTempoBpm) : "STANDALONE",
-                        color: vm.hostSynced ? syncGreen : micro,
-                        active: true
-                    )
-                    Button("Ouvir Tônica") {
-                        vm.audioUnit?.triggerPreviewNote(midiNote: UInt8(60 + vm.rootIndex))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                SayrStudioHeaderBar(
+                    title: "SAYR STUDIO AUv3 · 24-TET SYNTH",
+                    subtitle: "28 Timbres Físicos Karplus-Strong · MPE · IR 4ch · FX v3 · Pré-Amp",
+                    badgeText: "aumu / s24t / Sayr",
+                    ledColor: vm.hostSynced ? syncGreen : gold
+                ) {
+                    HStack(spacing: 8) {
+                        SayrCoreBundleEmblemView(
+                            resourceName: "production-hub-emblem",
+                            fallbackSymbol: "guitars",
+                            accent: gold,
+                            size: 26
+                        )
+                        SayrLiveStatusPill(
+                            label: vm.hostSynced ? String(format: "SYNC %.0f BPM", vm.hostTempoBpm) : "STANDALONE",
+                            color: vm.hostSynced ? syncGreen : micro,
+                            active: true
+                        )
+                        Button("Ouvir Tônica") {
+                            vm.audioUnit?.triggerPreviewNote(midiNote: UInt8(60 + vm.rootIndex))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(gold)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(gold)
-                    .controlSize(.small)
                 }
-            }
 
-            // Live Visual Telemetry Strip: 24-TET Mandala + Harmonic Oscilloscope + LUFS-M Segmented VU
+                // Interactive Physical Karplus-Strong Oud Rosette & 6-String Stage
+                SayrPhysicalStringStageCanvas(
+                    intervals24: intervals,
+                    energy: max(vm.droneOn ? 0.34 : 0.14, lufsNorm),
+                    rishaPosition: vm.rishaPosition,
+                    droneOn: vm.droneOn,
+                    shimmerMix: vm.fxShimmerMix,
+                    iqaSyncEnabled: vm.iqaSyncEnabled,
+                    beatPos: vm.hostBeatPosition,
+                    timbreName: SayrAUv3ViewModel.timbreNames[vm.timbreIndex],
+                    maqamName: SayrAUv3ViewModel.maqamNames[vm.maqamIndex],
+                    rootName: SayrAUv3ViewModel.rootNames[vm.rootIndex],
+                    onPluck: { q in
+                        vm.audioUnit?.triggerPreviewQuarterTone(quarterOffsetFromRoot: q, velocity: 0.88)
+                    }
+                )
+                .frame(height: 158)
+
+                // Live Visual Telemetry Strip: 24-TET Mandala + Harmonic Oscilloscope + LUFS-M Segmented VU
             HStack(spacing: 10) {
                 SayrMicrotonalWheelCanvas(
                     intervals24: intervals,
@@ -374,9 +399,10 @@ private struct SayrAUv3DashboardView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: 9).fill(card))
+            }
+            .padding(14)
         }
-        .padding(14)
-        .frame(minWidth: 640, minHeight: 520)
+        .frame(minWidth: 660, minHeight: 600)
         .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }

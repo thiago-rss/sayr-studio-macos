@@ -241,7 +241,7 @@ fi
 for p in "${ALL_PLUGINS[@]}"; do
   chmod +x "$BUILD_DIR/${p}.appex/Contents/MacOS/${p}"
   mkdir -p "$BUILD_DIR/${p}.appex/Contents/Resources"
-  for asset in tape-icon.png kinetix-icon.png body-icon.png optic-icon.png dream-suite-emblem.png; do
+  for asset in tape-icon.png kinetix-icon.png body-icon.png optic-icon.png dream-suite-emblem.png production-hub-emblem.png; do
     if [[ -f "$MACOS_DIR/Resources/VisualAssets/${asset}" ]]; then
       cp "$MACOS_DIR/Resources/VisualAssets/${asset}" "$BUILD_DIR/${p}.appex/Contents/Resources/${asset}"
     fi
