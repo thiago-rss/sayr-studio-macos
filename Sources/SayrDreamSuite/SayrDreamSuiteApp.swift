@@ -301,22 +301,15 @@ struct DreamSuiteContentView: View {
 
                 Divider().overlay(th.border.opacity(0.6))
 
-                // Main Observatory Stage
+                // Main Observatory Stage (Always Unobstructed — AUv3s open in Dedicated Native Windows)
                 ZStack {
                     DreamObservatoryBackdrop(theme: th, activeAccent: state.activeEngine.signatureColor)
-
-                    VStack(spacing: 12) {
-                        if let loaded = auHost.loadedEngine {
-                            liveAUv3StageBanner(engine: loaded, th: th)
-                        } else {
-                            stageGrid(th: th)
-                        }
-                    }
-                    .padding(14)
+                    stageGrid(th: th)
+                        .padding(16)
                 }
 
                 if state.rackExpanded {
-                    Divider().overlay(th.border.opacity(0.75))
+                    Divider().overlay(th.border.opacity(0.65))
                     cockpitRack(th: th)
                 }
             }
@@ -325,25 +318,25 @@ struct DreamSuiteContentView: View {
         .frame(minWidth: 1120, minHeight: 740)
     }
 
-    // MARK: - [L] Observatory Lateral Rail
+    // MARK: - [L] Observatory Lateral Rail (Illuminated Manuscript Craft)
 
     private func observatoryRail(th: DreamObservatoryTheme) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
                 SayrBundleEmblemView(
                     resourceName: "dream-suite-emblem",
                     fallbackSymbol: "sparkles",
-                    accent: th.accent,
-                    size: 30
+                    accent: DreamObservatoryTheme.sayrGold,
+                    size: 32
                 )
                 if state.railExpanded {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("OBSERVATORY · v4.1")
-                            .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                            .tracking(1.1)
-                            .foregroundStyle(DreamObservatoryTheme.sayrGold)
+                            .font(SayrManuscriptType.numeral(7.8))
+                            .tracking(1.4)
+                            .foregroundStyle(DreamObservatoryTheme.sayrGold.opacity(0.85))
                         Text("Dream Suite")
-                            .font(.system(size: 15, weight: .bold, design: .serif))
+                            .font(SayrManuscriptType.display(17.5, italic: false))
                             .foregroundStyle(th.text)
                     }
                 }
@@ -352,31 +345,32 @@ struct DreamSuiteContentView: View {
                     withAnimation(.easeInOut(duration: 0.2)) { state.railExpanded.toggle() }
                 } label: {
                     Image(systemName: state.railExpanded ? "sidebar.left" : "sidebar.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(th.muted)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 14)
+            .padding(.horizontal, 14)
+            .padding(.top, 16)
 
-            Divider().overlay(th.border.opacity(0.5))
+            SayrCrownPurflingBar(accent: DreamObservatoryTheme.sayrGold, secondary: th.violet)
 
             if state.railExpanded {
-                Text("MOTORES")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                Text("Instrumentos do Observatório")
+                    .font(SayrManuscriptType.editorial(10.5, italic: true))
                     .foregroundStyle(th.muted)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 14)
             }
 
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 ForEach(DreamEngineId.allCases) { eng in
                     let isSelected = state.activeEngine == eng
-                    let isHosted = auHost.loadedEngine == eng
+                    let isOpen = auHost.isOpen(eng)
+                    let rowShape = SayrChamferedShape(chamfer: 5.5)
                     Button {
                         state.selectEngine(eng)
                     } label: {
-                        HStack(spacing: 9) {
+                        HStack(spacing: 10) {
                             SayrBundleEmblemView(
                                 resourceName: eng.iconResourceName,
                                 fallbackSymbol: eng.symbol,
@@ -384,65 +378,76 @@ struct DreamSuiteContentView: View {
                                 size: 22
                             )
                             if state.railExpanded {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("\(eng.number) · \(eng.title)")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(isSelected ? th.bg : th.text)
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    Text(eng.title)
+                                        .font(SayrManuscriptType.display(12.5, italic: false))
+                                        .foregroundStyle(isSelected ? th.text : th.text.opacity(0.84))
                                     Text(eng.subtitle)
-                                        .font(.system(size: 8.5, design: .monospaced))
-                                        .foregroundStyle(isSelected ? th.bg.opacity(0.75) : th.muted)
+                                        .font(SayrManuscriptType.editorial(10.0, italic: true))
+                                        .foregroundStyle(isSelected ? eng.signatureColor.opacity(0.95) : th.muted)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                                 Circle()
-                                    .fill(isHosted ? DreamObservatoryTheme.sayrGold : eng.signatureColor)
-                                    .frame(width: 6, height: 6)
+                                    .fill(isOpen ? DreamObservatoryTheme.sayrGold : eng.signatureColor.opacity(isSelected ? 0.95 : 0.45))
+                                    .frame(width: 5.5, height: 5.5)
+                                    .shadow(color: isOpen ? DreamObservatoryTheme.sayrGold.opacity(0.8) : .clear, radius: 4)
                             }
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(isSelected ? eng.signatureColor : th.surface2.opacity(0.6), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(isSelected ? eng.signatureColor : th.border.opacity(0.45), lineWidth: 1))
+                        .padding(.vertical, 8.5)
+                        .background(
+                            rowShape.fill(
+                                isSelected
+                                    ? LinearGradient(colors: [eng.signatureColor.opacity(0.16), th.surface2.opacity(0.65)], startPoint: .leading, endPoint: .trailing)
+                                    : LinearGradient(colors: [th.surface2.opacity(0.32), .clear], startPoint: .leading, endPoint: .trailing)
+                            )
+                        )
+                        .overlay(
+                            rowShape.stroke(isSelected ? DreamObservatoryTheme.sayrGold.opacity(0.68) : th.border.opacity(0.35), lineWidth: isSelected ? 0.95 : 0.7)
+                        )
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
 
-            Divider().overlay(th.border.opacity(0.45))
+            Divider().overlay(th.border.opacity(0.38))
 
             if state.railExpanded {
-                Text("LAYOUT DO PALCO")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                Text("Disposição do Palco")
+                    .font(SayrManuscriptType.editorial(10.5, italic: true))
                     .foregroundStyle(th.muted)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 14)
             }
 
             HStack(spacing: 5) {
                 ForEach(DreamLayoutMode.allCases) { mode in
                     let active = state.layoutMode == mode
+                    let cell = SayrChamferedShape(chamfer: 4.0)
                     Button(mode.rawValue) {
                         withAnimation(.easeInOut(duration: 0.2)) { state.layoutMode = mode }
                     }
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(SayrManuscriptType.numeral(10.0))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .background(active ? th.accent : th.surface2, in: RoundedRectangle(cornerRadius: 7))
-                    .foregroundStyle(active ? th.bg : th.text)
+                    .background(cell.fill(active ? th.accent.opacity(0.20) : th.surface2.opacity(0.45)))
+                    .foregroundStyle(active ? th.text : th.muted)
+                    .overlay(cell.stroke(active ? DreamObservatoryTheme.sayrGold.opacity(0.75) : th.border.opacity(0.4), lineWidth: 0.85))
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
 
             Spacer()
 
             // 6 Exclusive Observatory Themes Picker
             if state.railExpanded {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("CÂMARA · 6 TEMAS")
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Câmara Óptica · 6 Temas")
+                        .font(SayrManuscriptType.editorial(10.2, italic: true))
                         .foregroundStyle(th.muted)
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         ForEach(DreamObservatoryTheme.all) { preset in
                             let active = preset.id == state.themeId
                             Button {
@@ -453,7 +458,7 @@ struct DreamSuiteContentView: View {
                                         .fill(LinearGradient(colors: [preset.accent, preset.bg], startPoint: .topLeading, endPoint: .bottomTrailing))
                                         .frame(width: 20, height: 20)
                                     Circle()
-                                        .stroke(active ? DreamObservatoryTheme.sayrGold : th.border, lineWidth: active ? 2 : 1)
+                                        .stroke(active ? DreamObservatoryTheme.sayrGold : th.border.opacity(0.7), lineWidth: active ? 1.8 : 0.8)
                                         .frame(width: 20, height: 20)
                                 }
                             }
@@ -462,36 +467,26 @@ struct DreamSuiteContentView: View {
                         }
                     }
                     Text(th.name)
-                        .font(.system(size: 9.5, weight: .semibold, design: .serif))
+                        .font(SayrManuscriptType.editorial(11.0, italic: true))
                         .foregroundStyle(DreamObservatoryTheme.sayrGold)
                 }
-                .padding(10)
-                .background(th.surface2.opacity(0.8), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(th.border.opacity(0.6), lineWidth: 1))
-                .padding(.horizontal, 8)
+                .padding(11)
+                .background(th.surface2.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(DreamObservatoryTheme.sayrGold.opacity(0.24), lineWidth: 0.8))
+                .padding(.horizontal, 10)
             }
 
-            Button {
+            SayrGlassActionButton(
+                title: state.railExpanded ? (state.rackExpanded ? "Recolher Cockpit" : "Abrir Cockpit") : "",
+                icon: state.rackExpanded ? "chevron.down" : "chevron.up",
+                accent: DreamObservatoryTheme.sayrGold
+            ) {
                 withAnimation(.easeInOut(duration: 0.2)) { state.rackExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: state.rackExpanded ? "chevron.down.square" : "chevron.up.square")
-                    if state.railExpanded {
-                        Text(state.rackExpanded ? "Recolher Cockpit" : "Abrir Cockpit Rack")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(th.surface2, in: RoundedRectangle(cornerRadius: 8))
-                .foregroundStyle(th.accent)
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(th.border, lineWidth: 1))
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 12)
         }
-        .frame(width: state.railExpanded ? 215 : 64)
+        .frame(width: state.railExpanded ? 222 : 66)
         .background(th.surface)
     }
 
@@ -499,24 +494,24 @@ struct DreamSuiteContentView: View {
 
     private func pulseTopBar(th: DreamObservatoryTheme) -> some View {
         HStack(spacing: 12) {
-            HStack(spacing: 8) {
+            HStack(spacing: 9) {
                 SayrBundleEmblemView(
                     resourceName: state.activeEngine.iconResourceName,
                     fallbackSymbol: state.activeEngine.symbol,
                     accent: state.activeEngine.signatureColor,
-                    size: 20
+                    size: 22
                 )
                 Text(state.activeEngine.title)
-                    .font(.system(size: 13.5, weight: .bold, design: .serif))
+                    .font(SayrManuscriptType.display(15.5, italic: false))
                     .foregroundStyle(th.text)
-                Text("· \(state.activeEngine.subtitle)")
-                    .font(.system(size: 10, design: .monospaced))
+                Text("— \(state.activeEngine.subtitle)")
+                    .font(SayrManuscriptType.editorial(12.0, italic: true))
                     .foregroundStyle(th.muted)
             }
 
             Spacer()
 
-            // Master Clock Strip (Sculptural Glass Controls)
+            // Master Clock Strip
             HStack(spacing: 8) {
                 SayrGlassActionButton(
                     title: state.clockRunning ? "Pausar" : "Clock",
@@ -527,7 +522,7 @@ struct DreamSuiteContentView: View {
                     state.clockRunning.toggle()
                 }
 
-                SayrPulseLED(color: state.clockRunning ? th.cyan : th.muted, active: state.clockRunning, size: 6)
+                SayrPulseLED(color: state.clockRunning ? th.cyan : th.muted, active: state.clockRunning, size: 5.5)
 
                 SayrLuminousFader(
                     label: "",
@@ -538,7 +533,7 @@ struct DreamSuiteContentView: View {
                     displayScale: 1,
                     labelWidth: 0
                 )
-                .frame(width: 175)
+                .frame(width: 170)
 
                 SayrGlassActionButton(title: "Tap", icon: "hand.tap", accent: th.cyan) {
                     state.tapTempo()
@@ -547,126 +542,46 @@ struct DreamSuiteContentView: View {
 
             Spacer()
 
+            if !auHost.openEngines.isEmpty {
+                SayrGlassActionButton(
+                    title: "\(auHost.openEngines.count) AUv3\(auHost.openEngines.count > 1 ? "s" : "")",
+                    icon: "macwindow.on.rectangle",
+                    accent: DreamObservatoryTheme.sayrGold
+                ) {
+                    auHost.closeAllWindows()
+                }
+                .help("Clique para fechar todas as janelas AUv3 abertas")
+            }
+
             // Hub MTS-ESP Integration Badge & Limiter
             Button {
                 state.openProductionHubIfInstalled()
             } label: {
-                HStack(spacing: 5) {
+                let badgeShape = SayrChamferedShape(chamfer: 4.5)
+                HStack(spacing: 6) {
                     SayrPulseLED(color: state.hubSynced ? SayrVisualPalette.emerald : DreamObservatoryTheme.sayrGold, active: true, size: 5)
                     Text(state.hubTuningLabel)
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .font(SayrManuscriptType.numeral(8.8))
                         .foregroundStyle(state.hubSynced ? SayrVisualPalette.emerald : DreamObservatoryTheme.sayrGold)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4.5)
-                .background(th.surface2, in: Capsule())
-                .overlay(Capsule().stroke((state.hubSynced ? SayrVisualPalette.emerald : DreamObservatoryTheme.sayrGold).opacity(0.45), lineWidth: 1))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(badgeShape.fill(th.surface2.opacity(0.8)))
+                .overlay(badgeShape.stroke((state.hubSynced ? SayrVisualPalette.emerald : DreamObservatoryTheme.sayrGold).opacity(0.42), lineWidth: 0.8))
             }
             .buttonStyle(.plain)
             .help("Clique para abrir o Sayr Production Hub (se instalado)")
 
             SayrGlassTogglePill(
-                label: state.limiterEnabled ? "LIM ON" : "LIM OFF",
+                label: state.limiterEnabled ? "Limiter" : "Limiter Off",
                 isOn: $state.limiterEnabled,
                 accent: th.accent
             )
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .background(th.surface)
-    }
-
-    // MARK: - Live Hosted AUv3 Stage (Full Dedicated Stage — zero overlapping views)
-
-    private func liveAUv3StageBanner(engine: DreamEngineId, th: DreamObservatoryTheme) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                SayrPulseLED(color: engine.signatureColor, active: true, size: 6)
-                Text("AUV3 AO VIVO · \(engine.title.uppercased())")
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(engine.signatureColor)
-                Text("(\(engine.fourCC))")
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(th.muted)
-
-                // Quick 1-click switcher between all 4 Dream AUv3s
-                HStack(spacing: 4) {
-                    ForEach(DreamEngineId.allCases) { eng in
-                        let active = (eng == engine)
-                        SayrGlassActionButton(
-                            title: eng.title.replacingOccurrences(of: "Sayr ", with: ""),
-                            accent: eng.signatureColor,
-                            prominent: active
-                        ) {
-                            if !active {
-                                state.selectEngine(eng)
-                                auHost.load(eng)
-                            }
-                        }
-                    }
-                }
-
-                Spacer()
-
-                if engine.auType == "aumu" {
-                    SayrGlassActionButton(title: "Nota C4", icon: "play.fill", accent: engine.signatureColor, prominent: true) {
-                        auHost.triggerTest(midiNote: 60, hz: 261.62556)
-                    }
-                    SayrGlassActionButton(title: "G4", accent: engine.signatureColor) {
-                        auHost.triggerTest(midiNote: 67, hz: 391.9954)
-                    }
-                } else if engine.auType == "aufx" {
-                    SayrGlassTogglePill(label: "Drone Feed", isOn: $auHost.fxDroneOn, accent: engine.signatureColor, icon: "waveform")
-                    SayrGlassActionButton(title: "Pulso", icon: "bolt.fill", accent: engine.signatureColor, prominent: true) {
-                        auHost.triggerTest(midiNote: 60, hz: 261.62556)
-                    }
-                }
-                SayrGlassActionButton(
-                    title: auHost.isFloatingWindow ? "Acoplar" : "Janela",
-                    icon: auHost.isFloatingWindow ? "rectangle.inset.filled" : "macwindow.on.rectangle",
-                    accent: engine.signatureColor
-                ) {
-                    if auHost.isFloatingWindow { auHost.dockInline() } else { auHost.openFloatingPanel() }
-                }
-                SayrGlassActionButton(title: "Observatório", icon: "square.grid.2x2", accent: DreamObservatoryTheme.sayrGold) {
-                    auHost.unload()
-                }
-            }
-
-            if let vc = auHost.hostedVC {
-                if auHost.isFloatingWindow {
-                    VStack(spacing: 10) {
-                        Image(systemName: "macwindow.on.rectangle")
-                            .font(.system(size: 28))
-                            .foregroundStyle(engine.signatureColor)
-                        Text("\(engine.title) AUv3 aberto em janela flutuante.")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(th.text)
-                        SayrGlassActionButton(title: "Acoplar no Palco", icon: "rectangle.inset.filled", accent: engine.signatureColor, prominent: true) {
-                            auHost.dockInline()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    DreamAUv3HostView(viewController: vc)
-                        .id(engine.id)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else if auHost.isLoading {
-                VStack(spacing: 10) {
-                    ProgressView().controlSize(.regular)
-                    Text("Carregando extensão XPC \(engine.bundleName)...")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(th.muted)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(th.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(engine.signatureColor.opacity(0.55), lineWidth: 1.2))
     }
 
     // MARK: - [M] Adaptive Central Stage (1x1 / 2x1 / 2x2)
@@ -677,17 +592,17 @@ struct DreamSuiteContentView: View {
         case .single:
             enginePane(state.activeEngine, th: th)
         case .split:
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 enginePane(state.activeEngine, th: th)
                 enginePane(state.secondaryEngine == state.activeEngine ? .kinetix : state.secondaryEngine, th: th)
             }
         case .quad:
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
+            VStack(spacing: 14) {
+                HStack(spacing: 14) {
                     enginePane(.tape, th: th)
                     enginePane(.kinetix, th: th)
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     enginePane(.body, th: th)
                     enginePane(.optic, th: th)
                 }
@@ -697,32 +612,48 @@ struct DreamSuiteContentView: View {
 
     private func enginePane(_ id: DreamEngineId, th: DreamObservatoryTheme) -> some View {
         let isFocused = state.activeEngine == id
-        let isHosted = auHost.loadedEngine == id
-        return VStack(alignment: .leading, spacing: 8) {
+        let isOpen = auHost.isOpen(id)
+        let isLoading = auHost.loadingEngine == id
+        let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let roleShape = SayrChamferedShape(chamfer: 3.5)
+
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
                 SayrBundleEmblemView(
                     resourceName: id.iconResourceName,
                     fallbackSymbol: id.symbol,
                     accent: id.signatureColor,
-                    size: 18
+                    size: 19
                 )
-                Text("\(id.title) · \(id.subtitle)")
-                    .font(.system(size: 11, weight: .bold, design: .serif))
+                Text(id.title)
+                    .font(SayrManuscriptType.display(13.0, italic: false))
                     .foregroundStyle(th.text)
-                Text(id.role.uppercased())
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 5)
+                Text(id.subtitle)
+                    .font(SayrManuscriptType.editorial(10.8, italic: true))
+                    .foregroundStyle(th.muted)
+                    .lineLimit(1)
+                Text(id.role)
+                    .font(SayrManuscriptType.numeral(8.0))
+                    .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(id.signatureColor.opacity(0.18), in: Capsule())
+                    .background(roleShape.fill(id.signatureColor.opacity(0.14)))
                     .foregroundStyle(id.signatureColor)
+                    .overlay(roleShape.stroke(id.signatureColor.opacity(0.32), lineWidth: 0.7))
                 Spacer()
+
                 SayrGlassActionButton(
-                    title: isHosted ? "Fechar AUv3" : "Abrir AUv3",
-                    icon: isHosted ? "xmark" : "puzzlepiece.extension",
-                    accent: isHosted ? th.violet : id.signatureColor,
+                    title: isLoading ? "Abrindo..." : (isOpen ? "Janela AUv3" : "Abrir AUv3"),
+                    icon: isOpen ? "macwindow.on.rectangle" : "arrow.up.right.square",
+                    accent: id.signatureColor,
                     prominent: true
                 ) {
-                    if isHosted { auHost.unload() } else { auHost.load(id) }
+                    auHost.openWindow(for: id)
+                }
+
+                if isOpen {
+                    SayrGlassActionButton(title: "Fechar", icon: "xmark", accent: th.muted) {
+                        auHost.closeWindow(for: id)
+                    }
                 }
 
                 if state.layoutMode != .single {
@@ -801,16 +732,25 @@ struct DreamSuiteContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .frame(minHeight: state.layoutMode == .quad ? 160 : 280)
+            .frame(minHeight: state.layoutMode == .quad ? 165 : 290)
 
             // Quick Instrument Controls Row
             engineQuickControls(id, th: th)
         }
-        .padding(11)
-        .background(th.surface.opacity(0.84), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .background(th.surface.opacity(0.84), in: cardShape)
+        .overlay(alignment: .top) {
+            SayrCrownPurflingBar(accent: DreamObservatoryTheme.sayrGold, secondary: id.signatureColor)
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isFocused ? id.signatureColor.opacity(0.65) : th.border.opacity(0.45), lineWidth: isFocused ? 1.4 : 1)
+            cardShape.strokeBorder(
+                isFocused ? DreamObservatoryTheme.sayrGold.opacity(0.62) : th.border.opacity(0.45),
+                lineWidth: isFocused ? 1.0 : 0.8
+            )
+        )
+        .overlay(
+            cardShape.inset(by: 3.0).strokeBorder(Color.white.opacity(0.05), lineWidth: 0.6)
         )
         .onTapGesture {
             state.activeEngine = id
@@ -1056,38 +996,49 @@ struct DreamSuiteContentView: View {
                         HStack(spacing: 8) {
                             ForEach(DreamEngineId.allCases) { eng in
                                 let res = auHost.auvalResults[eng]
-                                VStack(alignment: .leading, spacing: 4) {
+                                let isOpen = auHost.isOpen(eng)
+                                VStack(alignment: .leading, spacing: 5) {
                                     HStack {
                                         SayrBundleEmblemView(resourceName: eng.iconResourceName, fallbackSymbol: eng.symbol, accent: eng.signatureColor, size: 15)
-                                        Text(eng.title).font(.system(size: 10.5, weight: .bold)).foregroundStyle(th.text)
+                                        Text(eng.title)
+                                            .font(SayrManuscriptType.display(11.5, italic: false))
+                                            .foregroundStyle(th.text)
                                         Spacer()
                                         if let res {
                                             Text(res.summary)
-                                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                                .font(SayrManuscriptType.numeral(7.8))
                                                 .foregroundStyle(res.passed ? SayrVisualPalette.emerald : SayrVisualPalette.ruby)
                                         }
                                     }
-                                    Text(eng.fourCC).font(.system(size: 8.5, design: .monospaced)).foregroundStyle(th.muted)
+                                    Text(eng.fourCC)
+                                        .font(SayrManuscriptType.numeral(8.2))
+                                        .foregroundStyle(th.muted)
                                     HStack(spacing: 6) {
                                         SayrGlassActionButton(
-                                            title: auHost.loadedEngine == eng ? "Fechar" : "Abrir",
+                                            title: isOpen ? "Focar" : "Abrir Janela",
                                             accent: eng.signatureColor,
                                             prominent: true
                                         ) {
-                                            if auHost.loadedEngine == eng { auHost.unload() } else { auHost.load(eng) }
+                                            auHost.openWindow(for: eng)
                                         }
-                                        SayrGlassActionButton(
-                                            title: auHost.runningAuval == eng ? "..." : "auval",
-                                            accent: th.muted
-                                        ) {
-                                            if auHost.runningAuval == nil { auHost.runAuval(for: eng) }
+                                        if isOpen {
+                                            SayrGlassActionButton(title: "Fechar", accent: th.muted) {
+                                                auHost.closeWindow(for: eng)
+                                            }
+                                        } else {
+                                            SayrGlassActionButton(
+                                                title: auHost.runningAuval == eng ? "..." : "auval",
+                                                accent: th.muted
+                                            ) {
+                                                if auHost.runningAuval == nil { auHost.runAuval(for: eng) }
+                                            }
                                         }
                                     }
                                 }
-                                .padding(8)
+                                .padding(9)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(th.surface2, in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(eng.signatureColor.opacity(0.35), lineWidth: 1))
+                                .background(th.surface2.opacity(0.75), in: RoundedRectangle(cornerRadius: 9))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(DreamObservatoryTheme.sayrGold.opacity(0.28), lineWidth: 0.8))
                             }
                         }
                     }

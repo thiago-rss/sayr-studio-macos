@@ -5,7 +5,7 @@ import CoreAudioKit
 import Foundation
 import SwiftUI
 
-// MARK: - Dream Suite AUv3 Host & SharedVault Integrator
+// MARK: - Dream Suite Window-Only Multi-AUv3 Host (Dedicated Native AppKit NSPanel per Plugin)
 
 private func dreamFourCC(_ s: String) -> OSType {
     var result: OSType = 0
@@ -100,23 +100,133 @@ struct DreamAuvalResult {
     let summary: String
 }
 
-@MainActor
-final class DreamSuiteAUv3Host: ObservableObject {
-    @Published var loadedEngine: DreamEngineId? = nil
-    @Published var hostedVC: NSViewController? = nil
-    @Published var isLoading: Bool = false
-    @Published var status: String = "4 Motores Conectados · Clique em 'Abrir AUv3' em qualquer painel."
-    @Published var fxDroneOn: Bool = false {
-        didSet {
-            lock.lock(); droneOn = fxDroneOn; lock.unlock()
-        }
-    }
-    @Published var auvalResults: [DreamEngineId: DreamAuvalResult] = [:]
-    @Published var runningAuval: DreamEngineId? = nil
+private final class DreamAUv3PanelContainerVC: NSViewController {
+    private let auVC: NSViewController
+    private let engineId: DreamEngineId
+    private let onNote: (UInt8, Double) -> Void
+    private let onToggleDrone: (Bool) -> Void
+    private var droneOn = false
+    private weak var droneBtn: NSButton?
 
-    private let engine = AVAudioEngine()
-    private var activeUnit: AVAudioUnit?
-    private var srcNode: AVAudioSourceNode?
+    init(
+        auVC: NSViewController,
+        engineId: DreamEngineId,
+        onNote: @escaping (UInt8, Double) -> Void,
+        onToggleDrone: @escaping (Bool) -> Void
+    ) {
+        self.auVC = auVC
+        self.engineId = engineId
+        self.onNote = onNote
+        self.onToggleDrone = onToggleDrone
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
+
+    override func loadView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 760, height: 660))
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor(red: 0.043, green: 0.047, blue: 0.075, alpha: 1.0).cgColor
+
+        let bar = NSView()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = NSColor(red: 0.065, green: 0.070, blue: 0.110, alpha: 1.0).cgColor
+
+        let hairline = NSView()
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        hairline.wantsLayer = true
+        hairline.layer?.backgroundColor = NSColor(red: 0.875, green: 0.722, blue: 0.424, alpha: 0.32).cgColor
+        bar.addSubview(hairline)
+
+        let titleLabel = NSTextField(labelWithString: "\(engineId.title)  ·  \(engineId.subtitle)  (\(engineId.fourCC))")
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = NSFont(name: "Baskerville-Italic", size: 13.5) ?? NSFont.systemFont(ofSize: 12)
+        titleLabel.textColor = NSColor(red: 0.945, green: 0.915, blue: 0.865, alpha: 0.92)
+        bar.addSubview(titleLabel)
+
+        let stack = NSStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .horizontal
+        stack.spacing = 8
+        bar.addSubview(stack)
+
+        if engineId.auType == "aumu" {
+            let b1 = makeBarButton("Nota C4", action: #selector(triggerC4))
+            let b2 = makeBarButton("Nota G4", action: #selector(triggerG4))
+            stack.addArrangedSubview(b1)
+            stack.addArrangedSubview(b2)
+        } else if engineId.auType == "aufx" {
+            let d = makeBarButton("Drone: Off", action: #selector(toggleDrone))
+            droneBtn = d
+            let p = makeBarButton("Pulso Acústico", action: #selector(triggerC4))
+            stack.addArrangedSubview(d)
+            stack.addArrangedSubview(p)
+        } else {
+            let tag = NSTextField(labelWithString: "MIDI FX ao vivo")
+            tag.font = NSFont(name: "Baskerville-Italic", size: 12) ?? NSFont.systemFont(ofSize: 11)
+            tag.textColor = NSColor(red: 0.875, green: 0.722, blue: 0.424, alpha: 0.85)
+            stack.addArrangedSubview(tag)
+        }
+
+        addChild(auVC)
+        let auView = auVC.view
+        auView.translatesAutoresizingMaskIntoConstraints = false
+
+        root.addSubview(bar)
+        root.addSubview(auView)
+
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 38),
+
+            hairline.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            hairline.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 1),
+
+            titleLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 14),
+            titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+            stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -14),
+            stack.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+            auView.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            auView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            auView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            auView.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+
+        self.view = root
+    }
+
+    private func makeBarButton(_ title: String, action: Selector) -> NSButton {
+        let btn = NSButton(title: title, target: self, action: action)
+        btn.bezelStyle = .rounded
+        btn.controlSize = .small
+        btn.font = NSFont(name: "Baskerville", size: 11.5) ?? NSFont.systemFont(ofSize: 11)
+        return btn
+    }
+
+    @objc private func triggerC4() { onNote(60, 261.62556) }
+    @objc private func triggerG4() { onNote(67, 391.9954) }
+    @objc private func toggleDrone() {
+        droneOn.toggle()
+        droneBtn?.title = droneOn ? "Drone: On" : "Drone: Off"
+        onToggleDrone(droneOn)
+    }
+}
+
+private final class DreamAUv3WindowSession: NSObject, NSWindowDelegate {
+    let id: DreamEngineId
+    let engine = AVAudioEngine()
+    let avUnit: AVAudioUnit
+    var srcNode: AVAudioSourceNode?
+    let panel: NSPanel
+    private let onClosed: (DreamEngineId) -> Void
+
     private let lock = NSLock()
     private var droneOn = false
     private var pluckEnv = 0.0
@@ -126,46 +236,43 @@ final class DreamSuiteAUv3Host: ObservableObject {
     private var pPh = 0.0
     private var sr = 48000.0
 
-    func load(_ id: DreamEngineId) {
-        unload()
-        isLoading = true
-        loadedEngine = id
-        status = "Instanciando \(id.title) (\(id.fourCC))..."
+    init(id: DreamEngineId, avUnit: AVAudioUnit, auVC: NSViewController, cascadeIndex: Int, onClosed: @escaping (DreamEngineId) -> Void) {
+        self.id = id
+        self.avUnit = avUnit
+        self.onClosed = onClosed
 
-        let desc = AudioComponentDescription(
-            componentType: dreamFourCC(id.auType),
-            componentSubType: dreamFourCC(id.auSubtype),
-            componentManufacturer: dreamFourCC("Sayr"),
-            componentFlags: 0,
-            componentFlagsMask: 0
+        let p = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 670),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered,
+            defer: false
         )
+        p.title = "Sayr Dream Suite · \(id.title)"
+        p.appearance = NSAppearance(named: .darkAqua)
+        p.isReleasedWhenClosed = false
+        p.minSize = NSSize(width: 660, height: 560)
+        self.panel = p
 
-        AVAudioUnit.instantiate(with: desc, options: []) { [weak self] avUnit, error in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.isLoading = false
-                if let error {
-                    self.status = "Falha ao instanciar \(id.title): \(error.localizedDescription). Use 'Registrar 4 AUv3s' no Cockpit."
-                    return
-                }
-                guard let avUnit else {
-                    self.status = "AUv3 não retornado pelo macOS."
-                    return
-                }
-                self.activeUnit = avUnit
-                self.setupGraph(for: avUnit, id: id)
-                avUnit.auAudioUnit.requestViewController { [weak self] vc in
-                    Task { @MainActor [weak self] in
-                        guard let self else { return }
-                        self.hostedVC = vc
-                        self.status = vc != nil ? "\(id.title) AUv3 ativo ao vivo no Observatório." : "\(id.title) carregado sem ViewController."
-                    }
-                }
-            }
-        }
+        super.init()
+
+        let container = DreamAUv3PanelContainerVC(
+            auVC: auVC,
+            engineId: id,
+            onNote: { [weak self] midi, hz in self?.trigger(midiNote: midi, hz: hz) },
+            onToggleDrone: { [weak self] on in self?.setDrone(on) }
+        )
+        p.contentViewController = container
+        p.delegate = self
+
+        p.center()
+        let offset = CGFloat(cascadeIndex % 5) * 28.0
+        p.setFrameOrigin(NSPoint(x: p.frame.origin.x + offset, y: p.frame.origin.y - offset))
+
+        setupAudioGraph()
+        p.makeKeyAndOrderFront(nil)
     }
 
-    private func setupGraph(for avUnit: AVAudioUnit, id: DreamEngineId) {
+    private func setupAudioGraph() {
         let outFmt = engine.outputNode.outputFormat(forBus: 0)
         sr = outFmt.sampleRate > 8000 ? outFmt.sampleRate : 48000.0
         guard let stereo = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else { return }
@@ -237,8 +344,13 @@ final class DreamSuiteAUv3Host: ObservableObject {
         }
     }
 
-    func triggerTest(midiNote: UInt8 = 60, hz: Double = 261.62556) {
-        guard let id = loadedEngine, let avUnit = activeUnit else { return }
+    func setDrone(_ on: Bool) {
+        lock.lock()
+        droneOn = on
+        lock.unlock()
+    }
+
+    func trigger(midiNote: UInt8, hz: Double) {
         if id.auType == "aumu" {
             if let sched = avUnit.auAudioUnit.scheduleMIDIEventBlock {
                 var on: [UInt8] = [0x90, midiNote, 104]
@@ -256,20 +368,101 @@ final class DreamSuiteAUv3Host: ObservableObject {
         }
     }
 
-    func unload() {
-        floatingPanel?.contentViewController = nil
-        floatingPanel?.close()
-        floatingPanel = nil
-        isFloatingWindow = false
-        fxDroneOn = false
+    func tearDownAudio() {
         lock.lock(); droneOn = false; pluckEnv = 0; lock.unlock()
         if engine.isRunning { engine.stop() }
-        if let u = activeUnit { engine.detach(u) }
+        engine.detach(avUnit)
         if let s = srcNode { engine.detach(s) }
-        activeUnit = nil
         srcNode = nil
-        hostedVC = nil
-        loadedEngine = nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        tearDownAudio()
+        panel.contentViewController = nil
+        onClosed(id)
+    }
+}
+
+@MainActor
+final class DreamSuiteAUv3Host: ObservableObject {
+    @Published var openEngines: Set<DreamEngineId> = []
+    @Published var loadingEngine: DreamEngineId? = nil
+    @Published var status: String = "4 Motores prontos · Cada AUv3 abre em janela nativa dedicada."
+    @Published var auvalResults: [DreamEngineId: DreamAuvalResult] = [:]
+    @Published var runningAuval: DreamEngineId? = nil
+
+    private var sessions: [DreamEngineId: DreamAUv3WindowSession] = [:]
+
+    func openWindow(for id: DreamEngineId) {
+        if let existing = sessions[id] {
+            existing.panel.makeKeyAndOrderFront(nil)
+            status = "\(id.title) AUv3 trazido para frente."
+            return
+        }
+        loadingEngine = id
+        status = "Abrindo \(id.title) (\(id.fourCC)) em janela dedicada..."
+
+        let desc = AudioComponentDescription(
+            componentType: dreamFourCC(id.auType),
+            componentSubType: dreamFourCC(id.auSubtype),
+            componentManufacturer: dreamFourCC("Sayr"),
+            componentFlags: 0,
+            componentFlagsMask: 0
+        )
+
+        AVAudioUnit.instantiate(with: desc, options: []) { [weak self] avUnit, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.loadingEngine = nil
+                if let error {
+                    self.status = "Falha ao abrir \(id.title): \(error.localizedDescription). Use 'Registrar 4 AUv3s'."
+                    return
+                }
+                guard let avUnit else {
+                    self.status = "AUv3 não retornado pelo macOS."
+                    return
+                }
+                avUnit.auAudioUnit.requestViewController { [weak self] vc in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        guard let vc else {
+                            self.status = "\(id.title) carregado sem ViewController."
+                            return
+                        }
+                        let session = DreamAUv3WindowSession(
+                            id: id,
+                            avUnit: avUnit,
+                            auVC: vc,
+                            cascadeIndex: self.sessions.count
+                        ) { [weak self] closedId in
+                            Task { @MainActor [weak self] in
+                                self?.sessions.removeValue(forKey: closedId)
+                                self?.openEngines.remove(closedId)
+                                self?.status = "\(closedId.title) AUv3 fechado."
+                            }
+                        }
+                        self.sessions[id] = session
+                        self.openEngines.insert(id)
+                        self.status = "\(id.title) AUv3 aberto em janela dedicada."
+                    }
+                }
+            }
+        }
+    }
+
+    func closeWindow(for id: DreamEngineId) {
+        guard let session = sessions[id] else { return }
+        session.panel.close()
+    }
+
+    func closeAllWindows() {
+        for session in Array(sessions.values) {
+            session.panel.close()
+        }
+    }
+
+    func isOpen(_ id: DreamEngineId) -> Bool {
+        openEngines.contains(id)
     }
 
     func isEmbedded(_ id: DreamEngineId) -> Bool {
@@ -323,45 +516,5 @@ final class DreamSuiteAUv3Host: ObservableObject {
                 self.status = "\(id.title): \(passed ? "AU VALIDATION SUCCEEDED" : "Falha ou registro pendente")"
             }
         }
-    }
-    @Published var isFloatingWindow: Bool = false
-    private var floatingPanel: NSPanel?
-
-    func openFloatingPanel() {
-        guard let vc = hostedVC, let eng = loadedEngine else { return }
-        if let existing = floatingPanel {
-            existing.makeKeyAndOrderFront(nil)
-            return
-        }
-        isFloatingWindow = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.hostedVC === vc else { return }
-            let panel = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 740, height: 650),
-                styleMask: [.titled, .closable, .resizable, .utilityWindow],
-                backing: .buffered,
-                defer: false
-            )
-            panel.title = "Sayr Dream Suite · \(eng.title) AUv3"
-            panel.contentViewController = vc
-            panel.isFloatingPanel = true
-            panel.center()
-            panel.makeKeyAndOrderFront(nil)
-            self.floatingPanel = panel
-        }
-    }
-
-    func dockInline() {
-        floatingPanel?.contentViewController = nil
-        floatingPanel?.close()
-        floatingPanel = nil
-        isFloatingWindow = false
-    }
-}
-
-struct DreamAUv3HostView: View {
-    let viewController: NSViewController
-    var body: some View {
-        SayrInlineAUv3WindowHost(viewController: viewController)
     }
 }

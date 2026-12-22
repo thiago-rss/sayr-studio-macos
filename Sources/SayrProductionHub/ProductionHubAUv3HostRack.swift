@@ -4,7 +4,7 @@ import AVFoundation
 import CoreAudioKit
 import SwiftUI
 
-// MARK: - Live AUv3 Host Rack (Instantiates & Renders any of the 8 AUv3 Plugins Inside the Hub)
+// MARK: - Window-Only Multi-AUv3 Host Rack (Dedicated Native AppKit NSPanel per Plugin)
 
 private func sayrFourCC(_ s: String) -> OSType {
     var result: OSType = 0
@@ -14,19 +14,135 @@ private func sayrFourCC(_ s: String) -> OSType {
     return result
 }
 
-@MainActor
-final class HubAUv3HostController: ObservableObject {
-    @Published var loadedPlugin: HubPluginSpec? = nil
-    @Published var hostedViewController: NSViewController? = nil
-    @Published var isLoading: Bool = false
-    @Published var hostStatus: String = "Selecione um plugin para abrir a interface ao vivo."
-    @Published var fxFeedDroneEnabled: Bool = false {
-        didSet { updateFXFeedState() }
+private final class HubAUv3PanelContainerVC: NSViewController {
+    private let auVC: NSViewController
+    private let plugin: HubPluginSpec
+    private let onNote: (UInt8, Double) -> Void
+    private let onToggleDrone: (Bool) -> Void
+    private var droneOn = false
+    private weak var droneBtn: NSButton?
+
+    init(
+        auVC: NSViewController,
+        plugin: HubPluginSpec,
+        onNote: @escaping (UInt8, Double) -> Void,
+        onToggleDrone: @escaping (Bool) -> Void
+    ) {
+        self.auVC = auVC
+        self.plugin = plugin
+        self.onNote = onNote
+        self.onToggleDrone = onToggleDrone
+        super.init(nibName: nil, bundle: nil)
     }
 
-    private let engine = AVAudioEngine()
-    private var activeUnit: AVAudioUnit?
-    private var fxSourceNode: AVAudioSourceNode?
+    required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
+
+    override func loadView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 760, height: 670))
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor(red: 0.067, green: 0.055, blue: 0.043, alpha: 1.0).cgColor
+
+        let bar = NSView()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = NSColor(red: 0.098, green: 0.082, blue: 0.067, alpha: 1.0).cgColor
+
+        let hairline = NSView()
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        hairline.wantsLayer = true
+        hairline.layer?.backgroundColor = NSColor(red: 0.875, green: 0.722, blue: 0.424, alpha: 0.34).cgColor
+        bar.addSubview(hairline)
+
+        let titleLabel = NSTextField(labelWithString: "\(plugin.displayName)  ·  \(plugin.role)  (\(plugin.fourCC))")
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = NSFont(name: "Baskerville-Italic", size: 13.5) ?? NSFont.systemFont(ofSize: 12)
+        titleLabel.textColor = NSColor(red: 0.949, green: 0.918, blue: 0.875, alpha: 0.92)
+        bar.addSubview(titleLabel)
+
+        let stack = NSStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .horizontal
+        stack.spacing = 8
+        bar.addSubview(stack)
+
+        if plugin.auType == "aumu" {
+            let b1 = makeBarButton("C4", action: #selector(triggerC4))
+            let b2 = makeBarButton("E4", action: #selector(triggerE4))
+            let b3 = makeBarButton("G4", action: #selector(triggerG4))
+            stack.addArrangedSubview(b1)
+            stack.addArrangedSubview(b2)
+            stack.addArrangedSubview(b3)
+        } else if plugin.auType == "aufx" {
+            let d = makeBarButton("Drone: Off", action: #selector(toggleDrone))
+            droneBtn = d
+            let p = makeBarButton("Pulso Acústico", action: #selector(triggerC4))
+            stack.addArrangedSubview(d)
+            stack.addArrangedSubview(p)
+        } else {
+            let tag = NSTextField(labelWithString: "MIDI FX ao vivo")
+            tag.font = NSFont(name: "Baskerville-Italic", size: 12) ?? NSFont.systemFont(ofSize: 11)
+            tag.textColor = NSColor(red: 0.875, green: 0.722, blue: 0.424, alpha: 0.85)
+            stack.addArrangedSubview(tag)
+        }
+
+        addChild(auVC)
+        let auView = auVC.view
+        auView.translatesAutoresizingMaskIntoConstraints = false
+
+        root.addSubview(bar)
+        root.addSubview(auView)
+
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 38),
+
+            hairline.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            hairline.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 1),
+
+            titleLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 14),
+            titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+            stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -14),
+            stack.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+            auView.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            auView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            auView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            auView.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+
+        self.view = root
+    }
+
+    private func makeBarButton(_ title: String, action: Selector) -> NSButton {
+        let btn = NSButton(title: title, target: self, action: action)
+        btn.bezelStyle = .rounded
+        btn.controlSize = .small
+        btn.font = NSFont(name: "Baskerville", size: 11.5) ?? NSFont.systemFont(ofSize: 11)
+        return btn
+    }
+
+    @objc private func triggerC4() { onNote(60, 261.62556) }
+    @objc private func triggerE4() { onNote(64, 329.62756) }
+    @objc private func triggerG4() { onNote(67, 391.9954) }
+    @objc private func toggleDrone() {
+        droneOn.toggle()
+        droneBtn?.title = droneOn ? "Drone: On" : "Drone: Off"
+        onToggleDrone(droneOn)
+    }
+}
+
+private final class HubAUv3WindowSession: NSObject, NSWindowDelegate {
+    let plugin: HubPluginSpec
+    let engine = AVAudioEngine()
+    let avUnit: AVAudioUnit
+    var fxSourceNode: AVAudioSourceNode?
+    let panel: NSPanel
+    private let onClosed: (String) -> Void
 
     private let feedLock = NSLock()
     private var feedDroneOn = false
@@ -37,51 +153,43 @@ final class HubAUv3HostController: ObservableObject {
     private var feedPluckPhase = 0.0
     private var feedSampleRate = 48000.0
 
-    func load(plugin: HubPluginSpec) {
-        unload()
-        isLoading = true
-        loadedPlugin = plugin
-        hostStatus = "Instanciando \(plugin.displayName) (\(plugin.fourCC))..."
+    init(plugin: HubPluginSpec, avUnit: AVAudioUnit, auVC: NSViewController, cascadeIndex: Int, onClosed: @escaping (String) -> Void) {
+        self.plugin = plugin
+        self.avUnit = avUnit
+        self.onClosed = onClosed
 
-        let desc = AudioComponentDescription(
-            componentType: sayrFourCC(plugin.auType),
-            componentSubType: sayrFourCC(plugin.auSubtype),
-            componentManufacturer: sayrFourCC("Sayr"),
-            componentFlags: 0,
-            componentFlagsMask: 0
+        let p = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 670),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered,
+            defer: false
         )
+        p.title = "Sayr Production Hub · \(plugin.displayName)"
+        p.appearance = NSAppearance(named: .darkAqua)
+        p.isReleasedWhenClosed = false
+        p.minSize = NSSize(width: 660, height: 560)
+        self.panel = p
 
-        AVAudioUnit.instantiate(with: desc, options: []) { [weak self] avUnit, error in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.isLoading = false
-                if let error {
-                    self.hostStatus = "Falha ao instanciar \(plugin.displayName): \(error.localizedDescription). Clique em 'Registrar 8 AUv3s (pluginkit)' primeiro."
-                    return
-                }
-                guard let avUnit else {
-                    self.hostStatus = "Componente AUv3 não retornado pelo sistema."
-                    return
-                }
-                self.activeUnit = avUnit
-                self.configureAudioGraph(for: avUnit, plugin: plugin)
+        super.init()
 
-                avUnit.auAudioUnit.requestViewController { [weak self] vc in
-                    Task { @MainActor [weak self] in
-                        guard let self else { return }
-                        if let vc {
-                            self.hostedViewController = vc
-                            self.hostStatus = "\(plugin.displayName) ativo ao vivo no Rack do Hub."
-                        } else {
-                            self.hostStatus = "\(plugin.displayName) carregado (sem ViewController retornado)."
-                        }
-                    }
-                }
-            }
-        }
+        let container = HubAUv3PanelContainerVC(
+            auVC: auVC,
+            plugin: plugin,
+            onNote: { [weak self] midi, hz in self?.triggerTestSound(midiNote: midi, hz: hz) },
+            onToggleDrone: { [weak self] on in self?.setDrone(on) }
+        )
+        p.contentViewController = container
+        p.delegate = self
+
+        p.center()
+        let offset = CGFloat(cascadeIndex % 5) * 28.0
+        p.setFrameOrigin(NSPoint(x: p.frame.origin.x + offset, y: p.frame.origin.y - offset))
+
+        configureAudioGraph()
+        p.makeKeyAndOrderFront(nil)
     }
 
-    private func configureAudioGraph(for avUnit: AVAudioUnit, plugin: HubPluginSpec) {
+    private func configureAudioGraph() {
         let outFormat = engine.outputNode.outputFormat(forBus: 0)
         feedSampleRate = outFormat.sampleRate > 8000 ? outFormat.sampleRate : 48000.0
         guard let stereoFormat = AVAudioFormat(standardFormatWithSampleRate: feedSampleRate, channels: 2) else { return }
@@ -99,7 +207,6 @@ final class HubAUv3HostController: ObservableObject {
             engine.connect(avUnit, to: engine.mainMixerNode, format: stereoFormat)
             try? engine.start()
         }
-        // aumi (MIDI FX) renders its UI live without needing an audio render bus
     }
 
     private func makeFXTestSourceNode(format: AVAudioFormat) -> AVAudioSourceNode {
@@ -156,14 +263,13 @@ final class HubAUv3HostController: ObservableObject {
         }
     }
 
-    private func updateFXFeedState() {
+    func setDrone(_ on: Bool) {
         feedLock.lock()
-        feedDroneOn = fxFeedDroneEnabled
+        feedDroneOn = on
         feedLock.unlock()
     }
 
-    func triggerTestSound(midiNote: UInt8 = 60, hz: Double = 261.62556) {
-        guard let plugin = loadedPlugin, let avUnit = activeUnit else { return }
+    func triggerTestSound(midiNote: UInt8, hz: Double) {
         if plugin.auType == "aumu" {
             if let scheduleMIDI = avUnit.auAudioUnit.scheduleMIDIEventBlock {
                 var noteOn: [UInt8] = [0x90, midiNote, 102]
@@ -181,65 +287,97 @@ final class HubAUv3HostController: ObservableObject {
         }
     }
 
-    func unload() {
-        floatingPanel?.contentViewController = nil
-        floatingPanel?.close()
-        floatingPanel = nil
-        isFloatingWindow = false
-        fxFeedDroneEnabled = false
-        feedLock.lock()
-        feedDroneOn = false
-        feedPluckEnv = 0.0
-        feedLock.unlock()
+    func tearDownAudio() {
+        feedLock.lock(); feedDroneOn = false; feedPluckEnv = 0.0; feedLock.unlock()
         if engine.isRunning { engine.stop() }
-        if let u = activeUnit { engine.detach(u) }
+        engine.detach(avUnit)
         if let s = fxSourceNode { engine.detach(s) }
-        activeUnit = nil
         fxSourceNode = nil
-        hostedViewController = nil
-        loadedPlugin = nil
-    }
-    @Published var isFloatingWindow: Bool = false
-    private var floatingPanel: NSPanel?
-
-    func openFloatingPanel() {
-        guard let vc = hostedViewController, let plugin = loadedPlugin else { return }
-        if let existing = floatingPanel {
-            existing.makeKeyAndOrderFront(nil)
-            return
-        }
-        isFloatingWindow = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.hostedViewController === vc else { return }
-            let panel = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 740, height: 660),
-                styleMask: [.titled, .closable, .resizable, .utilityWindow],
-                backing: .buffered,
-                defer: false
-            )
-            panel.title = "Sayr Production Hub · \(plugin.displayName)"
-            panel.contentViewController = vc
-            panel.isFloatingPanel = true
-            panel.center()
-            panel.makeKeyAndOrderFront(nil)
-            self.floatingPanel = panel
-        }
     }
 
-    func dockInline() {
-        floatingPanel?.contentViewController = nil
-        floatingPanel?.close()
-        floatingPanel = nil
-        isFloatingWindow = false
+    func windowWillClose(_ notification: Notification) {
+        tearDownAudio()
+        panel.contentViewController = nil
+        onClosed(plugin.id)
     }
 }
 
-// MARK: - SwiftUI Wrapper for Embedded AUv3 NSViewController (Native Child Window)
+@MainActor
+final class HubAUv3HostController: ObservableObject {
+    @Published var openPluginIds: Set<String> = []
+    @Published var loadingPluginId: String? = nil
+    @Published var hostStatus: String = "Cada plugin AUv3 abre em sua própria janela nativa dedicada."
 
-struct AUv3ViewControllerHost: View {
-    let viewController: NSViewController
+    private var sessions: [String: HubAUv3WindowSession] = [:]
 
-    var body: some View {
-        SayrInlineAUv3WindowHost(viewController: viewController)
+    func openWindow(for plugin: HubPluginSpec) {
+        if let existing = sessions[plugin.id] {
+            existing.panel.makeKeyAndOrderFront(nil)
+            hostStatus = "\(plugin.displayName) trazido para frente."
+            return
+        }
+        loadingPluginId = plugin.id
+        hostStatus = "Abrindo \(plugin.displayName) (\(plugin.fourCC)) em janela dedicada..."
+
+        let desc = AudioComponentDescription(
+            componentType: sayrFourCC(plugin.auType),
+            componentSubType: sayrFourCC(plugin.auSubtype),
+            componentManufacturer: sayrFourCC("Sayr"),
+            componentFlags: 0,
+            componentFlagsMask: 0
+        )
+
+        AVAudioUnit.instantiate(with: desc, options: []) { [weak self] avUnit, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.loadingPluginId = nil
+                if let error {
+                    self.hostStatus = "Falha ao instanciar \(plugin.displayName): \(error.localizedDescription). Clique em 'Registrar 4 AUv3s' primeiro."
+                    return
+                }
+                guard let avUnit else {
+                    self.hostStatus = "Componente AUv3 não retornado pelo sistema."
+                    return
+                }
+                avUnit.auAudioUnit.requestViewController { [weak self] vc in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        guard let vc else {
+                            self.hostStatus = "\(plugin.displayName) carregado sem ViewController."
+                            return
+                        }
+                        let session = HubAUv3WindowSession(
+                            plugin: plugin,
+                            avUnit: avUnit,
+                            auVC: vc,
+                            cascadeIndex: self.sessions.count
+                        ) { [weak self] closedId in
+                            Task { @MainActor [weak self] in
+                                self?.sessions.removeValue(forKey: closedId)
+                                self?.openPluginIds.remove(closedId)
+                                self?.hostStatus = "\(plugin.displayName) fechado."
+                            }
+                        }
+                        self.sessions[plugin.id] = session
+                        self.openPluginIds.insert(plugin.id)
+                        self.hostStatus = "\(plugin.displayName) aberto em janela dedicada."
+                    }
+                }
+            }
+        }
+    }
+
+    func closeWindow(for pluginId: String) {
+        sessions[pluginId]?.panel.close()
+    }
+
+    func closeAllWindows() {
+        for s in Array(sessions.values) {
+            s.panel.close()
+        }
+    }
+
+    func isOpen(_ pluginId: String) -> Bool {
+        openPluginIds.contains(pluginId)
     }
 }

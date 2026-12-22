@@ -128,23 +128,27 @@ struct SayrAmbientPortalBackdrop: View {
                     )
                 )
 
-                // Subtle sculptural astrolabe portal rings (non-skeuomorphic geometry)
+                // Subtle calligraphic astrolabe portal rings (non-skeuomorphic filigree)
                 let cx = w * 0.82
                 let cy = h * 0.18
                 let baseR = min(w, h) * 0.42
-                let rot = t * 0.05
-                for factor in [0.55, 0.82, 1.08] {
+                let rot = t * 0.035
+                for (i, factor) in [0.46, 0.72, 0.96, 1.14].enumerated() {
                     let r = baseR * factor
                     let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-                    g.stroke(Path(ellipseIn: rect), with: .color(preset.brass.opacity(0.055)), lineWidth: 0.9)
+                    g.stroke(
+                        Path(ellipseIn: rect),
+                        with: .color(preset.brass.opacity(i == 2 ? 0.065 : 0.04)),
+                        style: i == 1 ? StrokeStyle(lineWidth: 0.65, dash: [4, 5]) : StrokeStyle(lineWidth: 0.65)
+                    )
                 }
-                // Slowly orbiting octagram rays
-                for k in 0..<8 {
-                    let a = rot + Double(k) * (Double.pi / 4.0)
+                // Delicate 12-fold calligraphic compass rays
+                for k in 0..<12 {
+                    let a = rot + Double(k) * (Double.pi / 6.0)
                     var ray = Path()
-                    ray.move(to: CGPoint(x: cx + cos(a) * baseR * 0.32, y: cy + sin(a) * baseR * 0.32))
-                    ray.addLine(to: CGPoint(x: cx + cos(a) * baseR * 1.12, y: cy + sin(a) * baseR * 1.12))
-                    g.stroke(ray, with: .color(preset.brass.opacity(0.035)), lineWidth: 0.75)
+                    ray.move(to: CGPoint(x: cx + cos(a) * baseR * 0.36, y: cy + sin(a) * baseR * 0.36))
+                    ray.addLine(to: CGPoint(x: cx + cos(a) * baseR * 1.14, y: cy + sin(a) * baseR * 1.14))
+                    g.stroke(ray, with: .color(preset.brass.opacity(k % 3 == 0 ? 0.045 : 0.022)), lineWidth: 0.55)
                 }
             }
         }
@@ -162,21 +166,21 @@ struct SayrPulseLED: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            let pulse = active ? (0.65 + 0.35 * sin(t * 3.0)) : 0.25
+            let pulse = active ? (0.68 + 0.32 * sin(t * 2.4)) : 0.25
             ZStack {
                 Circle()
-                    .fill(color.opacity(active ? 0.30 * pulse : 0.0))
-                    .frame(width: size * 2.2, height: size * 2.2)
+                    .fill(color.opacity(active ? 0.26 * pulse : 0.0))
+                    .frame(width: size * 2.1, height: size * 2.1)
                 Circle()
-                    .fill(active ? color.opacity(0.78 + 0.22 * pulse) : Color.white.opacity(0.20))
+                    .fill(active ? color.opacity(0.82 + 0.18 * pulse) : Color.white.opacity(0.20))
                     .frame(width: size, height: size)
             }
-            .frame(width: size * 2.2, height: size * 2.2)
+            .frame(width: size * 2.1, height: size * 2.1)
         }
     }
 }
 
-// MARK: - Live Status Pill
+// MARK: - Live Status Pill (Manuscript Hairline Badge)
 
 struct SayrLiveStatusPill: View {
     let label: String
@@ -184,20 +188,21 @@ struct SayrLiveStatusPill: View {
     var active: Bool = true
 
     var body: some View {
-        HStack(spacing: 5) {
-            SayrPulseLED(color: color, active: active, size: 5.5)
+        let shape = SayrChamferedShape(chamfer: 4.5)
+        HStack(spacing: 6) {
+            SayrPulseLED(color: color, active: active, size: 5.0)
             Text(label)
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(active ? color : SayrVisualPalette.muted)
+                .font(SayrManuscriptType.numeral(8.8))
+                .foregroundStyle(active ? color.opacity(0.95) : SayrVisualPalette.muted)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(SayrVisualPalette.elevated.opacity(0.85), in: Capsule())
-        .overlay(Capsule().stroke((active ? color : SayrVisualPalette.ink).opacity(0.32), lineWidth: 1))
+        .background(shape.fill(SayrVisualPalette.panel.opacity(0.82)))
+        .overlay(shape.stroke((active ? color : SayrVisualPalette.ink).opacity(0.32), lineWidth: 0.8))
     }
 }
 
-// MARK: - Celestial Glass Header Bar
+// MARK: - Tezhip Illuminated Manuscript Header Bar
 
 struct SayrStudioHeaderBar<Trailing: View>: View {
     let title: String
@@ -208,26 +213,27 @@ struct SayrStudioHeaderBar<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let badgeShape = SayrChamferedShape(chamfer: 4.0)
         HStack(spacing: 12) {
-            HStack(spacing: 10) {
-                SayrPulseLED(color: ledColor, active: ledActive, size: 7)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
+            HStack(spacing: 11) {
+                SayrPulseLED(color: ledColor, active: ledActive, size: 6.5)
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 9) {
                         Text(title)
-                            .font(.system(size: 13.5, weight: .bold, design: .serif))
-                            .tracking(0.6)
-                            .foregroundStyle(SayrVisualPalette.brass)
+                            .font(SayrManuscriptType.display(14.5, italic: false))
+                            .tracking(0.35)
+                            .foregroundStyle(SayrVisualPalette.ink)
                         Text(badgeText)
-                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .font(SayrManuscriptType.numeral(8.2))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(SayrVisualPalette.brassSoft, in: Capsule())
+                            .background(badgeShape.fill(SayrVisualPalette.brass.opacity(0.13)))
                             .foregroundStyle(SayrVisualPalette.brass)
-                            .overlay(Capsule().stroke(SayrVisualPalette.brassLine, lineWidth: 0.8))
+                            .overlay(badgeShape.stroke(SayrVisualPalette.brassLine, lineWidth: 0.75))
                     }
                     Text(subtitle)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(SayrManuscriptType.editorial(11.0, italic: true))
                         .foregroundStyle(SayrVisualPalette.muted)
                         .lineLimit(1)
                 }
@@ -235,31 +241,30 @@ struct SayrStudioHeaderBar<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing()
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .background(
             LinearGradient(
-                colors: [SayrVisualPalette.elevated.opacity(0.86), SayrVisualPalette.panel.opacity(0.72)],
+                colors: [SayrVisualPalette.elevated.opacity(0.82), SayrVisualPalette.panel.opacity(0.76)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
             in: shape
         )
+        .overlay(alignment: .top) {
+            SayrCrownPurflingBar(accent: SayrVisualPalette.brass, secondary: SayrVisualPalette.micro)
+        }
         .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [SayrVisualPalette.brassLine, SayrVisualPalette.line],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: 1
-            )
+            shape.strokeBorder(SayrVisualPalette.brassLine.opacity(0.85), lineWidth: 0.9)
         )
-        .shadow(color: Color.black.opacity(0.32), radius: 8, y: 3)
+        .overlay(
+            shape.inset(by: 3.0).strokeBorder(Color.white.opacity(0.06), lineWidth: 0.6)
+        )
+        .shadow(color: Color.black.opacity(0.28), radius: 8, y: 2)
     }
 }
 
-// MARK: - Celestial Smoke & Mirrors Elevated Glass Card
+// MARK: - Tezhip Illuminated Manuscript Elevated Card
 
 struct SayrStudioCard<Content: View>: View {
     let title: String
@@ -268,45 +273,46 @@ struct SayrStudioCard<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        VStack(alignment: .leading, spacing: 10) {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(accent)
+                Rectangle()
+                    .fill(accent.opacity(0.9))
                     .frame(width: 5, height: 5)
+                    .rotationEffect(.degrees(45))
                 Text(title)
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .tracking(0.8)
+                    .font(SayrManuscriptType.editorial(12, italic: true))
+                    .tracking(0.35)
                     .foregroundStyle(accent)
                 Spacer()
                 if let trailingText, !trailingText.isEmpty {
                     Text(trailingText)
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .font(SayrManuscriptType.numeral(8.8))
                         .foregroundStyle(SayrVisualPalette.muted)
                 }
             }
             content()
         }
-        .padding(13)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 13)
         .background(
             LinearGradient(
-                colors: [SayrVisualPalette.elevated.opacity(0.78), SayrVisualPalette.panel.opacity(0.66)],
+                colors: [SayrVisualPalette.elevated.opacity(0.74), SayrVisualPalette.panel.opacity(0.70)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
             in: shape
         )
+        .overlay(alignment: .top) {
+            SayrCrownPurflingBar(accent: SayrVisualPalette.brass, secondary: accent)
+        }
         .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [SayrVisualPalette.specularStrong.opacity(0.45), SayrVisualPalette.line],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: 1
-            )
+            shape.strokeBorder(SayrVisualPalette.brassLine.opacity(0.72), lineWidth: 0.85)
         )
-        .shadow(color: Color.black.opacity(0.28), radius: 6, y: 2)
+        .overlay(
+            shape.inset(by: 3.0).strokeBorder(Color.white.opacity(0.055), lineWidth: 0.65)
+        )
+        .shadow(color: Color.black.opacity(0.26), radius: 6, y: 2)
     }
 }
 

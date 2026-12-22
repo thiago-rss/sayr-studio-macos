@@ -1,10 +1,93 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Sayr Boutique Audio Control Kit
-// 100% custom non-skeuomorphic audio controls (Rotary Arc Knobs, Luminous Ribbon Faders,
-// Glass Toggle Pills, Glass Segmented Bars, Glass Menu Pickers, Glass Steppers, Action Pills).
-// Designed for zero @State usage so CommandLineTools swiftc compiles cleanly without SwiftUIMacros.
+// MARK: - Sayr Boutique Audio Control Kit ("Illuminated Manuscript & Observatory Craft")
+// 100% custom non-skeuomorphic audio controls inspired by Sayr Web Instrumentarium & Dream Suite:
+// - SayrManuscriptType (Baskerville / Baskerville-Italic calligraphic serif + tabular numerals)
+// - SayrChamferedShape (octagonal beveled sigil geometry)
+// - Orbital Moire Rotary Dials (SayrSculpturalKnob)
+// - Liquid Filament Sliders with brass vernier ticks (SayrLuminousFader)
+// - Astronomical Eclipse Toggles (SayrGlassTogglePill)
+// - Magnetic Dichroic Prism Selectors (SayrGlassSegmentedBar)
+// - Manuscript Foil Pickers, Sigil Chamfered Buttons, Vernier Steppers, Tezhip Console Trays
+// Zero @State usage so CommandLineTools swiftc compiles cleanly without SwiftUIMacros.
+
+// MARK: - Calligraphic / Editorial Typography
+
+enum SayrManuscriptType {
+    static let goldThread = Color(red: 0.875, green: 0.722, blue: 0.424) // #DFB86C
+
+    static func display(_ size: CGFloat, italic: Bool = false) -> Font {
+        .custom(italic ? "Baskerville-SemiBoldItalic" : "Baskerville-SemiBold", size: size)
+    }
+
+    static func editorial(_ size: CGFloat, italic: Bool = false) -> Font {
+        .custom(italic ? "Baskerville-Italic" : "Baskerville", size: size)
+    }
+
+    static func kicker(_ size: CGFloat = 8.5) -> Font {
+        .system(size: size, weight: .semibold, design: .default)
+    }
+
+    static func numeral(_ size: CGFloat = 9.5) -> Font {
+        .system(size: size, weight: .medium, design: .monospaced)
+    }
+}
+
+// MARK: - Chamfered Sigil Geometry (Matches suite-styles.css Beveled Buttons & Frames)
+
+struct SayrChamferedShape: InsettableShape {
+    var chamfer: CGFloat = 5.5
+    var insetAmount: CGFloat = 0
+
+    func inset(by amount: CGFloat) -> SayrChamferedShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let c = min(chamfer, min(r.width, r.height) * 0.35)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + c, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - c * 0.45, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + c * 0.45))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c))
+        p.addLine(to: CGPoint(x: r.maxX - c, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + c * 0.45, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - c * 0.45))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
+        p.closeSubpath()
+        return p
+    }
+}
+
+// MARK: - Delicate Top Crown Purfling Line (Tezhip / Luthiery Filigree)
+
+struct SayrCrownPurflingBar: View {
+    var accent: Color = SayrManuscriptType.goldThread
+    var secondary: Color = SayrVisualPalette.micro
+
+    var body: some View {
+        Rectangle()
+            .fill(
+                LinearGradient(
+                    colors: [
+                        .clear,
+                        accent.opacity(0.65),
+                        secondary.opacity(0.55),
+                        accent.opacity(0.65),
+                        .clear
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .frame(height: 1.2)
+            .padding(.horizontal, 18)
+    }
+}
 
 // MARK: - Native AppKit Mouse-Tracking Pads (Immune to ScrollView & AUv3 NSRemoteView Drag Cancellation)
 
@@ -127,7 +210,7 @@ private struct SayrAppKitFaderMousePad: NSViewRepresentable {
     }
 }
 
-// MARK: - 1. Sculptural Rotary Arc Knob (Native AppKit Vertical Drag + Double-Click Reset)
+// MARK: - 1. Orbital Moire Rotary Dial (Fine-Line Astrolabe Craft + Native AppKit Drag)
 
 struct SayrSculpturalKnob: View {
     let label: String
@@ -138,7 +221,7 @@ struct SayrSculpturalKnob: View {
     var bipolar: Bool = false
     var format: String = "%.0f%%"
     var displayScale: Double = 100.0
-    var size: CGFloat = 52
+    var size: CGFloat = 54
     var disabled: Bool = false
 
     init(
@@ -150,7 +233,7 @@ struct SayrSculpturalKnob: View {
         bipolar: Bool = false,
         format: String = "%.0f%%",
         displayScale: Double = 100.0,
-        size: CGFloat = 52,
+        size: CGFloat = 54,
         disabled: Bool = false
     ) {
         self.label = label
@@ -174,7 +257,7 @@ struct SayrSculpturalKnob: View {
         bipolar: Bool = false,
         format: String = "%.0f%%",
         displayScale: Double = 100.0,
-        size: CGFloat = 52,
+        size: CGFloat = 54,
         disabled: Bool = false
     ) {
         self.label = label
@@ -199,21 +282,22 @@ struct SayrSculpturalKnob: View {
 
     var body: some View {
         let norm = normalized
-        let activeAccent = disabled ? SayrVisualPalette.muted.opacity(0.45) : accent
+        let activeAccent = disabled ? SayrVisualPalette.muted.opacity(0.40) : accent
+        let gold = disabled ? SayrVisualPalette.muted.opacity(0.35) : SayrManuscriptType.goldThread
         VStack(spacing: 4) {
             ZStack {
                 Canvas { g, sz in
                     let cx = sz.width * 0.5
                     let cy = sz.height * 0.5
-                    let outerR = min(sz.width, sz.height) * 0.44
-                    let capR = outerR * 0.70
+                    let outerR = min(sz.width, sz.height) * 0.43
+                    let moireR = outerR * 0.74
+                    let coreR = outerR * 0.44
 
-                    // 270-degree sweep: from 135 deg (bottom-left) to 405 deg (bottom-right)
                     let startDeg = 135.0
                     let sweepDeg = 270.0
                     let currentDeg = startDeg + norm * sweepDeg
 
-                    // Recessed dark track arc
+                    // 1. Hairline astrolabe outer bezel
                     var track = Path()
                     track.addArc(
                         center: CGPoint(x: cx, y: cy),
@@ -224,26 +308,45 @@ struct SayrSculpturalKnob: View {
                     )
                     g.stroke(
                         track,
-                        with: .color(Color.white.opacity(0.11)),
-                        style: StrokeStyle(lineWidth: 3.4, lineCap: .round)
+                        with: .color(Color.white.opacity(0.14)),
+                        style: StrokeStyle(lineWidth: 1.2, lineCap: .round)
                     )
 
-                    // Subtle tick dots around perimeter (5 reference ticks)
-                    for idx in 0..<5 {
-                        let deg = startDeg + Double(idx) * (sweepDeg / 4.0)
+                    // 2. Engraved fine vernier ticks (13 delicate graduations)
+                    for idx in 0..<13 {
+                        let deg = startDeg + Double(idx) * (sweepDeg / 12.0)
                         let rad = deg * Double.pi / 180.0
-                        let tickR = outerR + 3.6
-                        let tx = cx + cos(rad) * tickR
-                        let ty = cy + sin(rad) * tickR
-                        let isCenter = bipolar && idx == 2
-                        let dotR: CGFloat = isCenter ? 1.5 : 1.0
-                        g.fill(
-                            Path(ellipseIn: CGRect(x: tx - dotR, y: ty - dotR, width: dotR * 2, height: dotR * 2)),
-                            with: .color(isCenter ? activeAccent.opacity(0.75) : Color.white.opacity(0.20))
+                        let isMajor = (idx % 3 == 0)
+                        let isCenter = bipolar && idx == 6
+                        let r0 = outerR + 1.5
+                        let r1 = outerR + (isCenter ? 4.4 : (isMajor ? 3.5 : 2.3))
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: cx + cos(rad) * r0, y: cy + sin(rad) * r0))
+                        tick.addLine(to: CGPoint(x: cx + cos(rad) * r1, y: cy + sin(rad) * r1))
+                        g.stroke(
+                            tick,
+                            with: .color(isCenter ? gold.opacity(0.85) : Color.white.opacity(isMajor ? 0.28 : 0.13)),
+                            lineWidth: isCenter ? 1.1 : 0.7
                         )
                     }
 
-                    // Active luminous value arc
+                    // 3. Counter-rotating inner orbital moire ring (subtle dashed amethyst/gold)
+                    let counterAngle = (1.0 - norm) * 240.0
+                    var innerOrbit = Path()
+                    innerOrbit.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: moireR,
+                        startAngle: .degrees(counterAngle),
+                        endAngle: .degrees(counterAngle + 280.0),
+                        clockwise: false
+                    )
+                    g.stroke(
+                        innerOrbit,
+                        with: .color(gold.opacity(0.32)),
+                        style: StrokeStyle(lineWidth: 0.85, lineCap: .round, dash: [3.2, 3.2])
+                    )
+
+                    // 4. Fine luminous value arc
                     let arcStartDeg: Double = bipolar ? (startDeg + sweepDeg * 0.5) : startDeg
                     let arcEndDeg: Double = currentDeg
                     if abs(arcEndDeg - arcStartDeg) > 0.5 {
@@ -257,55 +360,51 @@ struct SayrSculpturalKnob: View {
                         )
                         g.stroke(
                             activeArc,
-                            with: .color(activeAccent.opacity(0.28)),
-                            style: StrokeStyle(lineWidth: 6.8, lineCap: .round)
+                            with: .color(activeAccent.opacity(0.24)),
+                            style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
                         )
                         g.stroke(
                             activeArc,
                             with: .color(activeAccent),
-                            style: StrokeStyle(lineWidth: 3.2, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 1.75, lineCap: .round)
                         )
                     }
 
-                    // Sculptural obsidian glass dial cap
-                    let capRect = CGRect(x: cx - capR, y: cy - capR, width: capR * 2, height: capR * 2)
+                    // 5. Obsidian jewel core ringed in antique brass
+                    let coreRect = CGRect(x: cx - coreR, y: cy - coreR, width: coreR * 2, height: coreR * 2)
                     g.fill(
-                        Path(ellipseIn: capRect),
+                        Path(ellipseIn: coreRect),
                         with: .radialGradient(
                             Gradient(colors: [
-                                Color(red: 0.17, green: 0.155, blue: 0.145),
-                                Color(red: 0.06, green: 0.055, blue: 0.065)
+                                Color(red: 0.14, green: 0.13, blue: 0.14),
+                                Color(red: 0.04, green: 0.04, blue: 0.055)
                             ]),
-                            center: CGPoint(x: cx - capR * 0.25, y: cy - capR * 0.30),
-                            startRadius: 1,
-                            endRadius: capR * 1.35
+                            center: CGPoint(x: cx - coreR * 0.25, y: cy - coreR * 0.28),
+                            startRadius: 0.5,
+                            endRadius: coreR * 1.4
                         )
                     )
                     g.stroke(
-                        Path(ellipseIn: capRect),
-                        with: .linearGradient(
-                            Gradient(colors: [Color.white.opacity(0.28), activeAccent.opacity(0.22), Color.black.opacity(0.6)]),
-                            startPoint: CGPoint(x: cx, y: cy - capR),
-                            endPoint: CGPoint(x: cx, y: cy + capR)
-                        ),
-                        lineWidth: 1.0
+                        Path(ellipseIn: coreRect),
+                        with: .color(gold.opacity(0.62)),
+                        lineWidth: 0.9
                     )
 
-                    // Pointer needle + luminous jewel tip
+                    // 6. Hairline ivory/gold calligraphic pointer + pinpoint jewel
                     let rad = currentDeg * Double.pi / 180.0
                     var needle = Path()
-                    needle.move(to: CGPoint(x: cx + cos(rad) * capR * 0.22, y: cy + sin(rad) * capR * 0.22))
-                    needle.addLine(to: CGPoint(x: cx + cos(rad) * capR * 0.80, y: cy + sin(rad) * capR * 0.80))
+                    needle.move(to: CGPoint(x: cx + cos(rad) * (coreR * 0.35), y: cy + sin(rad) * (coreR * 0.35)))
+                    needle.addLine(to: CGPoint(x: cx + cos(rad) * (outerR * 0.92), y: cy + sin(rad) * (outerR * 0.92)))
                     g.stroke(
                         needle,
-                        with: .color(activeAccent),
-                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
+                        with: .color(Color.white.opacity(disabled ? 0.30 : 0.88)),
+                        style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
                     )
-                    let tipX = cx + cos(rad) * capR * 0.80
-                    let tipY = cy + sin(rad) * capR * 0.80
+                    let tipX = cx + cos(rad) * (outerR * 0.92)
+                    let tipY = cy + sin(rad) * (outerR * 0.92)
                     g.fill(
-                        Path(ellipseIn: CGRect(x: tipX - 2.2, y: tipY - 2.2, width: 4.4, height: 4.4)),
-                        with: .color(Color.white.opacity(disabled ? 0.3 : 0.92))
+                        Path(ellipseIn: CGRect(x: tipX - 1.9, y: tipY - 1.9, width: 3.8, height: 3.8)),
+                        with: .color(activeAccent)
                     )
                 }
                 .allowsHitTesting(false)
@@ -319,24 +418,23 @@ struct SayrSculpturalKnob: View {
             }
             .frame(width: size, height: size)
 
-            Text(label.uppercased())
-                .font(.system(size: 8.2, weight: .bold, design: .monospaced))
-                .tracking(0.4)
+            Text(label)
+                .font(SayrManuscriptType.editorial(10.5, italic: true))
                 .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.45) : SayrVisualPalette.muted)
                 .lineLimit(1)
 
             Text(String(format: format, value * displayScale))
-                .font(.system(size: 9.2, weight: .bold, design: .monospaced))
-                .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.45) : SayrVisualPalette.ink)
+                .font(SayrManuscriptType.numeral(9.0))
+                .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.45) : SayrVisualPalette.ink.opacity(0.92))
                 .lineLimit(1)
         }
         .frame(minWidth: size + 24, maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
         .padding(.horizontal, 2)
     }
 }
 
-// MARK: - 2. Luminous Horizontal Ribbon Fader (Direct Click & Drag)
+// MARK: - 2. Liquid Filament Slider with Brass Vernier Ticks (Direct Click & Drag)
 
 struct SayrLuminousFader: View {
     let label: String
@@ -398,10 +496,11 @@ struct SayrLuminousFader: View {
 
     var body: some View {
         let activeColor = disabled ? SayrVisualPalette.muted.opacity(0.4) : accent
-        HStack(spacing: 8) {
+        let gold = disabled ? SayrVisualPalette.muted.opacity(0.35) : SayrManuscriptType.goldThread
+        HStack(spacing: 10) {
             if !label.isEmpty && labelWidth > 0 {
-                Text(label.uppercased())
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                Text(label)
+                    .font(SayrManuscriptType.editorial(11, italic: true))
                     .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.5) : SayrVisualPalette.muted)
                     .frame(width: labelWidth, alignment: .leading)
                     .lineLimit(1)
@@ -410,28 +509,54 @@ struct SayrLuminousFader: View {
             GeometryReader { geo in
                 let w = max(20, geo.size.width)
                 let fillW = CGFloat(norm) * w
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.black.opacity(0.48))
-                        .frame(height: 7)
-                        .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 0.8))
+                Canvas { g, sz in
+                    let midY = sz.height * 0.5
+                    let padX: CGFloat = 5
+                    let trackW = max(8, sz.width - padX * 2)
+                    let thumbX = padX + CGFloat(norm) * trackW
 
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [activeColor.opacity(0.45), activeColor],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
+                    // Vernier hairline graduations beneath filament
+                    for i in 0...4 {
+                        let tx = padX + (CGFloat(i) / 4.0) * trackW
+                        var tPath = Path()
+                        tPath.move(to: CGPoint(x: tx, y: midY + 4.0))
+                        tPath.addLine(to: CGPoint(x: tx, y: midY + (i == 2 ? 7.5 : 6.0)))
+                        g.stroke(tPath, with: .color(gold.opacity(i == 2 ? 0.45 : 0.22)), lineWidth: 0.7)
+                    }
+
+                    // Recessed hairline slot
+                    var slot = Path()
+                    slot.move(to: CGPoint(x: padX, y: midY))
+                    slot.addLine(to: CGPoint(x: padX + trackW, y: midY))
+                    g.stroke(slot, with: .color(Color.white.opacity(0.14)), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
+
+                    // Liquid filament glow + core
+                    if fillW > 1 {
+                        var fil = Path()
+                        fil.move(to: CGPoint(x: padX, y: midY))
+                        fil.addLine(to: CGPoint(x: thumbX, y: midY))
+                        g.stroke(fil, with: .color(activeColor.opacity(0.26)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+                        g.stroke(
+                            fil,
+                            with: .linearGradient(
+                                Gradient(colors: [gold.opacity(0.75), activeColor]),
+                                startPoint: CGPoint(x: padX, y: midY),
+                                endPoint: CGPoint(x: thumbX, y: midY)
+                            ),
+                            style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
                         )
-                        .frame(width: max(6, fillW), height: 7)
+                    }
 
-                    // Specular jewel thumb
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(Color.white.opacity(disabled ? 0.35 : 0.94))
-                        .frame(width: 5, height: 15)
-                        .shadow(color: activeColor.opacity(0.75), radius: 4)
-                        .offset(x: max(0, min(w - 5, fillW - 2.5)))
+                    // Ringed obsidian-and-gold jewel thumb
+                    let r: CGFloat = 5.0
+                    let thumbRect = CGRect(x: thumbX - r, y: midY - r, width: r * 2, height: r * 2)
+                    g.fill(Path(ellipseIn: thumbRect), with: .color(Color(red: 0.05, green: 0.05, blue: 0.07)))
+                    g.stroke(Path(ellipseIn: thumbRect), with: .color(gold.opacity(0.92)), lineWidth: 1.2)
+                    let coreR: CGFloat = 1.6
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: thumbX - coreR, y: midY - coreR, width: coreR * 2, height: coreR * 2)),
+                        with: .color(Color.white.opacity(disabled ? 0.35 : 0.94))
+                    )
                 }
                 .allowsHitTesting(false)
                 .frame(height: 18)
@@ -442,14 +567,14 @@ struct SayrLuminousFader: View {
             .frame(height: 18)
 
             Text(String(format: format, value * displayScale))
-                .font(.system(size: 9.2, weight: .bold, design: .monospaced))
-                .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.5) : activeColor)
+                .font(SayrManuscriptType.numeral(9.2))
+                .foregroundStyle(disabled ? SayrVisualPalette.muted.opacity(0.5) : activeColor.opacity(0.95))
                 .frame(width: 56, alignment: .trailing)
         }
     }
 }
 
-// MARK: - 3. Sculptural Glass Toggle Pill (Replaces Stock macOS Switch)
+// MARK: - 3. Astronomical Eclipse Toggle (Matches Dream Suite Web Eclipse Control)
 
 struct SayrGlassTogglePill: View {
     let label: String
@@ -458,39 +583,54 @@ struct SayrGlassTogglePill: View {
     var icon: String? = nil
 
     var body: some View {
+        let shape = SayrChamferedShape(chamfer: 5.0)
         Button {
             isOn.toggle()
         } label: {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(isOn ? accent : Color.white.opacity(0.22))
-                    .frame(width: 6, height: 6)
-                    .shadow(color: isOn ? accent.opacity(0.85) : .clear, radius: 4)
+            HStack(spacing: 7) {
+                // Miniature astronomical eclipse icon
+                Canvas { g, sz in
+                    let cx = sz.width * 0.5
+                    let cy = sz.height * 0.5
+                    let r = min(sz.width, sz.height) * 0.42
+                    let coronaRect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+                    if isOn {
+                        g.fill(Path(ellipseIn: coronaRect.insetBy(dx: -1.2, dy: -1.2)), with: .color(accent.opacity(0.24)))
+                        g.fill(Path(ellipseIn: coronaRect), with: .color(accent))
+                        let moonShift = r * 0.52
+                        let moonRect = CGRect(x: cx - r - moonShift, y: cy - r * 0.85, width: r * 1.7, height: r * 1.7)
+                        g.fill(Path(ellipseIn: moonRect), with: .color(Color(red: 0.06, green: 0.055, blue: 0.07)))
+                    } else {
+                        g.stroke(Path(ellipseIn: coronaRect), with: .color(Color.white.opacity(0.28)), lineWidth: 1.0)
+                        g.fill(Path(ellipseIn: coronaRect.insetBy(dx: 1.5, dy: 1.5)), with: .color(Color.black.opacity(0.55)))
+                    }
+                }
+                .frame(width: 13, height: 13)
+
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(isOn ? accent : SayrVisualPalette.muted)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(isOn ? accent : SayrVisualPalette.muted.opacity(0.75))
                 }
-                Text(label.uppercased())
-                    .font(.system(size: 8.8, weight: .bold, design: .monospaced))
-                    .tracking(0.35)
+                Text(label)
+                    .font(SayrManuscriptType.editorial(11, italic: false))
                     .foregroundStyle(isOn ? SayrVisualPalette.ink : SayrVisualPalette.muted)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 11)
             .padding(.vertical, 5.5)
             .background(
-                Capsule().fill(isOn ? accent.opacity(0.18) : Color.black.opacity(0.34))
+                shape.fill(isOn ? accent.opacity(0.13) : Color.black.opacity(0.28))
             )
             .overlay(
-                Capsule().stroke(isOn ? accent.opacity(0.70) : Color.white.opacity(0.12), lineWidth: 1)
+                shape.stroke(isOn ? SayrManuscriptType.goldThread.opacity(0.68) : Color.white.opacity(0.12), lineWidth: 0.85)
             )
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - 4. Sculptural Glass Segmented Bar (Replaces Stock macOS Segmented Picker)
+// MARK: - 4. Magnetic Dichroic Prism Selector (Replaces Stock Segmented Control)
 
 struct SayrGlassSegmentedBar: View {
     let options: [String]
@@ -498,38 +638,47 @@ struct SayrGlassSegmentedBar: View {
     var accent: Color = SayrVisualPalette.brass
 
     var body: some View {
+        let outer = SayrChamferedShape(chamfer: 5.5)
         HStack(spacing: 3) {
             ForEach(Array(options.enumerated()), id: \.offset) { idx, title in
                 let active = (selection == idx)
+                let cell = SayrChamferedShape(chamfer: 4.0)
                 Button {
                     selection = idx
                 } label: {
-                    Text(title.uppercased())
-                        .font(.system(size: 8.8, weight: .bold, design: .monospaced))
-                        .tracking(0.35)
-                        .foregroundStyle(active ? SayrVisualPalette.ink : SayrVisualPalette.muted)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5.5)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(active ? accent.opacity(0.24) : Color.clear)
+                    VStack(spacing: 0) {
+                        Text(title)
+                            .font(SayrManuscriptType.editorial(10.8, italic: active))
+                            .foregroundStyle(active ? SayrVisualPalette.ink : SayrVisualPalette.muted)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .background(
+                        cell.fill(
+                            active
+                                ? LinearGradient(
+                                    colors: [accent.opacity(0.20), SayrVisualPalette.micro.opacity(0.12)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                : LinearGradient(colors: [.clear, .clear], startPoint: .top, endPoint: .bottom)
                         )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(active ? accent.opacity(0.72) : Color.clear, lineWidth: 1)
-                        )
+                    )
+                    .overlay(
+                        cell.stroke(active ? SayrManuscriptType.goldThread.opacity(0.65) : .clear, lineWidth: 0.85)
+                    )
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(3)
-        .background(Color.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.11), lineWidth: 1))
+        .background(outer.fill(Color.black.opacity(0.32)))
+        .overlay(outer.stroke(Color.white.opacity(0.10), lineWidth: 0.8))
     }
 }
 
-// MARK: - 5. Sculptural Glass Menu Picker (Replaces Stock macOS Grey Dropdown)
+// MARK: - 5. Manuscript Foil Menu Picker
 
 struct SayrGlassMenuPicker: View {
     let caption: String?
@@ -544,6 +693,7 @@ struct SayrGlassMenuPicker: View {
     }
 
     var body: some View {
+        let shape = SayrChamferedShape(chamfer: 5.0)
         Menu {
             ForEach(Array(options.enumerated()), id: \.offset) { idx, title in
                 Button {
@@ -557,35 +707,35 @@ struct SayrGlassMenuPicker: View {
                 }
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 if let caption, !caption.isEmpty {
-                    Text(caption.uppercased())
-                        .font(.system(size: 7.8, weight: .bold, design: .monospaced))
-                        .foregroundStyle(accent.opacity(0.88))
+                    Text(caption)
+                        .font(SayrManuscriptType.editorial(10, italic: true))
+                        .foregroundStyle(accent.opacity(0.90))
                 }
                 Text(currentTitle)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(SayrVisualPalette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(accent)
+                    .font(.system(size: 8.0, weight: .semibold))
+                    .foregroundStyle(SayrManuscriptType.goldThread.opacity(0.85))
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 11)
             .padding(.vertical, 5.5)
             .frame(maxWidth: maxWidth ?? .infinity)
             .background(
-                LinearGradient(
-                    colors: [Color.white.opacity(0.07), Color.black.opacity(0.38)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                shape.fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.05), Color.black.opacity(0.32)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(accent.opacity(0.35), lineWidth: 1)
+                shape.stroke(SayrManuscriptType.goldThread.opacity(0.32), lineWidth: 0.85)
             )
         }
         .menuStyle(.borderlessButton)
@@ -593,7 +743,7 @@ struct SayrGlassMenuPicker: View {
     }
 }
 
-// MARK: - 6. Sculptural Glass Action Button (Replaces Stock macOS Bordered Buttons)
+// MARK: - 6. Sigil Chamfered Action Button (Refined Glass Sheen & Gold Hairline)
 
 struct SayrGlassActionButton: View {
     let title: String
@@ -603,37 +753,63 @@ struct SayrGlassActionButton: View {
     let action: () -> Void
 
     var body: some View {
+        let shape = SayrChamferedShape(chamfer: 5.5)
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(prominent ? accent : SayrVisualPalette.muted)
                 }
-                Text(title.uppercased())
-                    .font(.system(size: 8.8, weight: .bold, design: .monospaced))
-                    .tracking(0.35)
+                Text(title)
+                    .font(SayrManuscriptType.editorial(11.2, italic: false))
+                    .tracking(0.2)
+                    .foregroundStyle(prominent ? SayrVisualPalette.ink : SayrVisualPalette.ink.opacity(0.84))
                     .lineLimit(1)
             }
-            .foregroundStyle(prominent ? Color(red: 0.06, green: 0.05, blue: 0.04) : SayrVisualPalette.ink)
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 12)
             .padding(.vertical, 5.5)
             .background(
-                Capsule().fill(
+                shape.fill(
                     prominent
-                        ? LinearGradient(colors: [accent, accent.opacity(0.82)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        : LinearGradient(colors: [Color.white.opacity(0.08), Color.black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                        ? LinearGradient(
+                            colors: [accent.opacity(0.22), Color.black.opacity(0.36)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        : LinearGradient(
+                            colors: [Color.white.opacity(0.05), Color.black.opacity(0.28)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                 )
             )
             .overlay(
-                Capsule().stroke(prominent ? accent : accent.opacity(0.40), lineWidth: 1)
+                shape.stroke(
+                    prominent ? SayrManuscriptType.goldThread.opacity(0.75) : Color.white.opacity(0.14),
+                    lineWidth: prominent ? 0.95 : 0.8
+                )
             )
-            .shadow(color: prominent ? accent.opacity(0.28) : Color.black.opacity(0.25), radius: 5, y: 1)
+            .overlay(alignment: .bottom) {
+                if prominent {
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, accent.opacity(0.85), .clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(height: 1.2)
+                        .padding(.horizontal, 10)
+                }
+            }
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - 7. Sculptural Glass Stepper Pill
+// MARK: - 7. Brass Vernier Stepper
 
 struct SayrGlassStepper: View {
     let caption: String
@@ -643,23 +819,25 @@ struct SayrGlassStepper: View {
     var accent: Color = SayrVisualPalette.brass
 
     var body: some View {
+        let shape = SayrChamferedShape(chamfer: 5.0)
         HStack(spacing: 6) {
-            Text(caption.uppercased())
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
+            Text(caption)
+                .font(SayrManuscriptType.editorial(10, italic: true))
                 .foregroundStyle(SayrVisualPalette.muted)
             Button {
                 if value > range.lowerBound { value -= 1 }
             } label: {
                 Image(systemName: "minus")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(value > range.lowerBound ? accent : SayrVisualPalette.muted.opacity(0.35))
-                    .frame(width: 18, height: 18)
-                    .background(Color.white.opacity(0.06), in: Circle())
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(value > range.lowerBound ? SayrManuscriptType.goldThread : SayrVisualPalette.muted.opacity(0.3))
+                    .frame(width: 17, height: 17)
+                    .background(Color.white.opacity(0.04), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 0.7))
             }
             .buttonStyle(.plain)
 
             Text("\(value)\(suffix)")
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .font(SayrManuscriptType.numeral(9.5))
                 .foregroundStyle(SayrVisualPalette.ink)
                 .frame(minWidth: 22)
 
@@ -667,21 +845,22 @@ struct SayrGlassStepper: View {
                 if value < range.upperBound { value += 1 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(value < range.upperBound ? accent : SayrVisualPalette.muted.opacity(0.35))
-                    .frame(width: 18, height: 18)
-                    .background(Color.white.opacity(0.06), in: Circle())
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(value < range.upperBound ? SayrManuscriptType.goldThread : SayrVisualPalette.muted.opacity(0.3))
+                    .frame(width: 17, height: 17)
+                    .background(Color.white.opacity(0.04), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 0.7))
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(Color.black.opacity(0.36), in: Capsule())
-        .overlay(Capsule().stroke(accent.opacity(0.30), lineWidth: 1))
+        .background(shape.fill(Color.black.opacity(0.30)))
+        .overlay(shape.stroke(accent.opacity(0.28), lineWidth: 0.8))
     }
 }
 
-// MARK: - 8. Sculptural Console Deck Tray (For Knob Banks)
+// MARK: - 8. Tezhip Illuminated Manuscript Console Deck Tray
 
 struct SayrConsoleDeck<Content: View>: View {
     let title: String
@@ -690,244 +869,51 @@ struct SayrConsoleDeck<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(accent)
-                    .frame(width: 12, height: 2.5)
-                Text(title.uppercased())
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .tracking(0.8)
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                // Miniature brass diamond ornament
+                Rectangle()
+                    .fill(accent.opacity(0.85))
+                    .frame(width: 5, height: 5)
+                    .rotationEffect(.degrees(45))
+                Text(title)
+                    .font(SayrManuscriptType.editorial(11.5, italic: true))
+                    .tracking(0.3)
                     .foregroundStyle(accent)
                 Spacer()
                 if let trailingText, !trailingText.isEmpty {
-                    Text(trailingText.uppercased())
-                        .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                    Text(trailingText)
+                        .font(SayrManuscriptType.numeral(8.5))
                         .foregroundStyle(SayrVisualPalette.muted)
                 }
             }
             content()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
         .background(
             LinearGradient(
-                colors: [Color(red: 0.11, green: 0.10, blue: 0.115).opacity(0.84), Color(red: 0.06, green: 0.055, blue: 0.07).opacity(0.82)],
+                colors: [
+                    Color(red: 0.105, green: 0.095, blue: 0.105).opacity(0.76),
+                    Color(red: 0.058, green: 0.052, blue: 0.062).opacity(0.82)
+                ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
             in: shape
         )
+        .overlay(alignment: .top) {
+            SayrCrownPurflingBar(accent: SayrManuscriptType.goldThread, secondary: accent)
+        }
         .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [accent.opacity(0.42), Color.white.opacity(0.08)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: 1
-            )
+            shape.strokeBorder(SayrManuscriptType.goldThread.opacity(0.28), lineWidth: 0.85)
         )
-        .shadow(color: Color.black.opacity(0.32), radius: 6, y: 2)
-    }
-}
-
-// MARK: - 9. Native AppKit Child-Window AUv3 Host (Fixes SwiftUI NSHostingView Blocking XPC NSRemoteView Input)
-
-final class SayrAUv3ChildWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
-
-final class SayrAUv3AnchorNSView: NSView {
-    var hostedVC: NSViewController? {
-        didSet {
-            if oldValue !== hostedVC {
-                rebuildChildWindowIfNeeded()
-            }
-        }
-    }
-
-    private var childWindow: SayrAUv3ChildWindow?
-    private weak var attachedParent: NSWindow?
-    private var observers: [NSObjectProtocol] = []
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        postsFrameChangedNotifications = true
-        postsBoundsChangedNotifications = true
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        postsFrameChangedNotifications = true
-        postsBoundsChangedNotifications = true
-    }
-
-    deinit {
-        tearDown()
-    }
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil {
-            tearDown()
-        }
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil {
-            rebuildChildWindowIfNeeded()
-            installObservers()
-            syncFrame()
-        } else {
-            tearDown()
-        }
-    }
-
-    override func layout() {
-        super.layout()
-        syncFrame()
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        syncFrame()
-    }
-
-    override func setFrameOrigin(_ newOrigin: NSPoint) {
-        super.setFrameOrigin(newOrigin)
-        syncFrame()
-    }
-
-    private func installObservers() {
-        removeObservers()
-        let nc = NotificationCenter.default
-        if let win = window {
-            observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in
-                self?.syncFrame()
-            })
-            observers.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: win, queue: .main) { [weak self] _ in
-                self?.syncFrame()
-            })
-            observers.append(nc.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: win, queue: .main) { [weak self] _ in
-                self?.syncFrame()
-            })
-        }
-        observers.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: self, queue: .main) { [weak self] _ in
-            self?.syncFrame()
-        })
-        if let clipView = enclosingScrollView?.contentView {
-            clipView.postsBoundsChangedNotifications = true
-            observers.append(nc.addObserver(forName: NSView.boundsDidChangeNotification, object: clipView, queue: .main) { [weak self] _ in
-                self?.syncFrame()
-            })
-        }
-    }
-
-    private func removeObservers() {
-        let nc = NotificationCenter.default
-        for obs in observers {
-            nc.removeObserver(obs)
-        }
-        observers.removeAll()
-    }
-
-    private func rebuildChildWindowIfNeeded() {
-        guard let parent = window, let vc = hostedVC else {
-            tearDown()
-            return
-        }
-        if let existing = childWindow, existing.contentViewController === vc, attachedParent === parent {
-            syncFrame()
-            return
-        }
-        tearDown()
-        let initialRect = targetScreenRect(in: parent)
-        let child = SayrAUv3ChildWindow(
-            contentRect: initialRect,
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
+        .overlay(
+            shape
+                .inset(by: 3.0)
+                .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.65)
         )
-        child.isOpaque = false
-        child.backgroundColor = .clear
-        child.hasShadow = false
-        child.isReleasedWhenClosed = false
-        child.contentViewController = vc
-        if let cv = child.contentView {
-            cv.wantsLayer = true
-            cv.layer?.cornerRadius = 10
-            cv.layer?.masksToBounds = true
-        }
-        parent.addChildWindow(child, ordered: .above)
-        child.setFrame(initialRect, display: true)
-        child.orderFront(nil)
-        childWindow = child
-        attachedParent = parent
-        installObservers()
-    }
-
-    private func targetScreenRect(in parent: NSWindow) -> NSRect {
-        let vis = visibleRect
-        let localRect = (vis.width > 20 && vis.height > 20) ? vis : bounds
-        let winRect = convert(localRect, to: nil)
-        var screenRect = parent.convertToScreen(winRect)
-        if screenRect.width < 120 { screenRect.size.width = max(120, bounds.width) }
-        if screenRect.height < 120 { screenRect.size.height = max(120, bounds.height) }
-        return screenRect
-    }
-
-    func syncFrame() {
-        guard let parent = window, let child = childWindow else { return }
-        let vis = visibleRect
-        if vis.width < 24 || vis.height < 24 {
-            child.alphaValue = 0.0
-            child.ignoresMouseEvents = true
-            return
-        }
-        let rect = targetScreenRect(in: parent)
-        child.alphaValue = 1.0
-        child.ignoresMouseEvents = false
-        if abs(child.frame.origin.x - rect.origin.x) > 0.5 ||
-            abs(child.frame.origin.y - rect.origin.y) > 0.5 ||
-            abs(child.frame.size.width - rect.size.width) > 0.5 ||
-            abs(child.frame.size.height - rect.size.height) > 0.5 {
-            child.setFrame(rect, display: true)
-        }
-    }
-
-    func tearDown() {
-        removeObservers()
-        if let child = childWindow {
-            attachedParent?.removeChildWindow(child)
-            child.orderOut(nil)
-            child.contentViewController = nil
-        }
-        childWindow = nil
-        attachedParent = nil
-    }
-}
-
-struct SayrInlineAUv3WindowHost: NSViewRepresentable {
-    let viewController: NSViewController
-
-    func makeNSView(context: Context) -> SayrAUv3AnchorNSView {
-        let v = SayrAUv3AnchorNSView()
-        v.hostedVC = viewController
-        return v
-    }
-
-    func updateNSView(_ nsView: SayrAUv3AnchorNSView, context: Context) {
-        nsView.hostedVC = viewController
-        DispatchQueue.main.async {
-            nsView.syncFrame()
-        }
-    }
-
-    static func dismantleNSView(_ nsView: SayrAUv3AnchorNSView, coordinator: ()) {
-        nsView.tearDown()
+        .shadow(color: Color.black.opacity(0.28), radius: 7, y: 2)
     }
 }

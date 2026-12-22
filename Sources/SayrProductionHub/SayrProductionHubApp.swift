@@ -460,9 +460,9 @@ struct ProductionHubContentView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left Studio Sidebar
+            // Left Studio Sidebar (Illuminated Manuscript Craft)
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 11) {
                     if let url = Bundle.main.url(forResource: "production-hub-emblem", withExtension: "png"),
                        let nsImg = NSImage(contentsOf: url) {
                         Image(nsImage: nsImg)
@@ -471,20 +471,20 @@ struct ProductionHubContentView: View {
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 38, height: 38)
                             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 0.9))
                     }
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2.5) {
                         Text("SAYR AUDIO LABS")
-                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
-                            .tracking(1.3)
-                            .foregroundStyle(SayrVisualPalette.brass)
+                            .font(SayrManuscriptType.numeral(7.8))
+                            .tracking(1.4)
+                            .foregroundStyle(SayrVisualPalette.brass.opacity(0.88))
                         Text("Production Hub")
-                            .font(.system(size: 16.5, weight: .bold, design: .serif))
+                            .font(SayrManuscriptType.display(17.5, italic: false))
                             .foregroundStyle(SayrVisualPalette.ink)
                         HStack(spacing: 5) {
-                            SayrPulseLED(color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.brass, active: true, size: 5.5)
-                            Text(state.isLibMTSActive ? "MTS-ESP MASTER" : "SHAREDVAULT LIVE")
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            SayrPulseLED(color: state.isLibMTSActive ? SayrVisualPalette.emerald : SayrVisualPalette.brass, active: true, size: 5.0)
+                            Text(state.isLibMTSActive ? "MTS-ESP Master" : "SharedVault Live")
+                                .font(SayrManuscriptType.editorial(10.0, italic: true))
                                 .foregroundStyle(SayrVisualPalette.muted)
                         }
                     }
@@ -492,36 +492,42 @@ struct ProductionHubContentView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 16)
 
-                Divider().overlay(SayrVisualPalette.line)
+                SayrCrownPurflingBar(accent: SayrVisualPalette.brass, secondary: SayrVisualPalette.micro)
 
-                VStack(spacing: 6) {
+                VStack(spacing: 7) {
                     ForEach(ProductionHubTab.allCases) { tab in
                         let selected = state.selectedTab == tab
+                        let rowShape = SayrChamferedShape(chamfer: 5.5)
                         Button {
                             state.selectedTab = tab
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: tab.symbol)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(selected ? SayrVisualPalette.ground : SayrVisualPalette.brass)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(selected ? SayrVisualPalette.brass : SayrVisualPalette.muted)
                                     .frame(width: 20)
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 1.5) {
                                     Text(tab.rawValue)
-                                        .font(.system(size: 11.5, weight: .bold))
-                                        .foregroundStyle(selected ? SayrVisualPalette.ground : SayrVisualPalette.ink)
+                                        .font(SayrManuscriptType.display(12.5, italic: false))
+                                        .foregroundStyle(selected ? SayrVisualPalette.ink : SayrVisualPalette.ink.opacity(0.82))
                                     Text(tab.subtitle)
-                                        .font(.system(size: 8.5, design: .monospaced))
-                                        .foregroundStyle(selected ? SayrVisualPalette.ground.opacity(0.75) : SayrVisualPalette.muted)
+                                        .font(SayrManuscriptType.editorial(9.8, italic: true))
+                                        .foregroundStyle(selected ? SayrVisualPalette.brass.opacity(0.92) : SayrVisualPalette.muted)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                             }
                             .padding(.horizontal, 11)
                             .padding(.vertical, 9)
-                            .background(selected ? SayrVisualPalette.brass : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                            .background(
+                                rowShape.fill(
+                                    selected
+                                        ? LinearGradient(colors: [SayrVisualPalette.brass.opacity(0.18), SayrVisualPalette.panel.opacity(0.65)], startPoint: .leading, endPoint: .trailing)
+                                        : LinearGradient(colors: [.clear, .clear], startPoint: .leading, endPoint: .trailing)
+                                )
+                            )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(selected ? SayrVisualPalette.brass : Color.clear, lineWidth: 1)
+                                rowShape.stroke(selected ? SayrVisualPalette.brass.opacity(0.68) : Color.clear, lineWidth: 0.9)
                             )
                         }
                         .buttonStyle(.plain)
@@ -1053,22 +1059,15 @@ struct ProductionHubContentView: View {
     private var pluginsView: some View {
         VStack(alignment: .leading, spacing: 16) {
             SayrStudioHeaderBar(
-                title: "RACK CORE (4 PLUGINS AUV3) & INTEGRAÇÃO DREAM SUITE",
-                subtitle: "Integrador microtonal MTS-ESP para os 4 plugins Core e sincronização automática com Sayr Dream Suite",
-                badgeText: auHost.loadedPlugin != nil ? "HOST ATIVO" : "4/4 CORE",
+                title: "Rack Core · 4 Plugins AUv3 & Integração Dream Suite",
+                subtitle: "Cada instrumento abre em sua própria janela nativa dedicada · sincronia MTS-ESP automática",
+                badgeText: auHost.openPluginIds.isEmpty ? "4/4 CORE" : "\(auHost.openPluginIds.count) ABERTOS",
                 ledColor: SayrVisualPalette.emerald
             ) {
                 HStack(spacing: 8) {
-                    if auHost.loadedPlugin != nil {
-                        SayrGlassActionButton(
-                            title: auHost.isFloatingWindow ? "Acoplar" : "Janela",
-                            icon: auHost.isFloatingWindow ? "rectangle.inset.filled" : "macwindow.on.rectangle",
-                            accent: SayrVisualPalette.cyan
-                        ) {
-                            if auHost.isFloatingWindow { auHost.dockInline() } else { auHost.openFloatingPanel() }
-                        }
-                        SayrGlassActionButton(title: "Fechar Plugin", icon: "xmark", accent: SayrVisualPalette.micro) {
-                            auHost.unload()
+                    if !auHost.openPluginIds.isEmpty {
+                        SayrGlassActionButton(title: "Fechar Janelas", icon: "xmark", accent: SayrVisualPalette.micro) {
+                            auHost.closeAllWindows()
                         }
                     }
                     SayrGlassActionButton(title: "Registrar 4 AUv3s", icon: "checkmark.seal", accent: SayrVisualPalette.brass, prominent: true) {
@@ -1077,101 +1076,38 @@ struct ProductionHubContentView: View {
                 }
             }
 
-            // Live Embedded AUv3 Audition Stage
-            if let activePlugin = auHost.loadedPlugin {
-                SayrStudioCard(
-                    title: "PALCO DE AUDIÇÃO AUV3 AO VIVO · \(activePlugin.displayName.uppercased())",
-                    accent: SayrVisualPalette.brass,
-                    trailingText: activePlugin.fourCC
-                ) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 10) {
-                            SayrPulseLED(color: auHost.hostedViewController != nil ? SayrVisualPalette.emerald : SayrVisualPalette.amber, active: true, size: 6)
-                            Text(auHost.hostStatus)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(SayrVisualPalette.muted)
-                            Spacer()
-                            if activePlugin.auType == "aumu" {
-                                HStack(spacing: 6) {
-                                    ForEach(state.activeOctaveDegrees().prefix(5)) { deg in
-                                        SayrGlassActionButton(title: deg.label, accent: SayrVisualPalette.brass) {
-                                            auHost.triggerTestSound(midiNote: UInt8(deg.midiNote), hz: deg.hz)
-                                        }
-                                    }
-                                }
-                            } else if activePlugin.auType == "aufx" {
-                                HStack(spacing: 8) {
-                                    SayrGlassTogglePill(label: "Drone Feed FX", isOn: $auHost.fxFeedDroneEnabled, accent: SayrVisualPalette.brass, icon: "waveform")
-                                    SayrGlassActionButton(title: "Pulso Acústico", icon: "bolt.fill", accent: SayrVisualPalette.cyan, prominent: true) {
-                                        let deg = state.activeOctaveDegrees().first
-                                        auHost.triggerTestSound(midiNote: 60, hz: deg?.hz ?? 261.62556)
-                                    }
-                                }
-                            } else {
-                                SayrLiveStatusPill(label: "MIDI FX AO VIVO", color: SayrVisualPalette.micro)
-                            }
-                        }
-
-                        if let vc = auHost.hostedViewController {
-                            if auHost.isFloatingWindow {
-                                VStack(spacing: 10) {
-                                    Image(systemName: "macwindow.on.rectangle")
-                                        .font(.system(size: 28))
-                                        .foregroundStyle(SayrVisualPalette.brass)
-                                    Text("\(activePlugin.displayName) aberto em janela flutuante.")
-                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(SayrVisualPalette.ink)
-                                    SayrGlassActionButton(title: "Acoplar no Rack", icon: "rectangle.inset.filled", accent: SayrVisualPalette.brass, prominent: true) {
-                                        auHost.dockInline()
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 160)
-                            } else {
-                                AUv3ViewControllerHost(viewController: vc)
-                                    .id(activePlugin.id)
-                                    .frame(minHeight: 580, idealHeight: 640, maxHeight: 720)
-                            }
-                        } else if auHost.isLoading {
-                            HStack(spacing: 10) {
-                                ProgressView().controlSize(.small)
-                                Text("Carregando interface gráfica XPC do plugin AUv3...")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(SayrVisualPalette.muted)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 160)
-                        }
-                    }
-                }
-            }
-
-            VStack(spacing: 10) {
+            VStack(spacing: 11) {
                 ForEach(ProductionHubState.plugins) { plugin in
                     let embedded = state.isPluginEmbedded(plugin.bundleName)
                     let auvalRes = state.auvalResults[plugin.id]
-                    let isLoaded = auHost.loadedPlugin?.id == plugin.id
-                    HStack(alignment: .center, spacing: 12) {
+                    let isOpen = auHost.isOpen(plugin.id)
+                    let isLoading = auHost.loadingPluginId == plugin.id
+                    let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    let roleShape = SayrChamferedShape(chamfer: 3.5)
+                    HStack(alignment: .center, spacing: 14) {
                         SayrPulseLED(
-                            color: isLoaded ? SayrVisualPalette.cyan : (embedded ? SayrVisualPalette.emerald : SayrVisualPalette.amber),
-                            active: embedded || isLoaded,
-                            size: 7
+                            color: isOpen ? SayrVisualPalette.cyan : (embedded ? SayrVisualPalette.emerald : SayrVisualPalette.amber),
+                            active: embedded || isOpen,
+                            size: 6.5
                         )
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3.5) {
+                            HStack(spacing: 9) {
                                 Text(plugin.displayName)
-                                    .font(.system(size: 12.5, weight: .bold, design: .serif))
-                                    .foregroundStyle(isLoaded ? SayrVisualPalette.brass : SayrVisualPalette.ink)
-                                Text(plugin.role.uppercased())
-                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 6)
+                                    .font(SayrManuscriptType.display(14.0, italic: false))
+                                    .foregroundStyle(isOpen ? SayrVisualPalette.brass : SayrVisualPalette.ink)
+                                Text(plugin.role)
+                                    .font(SayrManuscriptType.numeral(8.2))
+                                    .padding(.horizontal, 6.5)
                                     .padding(.vertical, 2)
-                                    .background(SayrVisualPalette.brassSoft, in: Capsule())
+                                    .background(roleShape.fill(SayrVisualPalette.brass.opacity(0.14)))
                                     .foregroundStyle(SayrVisualPalette.brass)
+                                    .overlay(roleShape.stroke(SayrVisualPalette.brassLine, lineWidth: 0.7))
                                 Text(plugin.fourCC)
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(SayrVisualPalette.cyan)
+                                    .font(SayrManuscriptType.numeral(9.0))
+                                    .foregroundStyle(SayrVisualPalette.cyan.opacity(0.9))
                             }
                             Text(plugin.detail)
-                                .font(.system(size: 10.5))
+                                .font(SayrManuscriptType.editorial(11.2, italic: true))
                                 .foregroundStyle(SayrVisualPalette.muted)
                         }
                         Spacer()
@@ -1182,15 +1118,16 @@ struct ProductionHubContentView: View {
                             )
                         }
                         SayrGlassActionButton(
-                            title: isLoaded ? "Fechar" : "Abrir ao Vivo",
-                            icon: isLoaded ? "xmark" : "play.fill",
-                            accent: isLoaded ? SayrVisualPalette.micro : SayrVisualPalette.brass,
+                            title: isLoading ? "Abrindo..." : (isOpen ? "Focar Janela" : "Abrir em Janela"),
+                            icon: isOpen ? "macwindow.on.rectangle" : "arrow.up.right.square",
+                            accent: isOpen ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
                             prominent: true
                         ) {
-                            if isLoaded {
-                                auHost.unload()
-                            } else {
-                                auHost.load(plugin: plugin)
+                            auHost.openWindow(for: plugin)
+                        }
+                        if isOpen {
+                            SayrGlassActionButton(title: "Fechar", icon: "xmark", accent: SayrVisualPalette.muted) {
+                                auHost.closeWindow(for: plugin.id)
                             }
                         }
                         SayrGlassActionButton(
@@ -1202,18 +1139,24 @@ struct ProductionHubContentView: View {
                             }
                         }
                     }
-                    .padding(12)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 13)
                     .background(
                         LinearGradient(
-                            colors: [SayrVisualPalette.elevated.opacity(isLoaded ? 0.92 : 0.78), SayrVisualPalette.panel.opacity(0.68)],
+                            colors: [SayrVisualPalette.elevated.opacity(isOpen ? 0.86 : 0.74), SayrVisualPalette.panel.opacity(0.70)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        in: cardShape
+                    )
+                    .overlay(alignment: .top) {
+                        SayrCrownPurflingBar(accent: SayrVisualPalette.brass, secondary: isOpen ? SayrVisualPalette.cyan : SayrVisualPalette.micro)
+                    }
+                    .overlay(
+                        cardShape.strokeBorder(isOpen ? SayrVisualPalette.brass.opacity(0.72) : SayrVisualPalette.brassLine.opacity(0.58), lineWidth: isOpen ? 1.0 : 0.8)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(isLoaded ? SayrVisualPalette.brass : SayrVisualPalette.line, lineWidth: isLoaded ? 1.4 : 1)
+                        cardShape.inset(by: 3.0).strokeBorder(Color.white.opacity(0.05), lineWidth: 0.6)
                     )
                 }
             }
