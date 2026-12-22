@@ -2,10 +2,10 @@ import AudioToolbox
 import AVFoundation
 import Foundation
 
-/// Etapa 4 (ADR-002 Pilar 2): Sayr Optic AUv3 Instrument (`aumu` / `sopt` / `Sayr`).
-/// Sintetizador aditivo microtonal de 32 parciais (8 vozes, 3 paletas espectrais:
-/// Harmônica, Metálica/Inarmônica, Coral/Formante) com tabela de 128 notas Scala (.scl)
-/// sincronizada via App Group Shared Vault (`group.labs.sayraudio.studio.shared`) e 24-TET Maqam.
+/// ADR-003 Fase A (v45.0.0): Sayr Optic AUv3 Instrument (`aumu` / `sopt` / `Sayr`).
+/// Sintetizador aditivo microtonal de 32 parciais (8 vozes, 6 paletas espectrais,
+/// Per-Voice MPE completo com Pitch Bend/Slide CC74/Pressure, envelope ADSR + filtro ZDF SVF)
+/// com tabela de 128 notas Scala (.scl) sincronizada via App Group Shared Vault.
 public final class SayrOpticAudioUnit: AUAudioUnit {
     public enum ParameterAddress: AUParameterAddress {
         case palette = 0
@@ -15,10 +15,22 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         case releaseMs = 4
         case maqamIndex = 5
         case rootPitchClass = 6
+        case decayMs = 7
+        case sustainLevel = 8
+        case filterCutoffHz = 9
+        case filterResonance = 10
+        case mpeBendRange = 11
     }
 
     public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
-    public static let paletteLabels = ["Harmônica", "Metálica / Inarmônica", "Coral / Formante"]
+    public static let paletteLabels = [
+        "Harmônica Pura",
+        "Ímpares / Oca",
+        "Banda Prismática",
+        "Formante Vocal",
+        "Sinos Inarmônicos",
+        "Corda 24-TET"
+    ]
     public static let maqamLabels = [
         "Livre (12-TET)", "Rast", "Bayati", "Hijaz", "Saba", "Nahawand", "Kurd"
     ]
@@ -47,14 +59,16 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
 
     private var cachedMaqamIndex: Int = 1
     private var cachedRootPitchClass: Int = 0
+    private var cachedMpeBendRange: Double = 48.0
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
         (0, "Prisma Harmônico · Rast"),
-        (1, "Sino Inarmônico · Hijaz"),
-        (2, "Coral Formante · Bayati"),
-        (3, "Pad Espectral · Saba")
+        (1, "Coral Formante · Bayati"),
+        (2, "Sino Inarmônico · Hijaz"),
+        (3, "Corda 24-TET · Nahawand"),
+        (4, "Pad Espectral MPE · Saba")
     ].map { num, title in
         let p = AUAudioUnitPreset()
         p.number = num
@@ -79,18 +93,26 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
         }
         switch number {
-        case 0:
+        case 0: // Prisma Harmônico · Rast
             set(.palette, 0); set(.brightness, 0.58); set(.organicDrift, 0.24)
-            set(.attackMs, 28); set(.releaseMs, 420); set(.maqamIndex, 1); set(.rootPitchClass, 0)
-        case 1:
-            set(.palette, 1); set(.brightness, 0.72); set(.organicDrift, 0.16)
-            set(.attackMs, 8); set(.releaseMs, 680); set(.maqamIndex, 3); set(.rootPitchClass, 2)
-        case 2:
-            set(.palette, 2); set(.brightness, 0.52); set(.organicDrift, 0.38)
-            set(.attackMs, 95); set(.releaseMs, 840); set(.maqamIndex, 2); set(.rootPitchClass, 2)
-        case 3:
-            set(.palette, 0); set(.brightness, 0.36); set(.organicDrift, 0.48)
-            set(.attackMs, 180); set(.releaseMs, 1200); set(.maqamIndex, 4); set(.rootPitchClass, 2)
+            set(.attackMs, 24); set(.decayMs, 220); set(.sustainLevel, 0.78); set(.releaseMs, 420)
+            set(.filterCutoffHz, 7800); set(.filterResonance, 0.22); set(.maqamIndex, 1); set(.rootPitchClass, 0)
+        case 1: // Coral Formante · Bayati
+            set(.palette, 3); set(.brightness, 0.54); set(.organicDrift, 0.36)
+            set(.attackMs, 95); set(.decayMs, 340); set(.sustainLevel, 0.84); set(.releaseMs, 860)
+            set(.filterCutoffHz, 5400); set(.filterResonance, 0.32); set(.maqamIndex, 2); set(.rootPitchClass, 2)
+        case 2: // Sino Inarmônico · Hijaz
+            set(.palette, 4); set(.brightness, 0.74); set(.organicDrift, 0.14)
+            set(.attackMs, 6); set(.decayMs, 480); set(.sustainLevel, 0.35); set(.releaseMs, 920)
+            set(.filterCutoffHz, 9600); set(.filterResonance, 0.18); set(.maqamIndex, 3); set(.rootPitchClass, 2)
+        case 3: // Corda 24-TET · Nahawand
+            set(.palette, 5); set(.brightness, 0.66); set(.organicDrift, 0.18)
+            set(.attackMs, 10); set(.decayMs, 280); set(.sustainLevel, 0.55); set(.releaseMs, 540)
+            set(.filterCutoffHz, 6400); set(.filterResonance, 0.26); set(.maqamIndex, 5); set(.rootPitchClass, 0)
+        case 4: // Pad Espectral MPE · Saba
+            set(.palette, 2); set(.brightness, 0.42); set(.organicDrift, 0.48)
+            set(.attackMs, 180); set(.decayMs, 450); set(.sustainLevel, 0.86); set(.releaseMs, 1300)
+            set(.filterCutoffHz, 3800); set(.filterResonance, 0.42); set(.maqamIndex, 4); set(.rootPitchClass, 2)
         default:
             break
         }
@@ -156,12 +178,22 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
 
     public func triggerPreviewNote(midiNote: UInt8 = 60, velocity: Float = 0.85) {
         guard let k = kernel else { return }
-        sayr_dream_optic_note_on(k, midiNote, velocity)
+        sayr_dream_optic_mpe_note_on(k, 1, midiNote, velocity)
     }
 
     public func releasePreviewNote(midiNote: UInt8 = 60) {
         guard let k = kernel else { return }
-        sayr_dream_optic_note_off(k, midiNote)
+        sayr_dream_optic_mpe_note_off(k, 1, midiNote)
+    }
+
+    public func currentPeakLevel() -> Float {
+        guard let k = kernel else { return 0.0 }
+        return sayr_dream_optic_get_peak(k)
+    }
+
+    public func activeVoiceCount() -> Int {
+        guard let k = kernel else { return 0 }
+        return Int(sayr_dream_optic_get_active_voices(k))
     }
 
     public override var fullState: [String: Any]? {
@@ -172,12 +204,8 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
                 for p in all { paramsDict[p.identifier] = Double(p.value) }
             }
             state["sayrOpticParameters"] = paramsDict
-            if !customScalaCents.isEmpty {
-                state["sayrOpticScalaCents"] = customScalaCents
-            }
-            if let name = activeScalaName {
-                state["sayrOpticScalaName"] = name
-            }
+            if !customScalaCents.isEmpty { state["sayrOpticScalaCents"] = customScalaCents }
+            if let name = activeScalaName { state["sayrOpticScalaName"] = name }
             return state
         }
         set {
@@ -221,6 +249,11 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         let pRelease = AUParameterTree.createParameter(withIdentifier: "releaseMs", name: "Release Time", address: ParameterAddress.releaseMs.rawValue, min: 15.0, max: 4000.0, unit: .milliseconds, unitName: "ms", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pMaqam = AUParameterTree.createParameter(withIdentifier: "maqamIndex", name: "24-TET Maqam", address: ParameterAddress.maqamIndex.rawValue, min: 0, max: Float(Self.maqamLabels.count - 1), unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.maqamLabels, dependentParameters: nil)
         let pRoot = AUParameterTree.createParameter(withIdentifier: "rootPitchClass", name: "Tonic Root", address: ParameterAddress.rootPitchClass.rawValue, min: 0, max: 11, unit: .indexed, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: Self.rootLabels, dependentParameters: nil)
+        let pDecay = AUParameterTree.createParameter(withIdentifier: "decayMs", name: "Decay Time", address: ParameterAddress.decayMs.rawValue, min: 10.0, max: 3000.0, unit: .milliseconds, unitName: "ms", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pSustain = AUParameterTree.createParameter(withIdentifier: "sustainLevel", name: "Sustain Level", address: ParameterAddress.sustainLevel.rawValue, min: 0.05, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pCutoff = AUParameterTree.createParameter(withIdentifier: "filterCutoffHz", name: "ZDF SVF Cutoff", address: ParameterAddress.filterCutoffHz.rawValue, min: 140.0, max: 16000.0, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pReso = AUParameterTree.createParameter(withIdentifier: "filterResonance", name: "ZDF SVF Resonance", address: ParameterAddress.filterResonance.rawValue, min: 0.0, max: 0.92, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pBendRange = AUParameterTree.createParameter(withIdentifier: "mpeBendRange", name: "MPE Bend Range", address: ParameterAddress.mpeBendRange.rawValue, min: 2.0, max: 48.0, unit: .relativeSemiTones, unitName: "st", flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
 
         pPalette.value = 0
         pBright.value = 0.58
@@ -229,9 +262,15 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         pRelease.value = 420.0
         pMaqam.value = 1
         pRoot.value = 0
+        pDecay.value = 180.0
+        pSustain.value = 0.78
+        pCutoff.value = 7200.0
+        pReso.value = 0.25
+        pBendRange.value = 48.0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
-            pPalette, pBright, pDrift, pAttack, pRelease, pMaqam, pRoot
+            pPalette, pBright, pDrift, pAttack, pRelease, pMaqam, pRoot,
+            pDecay, pSustain, pCutoff, pReso, pBendRange
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] _, _ in
@@ -287,14 +326,29 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
         }
         cachedMaqamIndex = max(0, min(Self.maqamIntervals24.count - 1, Int(round(val(.maqamIndex, fallback: 1)))))
         cachedRootPitchClass = max(0, min(11, Int(round(val(.rootPitchClass)))))
+        cachedMpeBendRange = Double(max(2.0, min(48.0, val(.mpeBendRange, fallback: 48.0))))
         guard let k = kernel else { return }
+        let atk = val(.attackMs, fallback: 25.0)
+        let rel = val(.releaseMs, fallback: 420.0)
         sayr_dream_optic_set_params(
             k,
             Int32(round(val(.palette))),
             val(.brightness, fallback: 0.58),
             val(.organicDrift, fallback: 0.24),
-            val(.attackMs, fallback: 25.0),
-            val(.releaseMs, fallback: 420.0)
+            atk,
+            rel
+        )
+        sayr_dream_optic_set_adsr(
+            k,
+            atk,
+            val(.decayMs, fallback: 180.0),
+            val(.sustainLevel, fallback: 0.78),
+            rel
+        )
+        sayr_dream_optic_set_filter(
+            k,
+            val(.filterCutoffHz, fallback: 7200.0),
+            val(.filterResonance, fallback: 0.25)
         )
         pushTuningTableToKernel()
     }
@@ -338,12 +392,21 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
                 } else if evType == .MIDI {
                     let midi = ev.pointee.MIDI
                     let status = midi.data.0 & 0xF0
+                    let ch = midi.data.0 & 0x0F
                     let d1 = midi.data.1
                     let d2 = midi.data.2
                     if status == 0x90 && d2 > 0 {
-                        sayr_dream_optic_note_on(k, d1, Float(d2) / 127.0)
+                        sayr_dream_optic_mpe_note_on(k, ch, d1, Float(d2) / 127.0)
                     } else if status == 0x80 || (status == 0x90 && d2 == 0) {
-                        sayr_dream_optic_note_off(k, d1)
+                        sayr_dream_optic_mpe_note_off(k, ch, d1)
+                    } else if status == 0xE0 {
+                        let pb14 = Int(d1) | (Int(d2) << 7)
+                        let norm = Double(pb14 - 8192) / 8192.0
+                        sayr_dream_optic_mpe_pitch_bend(k, ch, norm * self.cachedMpeBendRange * 100.0)
+                    } else if status == 0xB0 && d1 == 74 {
+                        sayr_dream_optic_mpe_slide(k, ch, Float(d2) / 127.0)
+                    } else if status == 0xD0 {
+                        sayr_dream_optic_mpe_pressure(k, ch, Float(d1) / 127.0)
                     } else if status == 0xB0 && (d1 == 120 || d1 == 123) {
                         sayr_dream_optic_panic(k)
                     }

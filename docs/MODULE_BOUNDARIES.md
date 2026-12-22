@@ -39,3 +39,12 @@ Foco em produção em Logic Pro, Reaper, Ableton Live e GarageBand. Compilação
 ## 4. Pilar 3 — Laboratório Experimental (`Sayr Labs` & `Sayr Dream Suite` v3.8.0)
 - **Suíte Unificada (`app-sayr-dream-suite` v3.8.0):** laboratório visual e interativo (Tauri v2 + Web Audio/WASM) unindo **Sayr Tape**, **Sayr Body**, **Sayr Optic** e **Sayr Kinetix**, sincronizado à Camada 0 via `read_shared_vault_scala` e `write_shared_vault_ir`.
 - **Repositórios Experimentais Independentes:** `app-sayr-tape`, `app-sayr-kinetix`, `app-sayr-body` e `app-sayr-optic` permanecem livres para pesquisa visual/DSP sem impactar a estabilidade dos Pilares 1 e 2.
+
+## 5. Diretriz ADR-003 (Separação Definitiva Web Pedagógica vs. Desktop DAW & Papéis da Dream Suite)
+- **Web (`sayr-audio-labs` + 6 PWAs):** casa oficial e democrática da **Pedagogia** (sem dependência de motor C++20/DAW).
+- **Desktop (`sayr-studio-macos` + 7 AUv3s):** hub nativo de **Produção Microtonal e Ponte Instrumento Real ↔ DAW** (com destaque para o *Oud Real Rig* tolerante a cordas duplas e Audio-to-MPE).
+- **Papéis da Sayr Dream Suite:**
+  - `SayrTapeAUv3` (`aufx/stpe`): **Processador de Áudio & Live Tape Looper**.
+  - `SayrBodyAUv3` (`aufx/sbdy`): **Processador Modal Acústico** (com excitação MIDI opcional e IRs para `SharedVault`).
+  - `SayrOpticAUv3` (`aumu/sopt`): **Instrumento Digital Aditivo Microtonal** (com futuro modo Filtro Espectral via Sidechain).
+  - `SayrKinetixAUv3` (`aumi/sknx`): **Modulador & Gerador MIDI-MPE / CC / OSC**.

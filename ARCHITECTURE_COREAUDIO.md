@@ -22,6 +22,19 @@ Este documento registra a arquitetura consolidada do motor de áudio nativo do *
   4. **Pilar 3 — Laboratório Experimental (`Sayr Labs` / `app-sayr-dream-suite` v3.8.0):** suíte experimental visual/interativa (Tauri v2 + Web Audio/WASM) integrada ao App Group Shared Vault (lendo `shared-scala.json` no Sayr Optic/Kinetix e exportando IRs acústicos `.wav` do Sayr Body para `shared-irs/`).
 - **Governança Automatizada:** `scripts/audit-module-boundaries.sh` é executado dentro de `scripts/run-tests.sh` para impedir vazamento de dependências entre os 7 AUv3s, os kernels C++20 e a camada pedagógica.
 
+## ADR-003: Separação Definitiva Pedagogia (Web) vs. Produção Microtonal & DAW (Desktop) (2026-12)
+- **Contexto:** após consolidar os 3 pilares e os 7 plugins AUv3 (v44.0.0), ficou claro que o público pedagógico (alunos em celular, tablet, Chromebook e Windows sem DAW) é melhor servido pela Web democrática sem instalação, enquanto o maior diferencial técnico do Desktop nativo está em **quebrar o teto 12-TET das DAWs** e integrar instrumentos acústicos reais (especialmente o Oud de cordas duplas) ao fluxo de produção.
+- **Decisão (atualiza ADR-001 e refina ADR-002):**
+  1. **Pedagogia & Ensino → Ecossistema Web (`sayr-audio-labs` + 6 PWAs):** deixa o congelamento estrito do ADR-001 e assume oficialmente o papel de casa primária para ensino, prática guiada, dossiês, repertório, Classroom e acesso democrático sem instalação. A ponte com o Desktop ocorre via `.scl`, `.sayrpack` e MusicXML 4.0.
+  2. **Produção, Roteamento & Ponte Microtonal DAW → Desktop Nativo (`sayr-studio-macos` + 7 AUv3s):** foco exclusivo em baixa latência, tradução bidirecional **Instrumento Real ↔ 24-TET/53-TET/Scala ↔ DAW** (Audio-to-MPE, MIDI FX microtonais, Audio-Through ciente de Maqam/Iqa') e remoção gradual de superfícies puramente didáticas do app desktop.
+  3. **Oud Desktop Especializado (Instrumento Real & Cordas Duplas):** evoluir o foco do Oud no desktop para um *Rig / Channel Strip* dedicado ao Oud físico captado (piezo/microfone), com modelagem de bojo (IR True Stereo), tracking/harmonização 24-TET tolerante a cordas duplas (*courses*), cordas simpáticas dinâmicas e saída paralela Audio-to-MPE para a DAW.
+  4. **Papéis Oficiais da Sayr Dream Suite (Instrumento vs. Processador/Modulador):**
+     - **Sayr Tape (`aufx/stpe`):** Processador de Áudio & Live Tape Looper (fita magnética, varispeed, freeze, sincronização a *Iqa'*).
+     - **Sayr Body (`aufx/sbdy`):** Processador / Ressonador Modal Acústico afinável no Maqam (peça central para o Oud real + modo secundário de excitação MIDI + exportação de IRs para `SharedVault`).
+     - **Sayr Optic (`aumu/sopt`):** Instrumento Digital Microtonal (síntese aditiva/espectral + Scala 128) com evolução prevista para modo secundário de Filtro Espectral / Vocoder via *Sidechain*.
+     - **Sayr Kinetix (`aumi/sknx`):** Modulador & Gerador Físico MIDI-MPE / CC / OSC (cérebro de movimento que controla *Optic*, *Tape*, *Body* ou qualquer plugin da DAW).
+- **Ordem de Execução Definida:** Fase A = **Elevação da Sayr Dream Suite** ao patamar de produção do `SayrDSPKernel`/`SayrAUv3`; Fase B = **Oud Real Rig (cordas duplas) + Ponte Audio-to-MPE para DAW**; Fase C = **Desacoplamento final de Pedagogia (Web) vs. Hub de Produção (Desktop)**.
+
 ## Arquitetura Consolidada (v40.0.0 – v44.0.0)
 - **Camada 0 C++20 Lock-Free & Allocation-Free (`Sources/SayrDSPKernel/`):**
   - `SayrDSPKernel`: 28 modelos físicos de timbres + motor percussivo paramétrico de 28 vozes com dispersão allpass, 8×512-tap Body IRs + **True Stereo 4 canais (`LL`/`LR`/`RL`/`RR` via `vDSP_conv`)**, articulação expressiva (*Legato/Hammer-on/Pull-off*, *Zahfa glide* e *Tremolo Rash*), camada híbrida Hermite (`sayr_dsp_load_sample_zone`), MPE por voz, Spectral Freeze, Audio-Through Resonator, FX v2/v3, True Multi-Bus e limiter `-1.0 dBTP` (RMS spread `3.60 dB`).

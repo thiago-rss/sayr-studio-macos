@@ -2,9 +2,10 @@ import AudioToolbox
 import AVFoundation
 import Foundation
 
-/// Etapa 3 (ADR-002 Pilar 2): Sayr Tape AUv3 Audio Effect (`aufx` / `stpe` / `Sayr`).
-/// Processador de fita magnética de 4 rolos (Hermite varispeed, wow/flutter, desgaste LP,
-/// diafonia estéreo, saturação tanh e congelamento de rolo) apoiado pelo kernel C++20 `SayrDreamDSPKernel`.
+/// ADR-003 Fase A (v45.0.0): Sayr Tape AUv3 Audio Effect (`aufx` / `stpe` / `Sayr`).
+/// Processador de fita magnética de 4 rolos (Hermite varispeed, Host/Iqa' BPM Sync,
+/// Feedback HPF, Splice Crossfade, Hiss analógico, diafonia estéreo, smoothing per-sample
+/// e congelamento de rolo) apoiado pelo kernel C++20 `SayrDreamDSPKernel` v4.0.
 public final class SayrTapeAudioUnit: AUAudioUnit {
     public enum ParameterAddress: AUParameterAddress {
         case speed = 0
@@ -14,6 +15,10 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         case crosstalk = 4
         case mix = 5
         case freeze = 6
+        case hpfHz = 7
+        case hissAmount = 8
+        case hostSync = 9
+        case beatsPerCycle = 10
     }
 
     private var kernel: OpaquePointer?
@@ -25,12 +30,17 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
     private var inputPCMBuffer: AVAudioPCMBuffer?
     private var _currentPreset: AUAudioUnitPreset?
 
+    private var cachedHostSync: Bool = false
+    private var cachedBeatsPerCycle: Int32 = 8
+    private var lastSyncedBpm: Double = 112.0
+
     private static let _factoryPresets: [AUAudioUnitPreset] = [
         (0, "Fita Quente · 1x Estúdio"),
         (1, "Meia Velocidade · -1 Oitava"),
         (2, "Rolo Desgastado · Lo-Fi"),
         (3, "Fita Reversa · Espelho"),
-        (4, "Drone Congelado · Freeze")
+        (4, "Drone Congelado · Freeze"),
+        (5, "Oud Sync Iqa' · 8 Tempos Limpo")
     ].map { num, title in
         let p = AUAudioUnitPreset()
         p.number = num
@@ -58,22 +68,47 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         case 0: // Fita Quente · 1x
             set(.speed, 1.0); set(.feedback, 0.42); set(.wowDepth, 0.16); set(.wear, 0.22)
             set(.crosstalk, 0.14); set(.mix, 0.45); set(.freeze, 0)
+            set(.hpfHz, 70); set(.hissAmount, 0.06); set(.hostSync, 0); set(.beatsPerCycle, 8)
         case 1: // Meia Velocidade · -1 Oitava
             set(.speed, 0.5); set(.feedback, 0.58); set(.wowDepth, 0.26); set(.wear, 0.35)
             set(.crosstalk, 0.22); set(.mix, 0.65); set(.freeze, 0)
+            set(.hpfHz, 90); set(.hissAmount, 0.10); set(.hostSync, 0); set(.beatsPerCycle, 8)
         case 2: // Rolo Desgastado · Lo-Fi
             set(.speed, 0.96); set(.feedback, 0.64); set(.wowDepth, 0.52); set(.wear, 0.72)
             set(.crosstalk, 0.36); set(.mix, 0.60); set(.freeze, 0)
+            set(.hpfHz, 120); set(.hissAmount, 0.35); set(.hostSync, 0); set(.beatsPerCycle, 8)
         case 3: // Fita Reversa · Espelho
             set(.speed, -1.0); set(.feedback, 0.55); set(.wowDepth, 0.22); set(.wear, 0.28)
             set(.crosstalk, 0.20); set(.mix, 0.68); set(.freeze, 0)
+            set(.hpfHz, 85); set(.hissAmount, 0.08); set(.hostSync, 0); set(.beatsPerCycle, 8)
         case 4: // Drone Congelado · Freeze
             set(.speed, 0.5); set(.feedback, 0.85); set(.wowDepth, 0.28); set(.wear, 0.40)
             set(.crosstalk, 0.30); set(.mix, 0.75); set(.freeze, 1)
+            set(.hpfHz, 110); set(.hissAmount, 0.12); set(.hostSync, 0); set(.beatsPerCycle, 8)
+        case 5: // Oud Sync Iqa' · 8 Tempos Limpo
+            set(.speed, 1.0); set(.feedback, 0.52); set(.wowDepth, 0.14); set(.wear, 0.24)
+            set(.crosstalk, 0.18); set(.mix, 0.48); set(.freeze, 0)
+            set(.hpfHz, 140); set(.hissAmount, 0.05); set(.hostSync, 1); set(.beatsPerCycle, 8)
         default:
             break
         }
         pushAllParametersToKernel()
+    }
+
+    public func resetReels() {
+        if let k = kernel {
+            sayr_dream_tape_reset(k)
+        }
+    }
+
+    public func currentPeakLevel() -> Float {
+        guard let k = kernel else { return 0.0 }
+        return sayr_dream_tape_get_peak(k)
+    }
+
+    public func reelPhases() -> [Float] {
+        guard let k = kernel else { return [0, 0, 0, 0] }
+        return (0..<4).map { sayr_dream_tape_get_reel_phase(k, Int32($0)) }
     }
 
     public override var fullState: [String: Any]? {
@@ -123,6 +158,10 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         let pCrosstalk = AUParameterTree.createParameter(withIdentifier: "crosstalk", name: "Reel Crosstalk", address: ParameterAddress.crosstalk.rawValue, min: 0.0, max: 0.5, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pMix = AUParameterTree.createParameter(withIdentifier: "mix", name: "Dry / Wet Mix", address: ParameterAddress.mix.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
         let pFreeze = AUParameterTree.createParameter(withIdentifier: "freeze", name: "Loop Freeze", address: ParameterAddress.freeze.rawValue, min: 0.0, max: 1.0, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pHpf = AUParameterTree.createParameter(withIdentifier: "hpfHz", name: "Feedback HPF", address: ParameterAddress.hpfHz.rawValue, min: 20.0, max: 650.0, unit: .hertz, unitName: "Hz", flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pHiss = AUParameterTree.createParameter(withIdentifier: "hissAmount", name: "Tape Hiss", address: ParameterAddress.hissAmount.rawValue, min: 0.0, max: 1.0, unit: .generic, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable, .flag_CanRamp], valueStrings: nil, dependentParameters: nil)
+        let pHostSync = AUParameterTree.createParameter(withIdentifier: "hostSync", name: "Host / Iqa' Sync", address: ParameterAddress.hostSync.rawValue, min: 0.0, max: 1.0, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+        let pBeats = AUParameterTree.createParameter(withIdentifier: "beatsPerCycle", name: "Iqa' Cycle Beats", address: ParameterAddress.beatsPerCycle.rawValue, min: 2.0, max: 16.0, unit: .generic, unitName: "beats", flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
 
         pSpeed.value = 1.0
         pFeedback.value = 0.45
@@ -131,9 +170,14 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
         pCrosstalk.value = 0.15
         pMix.value = 0.50
         pFreeze.value = 0.0
+        pHpf.value = 65.0
+        pHiss.value = 0.08
+        pHostSync.value = 0.0
+        pBeats.value = 8.0
 
         _parameterTree = AUParameterTree.createTree(withChildren: [
-            pSpeed, pFeedback, pWow, pWear, pCrosstalk, pMix, pFreeze
+            pSpeed, pFeedback, pWow, pWear, pCrosstalk, pMix, pFreeze,
+            pHpf, pHiss, pHostSync, pBeats
         ])
 
         _parameterTree?.implementorValueObserver = { [weak self] _, _ in
@@ -142,10 +186,12 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
     }
 
     private func pushAllParametersToKernel() {
-        guard let k = kernel else { return }
         func val(_ addr: ParameterAddress, fallback: Float = 0) -> Float {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value ?? fallback
         }
+        cachedHostSync = val(.hostSync, fallback: 0.0) >= 0.5
+        cachedBeatsPerCycle = Int32(max(2, min(16, Int(round(val(.beatsPerCycle, fallback: 8.0))))))
+        guard let k = kernel else { return }
         sayr_dream_tape_set_params(
             k,
             val(.speed, fallback: 1.0),
@@ -156,6 +202,12 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
             val(.mix, fallback: 0.50),
             val(.freeze, fallback: 0.0) >= 0.5 ? 1 : 0
         )
+        sayr_dream_tape_set_extended(
+            k,
+            val(.hpfHz, fallback: 65.0),
+            val(.hissAmount, fallback: 0.08)
+        )
+        sayr_dream_tape_set_host_sync(k, cachedHostSync ? 1 : 0, lastSyncedBpm, cachedBeatsPerCycle)
     }
 
     public override var inputBusses: AUAudioUnitBusArray {
@@ -194,6 +246,16 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
     public override var internalRenderBlock: AUInternalRenderBlock {
         return { [weak self] _, timestamp, frameCount, _, outputData, realtimeEventListHead, pullInputBlock in
             guard let self, let k = self.kernel else { return noErr }
+
+            if self.cachedHostSync, let musicalCtx = self.musicalContextBlock {
+                var tempo: Double = self.lastSyncedBpm
+                if musicalCtx(&tempo, nil, nil, nil, nil, nil), tempo.isFinite, tempo >= 30.0, tempo <= 280.0 {
+                    if abs(tempo - self.lastSyncedBpm) > 0.05 {
+                        self.lastSyncedBpm = tempo
+                        sayr_dream_tape_set_host_sync(k, 1, tempo, self.cachedBeatsPerCycle)
+                    }
+                }
+            }
 
             var eventPtr = realtimeEventListHead
             while let ev = eventPtr {

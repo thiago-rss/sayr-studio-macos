@@ -2044,11 +2044,20 @@ grep -q "<string>sbdy</string>" "$MACOS_DIR/Sources/SayrBodyAUv3/Info.plist"
 grep -q "<string>sknx</string>" "$MACOS_DIR/Sources/SayrKinetixAUv3/Info.plist"
 grep -q "<string>sopt</string>" "$MACOS_DIR/Sources/SayrOpticAUv3/Info.plist"
 grep -q "sayr_dream_tape_process" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_tape_set_host_sync" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
 grep -q "sayr_dream_body_process" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
-grep -q "sayr_dream_kinetix_step" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
-grep -q "sayr_dream_optic_render" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_body_set_pitch_lock" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_body_render_ir" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_kinetix_step_v2" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_optic_mpe_note_on" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "sayr_dream_optic_set_filter" "$MACOS_DIR/Sources/SayrDSPKernel/SayrDreamDSPKernel.h"
+grep -q "exportCurrentIRToSharedVault" "$MACOS_DIR/Sources/SayrBodyAUv3/SayrBodyAudioUnit.swift"
+grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrTapeAUv3/SayrTapeViewController.swift"
+grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrBodyAUv3/SayrBodyViewController.swift"
+grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrKinetixAUv3/SayrKinetixViewController.swift"
+grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrOpticAUv3/SayrOpticViewController.swift"
 
-echo "==> [1b/2] Compilando e executando bateria C++20 do SayrDreamDSPKernel (Tape, Body, Optic, Kinetix)..."
+echo "==> [1b/2] Compilando e executando bateria C++20 v4.0 do SayrDreamDSPKernel (Tape v2, Body v2, Optic v2, Kinetix v2)..."
 cat > "$TEST_BUILD/dream_dsp_tests.cpp" <<'EOF'
 #include <cmath>
 #include <cstdio>
@@ -2068,64 +2077,94 @@ int main() {
     SayrDreamKernelHandle* h = sayr_dream_create(48000.0);
     requireDream(h != nullptr, "sayr_dream_create returned null");
 
-    // 1. Tape Engine: audio-through + -1.0 dBTP ceiling
-    sayr_dream_tape_set_params(h, 1.0f, 0.55f, 0.35f, 0.25f, 0.15f, 0.85f, 0);
-    std::vector<float> inL(2048), inR(2048), outL(2048), outR(2048);
-    for (int i = 0; i < 2048; ++i) {
-        float s = 0.5f * std::sin(6.2831853f * 220.0f * static_cast<float>(i) / 48000.0f);
-        inL[i] = s; inR[i] = s;
+    // 1. Tape Engine v2: 4 reels Hermite + Host/Iqa' Sync + Feedback HPF + Hiss + -1.0 dBTP ceiling
+    sayr_dream_tape_set_params(h, 1.0f, 0.65f, 0.30f, 0.35f, 0.25f, 0.70f, 0);
+    sayr_dream_tape_set_extended(h, 110.0f, 0.15f);
+    sayr_dream_tape_set_host_sync(h, 1, 116.0, 8);
+    std::vector<float> inL(8192, 0.0f), inR(8192, 0.0f), outL(8192, 0.0f), outR(8192, 0.0f);
+    for (int i = 0; i < 8192; ++i) {
+        float s = (i < 1024) ? 0.5f * std::sin(6.2831853f * 261.63f * i / 48000.0f) : 0.0f;
+        inL[i] = s; inR[i] = s * 0.8f;
     }
-    sayr_dream_tape_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 2048);
+    sayr_dream_tape_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 8192);
     float tapePeak = 0.0f;
-    for (int i = 0; i < 2048; ++i) {
-        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Tape non-finite sample");
+    for (int i = 0; i < 8192; ++i) {
+        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Tape v2 non-finite sample");
         tapePeak = std::fmax(tapePeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
     }
-    requireDream(tapePeak > 0.05f && tapePeak <= 0.90f, "Tape peak out of -1.0 dBTP bounds");
+    requireDream(tapePeak > 0.05f && tapePeak <= 0.895f, "Tape v2 peak out of -1.0 dBTP bounds");
+    requireDream(sayr_dream_tape_get_peak(h) > 0.01f, "Tape v2 telemetry peak must be > 0");
 
-    // 2. Body Engine: modal resonator bank + -1.0 dBTP ceiling
-    sayr_dream_body_set_params(h, 0, 1.0f, 0.70f, 0.55f, 0.80f, 0.75f, 0);
-    sayr_dream_body_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 2048);
-    float bodyPeak = 0.0f;
-    for (int i = 0; i < 2048; ++i) {
-        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Body non-finite sample");
-        bodyPeak = std::fmax(bodyPeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    // 2. Body Engine v2: 4 geometries + Modal Pitch Lock + Split Gains + Impulse + Deterministic 2048-tap IR
+    for (int g = 0; g < 4; ++g) {
+        sayr_dream_body_reset(h);
+        sayr_dream_body_set_params(h, g, 1.0f, 0.30f, 0.55f, 0.80f, 1.0f, 0);
+        sayr_dream_body_set_split_gains(h, 0.85f, 0.35f);
+        sayr_dream_body_set_pitch_lock(h, (g == 0) ? 1 : 0, 0, 0);
+        sayr_dream_body_excite_impulse(h, 0.90f);
+        sayr_dream_body_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 4096);
+        double energy = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Body v2 non-finite sample");
+            requireDream(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "Body v2 breached -1.0 dBTP");
+            energy += double(outL[i]) * outL[i] + double(outR[i]) * outR[i];
+        }
+        requireDream(energy > 0.01, "Body v2 produced silence");
     }
-    requireDream(bodyPeak > 0.05f && bodyPeak <= 0.90f, "Body peak out of -1.0 dBTP bounds");
+    std::vector<float> irBuf(2048, 0.0f);
+    requireDream(sayr_dream_body_render_ir(h, irBuf.data(), 2048) == 2048, "Body v2 IR render tap count mismatch");
 
-    // 3. Optic Engine: 8-voice additive microtonal synth + custom Scala 128 table
+    // 3. Optic Engine v2: 6 Palettes + Scala 128 + Per-Voice MPE + ADSR + ZDF SVF
     double tuning[128];
-    for (int m = 0; m < 128; ++m) tuning[m] = 440.0 * std::pow(2.0, (m - 69) / 12.0);
-    tuning[64] = 440.0 * std::pow(2.0, ((64 - 69) - 0.5) / 12.0); // E4 half-flat (-50c)
+    for (int m = 0; m < 128; ++m) tuning[m] = 432.0 * std::pow(2.0, (m - 69) / 12.0);
     sayr_dream_set_tuning_128(h, tuning);
-    requireDream(std::fabs(sayr_dream_get_freq_for_midi(h, 64) - tuning[64]) < 1e-4, "Custom Scala 128 tuning mismatch");
-    sayr_dream_optic_set_params(h, 0, 0.65f, 0.50f, 12.0f, 320.0f);
-    sayr_dream_optic_note_on(h, 64, 0.85f);
-    sayr_dream_optic_render(h, outL.data(), outR.data(), 2048);
-    float opticPeak = 0.0f;
-    for (int i = 0; i < 2048; ++i) {
-        requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Optic non-finite sample");
-        opticPeak = std::fmax(opticPeak, std::fmax(std::fabs(outL[i]), std::fabs(outR[i])));
+    requireDream(std::fabs(sayr_dream_get_freq_for_midi(h, 69) - 432.0) < 0.01, "Custom Scala 128 tuning mismatch");
+    for (int pal = 0; pal < 6; ++pal) {
+        sayr_dream_optic_panic(h);
+        sayr_dream_optic_set_params(h, pal, 0.65f, 0.25f, 10.0f, 220.0f);
+        sayr_dream_optic_set_adsr(h, 10.0f, 160.0f, 0.74f, 220.0f);
+        sayr_dream_optic_set_filter(h, 6800.0f, 0.30f);
+        sayr_dream_optic_mpe_note_on(h, 2, 60, 0.90f);
+        sayr_dream_optic_mpe_pitch_bend(h, 2, 50.0);
+        sayr_dream_optic_mpe_slide(h, 2, 0.72f);
+        sayr_dream_optic_mpe_pressure(h, 2, 0.55f);
+        sayr_dream_optic_render(h, outL.data(), outR.data(), 4096);
+        double energy = 0.0;
+        for (int i = 0; i < 4096; ++i) {
+            requireDream(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Optic v2 non-finite sample");
+            requireDream(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "Optic v2 breached -1.0 dBTP");
+            energy += double(outL[i]) * outL[i];
+        }
+        requireDream(energy > 0.02, "Optic v2 produced silence");
+        sayr_dream_optic_mpe_note_off(h, 2, 60);
     }
-    requireDream(opticPeak > 0.05f && opticPeak <= 0.90f, "Optic peak out of -1.0 dBTP bounds");
-    sayr_dream_optic_note_off(h, 64);
-    sayr_dream_optic_panic(h);
 
-    // 4. Kinetix Engine: deterministic 2D physics -> MPE events
-    sayr_dream_kinetix_set_params(h, 0, 0.50f, 0.75f, 0, 1);
-    SayrDreamKinetixEvent ev{};
-    int totalEvs = 0;
-    for (int step = 0; step < 300; ++step) {
-        if (sayr_dream_kinetix_step(h, 1.0 / 60.0, &ev) > 0) totalEvs++;
+    // 4. Kinetix Engine v2: Multi-particle (3) + Gate Note-Off + Quantize + Continuous CC74/CC1/CC11
+    sayr_dream_kinetix_reset(h);
+    sayr_dream_kinetix_set_params(h, 1, 0.65f, 0.90f, 0, 0);
+    sayr_dream_kinetix_set_extended(h, 3, 0.14f, 48.0f, 0);
+    sayr_dream_kinetix_set_transport(h, 1, 1, 120.0, 2);
+    int noteOns = 0, noteOffs = 0;
+    SayrDreamKinetixEventV2 evs[16]{};
+    SayrDreamKinetixModFrame mod{};
+    for (int s = 0; s < 300; ++s) {
+        int32_t n = sayr_dream_kinetix_step_v2(h, 1.0 / 60.0, evs, 16, &mod);
+        for (int i = 0; i < n; ++i) {
+            requireDream(evs[i].midiNote >= 24 && evs[i].midiNote <= 108, "Kinetix v2 MIDI note out of range");
+            requireDream(evs[i].mpeChannel >= 1 && evs[i].mpeChannel <= 14, "Kinetix v2 MPE channel out of range");
+            if (evs[i].isNoteOn) noteOns++;
+            else noteOffs++;
+        }
     }
-    requireDream(totalEvs > 0, "Kinetix physics produced zero MPE events");
+    requireDream(noteOns >= 3 && noteOffs >= 1, "Kinetix v2 must emit Note-On and timed Gate Note-Off events");
+    requireDream(mod.cc74 <= 127 && mod.cc1 <= 127 && mod.cc11 <= 127, "Kinetix v2 CC mod out of range");
 
     sayr_dream_destroy(h);
-    std::printf("PASS [DreamDSP]: Tape, Body, Optic (Scala 128), Kinetix MPE verified, ceiling <= -1.0 dBTP, zero NaN/Inf.\n");
+    std::printf("PASS [DreamDSP v4.0]: Tape v2 + Body v2 (PitchLock/IR) + Optic v2 (6 Palettes/MPE/SVF) + Kinetix v2 (%d On/%d Off + CC Mod), ceiling <= -1.0 dBTP, zero NaN/Inf.\n", noteOns, noteOffs);
     return 0;
 }
 EOF
-clang++ -O2 -std=c++20 \
+clang++ -O2 -std=c++20 -Wall -Wextra \
   -arch "${ARCH}" \
   -mmacosx-version-min=14.0 \
   -isysroot "$SDK" \
