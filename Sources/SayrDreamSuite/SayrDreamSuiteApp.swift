@@ -622,8 +622,12 @@ struct DreamSuiteContentView: View {
                         auHost.triggerTest(midiNote: 60, hz: 261.62556)
                     }
                 }
-                SayrGlassActionButton(title: "Janela", icon: "macwindow.on.rectangle", accent: engine.signatureColor) {
-                    auHost.openFloatingPanel()
+                SayrGlassActionButton(
+                    title: auHost.isFloatingWindow ? "Acoplar" : "Janela",
+                    icon: auHost.isFloatingWindow ? "rectangle.inset.filled" : "macwindow.on.rectangle",
+                    accent: engine.signatureColor
+                ) {
+                    if auHost.isFloatingWindow { auHost.dockInline() } else { auHost.openFloatingPanel() }
                 }
                 SayrGlassActionButton(title: "Observatório", icon: "square.grid.2x2", accent: DreamObservatoryTheme.sayrGold) {
                     auHost.unload()
@@ -631,9 +635,24 @@ struct DreamSuiteContentView: View {
             }
 
             if let vc = auHost.hostedVC {
-                DreamAUv3HostView(viewController: vc)
-                    .id(engine.id)
+                if auHost.isFloatingWindow {
+                    VStack(spacing: 10) {
+                        Image(systemName: "macwindow.on.rectangle")
+                            .font(.system(size: 28))
+                            .foregroundStyle(engine.signatureColor)
+                        Text("\(engine.title) AUv3 aberto em janela flutuante.")
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(th.text)
+                        SayrGlassActionButton(title: "Acoplar no Palco", icon: "rectangle.inset.filled", accent: engine.signatureColor, prominent: true) {
+                            auHost.dockInline()
+                        }
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    DreamAUv3HostView(viewController: vc)
+                        .id(engine.id)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if auHost.isLoading {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.regular)

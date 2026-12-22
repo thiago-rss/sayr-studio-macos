@@ -732,3 +732,202 @@ struct SayrConsoleDeck<Content: View>: View {
         .shadow(color: Color.black.opacity(0.32), radius: 6, y: 2)
     }
 }
+
+// MARK: - 9. Native AppKit Child-Window AUv3 Host (Fixes SwiftUI NSHostingView Blocking XPC NSRemoteView Input)
+
+final class SayrAUv3ChildWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+final class SayrAUv3AnchorNSView: NSView {
+    var hostedVC: NSViewController? {
+        didSet {
+            if oldValue !== hostedVC {
+                rebuildChildWindowIfNeeded()
+            }
+        }
+    }
+
+    private var childWindow: SayrAUv3ChildWindow?
+    private weak var attachedParent: NSWindow?
+    private var observers: [NSObjectProtocol] = []
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        postsFrameChangedNotifications = true
+        postsBoundsChangedNotifications = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        postsFrameChangedNotifications = true
+        postsBoundsChangedNotifications = true
+    }
+
+    deinit {
+        tearDown()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil {
+            tearDown()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            rebuildChildWindowIfNeeded()
+            installObservers()
+            syncFrame()
+        } else {
+            tearDown()
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        syncFrame()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        syncFrame()
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        syncFrame()
+    }
+
+    private func installObservers() {
+        removeObservers()
+        let nc = NotificationCenter.default
+        if let win = window {
+            observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in
+                self?.syncFrame()
+            })
+            observers.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: win, queue: .main) { [weak self] _ in
+                self?.syncFrame()
+            })
+            observers.append(nc.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: win, queue: .main) { [weak self] _ in
+                self?.syncFrame()
+            })
+        }
+        observers.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: self, queue: .main) { [weak self] _ in
+            self?.syncFrame()
+        })
+        if let clipView = enclosingScrollView?.contentView {
+            clipView.postsBoundsChangedNotifications = true
+            observers.append(nc.addObserver(forName: NSView.boundsDidChangeNotification, object: clipView, queue: .main) { [weak self] _ in
+                self?.syncFrame()
+            })
+        }
+    }
+
+    private func removeObservers() {
+        let nc = NotificationCenter.default
+        for obs in observers {
+            nc.removeObserver(obs)
+        }
+        observers.removeAll()
+    }
+
+    private func rebuildChildWindowIfNeeded() {
+        guard let parent = window, let vc = hostedVC else {
+            tearDown()
+            return
+        }
+        if let existing = childWindow, existing.contentViewController === vc, attachedParent === parent {
+            syncFrame()
+            return
+        }
+        tearDown()
+        let initialRect = targetScreenRect(in: parent)
+        let child = SayrAUv3ChildWindow(
+            contentRect: initialRect,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        child.isOpaque = false
+        child.backgroundColor = .clear
+        child.hasShadow = false
+        child.isReleasedWhenClosed = false
+        child.contentViewController = vc
+        if let cv = child.contentView {
+            cv.wantsLayer = true
+            cv.layer?.cornerRadius = 10
+            cv.layer?.masksToBounds = true
+        }
+        parent.addChildWindow(child, ordered: .above)
+        child.setFrame(initialRect, display: true)
+        child.orderFront(nil)
+        childWindow = child
+        attachedParent = parent
+        installObservers()
+    }
+
+    private func targetScreenRect(in parent: NSWindow) -> NSRect {
+        let vis = visibleRect
+        let localRect = (vis.width > 20 && vis.height > 20) ? vis : bounds
+        let winRect = convert(localRect, to: nil)
+        var screenRect = parent.convertToScreen(winRect)
+        if screenRect.width < 120 { screenRect.size.width = max(120, bounds.width) }
+        if screenRect.height < 120 { screenRect.size.height = max(120, bounds.height) }
+        return screenRect
+    }
+
+    func syncFrame() {
+        guard let parent = window, let child = childWindow else { return }
+        let vis = visibleRect
+        if vis.width < 24 || vis.height < 24 {
+            child.alphaValue = 0.0
+            child.ignoresMouseEvents = true
+            return
+        }
+        let rect = targetScreenRect(in: parent)
+        child.alphaValue = 1.0
+        child.ignoresMouseEvents = false
+        if abs(child.frame.origin.x - rect.origin.x) > 0.5 ||
+            abs(child.frame.origin.y - rect.origin.y) > 0.5 ||
+            abs(child.frame.size.width - rect.size.width) > 0.5 ||
+            abs(child.frame.size.height - rect.size.height) > 0.5 {
+            child.setFrame(rect, display: true)
+        }
+    }
+
+    func tearDown() {
+        removeObservers()
+        if let child = childWindow {
+            attachedParent?.removeChildWindow(child)
+            child.orderOut(nil)
+            child.contentViewController = nil
+        }
+        childWindow = nil
+        attachedParent = nil
+    }
+}
+
+struct SayrInlineAUv3WindowHost: NSViewRepresentable {
+    let viewController: NSViewController
+
+    func makeNSView(context: Context) -> SayrAUv3AnchorNSView {
+        let v = SayrAUv3AnchorNSView()
+        v.hostedVC = viewController
+        return v
+    }
+
+    func updateNSView(_ nsView: SayrAUv3AnchorNSView, context: Context) {
+        nsView.hostedVC = viewController
+        DispatchQueue.main.async {
+            nsView.syncFrame()
+        }
+    }
+
+    static func dismantleNSView(_ nsView: SayrAUv3AnchorNSView, coordinator: ()) {
+        nsView.tearDown()
+    }
+}

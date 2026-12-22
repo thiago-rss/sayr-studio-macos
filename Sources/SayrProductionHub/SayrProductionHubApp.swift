@@ -1060,6 +1060,13 @@ struct ProductionHubContentView: View {
             ) {
                 HStack(spacing: 8) {
                     if auHost.loadedPlugin != nil {
+                        SayrGlassActionButton(
+                            title: auHost.isFloatingWindow ? "Acoplar" : "Janela",
+                            icon: auHost.isFloatingWindow ? "rectangle.inset.filled" : "macwindow.on.rectangle",
+                            accent: SayrVisualPalette.cyan
+                        ) {
+                            if auHost.isFloatingWindow { auHost.dockInline() } else { auHost.openFloatingPanel() }
+                        }
                         SayrGlassActionButton(title: "Fechar Plugin", icon: "xmark", accent: SayrVisualPalette.micro) {
                             auHost.unload()
                         }
@@ -1106,9 +1113,24 @@ struct ProductionHubContentView: View {
                         }
 
                         if let vc = auHost.hostedViewController {
-                            AUv3ViewControllerHost(viewController: vc)
-                                .id(activePlugin.id)
-                                .frame(minHeight: 580, idealHeight: 640, maxHeight: 720)
+                            if auHost.isFloatingWindow {
+                                VStack(spacing: 10) {
+                                    Image(systemName: "macwindow.on.rectangle")
+                                        .font(.system(size: 28))
+                                        .foregroundStyle(SayrVisualPalette.brass)
+                                    Text("\(activePlugin.displayName) aberto em janela flutuante.")
+                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(SayrVisualPalette.ink)
+                                    SayrGlassActionButton(title: "Acoplar no Rack", icon: "rectangle.inset.filled", accent: SayrVisualPalette.brass, prominent: true) {
+                                        auHost.dockInline()
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 160)
+                            } else {
+                                AUv3ViewControllerHost(viewController: vc)
+                                    .id(activePlugin.id)
+                                    .frame(minHeight: 580, idealHeight: 640, maxHeight: 720)
+                            }
                         } else if auHost.isLoading {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)

@@ -182,6 +182,10 @@ final class HubAUv3HostController: ObservableObject {
     }
 
     func unload() {
+        floatingPanel?.contentViewController = nil
+        floatingPanel?.close()
+        floatingPanel = nil
+        isFloatingWindow = false
         fxFeedDroneEnabled = false
         feedLock.lock()
         feedDroneOn = false
@@ -195,50 +199,47 @@ final class HubAUv3HostController: ObservableObject {
         hostedViewController = nil
         loadedPlugin = nil
     }
-}
+    @Published var isFloatingWindow: Bool = false
+    private var floatingPanel: NSPanel?
 
-// MARK: - SwiftUI Wrapper for Embedded AUv3 NSViewController
-
-final class HubAUv3ContainerViewController: NSViewController {
-    private var embeddedVC: NSViewController?
-
-    override func loadView() {
-        let v = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 620))
-        v.wantsLayer = true
-        v.layer?.cornerRadius = 12
-        v.layer?.masksToBounds = true
-        self.view = v
-    }
-
-    func embed(_ child: NSViewController) {
-        guard embeddedVC !== child else { return }
-        if let old = embeddedVC {
-            old.view.removeFromSuperview()
-            old.removeFromParent()
+    func openFloatingPanel() {
+        guard let vc = hostedViewController, let plugin = loadedPlugin else { return }
+        if let existing = floatingPanel {
+            existing.makeKeyAndOrderFront(nil)
+            return
         }
-        addChild(child)
-        child.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(child.view)
-        NSLayoutConstraint.activate([
-            child.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            child.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            child.view.topAnchor.constraint(equalTo: view.topAnchor),
-            child.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        embeddedVC = child
+        isFloatingWindow = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.hostedViewController === vc else { return }
+            let panel = NSPanel(
+                contentRect: NSRect(x: 0, y: 0, width: 740, height: 660),
+                styleMask: [.titled, .closable, .resizable, .utilityWindow],
+                backing: .buffered,
+                defer: false
+            )
+            panel.title = "Sayr Production Hub · \(plugin.displayName)"
+            panel.contentViewController = vc
+            panel.isFloatingPanel = true
+            panel.center()
+            panel.makeKeyAndOrderFront(nil)
+            self.floatingPanel = panel
+        }
+    }
+
+    func dockInline() {
+        floatingPanel?.contentViewController = nil
+        floatingPanel?.close()
+        floatingPanel = nil
+        isFloatingWindow = false
     }
 }
 
-struct AUv3ViewControllerHost: NSViewControllerRepresentable {
+// MARK: - SwiftUI Wrapper for Embedded AUv3 NSViewController (Native Child Window)
+
+struct AUv3ViewControllerHost: View {
     let viewController: NSViewController
 
-    func makeNSViewController(context: Context) -> HubAUv3ContainerViewController {
-        let container = HubAUv3ContainerViewController()
-        container.embed(viewController)
-        return container
-    }
-
-    func updateNSViewController(_ nsViewController: HubAUv3ContainerViewController, context: Context) {
-        nsViewController.embed(viewController)
+    var body: some View {
+        SayrInlineAUv3WindowHost(viewController: viewController)
     }
 }
