@@ -239,7 +239,7 @@ private struct SayrOpticAUv3Panel: View {
             }
             .padding(16)
         }
-        .background(Color(red: 0.07, green: 0.08, blue: 0.10))
+        .background(SayrAmbientPortalBackdrop())
     }
 
     private func spectralPreviewHeight(partialIndex: Int) -> Float {

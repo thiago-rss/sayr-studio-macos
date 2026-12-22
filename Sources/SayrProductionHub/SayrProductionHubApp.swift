@@ -122,6 +122,7 @@ final class ProductionHubState: ObservableObject {
     private var scopeTimer: Timer?
 
     @Published var selectedTab: ProductionHubTab = .tuning
+    @Published var selectedAtmosphereId: String = "damascus"
     @Published var selectedMaqamId: String = "rast"
     @Published var selectedRootOffset: Int = 0
     @Published var selectedTemperament: String = "cairo"
@@ -440,6 +441,11 @@ final class ProductionHubState: ObservableObject {
 
 struct ProductionHubContentView: View {
     @StateObject private var state = ProductionHubState()
+    @StateObject private var auHost = HubAUv3HostController()
+
+    private var activeAtmosphere: SayrAtmospherePreset {
+        SayrAtmospherePreset.all.first(where: { $0.id == state.selectedAtmosphereId }) ?? SayrAtmospherePreset.all[0]
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -502,6 +508,44 @@ struct ProductionHubContentView: View {
 
                 Spacer()
 
+                // Official Sayr Audio Labs Atmosphere Selector (5 Dark Flagship Palettes)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("ATMOSFERA SAYR")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(SayrVisualPalette.muted)
+                    HStack(spacing: 6) {
+                        ForEach(SayrAtmospherePreset.all) { preset in
+                            let active = preset.id == state.selectedAtmosphereId
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    state.selectedAtmosphereId = preset.id
+                                }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(LinearGradient(colors: [preset.ambientA, preset.ground], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 22, height: 22)
+                                    Circle()
+                                        .stroke(active ? preset.brass : SayrVisualPalette.line, lineWidth: active ? 2 : 1)
+                                        .frame(width: 22, height: 22)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help(preset.name)
+                        }
+                        Spacer()
+                        Text(activeAtmosphere.name)
+                            .font(.system(size: 9, weight: .semibold, design: .serif))
+                            .foregroundStyle(SayrVisualPalette.brass)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(SayrVisualPalette.panel.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(SayrVisualPalette.line, lineWidth: 1))
+                .padding(.horizontal, 10)
+
                 // Compact live telemetry footer inside sidebar
                 VStack(alignment: .leading, spacing: 8) {
                     SayrSegmentedVUMeter(
@@ -520,29 +564,37 @@ struct ProductionHubContentView: View {
                     }
                 }
                 .padding(12)
-                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(SayrVisualPalette.line, lineWidth: 1))
+                .background(SayrVisualPalette.panel.opacity(0.78), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(SayrVisualPalette.line, lineWidth: 1))
                 .padding(10)
             }
-            .frame(width: 235)
-            .background(SayrVisualPalette.elevated)
+            .frame(width: 240)
+            .background(
+                LinearGradient(
+                    colors: [activeAtmosphere.ambientA.opacity(0.45), activeAtmosphere.ground],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
 
             Divider().overlay(SayrVisualPalette.line)
 
-            // Main Studio Canvas
+            // Main Studio Canvas with Celestial Smoke & Mirrors Backdrop
             VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        switch state.selectedTab {
-                        case .tuning: tuningView
-                        case .bridge: bridgeView
-                        case .vault: vaultView
-                        case .plugins: pluginsView
+                ZStack {
+                    SayrAmbientPortalBackdrop(preset: activeAtmosphere)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            switch state.selectedTab {
+                            case .tuning: tuningView
+                            case .bridge: bridgeView
+                            case .vault: vaultView
+                            case .plugins: pluginsView
+                            }
                         }
+                        .padding(20)
                     }
-                    .padding(20)
                 }
-                .background(SayrVisualPalette.ground)
 
                 Divider().overlay(SayrVisualPalette.line)
 
@@ -933,34 +985,105 @@ struct ProductionHubContentView: View {
     private var pluginsView: some View {
         VStack(alignment: .leading, spacing: 16) {
             SayrStudioHeaderBar(
-                title: "RACK & DIAGNÓSTICO DOS 8 PLUGINS AUV3",
-                subtitle: "Extensões XPC embarcadas e assinadas inside-out · Validação ao vivo via auval e registro via pluginkit",
-                badgeText: "8/8 EMBUTIDOS",
+                title: "RACK AO VIVO & DIAGNÓSTICO DOS 8 PLUGINS AUV3",
+                subtitle: "Hospedeiro AUv3 nativo com audição MIDI/Áudio ao vivo · Validação auval e registro pluginkit",
+                badgeText: auHost.loadedPlugin != nil ? "HOST ATIVO" : "8/8 EMBUTIDOS",
                 ledColor: SayrVisualPalette.emerald
             ) {
-                Button("Registrar 8 AUv3s (pluginkit)") {
-                    state.registerPluginsWithPluginKit()
+                HStack(spacing: 8) {
+                    if auHost.loadedPlugin != nil {
+                        Button("Fechar Plugin") {
+                            auHost.unload()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    Button("Registrar 8 AUv3s (pluginkit)") {
+                        state.registerPluginsWithPluginKit()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SayrVisualPalette.brass)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(SayrVisualPalette.brass)
-                .controlSize(.small)
+            }
+
+            // Live Embedded AUv3 Audition Stage
+            if let activePlugin = auHost.loadedPlugin {
+                SayrStudioCard(
+                    title: "PALCO DE AUDIÇÃO AUV3 AO VIVO · \(activePlugin.displayName.uppercased())",
+                    accent: SayrVisualPalette.brass,
+                    trailingText: activePlugin.fourCC
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            SayrPulseLED(color: auHost.hostedViewController != nil ? SayrVisualPalette.emerald : SayrVisualPalette.amber, active: true, size: 6)
+                            Text(auHost.hostStatus)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(SayrVisualPalette.muted)
+                            Spacer()
+                            if activePlugin.auType == "aumu" {
+                                HStack(spacing: 6) {
+                                    ForEach(state.activeOctaveDegrees().prefix(5)) { deg in
+                                        Button(deg.label) {
+                                            auHost.triggerTestSound(midiNote: UInt8(deg.midiNote), hz: deg.hz)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+                                    }
+                                }
+                            } else if activePlugin.auType == "aufx" {
+                                HStack(spacing: 8) {
+                                    Toggle("Drone Feed FX", isOn: $auHost.fxFeedDroneEnabled)
+                                        .toggleStyle(.switch)
+                                        .controlSize(.mini)
+                                        .tint(SayrVisualPalette.brass)
+                                    Button("Pulso Acústico") {
+                                        let deg = state.activeOctaveDegrees().first
+                                        auHost.triggerTestSound(midiNote: 60, hz: deg?.hz ?? 261.62556)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(SayrVisualPalette.cyan)
+                                    .controlSize(.mini)
+                                }
+                            } else {
+                                SayrLiveStatusPill(label: "MIDI FX AO VIVO", color: SayrVisualPalette.micro)
+                            }
+                        }
+
+                        if let vc = auHost.hostedViewController {
+                            AUv3ViewControllerHost(viewController: vc)
+                                .frame(minHeight: 500, idealHeight: 540, maxHeight: 620)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SayrVisualPalette.brassLine, lineWidth: 1))
+                        } else if auHost.isLoading {
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small)
+                                Text("Carregando interface gráfica XPC do plugin AUv3...")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.muted)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                        }
+                    }
+                }
             }
 
             VStack(spacing: 10) {
                 ForEach(ProductionHubState.plugins) { plugin in
                     let embedded = state.isPluginEmbedded(plugin.bundleName)
                     let auvalRes = state.auvalResults[plugin.id]
+                    let isLoaded = auHost.loadedPlugin?.id == plugin.id
                     HStack(alignment: .center, spacing: 12) {
                         SayrPulseLED(
-                            color: embedded ? SayrVisualPalette.emerald : SayrVisualPalette.amber,
-                            active: embedded,
+                            color: isLoaded ? SayrVisualPalette.cyan : (embedded ? SayrVisualPalette.emerald : SayrVisualPalette.amber),
+                            active: embedded || isLoaded,
                             size: 7
                         )
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
                                 Text(plugin.displayName)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(SayrVisualPalette.ink)
+                                    .font(.system(size: 12.5, weight: .bold, design: .serif))
+                                    .foregroundStyle(isLoaded ? SayrVisualPalette.brass : SayrVisualPalette.ink)
                                 Text(plugin.role.uppercased())
                                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                                     .padding(.horizontal, 6)
@@ -982,7 +1105,17 @@ struct ProductionHubContentView: View {
                                 color: res.passed ? SayrVisualPalette.emerald : SayrVisualPalette.ruby
                             )
                         }
-                        Button(state.runningAuvalId == plugin.id ? "Validando..." : "Validar auval") {
+                        Button(isLoaded ? "Fechar" : "Abrir ao Vivo") {
+                            if isLoaded {
+                                auHost.unload()
+                            } else {
+                                auHost.load(plugin: plugin)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isLoaded ? SayrVisualPalette.micro : SayrVisualPalette.brass)
+                        .controlSize(.small)
+                        Button(state.runningAuvalId == plugin.id ? "Validando..." : "auval") {
                             state.runAuvalForPlugin(plugin)
                         }
                         .buttonStyle(.bordered)
@@ -990,8 +1123,18 @@ struct ProductionHubContentView: View {
                         .disabled(state.runningAuvalId != nil)
                     }
                     .padding(12)
-                    .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(SayrVisualPalette.line, lineWidth: 1))
+                    .background(
+                        LinearGradient(
+                            colors: [SayrVisualPalette.elevated.opacity(isLoaded ? 0.92 : 0.78), SayrVisualPalette.panel.opacity(0.68)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(isLoaded ? SayrVisualPalette.brass : SayrVisualPalette.line, lineWidth: isLoaded ? 1.4 : 1)
+                    )
                 }
             }
         }

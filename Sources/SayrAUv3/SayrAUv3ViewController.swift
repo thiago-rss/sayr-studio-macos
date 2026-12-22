@@ -377,7 +377,7 @@ private struct SayrAUv3DashboardView: View {
         }
         .padding(14)
         .frame(minWidth: 640, minHeight: 520)
-        .background(bg)
+        .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }
 

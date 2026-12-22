@@ -176,7 +176,7 @@ struct SayrRetunerControlView: View {
         }
         .padding(14)
         .frame(minWidth: 580, minHeight: 265)
-        .background(SayrVisualPalette.ground)
+        .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }
 }

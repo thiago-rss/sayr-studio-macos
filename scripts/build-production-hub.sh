@@ -21,12 +21,15 @@ swiftc -O -parse-as-library \
   -framework SwiftUI \
   -framework AppKit \
   -framework AVFoundation \
+  -framework AudioToolbox \
+  -framework CoreAudioKit \
   -framework CoreMIDI \
   -framework UniformTypeIdentifiers \
   "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
   "$MACOS_DIR/Sources/SayrAUv3Shared/SayrStudioVisualKit.swift" \
   "$MACOS_DIR/Sources/SayrProductionHub/ProductionHubAudioMidiBridge.swift" \
   "$MACOS_DIR/Sources/SayrProductionHub/ProductionHubVaultAndDiagnostics.swift" \
+  "$MACOS_DIR/Sources/SayrProductionHub/ProductionHubAUv3HostRack.swift" \
   "$MACOS_DIR/Sources/SayrProductionHub/SayrProductionHubApp.swift" \
   -o "$BUILD_DIR/SayrProductionHub"
 

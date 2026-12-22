@@ -237,7 +237,7 @@ private struct SayrResonatorView: View {
             }
         }
         .padding(14)
-        .background(SayrVisualPalette.ground)
+        .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }
 
