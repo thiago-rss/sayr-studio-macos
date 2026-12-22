@@ -75,12 +75,18 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
     }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
-        (0, "Fita Quente · 1x Estúdio"),
-        (1, "Meia Velocidade · -1 Oitava"),
-        (2, "Rolo Desgastado · Lo-Fi"),
-        (3, "Fita Reversa · Espelho"),
-        (4, "Drone Congelado · Freeze"),
-        (5, "Oud Sync Iqa' · 8 Tempos Limpo")
+        (0,  "Polirritmia Prima (Fitas Sintéticas)"),
+        (1,  "Oitavas & Reverso (Varispeed)"),
+        (2,  "Fita Desgastada (Histerese & Drift)"),
+        (3,  "Cânone Hijaz (Cabeçote Duplo)"),
+        (4,  "Drone Obsidiana (Sub-Oitavas)"),
+        (5,  "Tempestade Magnética (Crosstalk)"),
+        (6,  "Decaimento Alquímico (Oxidação)"),
+        (7,  "Sinos de Vidro (Agudos Cristalinos)"),
+        (8,  "Micro-Cortes Relógio (Loops Curtos)"),
+        (9,  "Âmbar Bayati (3/4 de Tom)"),
+        (10, "Veludo Reverso (Espelho Total)"),
+        (11, "Catedral Astral (Deriva Longa)")
     ].map { num, title in
         let p = AUAudioUnitPreset()
         p.number = num
@@ -105,36 +111,66 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
         }
         switch number {
-        case 0: // Fita Quente · 1x
-            set(.speed, 1.0); set(.feedback, 0.42); set(.wowDepth, 0.16); set(.wear, 0.22)
-            set(.crosstalk, 0.14); set(.mix, 0.45); set(.freeze, 0)
-            set(.hpfHz, 70); set(.hissAmount, 0.06); set(.hostSync, 0); set(.beatsPerCycle, 8)
-            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
-        case 1: // Meia Velocidade · -1 Oitava
-            set(.speed, 0.5); set(.feedback, 0.58); set(.wowDepth, 0.26); set(.wear, 0.35)
+        case 0: // Polirritmia Prima (Fitas Sintéticas)
+            set(.speed, 1.0); set(.feedback, 0.56); set(.wowDepth, 0.22); set(.wear, 0.24)
+            set(.crosstalk, 0.18); set(.mix, 0.54); set(.freeze, 0)
+            set(.hpfHz, 75); set(.hissAmount, 0.08); set(.hostSync, 1); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 1); set(.quantizeVarispeed24TET, 0)
+        case 1: // Oitavas & Reverso (Varispeed)
+            set(.speed, -0.5); set(.feedback, 0.64); set(.wowDepth, 0.26); set(.wear, 0.30)
             set(.crosstalk, 0.22); set(.mix, 0.65); set(.freeze, 0)
-            set(.hpfHz, 90); set(.hissAmount, 0.10); set(.hostSync, 0); set(.beatsPerCycle, 8)
-            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
-        case 2: // Rolo Desgastado · Lo-Fi
-            set(.speed, 0.96); set(.feedback, 0.64); set(.wowDepth, 0.52); set(.wear, 0.72)
-            set(.crosstalk, 0.36); set(.mix, 0.60); set(.freeze, 0)
-            set(.hpfHz, 120); set(.hissAmount, 0.35); set(.hostSync, 0); set(.beatsPerCycle, 8)
-            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
-        case 3: // Fita Reversa · Espelho
-            set(.speed, -1.0); set(.feedback, 0.55); set(.wowDepth, 0.22); set(.wear, 0.28)
-            set(.crosstalk, 0.20); set(.mix, 0.68); set(.freeze, 0)
-            set(.hpfHz, 85); set(.hissAmount, 0.08); set(.hostSync, 0); set(.beatsPerCycle, 8)
-            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
-        case 4: // Drone Congelado · Freeze
-            set(.speed, 0.5); set(.feedback, 0.85); set(.wowDepth, 0.28); set(.wear, 0.40)
-            set(.crosstalk, 0.30); set(.mix, 0.75); set(.freeze, 1)
-            set(.hpfHz, 110); set(.hissAmount, 0.12); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.hpfHz, 95); set(.hissAmount, 0.10); set(.hostSync, 0); set(.beatsPerCycle, 8)
             set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 1)
-        case 5: // Oud Sync Iqa' · 8 Tempos Limpo
-            set(.speed, 1.0); set(.feedback, 0.52); set(.wowDepth, 0.14); set(.wear, 0.24)
-            set(.crosstalk, 0.18); set(.mix, 0.48); set(.freeze, 0)
-            set(.hpfHz, 140); set(.hissAmount, 0.05); set(.hostSync, 1); set(.beatsPerCycle, 8)
+        case 2: // Fita Desgastada (Histerese & Drift)
+            set(.speed, 0.96); set(.feedback, 0.68); set(.wowDepth, 0.58); set(.wear, 0.78)
+            set(.crosstalk, 0.34); set(.mix, 0.62); set(.freeze, 0)
+            set(.hpfHz, 130); set(.hissAmount, 0.38); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
+        case 3: // Cânone Hijaz (Cabeçote Duplo)
+            set(.speed, 1.0); set(.feedback, 0.62); set(.wowDepth, 0.20); set(.wear, 0.28)
+            set(.crosstalk, 0.28); set(.mix, 0.58); set(.freeze, 0)
+            set(.hpfHz, 110); set(.hissAmount, 0.09); set(.hostSync, 1); set(.beatsPerCycle, 10)
+            set(.iqaPreset, 1); set(.quantizeVarispeed24TET, 1)
+        case 4: // Drone Obsidiana (Sub-Oitavas)
+            set(.speed, 0.5); set(.feedback, 0.86); set(.wowDepth, 0.30); set(.wear, 0.42)
+            set(.crosstalk, 0.32); set(.mix, 0.78); set(.freeze, 1)
+            set(.hpfHz, 65); set(.hissAmount, 0.14); set(.hostSync, 0); set(.beatsPerCycle, 12)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 1)
+        case 5: // Tempestade Magnética (Crosstalk)
+            set(.speed, 1.33); set(.feedback, 0.76); set(.wowDepth, 0.46); set(.wear, 0.55)
+            set(.crosstalk, 0.48); set(.mix, 0.68); set(.freeze, 0)
+            set(.hpfHz, 160); set(.hissAmount, 0.26); set(.hostSync, 1); set(.beatsPerCycle, 9)
+            set(.iqaPreset, 2); set(.quantizeVarispeed24TET, 0)
+        case 6: // Decaimento Alquímico (Oxidação)
+            set(.speed, 0.84); set(.feedback, 0.72); set(.wowDepth, 0.44); set(.wear, 0.88)
+            set(.crosstalk, 0.26); set(.mix, 0.66); set(.freeze, 0)
+            set(.hpfHz, 180); set(.hissAmount, 0.42); set(.hostSync, 0); set(.beatsPerCycle, 7)
+            set(.iqaPreset, 3); set(.quantizeVarispeed24TET, 0)
+        case 7: // Sinos de Vidro (Agudos Cristalinos)
+            set(.speed, 2.0); set(.feedback, 0.58); set(.wowDepth, 0.12); set(.wear, 0.10)
+            set(.crosstalk, 0.16); set(.mix, 0.52); set(.freeze, 0)
+            set(.hpfHz, 320); set(.hissAmount, 0.03); set(.hostSync, 1); set(.beatsPerCycle, 8)
             set(.iqaPreset, 5); set(.quantizeVarispeed24TET, 1)
+        case 8: // Micro-Cortes Relógio (Loops Curtos)
+            set(.speed, 1.5); set(.feedback, 0.60); set(.wowDepth, 0.14); set(.wear, 0.20)
+            set(.crosstalk, 0.20); set(.mix, 0.56); set(.freeze, 0)
+            set(.hpfHz, 210); set(.hissAmount, 0.06); set(.hostSync, 1); set(.beatsPerCycle, 4)
+            set(.iqaPreset, 4); set(.quantizeVarispeed24TET, 0)
+        case 9: // Âmbar Bayati (3/4 de Tom)
+            set(.speed, 1.09); set(.feedback, 0.64); set(.wowDepth, 0.24); set(.wear, 0.34)
+            set(.crosstalk, 0.24); set(.mix, 0.60); set(.freeze, 0)
+            set(.hpfHz, 90); set(.hissAmount, 0.12); set(.hostSync, 1); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 5); set(.quantizeVarispeed24TET, 1)
+        case 10: // Veludo Reverso (Espelho Total)
+            set(.speed, -1.0); set(.feedback, 0.66); set(.wowDepth, 0.28); set(.wear, 0.32)
+            set(.crosstalk, 0.26); set(.mix, 0.72); set(.freeze, 0)
+            set(.hpfHz, 100); set(.hissAmount, 0.10); set(.hostSync, 0); set(.beatsPerCycle, 8)
+            set(.iqaPreset, 0); set(.quantizeVarispeed24TET, 0)
+        case 11: // Catedral Astral (Deriva Longa)
+            set(.speed, 0.75); set(.feedback, 0.84); set(.wowDepth, 0.34); set(.wear, 0.36)
+            set(.crosstalk, 0.36); set(.mix, 0.74); set(.freeze, 0)
+            set(.hpfHz, 85); set(.hissAmount, 0.11); set(.hostSync, 0); set(.beatsPerCycle, 14)
+            set(.iqaPreset, 1); set(.quantizeVarispeed24TET, 1)
         default:
             break
         }

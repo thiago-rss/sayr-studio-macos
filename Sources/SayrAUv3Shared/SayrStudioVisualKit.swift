@@ -353,7 +353,7 @@ struct SayrSegmentedVUMeter: View {
     }
 }
 
-// MARK: - Animated 24-TET Microtonal Mandala / Astrolabe Wheel
+// MARK: - Animated & Directly Clickable 24-TET Microtonal Astrolabe Mandala
 
 struct SayrMicrotonalWheelCanvas: View {
     let intervals24: [Int]
@@ -361,101 +361,177 @@ struct SayrMicrotonalWheelCanvas: View {
     let rootLabel: String
     var highlightStep24: Int? = nil
     var energy: Double = 0.25
+    var onSelectStep24: ((Int) -> Void)? = nil
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            Canvas { g, size in
-                let cx = size.width * 0.5
-                let cy = size.height * 0.5
-                let radius = min(size.width, size.height) * 0.40
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                Canvas { g, size in
+                    let cx = size.width * 0.5
+                    let cy = size.height * 0.5
+                    let radius = min(size.width, size.height) * 0.41
 
-                // Sculptural portal rings
-                for factor in [0.42, 0.72, 1.0] {
-                    let r = radius * factor
-                    let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-                    g.stroke(Path(ellipseIn: rect), with: .color(SayrVisualPalette.ink.opacity(factor == 1.0 ? 0.16 : 0.07)), lineWidth: 1)
-                }
-
-                // Breathing resonance halo
-                let pulse = 1.0 + 0.045 * sin(t * 2.4) * max(0.25, energy)
-                let haloR = radius * 0.86 * pulse
-                let haloRect = CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2)
-                g.stroke(
-                    Path(ellipseIn: haloRect),
-                    with: .color(SayrVisualPalette.brass.opacity(0.16 + 0.20 * min(1.0, energy))),
-                    lineWidth: 2
-                )
-
-                let activeSet = Set(intervals24.map { (($0 % 24) + 24) % 24 })
-                for q in 0..<24 {
-                    let angle = (Double(q) / 24.0) * 2.0 * Double.pi - Double.pi / 2.0
-                    let isMajorTick = (q % 2 == 0)
-                    let rIn = radius * (isMajorTick ? 0.90 : 0.94)
-                    let rOut = radius * 1.05
-                    var tick = Path()
-                    tick.move(to: CGPoint(x: cx + cos(angle) * rIn, y: cy + sin(angle) * rIn))
-                    tick.addLine(to: CGPoint(x: cx + cos(angle) * rOut, y: cy + sin(angle) * rOut))
-                    g.stroke(
-                        tick,
-                        with: .color(activeSet.contains(q) ? SayrVisualPalette.brass.opacity(0.75) : SayrVisualPalette.ink.opacity(isMajorTick ? 0.18 : 0.08)),
-                        lineWidth: isMajorTick ? 1.2 : 0.8
+                    // Warm obsidian-gold sanctuary glow
+                    g.fill(
+                        Path(ellipseIn: CGRect(x: cx - radius * 1.15, y: cy - radius * 1.15, width: radius * 2.30, height: radius * 2.30)),
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                SayrVisualPalette.brass.opacity(0.11 + 0.10 * min(1.0, energy)),
+                                SayrVisualPalette.micro.opacity(0.05),
+                                .clear
+                            ]),
+                            center: CGPoint(x: cx, y: cy),
+                            startRadius: radius * 0.15,
+                            endRadius: radius * 1.15
+                        )
                     )
-                }
 
-                // Harmonic polygon
-                let sortedActive = Array(activeSet).sorted()
-                if sortedActive.count >= 3 {
-                    var poly = Path()
-                    for (idx, q) in sortedActive.enumerated() {
-                        let angle = (Double(q) / 24.0) * 2.0 * Double.pi - Double.pi / 2.0
-                        let pt = CGPoint(x: cx + cos(angle) * radius * 0.82, y: cy + sin(angle) * radius * 0.82)
-                        if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
-                    }
-                    poly.closeSubpath()
-                    g.fill(poly, with: .color(SayrVisualPalette.brass.opacity(0.11 + 0.08 * min(1.0, energy))))
-                    g.stroke(poly, with: .color(SayrVisualPalette.brass.opacity(0.65)), lineWidth: 1.4)
-                }
-
-                // Degree jewels (Brass = Root, Amethyst Micro = Quarter-tone, Ivory = Fixed)
-                for q in sortedActive {
-                    let angle = (Double(q) / 24.0) * 2.0 * Double.pi - Double.pi / 2.0
-                    let pt = CGPoint(x: cx + cos(angle) * radius * 0.82, y: cy + sin(angle) * radius * 0.82)
-                    let isQuarter = (q % 2 != 0)
-                    let isRoot = (q == 0)
-                    let isHi = (highlightStep24 != nil && ((highlightStep24! % 24) + 24) % 24 == q)
-                    let nodeColor: Color = isRoot ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.micro : SayrVisualPalette.cyan)
-                    let nodeR: CGFloat = isHi ? 6.2 : (isRoot ? 5.2 : 3.9)
-                    if isRoot || isHi || isQuarter {
-                        let glowR = nodeR * 2.0
-                        g.fill(
-                            Path(ellipseIn: CGRect(x: pt.x - glowR, y: pt.y - glowR, width: glowR * 2, height: glowR * 2)),
-                            with: .color(nodeColor.opacity(isHi ? 0.36 : 0.22))
+                    // Sculptural astrolabe portal rings
+                    for (idx, factor) in [0.36, 0.62, 0.84, 1.02].enumerated() {
+                        let r = radius * factor
+                        let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+                        g.stroke(
+                            Path(ellipseIn: rect),
+                            with: .color(idx == 3 ? SayrVisualPalette.brass.opacity(0.32) : SayrVisualPalette.ink.opacity(idx == 2 ? 0.14 : 0.07)),
+                            style: idx == 1 ? StrokeStyle(lineWidth: 0.75, dash: [3, 4]) : StrokeStyle(lineWidth: idx == 3 ? 1.1 : 0.8)
                         )
                     }
-                    g.fill(
-                        Path(ellipseIn: CGRect(x: pt.x - nodeR, y: pt.y - nodeR, width: nodeR * 2, height: nodeR * 2)),
-                        with: .color(nodeColor)
+
+                    // Breathing resonance halo
+                    let pulse = 1.0 + 0.04 * sin(t * 2.2) * max(0.3, energy)
+                    let haloR = radius * 0.84 * pulse
+                    g.stroke(
+                        Path(ellipseIn: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2)),
+                        with: .color(SayrVisualPalette.brass.opacity(0.16 + 0.22 * min(1.0, energy))),
+                        lineWidth: 2.0
                     )
+
+                    // 48 finely engraved vernier ticks (24 quarter-tones + 24 eighth-tone hairlines)
+                    let activeSet = Set(intervals24.map { (($0 % 24) + 24) % 24 })
+                    for v in 0..<48 {
+                        let angle = (Double(v) / 48.0) * 2.0 * Double.pi - Double.pi / 2.0
+                        let isQuarter = (v % 2 == 0)
+                        let q = v / 2
+                        let isMajor = isQuarter && (q % 2 == 0)
+                        let isActive = isQuarter && activeSet.contains(q)
+                        let rIn = radius * (isActive ? 0.88 : (isMajor ? 0.92 : (isQuarter ? 0.95 : 0.975)))
+                        let rOut = radius * (isActive ? 1.06 : 1.02)
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: cx + cos(angle) * rIn, y: cy + sin(angle) * rIn))
+                        tick.addLine(to: CGPoint(x: cx + cos(angle) * rOut, y: cy + sin(angle) * rOut))
+                        g.stroke(
+                            tick,
+                            with: .color(isActive ? SayrVisualPalette.brass.opacity(0.85) : SayrVisualPalette.ink.opacity(isMajor ? 0.18 : 0.07)),
+                            lineWidth: isActive ? 1.4 : (isMajor ? 1.0 : 0.65)
+                        )
+                    }
+
+                    // Harmonic polygon + inner calligraphic star filaments
+                    let sortedActive = Array(activeSet).sorted()
+                    if sortedActive.count >= 3 {
+                        var poly = Path()
+                        var pts: [CGPoint] = []
+                        for (idx, q) in sortedActive.enumerated() {
+                            let angle = (Double(q) / 24.0) * 2.0 * Double.pi - Double.pi / 2.0
+                            let pt = CGPoint(x: cx + cos(angle) * radius * 0.82, y: cy + sin(angle) * radius * 0.82)
+                            pts.append(pt)
+                            if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
+                        }
+                        poly.closeSubpath()
+                        g.fill(poly, with: .color(SayrVisualPalette.brass.opacity(0.11 + 0.09 * min(1.0, energy))))
+                        g.stroke(poly, with: .color(SayrVisualPalette.brass.opacity(0.68)), lineWidth: 1.35)
+
+                        // Luminous harmonic filaments connecting root (0) to resonant degrees
+                        if let rootPt = pts.first {
+                            for i in 1..<pts.count {
+                                var fil = Path()
+                                fil.move(to: rootPt)
+                                fil.addQuadCurve(to: pts[i], control: CGPoint(x: cx, y: cy))
+                                let isQ = (sortedActive[i] % 2 != 0)
+                                g.stroke(
+                                    fil,
+                                    with: .color((isQ ? SayrVisualPalette.micro : SayrVisualPalette.brass).opacity(0.16 + 0.12 * min(1.0, energy))),
+                                    lineWidth: 0.75
+                                )
+                            }
+                        }
+                    }
+
+                    // Interactive degree jewels (Brass = Qarar, Amethyst = 1/4 tone, Bosphorus Blue = Fixed)
+                    for q in sortedActive {
+                        let angle = (Double(q) / 24.0) * 2.0 * Double.pi - Double.pi / 2.0
+                        let pt = CGPoint(x: cx + cos(angle) * radius * 0.82, y: cy + sin(angle) * radius * 0.82)
+                        let isQuarter = (q % 2 != 0)
+                        let isRoot = (q == 0)
+                        let isHi = (highlightStep24 != nil && ((highlightStep24! % 24) + 24) % 24 == q)
+                        let nodeColor: Color = isRoot ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.micro : SayrVisualPalette.cyan)
+                        let nodeR: CGFloat = isHi ? 6.6 : (isRoot ? 5.4 : 4.2)
+
+                        // Warm halo
+                        let glowR = nodeR * (isHi ? 2.6 : 2.0)
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: pt.x - glowR, y: pt.y - glowR, width: glowR * 2, height: glowR * 2)),
+                            with: .color(nodeColor.opacity(isHi ? 0.44 : (isRoot || isQuarter ? 0.24 : 0.14)))
+                        )
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: pt.x - nodeR, y: pt.y - nodeR, width: nodeR * 2, height: nodeR * 2)),
+                            with: .color(nodeColor)
+                        )
+                        // Specular ivory core
+                        let coreR = nodeR * 0.38
+                        g.fill(
+                            Path(ellipseIn: CGRect(x: pt.x - coreR, y: pt.y - coreR, width: coreR * 2, height: coreR * 2)),
+                            with: .color(SayrVisualPalette.ink.opacity(isHi ? 0.96 : 0.65))
+                        )
+                    }
                 }
+                .contentShape(Circle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onEnded { val in
+                            guard let onSelectStep24 else { return }
+                            let cx = geo.size.width * 0.5
+                            let cy = geo.size.height * 0.5
+                            let dx = Double(val.location.x - cx)
+                            let dy = Double(val.location.y - cy)
+                            var ang = atan2(dy, dx) + Double.pi / 2.0
+                            if ang < 0 { ang += 2.0 * Double.pi }
+                            let tappedQ = (ang / (2.0 * Double.pi)) * 24.0
+                            let active = Array(Set(intervals24.map { (($0 % 24) + 24) % 24 })).sorted()
+                            if let nearest = active.min(by: {
+                                let d1 = min(abs(Double($0) - tappedQ), 24.0 - abs(Double($0) - tappedQ))
+                                let d2 = min(abs(Double($1) - tappedQ), 24.0 - abs(Double($1) - tappedQ))
+                                return d1 < d2
+                            }) {
+                                onSelectStep24(nearest)
+                            }
+                        }
+                )
             }
             .overlay {
-                VStack(spacing: 1) {
+                VStack(spacing: 1.5) {
                     Text(maqamLabel)
-                        .font(.system(size: 10, weight: .bold, design: .serif))
+                        .font(SayrManuscriptType.display(11.5, italic: false))
                         .foregroundStyle(SayrVisualPalette.brass)
                         .lineLimit(1)
                     Text(rootLabel)
-                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .font(SayrManuscriptType.numeral(8.0))
                         .foregroundStyle(SayrVisualPalette.muted)
+                    if onSelectStep24 != nil {
+                        Text("toque nos graus")
+                            .font(SayrManuscriptType.editorial(8.5, italic: true))
+                            .foregroundStyle(SayrVisualPalette.micro.opacity(0.82))
+                    }
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
+                .allowsHitTesting(false)
             }
         }
     }
 }
 
-// MARK: - Animated Oscilloscope / Harmonic Scope
+// MARK: - Animated Calligraphic Harmonic Oscilloscope
 
 struct SayrOscilloscopeCanvas: View {
     let level: Double // 0...1
@@ -472,55 +548,77 @@ struct SayrOscilloscopeCanvas: View {
                 let h = size.height
                 let midY = h * 0.5
 
-                // Subtle acoustic grid
-                var grid = Path()
-                for row in 1..<4 {
-                    let y = h * CGFloat(row) / 4.0
-                    grid.move(to: CGPoint(x: 0, y: y))
-                    grid.addLine(to: CGPoint(x: w, y: y))
-                }
-                for col in 1..<8 {
-                    let x = w * CGFloat(col) / 8.0
-                    grid.move(to: CGPoint(x: x, y: 0))
-                    grid.addLine(to: CGPoint(x: x, y: h))
-                }
-                g.stroke(grid, with: .color(SayrVisualPalette.ink.opacity(0.06)), lineWidth: 0.75)
+                // Warm sanctuary radial background
+                g.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            secondaryAccent.opacity(0.09 + 0.08 * min(1.0, level)),
+                            Color(red: 0.045, green: 0.032, blue: 0.025)
+                        ]),
+                        center: CGPoint(x: w * 0.5, y: midY),
+                        startRadius: 8,
+                        endRadius: max(w, h) * 0.65
+                    )
+                )
 
+                // Delicate horizon line with brass dashes
                 var zero = Path()
-                zero.move(to: CGPoint(x: 0, y: midY))
-                zero.addLine(to: CGPoint(x: w, y: midY))
-                g.stroke(zero, with: .color(SayrVisualPalette.ink.opacity(0.14)), lineWidth: 0.9)
+                zero.move(to: CGPoint(x: 10, y: midY))
+                zero.addLine(to: CGPoint(x: w - 10, y: midY))
+                g.stroke(zero, with: .color(secondaryAccent.opacity(0.18)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 4]))
 
                 var wave = Path()
-                var glow = Path()
-                let pts = 72
-                let amp = max(0.07, min(0.92, level)) * (h * 0.40)
+                var overtone = Path()
+                var fillRibbon = Path()
+                let pts = 84
+                let amp = max(0.08, min(0.92, level)) * (h * 0.40)
+
+                fillRibbon.move(to: CGPoint(x: 0, y: midY))
                 for i in 0..<pts {
                     let u = Double(i) / Double(pts - 1)
                     let x = CGFloat(u) * w
-                    let env = sin(u * Double.pi)
+                    let env = pow(sin(u * Double.pi), 0.85)
                     let yNorm: Double
                     if samples.count >= 16 && active {
                         let sIdx = min(samples.count - 1, Int(u * Double(samples.count - 1)))
-                        yNorm = Double(samples[sIdx]) * 1.35
+                        yNorm = Double(samples[sIdx]) * 1.45 * env
                     } else {
-                        let f1 = sin(u * 12.566 + t * 4.6)
-                        let f2 = 0.42 * sin(u * 25.132 - t * 3.1)
-                        let f3 = 0.22 * sin(u * 37.699 + t * 6.4)
+                        let f1 = sin(u * 12.566 + t * 3.8)
+                        let f2 = 0.44 * sin(u * 25.132 - t * 2.6)
+                        let f3 = 0.22 * sin(u * 37.699 + t * 5.2)
                         yNorm = (f1 + f2 + f3) * 0.58 * env
                     }
-                    let y = midY - CGFloat(yNorm) * amp
-                    let pt = CGPoint(x: x, y: max(4, min(h - 4, y)))
+                    let y = max(4, min(h - 4, midY - CGFloat(yNorm) * amp))
+                    let yOver = max(4, min(h - 4, midY - CGFloat(yNorm * 0.55 + 0.16 * sin(u * 18.8 + t * 2.1) * env) * amp))
+                    let pt = CGPoint(x: x, y: y)
+                    let ptOver = CGPoint(x: x, y: yOver)
                     if i == 0 {
                         wave.move(to: pt)
-                        glow.move(to: pt)
+                        overtone.move(to: ptOver)
                     } else {
                         wave.addLine(to: pt)
-                        glow.addLine(to: pt)
+                        overtone.addLine(to: ptOver)
                     }
+                    fillRibbon.addLine(to: pt)
                 }
+                fillRibbon.addLine(to: CGPoint(x: w, y: midY))
+                fillRibbon.closeSubpath()
 
-                g.stroke(glow, with: .color(accent.opacity(0.26)), lineWidth: 5.2)
+                // Soft mineral ribbon fill beneath wave
+                g.fill(
+                    fillRibbon,
+                    with: .linearGradient(
+                        Gradient(colors: [accent.opacity(0.18), secondaryAccent.opacity(0.04)]),
+                        startPoint: CGPoint(x: w * 0.5, y: 0),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+                // Phase-shifted calligraphic overtone filament
+                g.stroke(overtone, with: .color(SayrVisualPalette.micro.opacity(0.32)), lineWidth: 1.1)
+                // Warm mineral glow halo
+                g.stroke(wave, with: .color(accent.opacity(0.24)), lineWidth: 6.0)
+                // Primary mineral ink stroke
                 g.stroke(
                     wave,
                     with: .linearGradient(
@@ -528,12 +626,13 @@ struct SayrOscilloscopeCanvas: View {
                         startPoint: CGPoint(x: 0, y: midY),
                         endPoint: CGPoint(x: w, y: midY)
                     ),
-                    lineWidth: 1.8
+                    lineWidth: 2.0
                 )
+                // Specular ivory core
+                g.stroke(wave, with: .color(SayrVisualPalette.ink.opacity(0.55)), lineWidth: 0.7)
             }
-            .background(Color.black.opacity(0.32))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(SayrVisualPalette.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(SayrVisualPalette.brassLine.opacity(0.7), lineWidth: 0.9))
         }
     }
 }

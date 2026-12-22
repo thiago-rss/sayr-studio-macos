@@ -126,12 +126,12 @@ private final class DreamAUv3PanelContainerVC: NSViewController {
     override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 760, height: 660))
         root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(red: 0.043, green: 0.047, blue: 0.075, alpha: 1.0).cgColor
+        root.layer?.backgroundColor = NSColor(red: 0.051, green: 0.035, blue: 0.027, alpha: 1.0).cgColor
 
         let bar = NSView()
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.wantsLayer = true
-        bar.layer?.backgroundColor = NSColor(red: 0.065, green: 0.070, blue: 0.110, alpha: 1.0).cgColor
+        bar.layer?.backgroundColor = NSColor(red: 0.086, green: 0.063, blue: 0.051, alpha: 1.0).cgColor
 
         let hairline = NSView()
         hairline.translatesAutoresizingMaskIntoConstraints = false

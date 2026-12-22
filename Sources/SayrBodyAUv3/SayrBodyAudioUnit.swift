@@ -29,7 +29,10 @@ public final class SayrBodyAudioUnit: AUAudioUnit {
 
     public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
     public static let geometryLabels = [
-        "Oud (Cedro)", "Placa Retangular", "Membrana Circular", "Tubo Ressonante"
+        "Monólito", "Möbius", "Medusa", "Vórtice"
+    ]
+    public static let cosmicMaterialLabels = [
+        "Cedro Astral", "Cristal Vazio", "Oricalco", "Obsidiana", "Âmbar Fóssil"
     ]
     public static let maqamLabels = ["Rast", "Bayati", "Hijaz", "Saba", "Nahawand"]
     public static let rootLabels = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
@@ -76,11 +79,18 @@ public final class SayrBodyAudioUnit: AUAudioUnit {
     }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
-        (0, "Caixa de Oud · Cedro De-Piezo"),
-        (1, "Ressonador Simpático · Rast (C)"),
-        (2, "Placa Metálica · Câmara"),
-        (3, "Membrana Frame Drum · Quente"),
-        (4, "Caverna Etérea · Drone Congelado")
+        (0,  "Santuário de Cedro Astral"),
+        (1,  "Halo do Cristal do Vazio"),
+        (2,  "Catedral de Oricalco"),
+        (3,  "Tímpano da Medusa Abissal"),
+        (4,  "Obsidiana Cantante (Arco)"),
+        (5,  "Lâmina de Möbius (Shimmer)"),
+        (6,  "Vaso de Âmbar (Fendas)"),
+        (7,  "Vórtice de Klein (Dispersão)"),
+        (8,  "Fornalha Abissal (Drive)"),
+        (9,  "Oráculo Reverso"),
+        (10, "Câmara de Al-Ude"),
+        (11, "Monólito Congelado (LFO)")
     ].map { num, title in
         let p = AUAudioUnitPreset()
         p.number = num
@@ -105,28 +115,62 @@ public final class SayrBodyAudioUnit: AUAudioUnit {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
         }
         switch number {
-        case 0: // Oud Cedro De-Piezo
-            set(.geometry, 0); set(.sizeScale, 1.0); set(.damping, 0.42)
-            set(.fdnFeedback, 0.30); set(.wetMix, 0.48); set(.exciteGain, 0.90); set(.freeze, 0)
-            set(.pitchLock, 0); set(.bodyGain, 0.95); set(.fdnGain, 0.22)
-        case 1: // Ressonador Simpático · Rast (C)
-            set(.geometry, 0); set(.sizeScale, 1.0); set(.damping, 0.28)
-            set(.fdnFeedback, 0.56); set(.wetMix, 0.54); set(.exciteGain, 0.95); set(.freeze, 0)
+        case 0: // Santuário de Cedro Astral
+            set(.geometry, 0); set(.sizeScale, 1.05); set(.damping, 0.42)
+            set(.fdnFeedback, 0.46); set(.wetMix, 0.52); set(.exciteGain, 0.92); set(.freeze, 0)
+            set(.pitchLock, 0); set(.bodyGain, 0.96); set(.fdnGain, 0.34)
+        case 1: // Halo do Cristal do Vazio
+            set(.geometry, 0); set(.sizeScale, 1.38); set(.damping, 0.18)
+            set(.fdnFeedback, 0.78); set(.wetMix, 0.66); set(.exciteGain, 0.88); set(.freeze, 0)
             set(.pitchLock, 1); set(.rootPitchClass, 0); set(.maqamIndex, 0)
-            set(.bodyGain, 0.85); set(.fdnGain, 0.42)
-        case 2: // Placa Metálica
-            set(.geometry, 1); set(.sizeScale, 1.25); set(.damping, 0.32)
-            set(.fdnFeedback, 0.68); set(.wetMix, 0.58); set(.exciteGain, 0.90); set(.freeze, 0)
-            set(.pitchLock, 0); set(.bodyGain, 0.65); set(.fdnGain, 0.55)
-        case 3: // Membrana Frame Drum
-            set(.geometry, 2); set(.sizeScale, 0.92); set(.damping, 0.28)
-            set(.fdnFeedback, 0.48); set(.wetMix, 0.46); set(.exciteGain, 1.0); set(.freeze, 0)
-            set(.pitchLock, 0); set(.bodyGain, 0.82); set(.fdnGain, 0.30)
-        case 4: // Caverna Etérea · Freeze
-            set(.geometry, 3); set(.sizeScale, 1.65); set(.damping, 0.20)
-            set(.fdnFeedback, 0.84); set(.wetMix, 0.72); set(.exciteGain, 0.85); set(.freeze, 1)
+            set(.bodyGain, 0.82); set(.fdnGain, 0.68)
+        case 2: // Catedral de Oricalco
+            set(.geometry, 1); set(.sizeScale, 1.72); set(.damping, 0.24)
+            set(.fdnFeedback, 0.82); set(.wetMix, 0.68); set(.exciteGain, 0.95); set(.freeze, 0)
             set(.pitchLock, 1); set(.rootPitchClass, 2); set(.maqamIndex, 2)
-            set(.bodyGain, 0.70); set(.fdnGain, 0.68)
+            set(.bodyGain, 0.78); set(.fdnGain, 0.74)
+        case 3: // Tímpano da Medusa Abissal
+            set(.geometry, 2); set(.sizeScale, 0.96); set(.damping, 0.28)
+            set(.fdnFeedback, 0.58); set(.wetMix, 0.54); set(.exciteGain, 1.15); set(.freeze, 0)
+            set(.pitchLock, 0); set(.bodyGain, 0.92); set(.fdnGain, 0.40)
+        case 4: // Obsidiana Cantante (Arco)
+            set(.geometry, 0); set(.sizeScale, 1.44); set(.damping, 0.16)
+            set(.fdnFeedback, 0.84); set(.wetMix, 0.72); set(.exciteGain, 1.25); set(.freeze, 0)
+            set(.pitchLock, 1); set(.rootPitchClass, 2); set(.maqamIndex, 3)
+            set(.bodyGain, 0.86); set(.fdnGain, 0.64)
+        case 5: // Lâmina de Möbius (Shimmer)
+            set(.geometry, 1); set(.sizeScale, 1.22); set(.damping, 0.20)
+            set(.fdnFeedback, 0.80); set(.wetMix, 0.64); set(.exciteGain, 0.90); set(.freeze, 0)
+            set(.pitchLock, 1); set(.rootPitchClass, 0); set(.maqamIndex, 0)
+            set(.bodyGain, 0.74); set(.fdnGain, 0.72)
+        case 6: // Vaso de Âmbar (Fendas)
+            set(.geometry, 3); set(.sizeScale, 0.86); set(.damping, 0.36)
+            set(.fdnFeedback, 0.52); set(.wetMix, 0.56); set(.exciteGain, 1.05); set(.freeze, 0)
+            set(.pitchLock, 1); set(.rootPitchClass, 2); set(.maqamIndex, 1)
+            set(.bodyGain, 1.02); set(.fdnGain, 0.36)
+        case 7: // Vórtice de Klein (Dispersão)
+            set(.geometry, 3); set(.sizeScale, 1.62); set(.damping, 0.22)
+            set(.fdnFeedback, 0.76); set(.wetMix, 0.66); set(.exciteGain, 0.92); set(.freeze, 0)
+            set(.pitchLock, 0); set(.bodyGain, 0.76); set(.fdnGain, 0.68)
+        case 8: // Fornalha Abissal (Drive)
+            set(.geometry, 2); set(.sizeScale, 1.85); set(.damping, 0.48)
+            set(.fdnFeedback, 0.70); set(.wetMix, 0.62); set(.exciteGain, 1.65); set(.freeze, 0)
+            set(.pitchLock, 0); set(.bodyGain, 1.15); set(.fdnGain, 0.54)
+        case 9: // Oráculo Reverso
+            set(.geometry, 1); set(.sizeScale, 1.50); set(.damping, 0.26)
+            set(.fdnFeedback, 0.86); set(.wetMix, 0.74); set(.exciteGain, 0.96); set(.freeze, 0)
+            set(.pitchLock, 1); set(.rootPitchClass, 2); set(.maqamIndex, 2)
+            set(.bodyGain, 0.80); set(.fdnGain, 0.78)
+        case 10: // Câmara de Al-Ude
+            set(.geometry, 0); set(.sizeScale, 0.98); set(.damping, 0.44)
+            set(.fdnFeedback, 0.34); set(.wetMix, 0.46); set(.exciteGain, 0.90); set(.freeze, 0)
+            set(.pitchLock, 1); set(.rootPitchClass, 0); set(.maqamIndex, 0)
+            set(.bodyGain, 1.00); set(.fdnGain, 0.24)
+        case 11: // Monólito Congelado (LFO)
+            set(.geometry, 0); set(.sizeScale, 1.68); set(.damping, 0.16)
+            set(.fdnFeedback, 0.88); set(.wetMix, 0.78); set(.exciteGain, 0.90); set(.freeze, 1)
+            set(.pitchLock, 1); set(.rootPitchClass, 2); set(.maqamIndex, 2)
+            set(.bodyGain, 0.72); set(.fdnGain, 0.76)
         default:
             break
         }

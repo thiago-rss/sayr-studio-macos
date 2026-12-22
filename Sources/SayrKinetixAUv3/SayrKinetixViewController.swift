@@ -4,14 +4,14 @@ import Combine
 import CoreAudioKit
 import SwiftUI
 
-/// Interface SwiftUI flagship do Sayr Kinetix AUv3 MIDI FX (`aumi/sknx/Sayr`) com gráficos 1:1 da versão Web (`kinetix-canvas.js`).
+/// Interface SwiftUI flagship do Sayr Kinetix AUv3 MIDI FX (`aumi/sknx/Sayr`) — Singularidade 4D 1:1 com a versão Web (`app-sayr-kinetix`).
 @objc(SayrKinetixViewController)
 public final class SayrKinetixViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SayrKinetixAudioUnit?
     private var hostingController: NSHostingController<SayrKinetixAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 640))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 740, height: 675))
         embedUI()
     }
 
@@ -64,6 +64,7 @@ private final class SayrKinetixViewModel: ObservableObject {
     @Published var audioTriggerSensitivity: Float = 0.0 { didSet { push(.audioTriggerSensitivity, audioTriggerSensitivity) } }
     @Published var audioTriggerThresholdDb: Float = -30.0 { didSet { push(.audioTriggerThresholdDb, audioTriggerThresholdDb) } }
     @Published var selectedPreset: Int = 0
+    @Published var forceFieldMode: Int = 0 // 0=Atrator, 1=Repulsor, 2=Vórtice
     @Published var sharedScales: [SayrKinetixAudioUnit.SharedVaultScalaSummary] = []
     @Published var activeScalaName: String? = nil
     @Published var lastShockDate: Date = .distantPast
@@ -73,6 +74,8 @@ private final class SayrKinetixViewModel: ObservableObject {
         particleX: (0.45, -0.55, 0.25, -0.35),
         particleY: (-0.25, 0.42, 0.65, -0.60)
     )
+
+    static let forceFieldLabels = ["Atrator", "Repulsor", "Vórtice"]
 
     init(audioUnit: SayrKinetixAudioUnit) {
         self.audioUnit = audioUnit
@@ -104,6 +107,16 @@ private final class SayrKinetixViewModel: ObservableObject {
         case 1: return "Órbitas"
         default: return "Colisões"
         }
+    }
+
+    func applyForceField(_ idx: Int) {
+        forceFieldMode = idx
+        switch idx {
+        case 0: gravity = max(0.35, min(1.2, gravity + 0.12))
+        case 1: energy = min(1.35, energy + 0.16)
+        default: scene = 1; energy = min(1.3, energy + 0.08)
+        }
+        lastShockDate = Date()
     }
 
     func applyPreset(_ number: Int) {
@@ -159,37 +172,37 @@ private struct SayrKinetixAUv3Panel: View {
                         resourceName: "kinetix-icon",
                         fallbackSymbol: "atom",
                         accent: accent,
-                        size: 30
+                        size: 32
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("SAYR KINETIX")
-                                .font(.system(size: 13, weight: .bold, design: .serif))
-                                .tracking(0.8)
+                        HStack(spacing: 7) {
+                            Text("Sayr Kinetix")
+                                .font(SayrManuscriptType.display(16.0, italic: false))
+                                .foregroundStyle(theme.text)
+                            Text("SINGULARIDADE 4D · 24-TET MPE")
+                                .font(SayrManuscriptType.numeral(8.2))
                                 .foregroundStyle(accent)
-                            Text("SINGULARIDADE 24-TET MPE")
-                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(theme.muted)
                         }
-                        Text("Hiper-Toro 4D · Audio-Driven Trigger · Gate Note-Off · aumi/sknx/Sayr")
-                            .font(.system(size: 8.8, design: .monospaced))
-                            .foregroundStyle(theme.muted.opacity(0.85))
+                        Text("Camadas Físicas · Campos de Força · Gate & Modulação CC · aumi/sknx/Sayr")
+                            .font(SayrManuscriptType.editorial(10.5, italic: true))
+                            .foregroundStyle(theme.muted)
                     }
                     Spacer()
                     if !presetNames.isEmpty {
                         SayrGlassMenuPicker(
-                            caption: "PRESET",
+                            caption: "ARTEFATO",
                             options: presetNames,
                             selection: Binding(
                                 get: { model.selectedPreset },
                                 set: { model.applyPreset($0) }
                             ),
                             accent: accent,
-                            maxWidth: 205
+                            maxWidth: 235
                         )
                     }
                 }
 
+                // 4D Non-Euclidean Singularity Planetarium
                 DreamKinetixPlanetariumCanvas(
                     modeName: model.sceneModeName,
                     audioDriven: model.audioTriggerSensitivity > 0.05,
@@ -203,6 +216,7 @@ private struct SayrKinetixAUv3Panel: View {
                 )
                 .frame(height: 215)
 
+                // Live Continuous CC Telemetry Bar
                 HStack(spacing: 14) {
                     ccBar("CC74 SLIDE", value: model.modFrame.cc74)
                     ccBar("CC1 MOD", value: model.modFrame.cc1)
@@ -210,38 +224,49 @@ private struct SayrKinetixAUv3Panel: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Color.black.opacity(0.36), in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(accent.opacity(0.26), lineWidth: 1))
+                .background(theme.surface2.opacity(0.85), in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(accent.opacity(0.24), lineWidth: 0.85))
 
+                // Camadas Físicas & Campos de Força (1:1 app-sayr-kinetix)
                 HStack(spacing: 8) {
                     SayrGlassSegmentedBar(
                         options: SayrKinetixAudioUnit.sceneLabels,
                         selection: $model.scene,
                         accent: accent
                     )
+                    SayrGlassSegmentedBar(
+                        options: SayrKinetixViewModel.forceFieldLabels,
+                        selection: Binding(
+                            get: { model.forceFieldMode },
+                            set: { model.applyForceField($0) }
+                        ),
+                        accent: theme.violet
+                    )
                     SayrGlassStepper(caption: "Corpos", value: $model.particleCount, range: 1...4, accent: accent)
-                    SayrGlassActionButton(title: "Excitar", icon: "sparkles", accent: accent, prominent: true) {
+                    SayrGlassActionButton(title: "Excitar Todos", icon: "sparkles", accent: DreamObservatoryTheme.sayrGold, prominent: true) {
                         model.triggerShockwave()
                     }
                 }
 
+                // Escala 24-TET, Fundamental & Pulso DAW
                 HStack(spacing: 8) {
                     SayrGlassTogglePill(label: "Ativo", isOn: $model.running, accent: SayrVisualPalette.emerald)
                     SayrGlassTogglePill(label: "Sync DAW", isOn: $model.syncToHost, accent: accent)
                     SayrGlassTogglePill(label: "CC Contínuo", isOn: $model.emitContinuousCC, accent: DreamObservatoryTheme.sayrGold)
-                    SayrGlassMenuPicker(caption: "GRADE", options: SayrKinetixAudioUnit.quantizeLabels, selection: $model.quantizeDiv, accent: accent, maxWidth: 112)
-                    SayrGlassMenuPicker(caption: "TÔN", options: SayrKinetixAudioUnit.rootLabels, selection: $model.rootPitchClass, accent: DreamObservatoryTheme.sayrGold, maxWidth: 82)
-                    SayrGlassMenuPicker(caption: "MODO", options: SayrKinetixAudioUnit.maqamLabels, selection: $model.maqamIndex, accent: accent, maxWidth: 132)
+                    SayrGlassMenuPicker(caption: "GRADE", options: SayrKinetixAudioUnit.quantizeLabels, selection: $model.quantizeDiv, accent: accent, maxWidth: 108)
+                    SayrGlassMenuPicker(caption: "FUND.", options: SayrKinetixAudioUnit.rootLabels, selection: $model.rootPitchClass, accent: DreamObservatoryTheme.sayrGold, maxWidth: 84)
+                    SayrGlassMenuPicker(caption: "ESCALA", options: SayrKinetixAudioUnit.maqamLabels, selection: $model.maqamIndex, accent: theme.violet, maxWidth: 132)
                 }
 
-                SayrConsoleDeck(title: "FÍSICA ORBITAL, GATE & AUDIO-TRIGGER", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
+                // Física Orbital, Gate & Audio-Trigger
+                SayrConsoleDeck(title: "Gravidade, Inércia Orbital & Audio-Trigger", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
                     HStack(spacing: 6) {
-                        SayrSculpturalKnob(label: "Gravidade", floatValue: $model.gravity, range: 0.08...1.5, defaultValue: 0.58, accent: accent, format: "%.2fg", displayScale: 1.0, size: 48)
-                        SayrSculpturalKnob(label: "Energia", floatValue: $model.energy, range: 0.1...1.4, defaultValue: 0.78, accent: accent, size: 48)
+                        SayrSculpturalKnob(label: "Gravidade", floatValue: $model.gravity, range: 0.08...1.5, defaultValue: 0.58, accent: accent, format: "%.2fG", displayScale: 1.0, size: 48)
+                        SayrSculpturalKnob(label: "Energia", floatValue: $model.energy, range: 0.1...1.4, defaultValue: 0.78, accent: DreamObservatoryTheme.sayrGold, size: 48)
                         SayrSculpturalKnob(label: "Gate", floatValue: $model.gateLengthSec, range: 0.05...2.0, defaultValue: 0.28, accent: DreamObservatoryTheme.sayrGold, format: "%.2fs", displayScale: 1.0, size: 48)
-                        SayrSculpturalKnob(label: "MPE Bend", floatValue: $model.bendRangeSemitones, range: 2.0...48.0, defaultValue: 2.0, accent: SayrVisualPalette.micro, format: "±%.0fst", displayScale: 1.0, size: 48)
+                        SayrSculpturalKnob(label: "MPE Bend", floatValue: $model.bendRangeSemitones, range: 2.0...48.0, defaultValue: 2.0, accent: theme.violet, format: "±%.0fst", displayScale: 1.0, size: 48)
                         SayrSculpturalKnob(label: "Audio Trig", floatValue: $model.audioTriggerSensitivity, range: 0.0...1.0, defaultValue: 0.0, accent: accent, size: 48)
-                        SayrSculpturalKnob(label: "Limiar", floatValue: $model.audioTriggerThresholdDb, range: -60.0...0.0, defaultValue: -30.0, accent: DreamObservatoryTheme.sayrGold, format: "%.0fdB", displayScale: 1.0, size: 48)
+                        SayrSculpturalKnob(label: "Limiar", floatValue: $model.audioTriggerThresholdDb, range: -60.0...0.0, defaultValue: -30.0, accent: theme.coral, format: "%.0fdB", displayScale: 1.0, size: 48)
                     }
                 }
             }
@@ -254,19 +279,19 @@ private struct SayrKinetixAUv3Panel: View {
     private func ccBar(_ label: String, value: UInt8) -> some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 8.2, weight: .bold, design: .monospaced))
+                .font(SayrManuscriptType.numeral(8.0))
                 .foregroundStyle(theme.muted)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.09))
+                    Capsule().fill(Color.white.opacity(0.08))
                     Capsule()
-                        .fill(LinearGradient(colors: [accent.opacity(0.5), accent], startPoint: .leading, endPoint: .trailing))
+                        .fill(LinearGradient(colors: [accent.opacity(0.55), DreamObservatoryTheme.sayrGold], startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(4, geo.size.width * CGFloat(Float(value) / 127.0)))
                 }
             }
-            .frame(height: 6)
+            .frame(height: 5.5)
             Text("\(value)")
-                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .font(SayrManuscriptType.numeral(8.4))
                 .frame(width: 24, alignment: .trailing)
                 .foregroundStyle(DreamObservatoryTheme.sayrGold)
         }

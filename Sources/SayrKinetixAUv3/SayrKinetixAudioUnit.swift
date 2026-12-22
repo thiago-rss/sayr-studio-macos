@@ -90,10 +90,18 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
     )
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
-        (0, "Pêndulo Rast (C) · Meditativo"),
-        (1, "Órbita 3 Partículas · Bayati (D)"),
-        (2, "Colisor Quantizado 1/16 · Hijaz (D)"),
-        (3, "Modulador Contínuo · Saba (D)")
+        (0,  "Pêndulo Microtonal 24-TET"),
+        (1,  "Órbita Gravitacional (Drone)"),
+        (2,  "Câmara Percussiva (Colisões)"),
+        (3,  "Vórtice Hijaz (Campo Rotacional)"),
+        (4,  "Colisor Híbrido (3 Camadas)"),
+        (5,  "Cristal em Gravidade Zero"),
+        (6,  "Chicote Caótico (5 Elos FM)"),
+        (7,  "Nebulosa Lenta (Pad Subtrativo)"),
+        (8,  "Atrator Saba (4ª Diminuta)"),
+        (9,  "Tempestade Binária"),
+        (10, "Pêndulos Bayati (Corda)"),
+        (11, "Relojoaria Cósmica (Vórtices)")
     ].map { num, title in
         let p = AUAudioUnitPreset()
         p.number = num
@@ -118,26 +126,66 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
         }
         switch number {
-        case 0:
+        case 0: // Pêndulo Microtonal 24-TET
             set(.scene, 0); set(.gravity, 0.65); set(.energy, 0.72)
             set(.rootPitchClass, 0); set(.maqamIndex, 0); set(.running, 1)
-            set(.particleCount, 1); set(.gateLengthSec, 0.38); set(.bendRangeSemitones, 2)
+            set(.particleCount, 2); set(.gateLengthSec, 0.36); set(.bendRangeSemitones, 2)
             set(.syncToHost, 0); set(.quantizeDiv, 0); set(.emitContinuousCC, 1)
-        case 1:
-            set(.scene, 1); set(.gravity, 0.58); set(.energy, 0.80)
+        case 1: // Órbita Gravitacional (Drone)
+            set(.scene, 1); set(.gravity, 0.42); set(.energy, 0.56)
+            set(.rootPitchClass, 0); set(.maqamIndex, 0); set(.running, 1)
+            set(.particleCount, 3); set(.gateLengthSec, 0.95); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 0); set(.quantizeDiv, 0); set(.emitContinuousCC, 1)
+        case 2: // Câmara Percussiva (Colisões)
+            set(.scene, 2); set(.gravity, 1.18); set(.energy, 0.96)
             set(.rootPitchClass, 2); set(.maqamIndex, 1); set(.running, 1)
-            set(.particleCount, 3); set(.gateLengthSec, 0.30); set(.bendRangeSemitones, 48)
-            set(.syncToHost, 0); set(.quantizeDiv, 2); set(.emitContinuousCC, 1)
-        case 2:
-            set(.scene, 2); set(.gravity, 1.15); set(.energy, 0.92)
+            set(.particleCount, 4); set(.gateLengthSec, 0.14); set(.bendRangeSemitones, 2)
+            set(.syncToHost, 1); set(.quantizeDiv, 3); set(.emitContinuousCC, 1)
+        case 3: // Vórtice Hijaz (Campo Rotacional)
+            set(.scene, 1); set(.gravity, 0.78); set(.energy, 0.88)
             set(.rootPitchClass, 2); set(.maqamIndex, 2); set(.running, 1)
+            set(.particleCount, 3); set(.gateLengthSec, 0.28); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 1); set(.quantizeDiv, 2); set(.emitContinuousCC, 1)
+        case 4: // Colisor Híbrido (3 Camadas)
+            set(.scene, 2); set(.gravity, 0.85); set(.energy, 0.92)
+            set(.rootPitchClass, 0); set(.maqamIndex, 4); set(.running, 1)
+            set(.particleCount, 4); set(.gateLengthSec, 0.22); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 1); set(.quantizeDiv, 2); set(.emitContinuousCC, 1)
+        case 5: // Cristal em Gravidade Zero
+            set(.scene, 1); set(.gravity, 0.16); set(.energy, 0.48)
+            set(.rootPitchClass, 7); set(.maqamIndex, 0); set(.running, 1)
+            set(.particleCount, 2); set(.gateLengthSec, 0.80); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 0); set(.quantizeDiv, 0); set(.emitContinuousCC, 1)
+        case 6: // Chicote Caótico (5 Elos FM)
+            set(.scene, 0); set(.gravity, 1.38); set(.energy, 1.24)
+            set(.rootPitchClass, 2); set(.maqamIndex, 2); set(.running, 1)
+            set(.particleCount, 3); set(.gateLengthSec, 0.18); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 0); set(.quantizeDiv, 3); set(.emitContinuousCC, 1)
+        case 7: // Nebulosa Lenta (Pad Subtrativo)
+            set(.scene, 1); set(.gravity, 0.28); set(.energy, 0.42)
+            set(.rootPitchClass, 0); set(.maqamIndex, 4); set(.running, 1)
+            set(.particleCount, 3); set(.gateLengthSec, 1.25); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 0); set(.quantizeDiv, 1); set(.emitContinuousCC, 1)
+        case 8: // Atrator Saba (4ª Diminuta)
+            set(.scene, 1); set(.gravity, 0.62); set(.energy, 0.70)
+            set(.rootPitchClass, 2); set(.maqamIndex, 3); set(.running, 1)
+            set(.particleCount, 4); set(.gateLengthSec, 0.42); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 0); set(.quantizeDiv, 0); set(.emitContinuousCC, 1)
+        case 9: // Tempestade Binária
+            set(.scene, 2); set(.gravity, 1.32); set(.energy, 1.18)
+            set(.rootPitchClass, 5); set(.maqamIndex, 2); set(.running, 1)
             set(.particleCount, 2); set(.gateLengthSec, 0.16); set(.bendRangeSemitones, 2)
             set(.syncToHost, 1); set(.quantizeDiv, 3); set(.emitContinuousCC, 1)
-        case 3:
-            set(.scene, 1); set(.gravity, 0.45); set(.energy, 0.65)
-            set(.rootPitchClass, 2); set(.maqamIndex, 3); set(.running, 1)
-            set(.particleCount, 4); set(.gateLengthSec, 0.45); set(.bendRangeSemitones, 48)
-            set(.syncToHost, 0); set(.quantizeDiv, 0); set(.emitContinuousCC, 1)
+        case 10: // Pêndulos Bayati (Corda)
+            set(.scene, 0); set(.gravity, 0.72); set(.energy, 0.76)
+            set(.rootPitchClass, 2); set(.maqamIndex, 1); set(.running, 1)
+            set(.particleCount, 2); set(.gateLengthSec, 0.34); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 0); set(.quantizeDiv, 4); set(.emitContinuousCC, 1)
+        case 11: // Relojoaria Cósmica (Vórtices)
+            set(.scene, 1); set(.gravity, 0.92); set(.energy, 0.84)
+            set(.rootPitchClass, 0); set(.maqamIndex, 0); set(.running, 1)
+            set(.particleCount, 4); set(.gateLengthSec, 0.24); set(.bendRangeSemitones, 48)
+            set(.syncToHost, 1); set(.quantizeDiv, 4); set(.emitContinuousCC, 1)
         default:
             break
         }

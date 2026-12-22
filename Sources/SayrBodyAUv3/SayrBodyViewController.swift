@@ -4,14 +4,14 @@ import Combine
 import CoreAudioKit
 import SwiftUI
 
-/// Interface SwiftUI flagship do Sayr Body AUv3 (`aufx/sbdy/Sayr`) com Relicário 3D 1:1 da versão Web (`body-canvas.js`).
+/// Interface SwiftUI flagship do Sayr Body AUv3 (`aufx/sbdy/Sayr`) — Relicário Cósmico 3D 1:1 com a versão Web (`app-sayr-body`).
 @objc(SayrBodyViewController)
 public final class SayrBodyViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SayrBodyAudioUnit?
     private var hostingController: NSHostingController<SayrBodyAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 640))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 740, height: 685))
         embedUI()
     }
 
@@ -50,6 +50,7 @@ private final class SayrBodyViewModel: ObservableObject {
     private var meterTimer: Timer?
 
     @Published var geometry: Int = 0 { didSet { push(.geometry, Float(geometry)) } }
+    @Published var cosmicMaterialIndex: Int = 0
     @Published var sizeScale: Float = 1.0 { didSet { push(.sizeScale, sizeScale) } }
     @Published var damping: Float = 0.40 { didSet { push(.damping, damping) } }
     @Published var fdnFeedback: Float = 0.50 { didSet { push(.fdnFeedback, fdnFeedback) } }
@@ -63,7 +64,6 @@ private final class SayrBodyViewModel: ObservableObject {
     @Published var fdnGain: Float = 0.30 { didSet { push(.fdnGain, fdnGain) } }
     @Published var selectedPreset: Int = 0
     @Published var peakLevel: Float = 0.0
-    @Published var modeEnergies: [Float] = Array(repeating: 0, count: 16)
     @Published var sharedScales: [SayrBodyAudioUnit.SharedVaultScalaSummary] = []
     @Published var activeScalaName: String? = nil
     @Published var exportStatus: String = ""
@@ -97,21 +97,39 @@ private final class SayrBodyViewModel: ObservableObject {
 
     var geometryKind: DreamBodyGeometry {
         switch geometry {
-        case 1: return .membrane
-        case 2: return .plate
+        case 1: return .plate
+        case 2: return .membrane
         case 3: return .tube
         default: return .monolith
         }
     }
 
-    var materialLabel: String {
-        let labels = SayrBodyAudioUnit.geometryLabels
-        return labels[max(0, min(labels.count - 1, geometry))]
+    var cosmicMaterialLabel: String {
+        let labels = SayrBodyAudioUnit.cosmicMaterialLabels
+        return labels[max(0, min(labels.count - 1, cosmicMaterialIndex))]
     }
 
-    func strikeBody() {
+    /// Aplica o timbre físico correspondente às 5 Matérias Cósmicas oficiais do Sayr Body Web
+    func selectCosmicMaterial(_ idx: Int) {
+        cosmicMaterialIndex = idx
+        switch idx {
+        case 0: // Cedro Astral
+            damping = 0.42; sizeScale = 1.02; fdnFeedback = 0.46; bodyGain = 0.96; fdnGain = 0.32
+        case 1: // Cristal Vazio
+            damping = 0.16; sizeScale = 1.38; fdnFeedback = 0.80; bodyGain = 0.80; fdnGain = 0.72
+        case 2: // Oricalco
+            damping = 0.24; sizeScale = 1.54; fdnFeedback = 0.74; bodyGain = 0.86; fdnGain = 0.62
+        case 3: // Obsidiana
+            damping = 0.20; sizeScale = 1.66; fdnFeedback = 0.84; bodyGain = 0.90; fdnGain = 0.66
+        default: // Âmbar Fóssil
+            damping = 0.36; sizeScale = 0.92; fdnFeedback = 0.56; bodyGain = 1.04; fdnGain = 0.38
+        }
+        strikeBody(velocity: 0.85)
+    }
+
+    func strikeBody(velocity: Float = 0.95) {
         lastStrikeDate = Date()
-        audioUnit.triggerImpulse(velocity: 0.95)
+        audioUnit.triggerImpulse(velocity: velocity)
     }
 
     func applyPreset(_ number: Int) {
@@ -122,9 +140,9 @@ private final class SayrBodyViewModel: ObservableObject {
 
     func exportIR() {
         let geomName = SayrBodyAudioUnit.geometryLabels[max(0, min(3, geometry))]
-        let tag = pitchLock ? "\(geomName)_\(SayrBodyAudioUnit.maqamLabels[maqamIndex])" : geomName
+        let tag = pitchLock ? "\(geomName)_\(cosmicMaterialLabel)_\(SayrBodyAudioUnit.maqamLabels[maqamIndex])" : "\(geomName)_\(cosmicMaterialLabel)"
         if let url = audioUnit.exportCurrentIRToSharedVault(name: "SayrBody \(tag)") {
-            exportStatus = "IR salvo: \(url.lastPathComponent)"
+            exportStatus = "IR salvo no SharedVault: \(url.lastPathComponent)"
         } else {
             exportStatus = "Falha ao exportar IR"
         }
@@ -170,39 +188,39 @@ private struct SayrBodyAUv3Panel: View {
                         resourceName: "body-icon",
                         fallbackSymbol: "cube.transparent",
                         accent: accent,
-                        size: 30
+                        size: 32
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("SAYR BODY")
-                                .font(.system(size: 13, weight: .bold, design: .serif))
-                                .tracking(0.8)
+                        HStack(spacing: 7) {
+                            Text("Sayr Body")
+                                .font(SayrManuscriptType.display(16.0, italic: false))
+                                .foregroundStyle(theme.text)
+                            Text("RELICÁRIO CÓSMICO · 16 MODOS")
+                                .font(SayrManuscriptType.numeral(8.2))
                                 .foregroundStyle(accent)
-                            Text("RELICÁRIO MODAL 3D")
-                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(theme.muted)
                         }
-                        Text("16 Modos Acústicos · Pitch Lock 24-TET/Scala · FDN 8ch · aufx/sbdy/Sayr")
-                            .font(.system(size: 8.8, design: .monospaced))
-                            .foregroundStyle(theme.muted.opacity(0.85))
+                        Text("Topologias Não-Euclidianas · Pitch Lock 24-TET/Scala · FDN 8ch · aufx/sbdy/Sayr")
+                            .font(SayrManuscriptType.editorial(10.5, italic: true))
+                            .foregroundStyle(theme.muted)
                     }
                     Spacer()
                     if !presetNames.isEmpty {
                         SayrGlassMenuPicker(
-                            caption: "PRESET",
+                            caption: "ARTEFATO",
                             options: presetNames,
                             selection: Binding(
                                 get: { model.selectedPreset },
                                 set: { model.applyPreset($0) }
                             ),
                             accent: accent,
-                            maxWidth: 205
+                            maxWidth: 235
                         )
                     }
                 }
 
+                // 3D Exo/Endo Reliquary + Spectral Aurora
                 DreamBodyReliquaryCanvas(
-                    materialName: model.materialLabel,
+                    materialName: model.cosmicMaterialLabel,
                     geometryKind: model.geometryKind,
                     pitchLock: model.pitchLock,
                     decaySec: Double(0.8 + model.fdnFeedback * 4.8),
@@ -218,29 +236,47 @@ private struct SayrBodyAUv3Panel: View {
                     },
                     theme: theme
                 )
-                .frame(height: 225)
+                .frame(height: 220)
 
+                // Topologias (Monólito / Möbius / Medusa / Vórtice) + Invocação (Pulso / Singul. / Éter)
                 HStack(spacing: 8) {
                     SayrGlassSegmentedBar(
                         options: SayrBodyAudioUnit.geometryLabels,
                         selection: $model.geometry,
                         accent: accent
                     )
-                    SayrGlassActionButton(title: "Excitar", icon: "bolt.fill", accent: accent, prominent: true) {
-                        model.strikeBody()
+                    SayrGlassActionButton(title: "Pulso", icon: "bolt.fill", accent: accent, prominent: true) {
+                        model.strikeBody(velocity: 0.95)
+                    }
+                    SayrGlassActionButton(title: "Singul.", icon: "sparkles", accent: DreamObservatoryTheme.sayrGold) {
+                        model.strikeBody(velocity: 1.2)
+                    }
+                    SayrGlassActionButton(title: "Éter", icon: "wind", accent: theme.cyan) {
+                        model.strikeBody(velocity: 0.55)
                     }
                     SayrGlassActionButton(title: "Exportar IR", icon: "square.and.arrow.down", accent: DreamObservatoryTheme.sayrGold) {
                         model.exportIR()
                     }
                 }
 
+                // 5 Matérias Cósmicas (1:1 app-sayr-body)
+                SayrGlassSegmentedBar(
+                    options: SayrBodyAudioUnit.cosmicMaterialLabels,
+                    selection: Binding(
+                        get: { model.cosmicMaterialIndex },
+                        set: { model.selectCosmicMaterial($0) }
+                    ),
+                    accent: DreamObservatoryTheme.sayrGold
+                )
+
+                // Núcleo, Freeze, Pitch Lock & Maqam
                 HStack(spacing: 8) {
                     SayrSegmentedVUMeter(
                         level: Double(min(1.0, model.peakLevel / 0.891)),
                         segments: 14,
                         label: "PEAK"
                     )
-                    .frame(width: 132)
+                    .frame(width: 130)
 
                     SayrGlassTogglePill(label: "Freeze", isOn: $model.freeze, accent: theme.cyan, icon: "snowflake")
                     SayrGlassTogglePill(label: "Pitch Lock", isOn: $model.pitchLock, accent: accent, icon: "tuningfork")
@@ -265,12 +301,12 @@ private struct SayrBodyAUv3Panel: View {
                             }
                         } label: {
                             Text((model.activeScalaName ?? "SCALA").uppercased())
-                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .font(SayrManuscriptType.numeral(8.2))
                                 .foregroundStyle(DreamObservatoryTheme.sayrGold)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5.5)
-                                .background(Color.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(DreamObservatoryTheme.sayrGold.opacity(0.4), lineWidth: 1))
+                                .background(theme.surface2, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(DreamObservatoryTheme.sayrGold.opacity(0.4), lineWidth: 0.9))
                         }
                         .menuStyle(.borderlessButton)
                     }
@@ -278,22 +314,23 @@ private struct SayrBodyAUv3Panel: View {
 
                 if !model.exportStatus.isEmpty {
                     Text(model.exportStatus)
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .font(SayrManuscriptType.numeral(9.0))
                         .foregroundStyle(SayrVisualPalette.emerald)
                 }
 
-                SayrConsoleDeck(title: "ESCULTURA MODAL & CÂMARA FDN 8CH", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
+                // Campo Dimensional & Alquimia Espectral
+                SayrConsoleDeck(title: "Campo Dimensional, Núcleo Modal & Horizonte FDN", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
                     VStack(spacing: 10) {
                         HStack(spacing: 8) {
-                            SayrSculpturalKnob(label: "Cavidade", floatValue: $model.sizeScale, range: 0.4...2.5, defaultValue: 1.0, accent: accent, format: "%.2fx", displayScale: 1.0)
-                            SayrSculpturalKnob(label: "Amortec.", floatValue: $model.damping, range: 0.05...0.95, defaultValue: 0.40, accent: accent)
+                            SayrSculpturalKnob(label: "Dimensão", floatValue: $model.sizeScale, range: 0.4...2.5, defaultValue: 1.0, accent: accent, format: "%.2fx", displayScale: 1.0)
+                            SayrSculpturalKnob(label: "Entropia", floatValue: $model.damping, range: 0.05...0.95, defaultValue: 0.40, accent: accent)
                             SayrSculpturalKnob(label: "Corpo IR", floatValue: $model.bodyGain, range: 0.0...1.8, defaultValue: 0.65, accent: DreamObservatoryTheme.sayrGold)
-                            SayrSculpturalKnob(label: "Cauda FDN", floatValue: $model.fdnGain, range: 0.0...1.8, defaultValue: 0.30, accent: theme.cyan)
+                            SayrSculpturalKnob(label: "Nebulosa FDN", floatValue: $model.fdnGain, range: 0.0...1.8, defaultValue: 0.30, accent: theme.cyan)
                         }
                         HStack(spacing: 8) {
-                            SayrSculpturalKnob(label: "Decay FDN", floatValue: $model.fdnFeedback, range: 0.0...0.92, defaultValue: 0.50, accent: theme.cyan)
-                            SayrSculpturalKnob(label: "Excitação", floatValue: $model.exciteGain, range: 0.1...2.0, defaultValue: 0.90, accent: accent, format: "%.2fx", displayScale: 1.0)
-                            SayrSculpturalKnob(label: "Dry / Wet", floatValue: $model.wetMix, range: 0.0...1.0, defaultValue: 0.52, accent: DreamObservatoryTheme.sayrGold)
+                            SayrSculpturalKnob(label: "Horizonte RT60", floatValue: $model.fdnFeedback, range: 0.0...0.92, defaultValue: 0.50, accent: theme.cyan)
+                            SayrSculpturalKnob(label: "Ressonância", floatValue: $model.exciteGain, range: 0.1...2.0, defaultValue: 0.90, accent: accent, format: "%.2fx", displayScale: 1.0)
+                            SayrSculpturalKnob(label: "Imersão Wet", floatValue: $model.wetMix, range: 0.0...1.0, defaultValue: 0.52, accent: DreamObservatoryTheme.sayrGold)
                         }
                     }
                 }

@@ -4,14 +4,14 @@ import Combine
 import CoreAudioKit
 import SwiftUI
 
-/// Interface SwiftUI flagship do Sayr Tape AUv3 (`aufx/stpe/Sayr`) com gráficos 1:1 da versão Web (`tape-canvas.js`).
+/// Interface SwiftUI flagship do Sayr Tape AUv3 (`aufx/stpe/Sayr`) — Matéria dos Sonhos 1:1 com a versão Web (`app-sayr-tape`).
 @objc(SayrTapeViewController)
 public final class SayrTapeViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SayrTapeAudioUnit?
     private var hostingController: NSHostingController<SayrTapeAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 610))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 740, height: 670))
         embedUI()
     }
 
@@ -64,7 +64,6 @@ private final class SayrTapeViewModel: ObservableObject {
     @Published var quantizeVarispeed24TET: Bool = false { didSet { push(.quantizeVarispeed24TET, quantizeVarispeed24TET ? 1 : 0) } }
     @Published var selectedPreset: Int = 0
     @Published var peakLevel: Float = 0.0
-    @Published var reelPhases: [Float] = [0, 0.25, 0.5, 0.75]
     @Published var activeOrbitIndex: Int = 0
     @Published var scrubOffset: Double = 0.0
 
@@ -100,6 +99,7 @@ private final class SayrTapeViewModel: ObservableObject {
         case 1: return [1.0, 1.25, 1.5, 2.0]
         case 2: return [1.0, 1.125, 1.5, 2.25]
         case 3: return [1.0, 1.167, 1.75, 2.0]
+        case 4: return [1.0, 1.25, 1.6, 2.5]
         default: return [1.0, 1.5, 2.0, 3.0]
         }
     }
@@ -107,6 +107,20 @@ private final class SayrTapeViewModel: ObservableObject {
     var varispeed24Steps: Int {
         let s = max(0.125, Double(abs(speed)))
         return Int(round(24.0 * log2(s))) * (speed < 0 ? -1 : 1)
+    }
+
+    var isReversed: Bool { speed < 0 }
+
+    func toggleReverse() {
+        speed = -speed
+    }
+
+    func applySeedVariation() {
+        let presetsCount = (audioUnit.factoryPresets ?? []).count
+        if presetsCount > 0 {
+            let next = (selectedPreset + Int.random(in: 1..<presetsCount)) % presetsCount
+            applyPreset(next)
+        }
     }
 
     func applyPreset(_ number: Int) {
@@ -155,42 +169,60 @@ private struct SayrTapeAUv3Panel: View {
         let presetNames = (model.audioUnit.factoryPresets ?? []).map { $0.name }
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
+                // Header: Emblem + Title + 12 Artefatos Oníricos
                 HStack(spacing: 10) {
                     SayrBundleEmblemView(
                         resourceName: "tape-icon",
                         fallbackSymbol: "recordingtape",
                         accent: accent,
-                        size: 30
+                        size: 32
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("SAYR TAPE")
-                                .font(.system(size: 13, weight: .bold, design: .serif))
-                                .tracking(0.8)
+                        HStack(spacing: 7) {
+                            Text("Sayr Tape")
+                                .font(SayrManuscriptType.display(16.0, italic: false))
+                                .foregroundStyle(theme.text)
+                            Text("MATÉRIA DOS SONHOS · 4 ÓRBITAS")
+                                .font(SayrManuscriptType.numeral(8.2))
                                 .foregroundStyle(accent)
-                            Text("ÓRBITAS POLIMÉTRICAS")
-                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(theme.muted)
                         }
-                        Text("4 Órbitas Não-Euclidianas · Host/Iqa' Sync · Feedback HPF · aufx/stpe/Sayr")
-                            .font(.system(size: 8.8, design: .monospaced))
-                            .foregroundStyle(theme.muted.opacity(0.85))
+                        Text("Fitas Polimétricas Não-Euclidianas · Cânone & Oxidação · aufx/stpe/Sayr")
+                            .font(SayrManuscriptType.editorial(10.5, italic: true))
+                            .foregroundStyle(theme.muted)
                     }
                     Spacer()
                     if !presetNames.isEmpty {
                         SayrGlassMenuPicker(
-                            caption: "PRESET",
+                            caption: "ARTEFATO",
                             options: presetNames,
                             selection: Binding(
                                 get: { model.selectedPreset },
                                 set: { model.applyPreset($0) }
                             ),
                             accent: accent,
-                            maxWidth: 205
+                            maxWidth: 235
                         )
                     }
                 }
 
+                // Receitas Rápidas (1:1 app-sayr-tape) + Órbitas 1–4
+                HStack(spacing: 7) {
+                    Text("RECEITAS")
+                        .font(SayrManuscriptType.numeral(8.0))
+                        .foregroundStyle(theme.muted)
+                    SayrGlassActionButton(title: "Polirritmia Prima", accent: accent) { model.applyPreset(0) }
+                    SayrGlassActionButton(title: "Oitavas & Reverso", accent: theme.violet) { model.applyPreset(1) }
+                    SayrGlassActionButton(title: "Deriva & Desgaste", accent: theme.coral) { model.applyPreset(2) }
+                    Spacer()
+                    SayrGlassSegmentedBar(
+                        options: ["Órbita 1", "Órbita 2", "Órbita 3", "Órbita 4"],
+                        selection: $model.activeOrbitIndex,
+                        accent: accent
+                    )
+                    .frame(width: 245)
+                }
+
+                // Interactive Non-Euclidean Tape Canvas
                 DreamTapeOrbitsCanvas(
                     iqaName: model.currentIqaLabel,
                     ratios: model.currentRatios,
@@ -211,23 +243,34 @@ private struct SayrTapeAUv3Panel: View {
                 )
                 .frame(height: 220)
 
+                // Rituais & Meter Strip
                 HStack(spacing: 8) {
                     SayrSegmentedVUMeter(
                         level: Double(min(1.0, model.peakLevel / 0.891)),
-                        segments: 16,
+                        segments: 14,
                         label: "PEAK"
                     )
-                    .frame(width: 145)
+                    .frame(width: 132)
 
-                    SayrGlassTogglePill(label: "Sync BPM", isOn: $model.hostSync, accent: accent, icon: "metronome")
+                    SayrGlassTogglePill(
+                        label: "Reverso",
+                        isOn: Binding(get: { model.isReversed }, set: { _ in model.toggleReverse() }),
+                        accent: theme.violet,
+                        icon: "arrow.uturn.backward"
+                    )
                     SayrGlassTogglePill(label: "Freeze", isOn: $model.freeze, accent: theme.cyan, icon: "snowflake")
-                    SayrGlassTogglePill(label: "24-TET", isOn: $model.quantizeVarispeed24TET, accent: SayrVisualPalette.micro)
+                    SayrGlassTogglePill(label: "Sync BPM", isOn: $model.hostSync, accent: accent, icon: "metronome")
+                    SayrGlassTogglePill(label: "24-TET", isOn: $model.quantizeVarispeed24TET, accent: theme.violet)
                     Spacer()
-                    SayrGlassActionButton(title: "Limpar", icon: "arrow.counterclockwise", accent: accent) {
+                    SayrGlassActionButton(title: "Semente", icon: "sparkles", accent: accent) {
+                        model.applySeedVariation()
+                    }
+                    SayrGlassActionButton(title: "Limpar", icon: "arrow.counterclockwise", accent: theme.muted) {
                         model.resetReels()
                     }
                 }
 
+                // Razões Primas & Iqa' Polimétrico
                 HStack(spacing: 10) {
                     SayrGlassSegmentedBar(
                         options: SayrTapeAudioUnit.iqaPresetLabels,
@@ -248,19 +291,20 @@ private struct SayrTapeAUv3Panel: View {
                     }
                 }
 
-                SayrConsoleDeck(title: "FITA, VELOCIDADE & OXIDAÇÃO", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
+                // Matéria Analógica & Fita Ativa
+                SayrConsoleDeck(title: "Matéria Analógica · Fita Ativa & Cânone", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
                     VStack(spacing: 10) {
                         HStack(spacing: 8) {
-                            SayrSculpturalKnob(label: "Varispeed", floatValue: $model.speed, range: -2.0...2.0, defaultValue: 1.0, accent: accent, bipolar: true, format: "%.2fx", displayScale: 1.0)
+                            SayrSculpturalKnob(label: "Velocidade", floatValue: $model.speed, range: -2.0...2.0, defaultValue: 1.0, accent: accent, bipolar: true, format: "%.2fx", displayScale: 1.0)
                             SayrSculpturalKnob(label: "Feedback", floatValue: $model.feedback, range: 0.0...0.94, defaultValue: 0.45, accent: accent)
-                            SayrSculpturalKnob(label: "Wow & Flutter", floatValue: $model.wowDepth, range: 0.0...1.0, defaultValue: 0.18, accent: accent)
+                            SayrSculpturalKnob(label: "Drift / Wow", floatValue: $model.wowDepth, range: 0.0...1.0, defaultValue: 0.18, accent: theme.violet)
                             SayrSculpturalKnob(label: "Dry / Wet", floatValue: $model.mix, range: 0.0...1.0, defaultValue: 0.50, accent: DreamObservatoryTheme.sayrGold)
                         }
                         HStack(spacing: 8) {
-                            SayrSculpturalKnob(label: "Oxidação", floatValue: $model.wear, range: 0.0...1.0, defaultValue: 0.24, accent: accent)
-                            SayrSculpturalKnob(label: "HPF Feedback", floatValue: $model.hpfHz, range: 20.0...650.0, defaultValue: 65.0, accent: theme.cyan, format: "%.0f Hz", displayScale: 1.0)
-                            SayrSculpturalKnob(label: "Hiss Fita", floatValue: $model.hissAmount, range: 0.0...1.0, defaultValue: 0.08, accent: accent)
-                            SayrSculpturalKnob(label: "Crosstalk", floatValue: $model.crosstalk, range: 0.0...0.5, defaultValue: 0.15, accent: SayrVisualPalette.micro, displayScale: 200.0)
+                            SayrSculpturalKnob(label: "Oxidação", floatValue: $model.wear, range: 0.0...1.0, defaultValue: 0.24, accent: theme.coral)
+                            SayrSculpturalKnob(label: "Tom HPF", floatValue: $model.hpfHz, range: 20.0...650.0, defaultValue: 65.0, accent: theme.cyan, format: "%.0f Hz", displayScale: 1.0)
+                            SayrSculpturalKnob(label: "Desgaste Hiss", floatValue: $model.hissAmount, range: 0.0...1.0, defaultValue: 0.08, accent: accent)
+                            SayrSculpturalKnob(label: "Crosstalk", floatValue: $model.crosstalk, range: 0.0...0.5, defaultValue: 0.15, accent: theme.violet, displayScale: 200.0)
                         }
                     }
                 }

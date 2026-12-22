@@ -66,24 +66,24 @@ final class DreamSuiteObservatoryState: ObservableObject {
     static let profiles: [DreamSessionProfile] = [
         DreamSessionProfile(
             id: "oudista", title: "Oudista & Maqam",
-            subtitle: "Sama'i 10/8 · Monólito Cedro/Oud · Pitch Lock ativo",
+            subtitle: "Sama'i 10/8 · Monólito Cedro Astral · Pitch Lock ativo",
             layout: .split, activeEngine: .tape, iqaId: "samai", bpm: 92,
-            macroX: 0.38, macroY: 0.56, bodyMaterial: "Cedro Oud", bodyGeometry: .monolith,
-            opticPalette: "Âmbar Harmônico", kinetixMode: "Órbitas"
+            macroX: 0.38, macroY: 0.56, bodyMaterial: "Cedro Astral", bodyGeometry: .monolith,
+            opticPalette: "Âmbar · Senoide", kinetixMode: "Órbita"
         ),
         DreamSessionProfile(
             id: "spectral", title: "Escultor Espectral",
-            subtitle: "Matriz 2×2 · Optic Caligráfico + Sidechain + Lâmina de Möbius",
+            subtitle: "Matriz 2×2 · Prancheta Prismática + Cristal Vazio · Möbius",
             layout: .quad, activeEngine: .optic, iqaId: "aksak", bpm: 108,
-            macroX: 0.68, macroY: 0.72, bodyMaterial: "Vidro Dicróico", bodyGeometry: .plate,
-            opticPalette: "Prisma Abissal", kinetixMode: "Colisões"
+            macroX: 0.68, macroY: 0.72, bodyMaterial: "Cristal Vazio", bodyGeometry: .plate,
+            opticPalette: "Violeta · Banda", kinetixMode: "Colisor"
         ),
         DreamSessionProfile(
             id: "live", title: "Performance ao Vivo",
-            subtitle: "Clock 118 BPM · Kinetix Audio-Driven + Vórtice de Klein",
+            subtitle: "Clock 118 BPM · Kinetix Audio-Trigger + Vórtice de Oricalco",
             layout: .quad, activeEngine: .kinetix, iqaId: "maqsum", bpm: 118,
-            macroX: 0.55, macroY: 0.80, bodyMaterial: "Bronze Ressonante", bodyGeometry: .tube,
-            opticPalette: "Aurora Ciano", kinetixMode: "Pêndulos"
+            macroX: 0.55, macroY: 0.80, bodyMaterial: "Oricalco", bodyGeometry: .tube,
+            opticPalette: "Ciano · Ímpares", kinetixMode: "Pêndulo"
         )
     ]
 
@@ -114,7 +114,7 @@ final class DreamSuiteObservatoryState: ObservableObject {
         ]
     }
 
-    @Published var themeId: String = "abyssal_dichroic"
+    @Published var themeId: String = "santuario_sonhos"
     @Published var railExpanded: Bool = true
     @Published var activeEngine: DreamEngineId = .tape
     @Published var secondaryEngine: DreamEngineId = .kinetix
@@ -133,14 +133,15 @@ final class DreamSuiteObservatoryState: ObservableObject {
     @Published var tapeVarispeed24: Int = 0
     @Published var tapeOxidation: Double = 0.28
     @Published var tapeFreeze: Bool = false
+    @Published var tapeReverse: Bool = false
     @Published var tapeActiveOrbit: Int = 0
     @Published var tapeScrubOffset: Double = 0.0
 
-    @Published var kinetixMode: String = "Órbitas"
+    @Published var kinetixMode: String = "Órbita"
     @Published var kinetixAudioDriven: Bool = true
     @Published var kinetixShockDate: Date = .distantPast
 
-    @Published var bodyMaterial: String = "Cedro Oud"
+    @Published var bodyMaterial: String = "Cedro Astral"
     @Published var bodyGeometry: DreamBodyGeometry = .monolith
     @Published var bodyPitchLock: Bool = true
     @Published var bodyDecaySec: Double = 2.6
@@ -148,7 +149,7 @@ final class DreamSuiteObservatoryState: ObservableObject {
     @Published var bodyUserRotX: Double = 0.0
     @Published var bodyStrikeDate: Date = .distantPast
 
-    @Published var opticPalette: String = "Prisma Abissal"
+    @Published var opticPalette: String = "Âmbar · Senoide"
     @Published var opticSidechainOn: Bool = true
     @Published var opticStrokes: [DreamOpticStroke] = DreamSuiteObservatoryState.defaultOpticStrokes()
     private var opticPigmentCounter: Int = 3
@@ -271,6 +272,20 @@ final class DreamSuiteObservatoryState: ObservableObject {
 
     func restoreOpticStrokes() {
         opticStrokes = Self.defaultOpticStrokes()
+    }
+
+    func mirrorOpticStrokes() {
+        let mirrored = opticStrokes.map { st in
+            DreamOpticStroke(points: st.points.map { CGPoint(x: $0.x, y: max(0.05, min(0.95, 1.0 - $0.y))) }, pigmentIndex: (st.pigmentIndex + 3) % 8)
+        }
+        opticStrokes = Array((opticStrokes + mirrored).suffix(12))
+    }
+
+    func canonOpticStrokes() {
+        let canon = opticStrokes.map { st in
+            DreamOpticStroke(points: st.points.map { CGPoint(x: ($0.x + 0.22).truncatingRemainder(dividingBy: 1.0), y: max(0.05, min(0.95, $0.y - 0.08))) }, pigmentIndex: (st.pigmentIndex + 2) % 8)
+        }
+        opticStrokes = Array((opticStrokes + canon).suffix(12))
     }
 
     func openProductionHubIfInstalled() {
@@ -762,7 +777,7 @@ struct DreamSuiteContentView: View {
         switch id {
         case .tape:
             let iqaNames = DreamSuiteObservatoryState.iqas.map { $0.name }
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 SayrGlassMenuPicker(
                     caption: "IQA'",
                     options: iqaNames,
@@ -771,34 +786,35 @@ struct DreamSuiteContentView: View {
                         set: { state.tapeIqaId = DreamSuiteObservatoryState.iqas[$0].id }
                     ),
                     accent: DreamObservatoryTheme.instTape,
-                    maxWidth: 145
+                    maxWidth: 140
                 )
                 SayrGlassStepper(caption: "24-TET", value: $state.tapeVarispeed24, range: -24...24, accent: DreamObservatoryTheme.instTape)
                 Spacer()
+                SayrGlassTogglePill(label: "Reverso", isOn: $state.tapeReverse, accent: DreamObservatoryTheme.instTape, icon: "arrow.uturn.backward")
                 SayrGlassTogglePill(label: "Freeze", isOn: $state.tapeFreeze, accent: th.cyan, icon: "snowflake")
             }
         case .kinetix:
-            let modes = ["Órbitas", "Pêndulos", "Colisões"]
-            HStack(spacing: 8) {
+            let modes = ["Pêndulo", "Órbita", "Colisor"]
+            HStack(spacing: 7) {
                 SayrGlassSegmentedBar(
                     options: modes,
                     selection: Binding(
-                        get: { modes.firstIndex(of: state.kinetixMode) ?? 0 },
+                        get: { modes.firstIndex(of: state.kinetixMode) ?? 1 },
                         set: { state.kinetixMode = modes[$0] }
                     ),
                     accent: DreamObservatoryTheme.instKinetix
                 )
-                .frame(maxWidth: 240)
+                .frame(maxWidth: 230)
                 SayrGlassActionButton(title: "Excitar", icon: "bolt.fill", accent: DreamObservatoryTheme.instKinetix) {
                     state.kinetixShockDate = Date()
                 }
                 Spacer()
-                SayrGlassTogglePill(label: "Audio-Driven", isOn: $state.kinetixAudioDriven, accent: DreamObservatoryTheme.instKinetix)
+                SayrGlassTogglePill(label: "Audio-Trigger", isOn: $state.kinetixAudioDriven, accent: DreamObservatoryTheme.instKinetix)
             }
         case .body:
             let geoms = DreamBodyGeometry.allCases
-            let mats = ["Cedro Oud", "Vidro Dicróico", "Bronze Ressonante"]
-            HStack(spacing: 8) {
+            let mats = ["Cedro Astral", "Cristal Vazio", "Oricalco", "Obsidiana", "Âmbar Fóssil"]
+            HStack(spacing: 7) {
                 SayrGlassSegmentedBar(
                     options: geoms.map { $0.rawValue },
                     selection: Binding(
@@ -807,23 +823,23 @@ struct DreamSuiteContentView: View {
                     ),
                     accent: DreamObservatoryTheme.instBody
                 )
-                .frame(maxWidth: 230)
+                .frame(maxWidth: 245)
                 SayrGlassMenuPicker(
-                    caption: "MAT",
+                    caption: "MATÉRIA",
                     options: mats,
                     selection: Binding(
                         get: { mats.firstIndex(of: state.bodyMaterial) ?? 0 },
                         set: { state.bodyMaterial = mats[$0] }
                     ),
                     accent: DreamObservatoryTheme.instBody,
-                    maxWidth: 148
+                    maxWidth: 155
                 )
                 Spacer()
                 SayrGlassTogglePill(label: "Pitch Lock", isOn: $state.bodyPitchLock, accent: DreamObservatoryTheme.instBody)
             }
         case .optic:
-            let palettes = ["Prisma Abissal", "Âmbar Harmônico", "Aurora Ciano"]
-            HStack(spacing: 8) {
+            let palettes = ["Âmbar · Senoide", "Ciano · Ímpares", "Violeta · Banda", "Formante Vocal", "Sinos Inarmônicos", "Corda 24-TET"]
+            HStack(spacing: 6) {
                 SayrGlassMenuPicker(
                     caption: "PALETA",
                     options: palettes,
@@ -832,12 +848,14 @@ struct DreamSuiteContentView: View {
                         set: { state.opticPalette = palettes[$0] }
                     ),
                     accent: DreamObservatoryTheme.instOptic,
-                    maxWidth: 165
+                    maxWidth: 162
                 )
+                SayrGlassActionButton(title: "Espelho", accent: DreamObservatoryTheme.instOptic) { state.mirrorOpticStrokes() }
+                SayrGlassActionButton(title: "Cânone", accent: DreamObservatoryTheme.instOptic) { state.canonOpticStrokes() }
                 SayrGlassActionButton(title: "Limpar", icon: "trash", accent: th.muted) { state.clearOpticStrokes() }
                 SayrGlassActionButton(title: "Restaurar", icon: "arrow.counterclockwise", accent: DreamObservatoryTheme.instOptic) { state.restoreOpticStrokes() }
                 Spacer()
-                SayrGlassTogglePill(label: "Sidechain 16B", isOn: $state.opticSidechainOn, accent: DreamObservatoryTheme.instOptic)
+                SayrGlassTogglePill(label: "Sidechain", isOn: $state.opticSidechainOn, accent: DreamObservatoryTheme.instOptic)
             }
         }
     }

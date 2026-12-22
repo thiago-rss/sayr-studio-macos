@@ -249,6 +249,18 @@ final class ProductionHubState: ObservableObject {
         audioEngine.pluckPreview(hz: deg.hz)
     }
 
+    func auditionStep24(_ step24: Int) {
+        let norm = ((step24 % 24) + 24) % 24
+        if let deg = activeOctaveDegrees().first(where: { (($0.step24 % 24) + 24) % 24 == norm }) {
+            auditionDegree(deg)
+        } else {
+            lastAuditionStep24 = norm
+            let midi = 60.0 + Double(selectedRootOffset) + Double(norm) * 0.5
+            let hz = a4Hz * pow(2.0, (midi - 69.0) / 12.0)
+            audioEngine.pluckPreview(hz: hz)
+        }
+    }
+
     func publishTuningToSharedVault(labelOverride: String? = nil) {
         let dir = sharedVaultDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -675,108 +687,10 @@ struct ProductionHubContentView: View {
                 }
             }
 
-            // Hero Visual Row: 24-TET Mandala Wheel + Live Oscilloscope & Drone Control
-            HStack(alignment: .top, spacing: 14) {
-                SayrStudioCard(
-                    title: "MANDALA MICROTONAL 24-TET",
-                    accent: SayrVisualPalette.brass,
-                    trailingText: state.currentRootLabel
-                ) {
-                    SayrMicrotonalWheelCanvas(
-                        intervals24: state.currentMaqamSpec.intervals24,
-                        maqamLabel: state.customScalaName ?? state.currentMaqamSpec.name,
-                        rootLabel: "Qarar \(state.currentRootLabel) · A4 \(Int(state.a4Hz))Hz",
-                        highlightStep24: state.lastAuditionStep24,
-                        energy: state.droneEnabled ? max(0.35, state.audioPeak * 2.0) : max(0.15, state.audioPeak * 2.5)
-                    )
-                    .frame(width: 195, height: 180)
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(width: 240)
-
-                SayrStudioCard(
-                    title: "OSCILOSCÓPIO ACÚSTICO & DRONE MODAL",
-                    accent: SayrVisualPalette.cyan,
-                    trailingText: state.droneEnabled ? "DRONE ATIVO" : "STANDBY"
-                ) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SayrOscilloscopeCanvas(
-                            level: max(state.droneEnabled ? 0.25 : 0.08, state.audioPeak * 1.8),
-                            samples: state.audioSamples,
-                            accent: state.droneEnabled ? SayrVisualPalette.emerald : SayrVisualPalette.cyan,
-                            secondaryAccent: SayrVisualPalette.brass,
-                            active: state.droneEnabled || state.audioPeak > 0.005
-                        )
-                        .frame(height: 92)
-
-                        HStack(spacing: 12) {
-                            SayrGlassTogglePill(
-                                label: "Drone Modal (Qarar + 5ª)",
-                                isOn: $state.droneEnabled,
-                                accent: SayrVisualPalette.brass,
-                                icon: "infinity"
-                            )
-                            SayrLuminousFader(
-                                label: "GAIN",
-                                value: $state.droneGain,
-                                range: 0.05...0.45,
-                                accent: SayrVisualPalette.brass,
-                                format: "%.0f%%",
-                                displayScale: 222.2,
-                                labelWidth: 36
-                            )
-                            .frame(width: 170)
-                            Spacer()
-                            SayrSegmentedVUMeter(
-                                level: min(1.0, state.audioPeak * 1.6),
-                                segments: 16,
-                                label: "LEVEL"
-                            )
-                            .frame(width: 145)
-                        }
-
-                        // Microtonal Degree Audition Strip
-                        HStack(spacing: 6) {
-                            ForEach(state.activeOctaveDegrees()) { deg in
-                                let isQuarter = abs(deg.centsFrom12) > 15
-                                let isRoot = deg.step24 == 0 || deg.step24 == 24
-                                let isSelected = state.lastAuditionStep24 == deg.step24
-                                Button {
-                                    state.auditionDegree(deg)
-                                } label: {
-                                    VStack(spacing: 2) {
-                                        Text(deg.label)
-                                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(isRoot ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.cyan : SayrVisualPalette.ink))
-                                        Text(String(format: "%.0f Hz", deg.hz))
-                                            .font(.system(size: 8.5, design: .monospaced))
-                                            .foregroundStyle(SayrVisualPalette.muted)
-                                        Text(String(format: "%+.0fc", deg.centsFrom12))
-                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(isQuarter ? SayrVisualPalette.cyan : SayrVisualPalette.muted)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 7)
-                                    .background(
-                                        (isSelected ? SayrVisualPalette.brass.opacity(0.24) : (isQuarter ? SayrVisualPalette.cyan.opacity(0.10) : SayrVisualPalette.elevated)),
-                                        in: RoundedRectangle(cornerRadius: 7)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 7)
-                                            .stroke(isSelected ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.cyan.opacity(0.45) : SayrVisualPalette.line), lineWidth: 1)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Parameters Control Deck (Sculptural Glass Pickers & Rotary A4 Knob)
-            SayrConsoleDeck(title: "CONTROLE DE AFINAÇÃO & IMPORTAÇÃO", accent: SayrVisualPalette.brass) {
+            // Passo 1 · Afinação & Maqam (Fluxo Musical Intuitivo no Topo)
+            SayrConsoleDeck(title: "1 · Afinação, Maqam & Escala Scala", accent: SayrVisualPalette.brass) {
                 HStack(alignment: .center, spacing: 14) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 9) {
                         HStack(spacing: 10) {
                             SayrGlassMenuPicker(
                                 caption: "MAQAM",
@@ -851,6 +765,106 @@ struct ProductionHubContentView: View {
                         size: 50
                     )
                     .frame(width: 96)
+                }
+            }
+
+            // Passo 2 · Mandala Interativa 24-TET + Osciloscópio Caligráfico & Drone Modal
+            HStack(alignment: .top, spacing: 14) {
+                SayrStudioCard(
+                    title: "2 · Mandala Interativa 24-TET",
+                    accent: SayrVisualPalette.brass,
+                    trailingText: state.currentRootLabel
+                ) {
+                    SayrMicrotonalWheelCanvas(
+                        intervals24: state.currentMaqamSpec.intervals24,
+                        maqamLabel: state.customScalaName ?? state.currentMaqamSpec.name,
+                        rootLabel: "Qarar \(state.currentRootLabel) · A4 \(Int(state.a4Hz))Hz",
+                        highlightStep24: state.lastAuditionStep24,
+                        energy: state.droneEnabled ? max(0.35, state.audioPeak * 2.0) : max(0.18, state.audioPeak * 2.5),
+                        onSelectStep24: { step24 in
+                            state.auditionStep24(step24)
+                        }
+                    )
+                    .frame(width: 205, height: 190)
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(width: 250)
+
+                SayrStudioCard(
+                    title: "Osciloscópio Caligráfico & Drone Modal",
+                    accent: SayrVisualPalette.cyan,
+                    trailingText: state.droneEnabled ? "DRONE ATIVO" : "STANDBY"
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SayrOscilloscopeCanvas(
+                            level: max(state.droneEnabled ? 0.28 : 0.10, state.audioPeak * 1.9),
+                            samples: state.audioSamples,
+                            accent: state.droneEnabled ? SayrVisualPalette.emerald : SayrVisualPalette.cyan,
+                            secondaryAccent: SayrVisualPalette.brass,
+                            active: state.droneEnabled || state.audioPeak > 0.005
+                        )
+                        .frame(height: 98)
+
+                        HStack(spacing: 12) {
+                            SayrGlassTogglePill(
+                                label: "Drone Modal (Qarar + 5ª)",
+                                isOn: $state.droneEnabled,
+                                accent: SayrVisualPalette.brass,
+                                icon: "infinity"
+                            )
+                            SayrLuminousFader(
+                                label: "GAIN",
+                                value: $state.droneGain,
+                                range: 0.05...0.45,
+                                accent: SayrVisualPalette.brass,
+                                format: "%.0f%%",
+                                displayScale: 222.2,
+                                labelWidth: 36
+                            )
+                            .frame(width: 170)
+                            Spacer()
+                            SayrSegmentedVUMeter(
+                                level: min(1.0, state.audioPeak * 1.6),
+                                segments: 16,
+                                label: "LEVEL"
+                            )
+                            .frame(width: 145)
+                        }
+
+                        // Microtonal Degree Audition Strip (Clique para ouvir cada grau)
+                        HStack(spacing: 6) {
+                            ForEach(state.activeOctaveDegrees()) { deg in
+                                let isQuarter = abs(deg.centsFrom12) > 15
+                                let isRoot = deg.step24 == 0 || deg.step24 == 24
+                                let isSelected = state.lastAuditionStep24 == deg.step24
+                                let cellShape = SayrChamferedShape(chamfer: 4.5)
+                                Button {
+                                    state.auditionDegree(deg)
+                                } label: {
+                                    VStack(spacing: 2) {
+                                        Text(deg.label)
+                                            .font(SayrManuscriptType.display(12.5, italic: false))
+                                            .foregroundStyle(isRoot ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.micro : SayrVisualPalette.ink))
+                                        Text(String(format: "%.0f Hz", deg.hz))
+                                            .font(SayrManuscriptType.numeral(8.2))
+                                            .foregroundStyle(SayrVisualPalette.muted)
+                                        Text(String(format: "%+.0fc", deg.centsFrom12))
+                                            .font(SayrManuscriptType.numeral(8.2))
+                                            .foregroundStyle(isQuarter ? SayrVisualPalette.micro : SayrVisualPalette.muted)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        cellShape.fill(isSelected ? SayrVisualPalette.brass.opacity(0.24) : (isQuarter ? SayrVisualPalette.micro.opacity(0.11) : SayrVisualPalette.elevated))
+                                    )
+                                    .overlay(
+                                        cellShape.stroke(isSelected ? SayrVisualPalette.brass : (isQuarter ? SayrVisualPalette.micro.opacity(0.45) : SayrVisualPalette.line), lineWidth: 0.9)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                 }
             }
 

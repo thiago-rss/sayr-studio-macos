@@ -26,9 +26,9 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
 
     public static let appGroupIdentifier = "group.labs.sayraudio.studio.shared"
     public static let paletteLabels = [
-        "Harmônica Pura",
-        "Ímpares / Oca",
-        "Banda Prismática",
+        "Âmbar · Senoide",
+        "Ciano · Ímpares",
+        "Violeta · Banda",
         "Formante Vocal",
         "Sinos Inarmônicos",
         "Corda 24-TET"
@@ -99,11 +99,18 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
     }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
-        (0, "Prisma Harmônico · Rast"),
-        (1, "Coral Formante · Bayati"),
-        (2, "Sino Inarmônico · Hijaz"),
-        (3, "Corda 24-TET · Nahawand"),
-        (4, "Pad Espectral MPE · Saba")
+        (0,  "Glissando Harmônico"),
+        (1,  "Nuvem Espectral (3 Camadas)"),
+        (2,  "Trama Microtonal 24-TET"),
+        (3,  "Prisma Hijaz 24-TET"),
+        (4,  "Órgão de Catedral Harmônico"),
+        (5,  "Fitas de Aurora (Vida Orgânica)"),
+        (6,  "Cânone Caleidoscópico"),
+        (7,  "Coro de Obsidiana"),
+        (8,  "Enxame Cintilante"),
+        (9,  "Véu Bayati Microtonal"),
+        (10, "Rede de Pulsares"),
+        (11, "Maré do Solstício")
     ].map { num, title in
         let p = AUAudioUnitPreset()
         p.number = num
@@ -128,30 +135,65 @@ public final class SayrOpticAudioUnit: AUAudioUnit {
             _parameterTree?.parameter(withAddress: addr.rawValue)?.value = val
         }
         switch number {
-        case 0: // Prisma Harmônico · Rast
+        case 0: // Glissando Harmônico
             set(.palette, 0); set(.brightness, 0.58); set(.organicDrift, 0.24)
             set(.attackMs, 24); set(.decayMs, 220); set(.sustainLevel, 0.78); set(.releaseMs, 420)
             set(.filterCutoffHz, 7800); set(.filterResonance, 0.22); set(.maqamIndex, 1); set(.rootPitchClass, 0)
             set(.sidechainMix, 0.0)
-        case 1: // Coral Formante · Bayati
-            set(.palette, 3); set(.brightness, 0.54); set(.organicDrift, 0.36)
-            set(.attackMs, 95); set(.decayMs, 340); set(.sustainLevel, 0.84); set(.releaseMs, 860)
-            set(.filterCutoffHz, 5400); set(.filterResonance, 0.32); set(.maqamIndex, 2); set(.rootPitchClass, 2)
+        case 1: // Nuvem Espectral (3 Camadas)
+            set(.palette, 2); set(.brightness, 0.52); set(.organicDrift, 0.44)
+            set(.attackMs, 140); set(.decayMs, 380); set(.sustainLevel, 0.86); set(.releaseMs, 1100)
+            set(.filterCutoffHz, 5200); set(.filterResonance, 0.34); set(.maqamIndex, 1); set(.rootPitchClass, 0)
             set(.sidechainMix, 0.0)
-        case 2: // Sino Inarmônico · Hijaz
-            set(.palette, 4); set(.brightness, 0.74); set(.organicDrift, 0.14)
-            set(.attackMs, 6); set(.decayMs, 480); set(.sustainLevel, 0.35); set(.releaseMs, 920)
-            set(.filterCutoffHz, 9600); set(.filterResonance, 0.18); set(.maqamIndex, 3); set(.rootPitchClass, 2)
+        case 2: // Trama Microtonal 24-TET
+            set(.palette, 5); set(.brightness, 0.66); set(.organicDrift, 0.20)
+            set(.attackMs, 14); set(.decayMs, 260); set(.sustainLevel, 0.62); set(.releaseMs, 560)
+            set(.filterCutoffHz, 6800); set(.filterResonance, 0.26); set(.maqamIndex, 1); set(.rootPitchClass, 0)
             set(.sidechainMix, 0.0)
-        case 3: // Corda 24-TET · Nahawand
-            set(.palette, 5); set(.brightness, 0.66); set(.organicDrift, 0.18)
-            set(.attackMs, 10); set(.decayMs, 280); set(.sustainLevel, 0.55); set(.releaseMs, 540)
-            set(.filterCutoffHz, 6400); set(.filterResonance, 0.26); set(.maqamIndex, 5); set(.rootPitchClass, 0)
+        case 3: // Prisma Hijaz 24-TET
+            set(.palette, 1); set(.brightness, 0.70); set(.organicDrift, 0.26)
+            set(.attackMs, 18); set(.decayMs, 300); set(.sustainLevel, 0.72); set(.releaseMs, 640)
+            set(.filterCutoffHz, 8400); set(.filterResonance, 0.30); set(.maqamIndex, 3); set(.rootPitchClass, 2)
             set(.sidechainMix, 0.0)
-        case 4: // Pad Espectral MPE · Saba
-            set(.palette, 2); set(.brightness, 0.42); set(.organicDrift, 0.48)
-            set(.attackMs, 180); set(.decayMs, 450); set(.sustainLevel, 0.86); set(.releaseMs, 1300)
-            set(.filterCutoffHz, 3800); set(.filterResonance, 0.42); set(.maqamIndex, 4); set(.rootPitchClass, 2)
+        case 4: // Órgão de Catedral Harmônico
+            set(.palette, 0); set(.brightness, 0.78); set(.organicDrift, 0.14)
+            set(.attackMs, 45); set(.decayMs, 240); set(.sustainLevel, 0.92); set(.releaseMs, 980)
+            set(.filterCutoffHz, 9400); set(.filterResonance, 0.18); set(.maqamIndex, 5); set(.rootPitchClass, 0)
+            set(.sidechainMix, 0.0)
+        case 5: // Fitas de Aurora (Vida Orgânica)
+            set(.palette, 2); set(.brightness, 0.62); set(.organicDrift, 0.68)
+            set(.attackMs, 120); set(.decayMs, 420); set(.sustainLevel, 0.84); set(.releaseMs, 1350)
+            set(.filterCutoffHz, 6200); set(.filterResonance, 0.38); set(.maqamIndex, 1); set(.rootPitchClass, 7)
+            set(.sidechainMix, 0.0)
+        case 6: // Cânone Caleidoscópico
+            set(.palette, 4); set(.brightness, 0.74); set(.organicDrift, 0.30)
+            set(.attackMs, 8); set(.decayMs, 420); set(.sustainLevel, 0.42); set(.releaseMs, 860)
+            set(.filterCutoffHz, 9800); set(.filterResonance, 0.22); set(.maqamIndex, 3); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
+        case 7: // Coro de Obsidiana
+            set(.palette, 3); set(.brightness, 0.48); set(.organicDrift, 0.38)
+            set(.attackMs, 160); set(.decayMs, 380); set(.sustainLevel, 0.88); set(.releaseMs, 1240)
+            set(.filterCutoffHz, 4200); set(.filterResonance, 0.36); set(.maqamIndex, 4); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
+        case 8: // Enxame Cintilante
+            set(.palette, 4); set(.brightness, 0.84); set(.organicDrift, 0.56)
+            set(.attackMs, 6); set(.decayMs, 220); set(.sustainLevel, 0.38); set(.releaseMs, 720)
+            set(.filterCutoffHz, 11800); set(.filterResonance, 0.28); set(.maqamIndex, 1); set(.rootPitchClass, 0)
+            set(.sidechainMix, 0.0)
+        case 9: // Véu Bayati Microtonal
+            set(.palette, 3); set(.brightness, 0.56); set(.organicDrift, 0.34)
+            set(.attackMs, 90); set(.decayMs, 340); set(.sustainLevel, 0.82); set(.releaseMs, 880)
+            set(.filterCutoffHz, 5600); set(.filterResonance, 0.30); set(.maqamIndex, 2); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
+        case 10: // Rede de Pulsares
+            set(.palette, 1); set(.brightness, 0.76); set(.organicDrift, 0.22)
+            set(.attackMs, 4); set(.decayMs, 180); set(.sustainLevel, 0.32); set(.releaseMs, 480)
+            set(.filterCutoffHz, 8900); set(.filterResonance, 0.42); set(.maqamIndex, 6); set(.rootPitchClass, 2)
+            set(.sidechainMix, 0.0)
+        case 11: // Maré do Solstício
+            set(.palette, 2); set(.brightness, 0.46); set(.organicDrift, 0.52)
+            set(.attackMs, 210); set(.decayMs, 480); set(.sustainLevel, 0.88); set(.releaseMs, 1600)
+            set(.filterCutoffHz, 4400); set(.filterResonance, 0.34); set(.maqamIndex, 5); set(.rootPitchClass, 0)
             set(.sidechainMix, 0.0)
         default:
             break
