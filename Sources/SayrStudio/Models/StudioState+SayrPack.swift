@@ -340,6 +340,24 @@ extension StudioState {
         whisper("Etapa \(clamped + 1)/\(trail.steps.count): \(step.title)")
     }
 
+    public func advanceTrailStep() {
+        guard let trail = activeTrailPack, !trail.steps.isEmpty else { return }
+        let next = (activeTrailStepIndex + 1) % trail.steps.count
+        applyTrailStep(index: next, openStudio: true)
+    }
+
+    public func previousTrailStep() {
+        guard let trail = activeTrailPack, !trail.steps.isEmpty else { return }
+        let prev = max(0, activeTrailStepIndex - 1)
+        applyTrailStep(index: prev, openStudio: true)
+    }
+
+    public func dismissActiveTrail() {
+        activeTrailPack = nil
+        activeTrailStepIndex = 0
+        whisper("Trilha .sayrpack/v3 encerrada")
+    }
+
     public func openSayrPackPanel() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false

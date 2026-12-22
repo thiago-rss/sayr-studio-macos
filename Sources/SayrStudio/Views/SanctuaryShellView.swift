@@ -66,6 +66,11 @@ struct SanctuaryShellView: View {
                             studioHeader(palette: p, arch: arch, isCompact: isCompact)
                         }
 
+                        if !state.zenMode && !state.inSanctuary && state.activeTrailPack != nil {
+                            SayrActiveTrailBarView(state: state)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+
                         // Central Unobstructed Stage
                         ZStack(alignment: .topTrailing) {
                             Group {

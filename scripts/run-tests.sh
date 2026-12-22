@@ -1933,6 +1933,34 @@ let mpeBridgeV2 = SayrAudioToMPEBridge()
 mpeBridgeV2.setDroneNote(midiNote: 48, active: true, velocity: 70)
 mpeBridgeV2.setDroneNote(midiNote: 48, active: false)
 
+// 38. v49.1.0 Ciclo 8 QA: .sayrpack/v3 Multi-Studio Trails, Temperament/Iqa' Alias Normalization & Web Portal Pack Parity
+expect(SayrPackCodec.normalizeTemperamentId("24-TET") == TemperamentProfile.tet24.rawValue, "normalizeTemperamentId(24-TET) mismatch")
+expect(SayrPackCodec.normalizeTemperamentId("turkish_53tet") == TemperamentProfile.istanbul53.rawValue, "normalizeTemperamentId(turkish_53tet) mismatch")
+expect(SayrPackCodec.normalizeTemperamentId("cairo") == TemperamentProfile.cairo.rawValue, "normalizeTemperamentId(cairo) mismatch")
+expect(SayrPackCodec.normalizeIqaId("samai_thaqil") == "samai", "normalizeIqaId(samai_thaqil) must map to samai")
+expect(SayrPackCodec.normalizeIqaId("iqa_maqsum") == "maqsum", "normalizeIqaId(iqa_maqsum) must strip prefix")
+
+let v3TrailJson = """
+{"schema":"sayrpack/v3","originPlatform":"sayr-audio-labs","kind":"multi-studio-trail","session":{"entityId":"hijaz","rootQ":4,"a4Hz":440,"temperamentId":"turkish_53tet","rhythmId":"samai_thaqil","bpm":104},"trail":{"title":"Hijaz & Sama'i Thaqil 10/8","teacher":"Sayr Audio Labs","description":"Trilha 10/8","steps":[{"studio":"oud","title":"Etapa 1","entityId":"hijaz","rootQ":4,"bpm":104,"goal":"Subdivisão 3+2+2+3"},{"studio":"iqa","title":"Etapa 2","rhythmId":"samai_thaqil","bpm":104},{"studio":"fretlab","title":"Etapa 3","entityId":"hijaz","temperamentId":"istanbul53"}]}}
+""".data(using: .utf8)!
+let decodedV3Trail = try SayrPackCodec.decodeUniversal(v3TrailJson)
+expect(decodedV3Trail.originPlatform == "sayr-audio-labs", "v3 trail originPlatform mismatch")
+expect(decodedV3Trail.project.maqamId == "hijaz" && decodedV3Trail.project.iqaId == "samai" && decodedV3Trail.project.temperament == TemperamentProfile.istanbul53.rawValue, "v3 trail normalized session mismatch")
+expect(decodedV3Trail.trail?.steps.count == 3 && decodedV3Trail.trail?.description == "Trilha 10/8", "v3 trail steps/description decoding failed")
+
+// Validate real Web Portal .sayrpack.json files when sibling sayr-audio-labs repo is present
+let portalPacksDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).deletingLastPathComponent().appendingPathComponent("sayr-audio-labs/packs")
+for packFile in ["rast-cairo-six-courses.sayrpack.json", "bayati-dulab-risha.sayrpack.json", "nawa-athar-taqsim-4acts.sayrpack.json", "hijaz-samai-10-8.sayrpack.json"] {
+    let fileUrl = portalPacksDir.appendingPathComponent(packFile)
+    if let data = try? Data(contentsOf: fileUrl) {
+        let b = try SayrPackCodec.decodeUniversal(data)
+        expect(b.trail != nil && (b.trail?.steps.count ?? 0) == 3, "Portal pack \(packFile) must decode with 3 steps")
+        expect(MicrotonalTheory.maqamat.contains(where: { $0.id == b.project.maqamId }), "Portal pack \(packFile) maqamId \(b.project.maqamId) not in native catalog")
+        expect(MicrotonalTheory.iqaPatterns.contains(where: { $0.id == b.project.iqaId }), "Portal pack \(packFile) iqaId \(b.project.iqaId) not in native catalog")
+        expect(TemperamentProfile(rawValue: b.project.temperament) != nil, "Portal pack \(packFile) temperament \(b.project.temperament) invalid")
+    }
+}
+
 print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0-v47.0.0 ADR-003 Fases A/B/C (Dream Suite + Oud Real Rig 8 AUv3s + CoreMIDI Audio-to-MPE + Desktop Production Hub), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
@@ -2100,6 +2128,11 @@ grep -q "sayr_dream_kinetix_set_audio_trigger" "$MACOS_DIR/Sources/SayrKinetixAU
 grep -q "SayrOudRigAUv3.appex" "$MACOS_DIR/scripts/release-macos.sh"
 grep -q "SayrOudRigAUv3" "$MACOS_DIR/scripts/smoke-test.sh"
 grep -q "SayrOudRigAUv3.appex" "$MACOS_DIR/scripts/notarize-and-certify.sh"
+grep -q "SayrCommunityPacksCatalog" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryHomeView.swift"
+grep -q "SayrActiveTrailBarView" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
+grep -q "publishActiveMaqamToMTSESP" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState+SayrPack.swift"
+grep -q "normalizeTemperamentId" "$MACOS_DIR/Sources/SayrStudio/Models/SayrPackSyncEngine.swift"
+grep -q "normalizeIqaId" "$MACOS_DIR/Sources/SayrStudio/Models/SayrPackSyncEngine.swift"
 
 echo "==> [1b/2] Compilando e executando bateria C++20 v4.0 do SayrDreamDSPKernel (Tape v2, Body v2, Optic v2, Kinetix v2)..."
 cat > "$TEST_BUILD/dream_dsp_tests.cpp" <<'EOF'
