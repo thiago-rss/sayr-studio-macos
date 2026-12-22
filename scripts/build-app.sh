@@ -185,7 +185,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Frente 6 + Fase 6 + v44.0.0: Embutir todas as 7 extensões AUv3 em Contents/PlugIns/ se já tiverem sido compiladas
+# Frente 6 + Fase 6 + v44.0.0 + v46.0.0 (ADR-003 Fase B): Embutir todas as 8 extensões AUv3 em Contents/PlugIns/
 AUV3_LIST=(
   "SayrAUv3.appex"
   "SayrRetunerAUv3.appex"
@@ -194,6 +194,7 @@ AUV3_LIST=(
   "SayrBodyAUv3.appex"
   "SayrKinetixAUv3.appex"
   "SayrOpticAUv3.appex"
+  "SayrOudRigAUv3.appex"
 )
 for appex_name in "${AUV3_LIST[@]}"; do
   appex="$BUILD_DIR/auv3/$appex_name"

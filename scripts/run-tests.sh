@@ -1903,7 +1903,19 @@ let dreamV3Payload = """
 let decodedDreamPack = try SayrPackCodec.decodeUniversal(dreamV3Payload)
 expect(decodedDreamPack.originPlatform == "sayr-dream-suite" && decodedDreamPack.project.maqamId == "rast", "v44.0.0 Dream Suite sayrpack/v3 decode failed")
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0 Dream Suite Ecosystem (Shared Vault IRs + 7 AUv3s), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 35. v46.0.0 ADR-003 Fase B QA: SayrAudioToMPEBridge (CoreMIDI Virtual MPE Out + 24-TET/Scala 14-bit Pitch Bend)
+let mpeEhb = SayrAudioToMPEBridge.computeMpeNoteAndBend(frequencyHz: 320.24, bendRangeSemitones: 48.0)
+expect((mpeEhb.note == 63 || mpeEhb.note == 64) && abs(abs(mpeEhb.centsOffset) - 50.0) < 1.5, "v46.0.0 MPE E4 half-flat (320.24 Hz) note/cents mismatch: \(mpeEhb)")
+let mpeNoteOnBytes = SayrAudioToMPEBridge.encodeMpeBytes(kind: 0, channel: 2, data1: 64, data2: 96, bend14: 8192)
+expect(mpeNoteOnBytes == [0x92, 64, 96], "v46.0.0 MPE NoteOn encoding mismatch")
+let mpeBendBytes = SayrAudioToMPEBridge.encodeMpeBytes(kind: 2, channel: 2, data1: 0, data2: 0, bend14: 8192)
+expect(mpeBendBytes == [0xE2, 0x00, 0x40], "v46.0.0 MPE center Pitch Bend 14-bit encoding mismatch")
+let mpeSlideBytes = SayrAudioToMPEBridge.encodeMpeBytes(kind: 3, channel: 2, data1: 90, data2: 0, bend14: 8192)
+expect(mpeSlideBytes == [0xB2, 74, 90], "v46.0.0 MPE CC74 Slide encoding mismatch")
+let mpePressBytes = SayrAudioToMPEBridge.encodeMpeBytes(kind: 4, channel: 2, data1: 77, data2: 0, bend14: 8192)
+expect(mpePressBytes == [0xD2, 77], "v46.0.0 MPE Channel Pressure encoding mismatch")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0-v46.0.0 Dream Suite & Oud Real Rig (8 AUv3s + CoreMIDI Audio-to-MPE Bridge), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \
@@ -1918,6 +1930,7 @@ swiftc -O \
   -framework AppKit \
   -framework SwiftUI \
   -framework CoreBluetooth \
+  -framework CoreMIDI \
   -framework Network \
   -lc++ \
   "$TEST_BUILD/SayrDSPKernel.o" \
@@ -1960,6 +1973,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioEngine+OfflineRender.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrConnectivityBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrReferenceAudioEngine.swift" \
+  "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioToMPEBridge.swift" \
   "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
@@ -2056,6 +2070,11 @@ grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrTapeAUv3/Sayr
 grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrBodyAUv3/SayrBodyViewController.swift"
 grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrKinetixAUv3/SayrKinetixViewController.swift"
 grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrOpticAUv3/SayrOpticViewController.swift"
+grep -q "<string>soud</string>" "$MACOS_DIR/Sources/SayrOudRigAUv3/Info.plist"
+grep -q "sayr_oud_rig_process" "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigAudioUnit.swift"
+grep -q "sayr_oud_rig_poll_mpe_events" "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigAudioUnit.swift"
+grep -q "token(byAddingParameterObserver:" "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigViewController.swift"
+grep -q "SayrAudioToMPEBridge" "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioToMPEBridge.swift"
 
 echo "==> [1b/2] Compilando e executando bateria C++20 v4.0 do SayrDreamDSPKernel (Tape v2, Body v2, Optic v2, Kinetix v2)..."
 cat > "$TEST_BUILD/dream_dsp_tests.cpp" <<'EOF'
@@ -2172,6 +2191,172 @@ clang++ -O2 -std=c++20 -Wall -Wextra \
   "$TEST_BUILD/dream_dsp_tests.cpp" \
   -o "$TEST_BUILD/dream_dsp_tests"
 "$TEST_BUILD/dream_dsp_tests"
+
+echo "==> [1c/2] Compilando e executando bateria C++20 v46.0 do SayrOudRigKernel (Cordas Duplas, De-Piezo, Body IR, Harmonizer 24-TET, Sympathetic & Audio-to-MPE)..."
+cat > "$TEST_BUILD/oud_rig_tests.cpp" <<'EOF'
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <vector>
+#include "../../Sources/SayrDSPKernel/SayrOudRigKernel.h"
+
+static void requireOud(bool cond, const char* msg) {
+    if (!cond) {
+        std::fprintf(stderr, "FAIL [OudRig]: %s\n", msg);
+        std::exit(1);
+    }
+}
+
+int main() {
+    constexpr double kSr = 48000.0;
+    constexpr double kTwoPi = 6.28318530717958647692;
+    SayrOudRigHandle* h = sayr_oud_rig_create(kSr);
+    requireOud(h != nullptr, "sayr_oud_rig_create returned null");
+
+    // 1. Double-course detuned strings tracking (zero octave flips, < 3 cents error vs midpoint)
+    struct CourseCase { double f1; double f2; const char* label; };
+    CourseCase cases[2] = {
+        { 220.0, 222.5, "A3 course (+2.5 Hz beating)" },
+        { 110.0, 111.8, "A2 low course (+1.8 Hz beating)" }
+    };
+    for (const auto& tc : cases) {
+        sayr_oud_rig_reset(h);
+        sayr_oud_rig_set_input(h, 55.0f, 0.30f, 0.20f, 0, 0.0f);
+        sayr_oud_rig_set_body(h, 0, 0.35f, 0.15f);
+        sayr_oud_rig_set_maqam(h, 0, 0); // Rast on C
+        sayr_oud_rig_set_effects(h, 0, 0.0f, 0.25f, 1.0f);
+        sayr_oud_rig_set_mpe(h, 1, 0, 0.35f, 48.0f, -42.0f);
+
+        const double targetMid = 0.5 * (tc.f1 + tc.f2);
+        std::vector<float> inL(512), inR(512), outL(512), outR(512);
+        int validFrames = 0;
+        int octaveFlips = 0;
+        double centsErrSum = 0.0;
+        int sampleIdx = 0;
+        // 0.85s synthetic double-course tone with harmonics
+        for (int blk = 0; blk < 80; ++blk) {
+            for (int i = 0; i < 512; ++i, ++sampleIdx) {
+                double t = static_cast<double>(sampleIdx) / kSr;
+                double env = (t < 0.008) ? (t / 0.008) : std::exp(-t * 0.65);
+                double s1 = 0.36 * std::sin(kTwoPi * tc.f1 * t) + 0.18 * std::sin(kTwoPi * 2.0 * tc.f1 * t) + 0.07 * std::sin(kTwoPi * 3.0 * tc.f1 * t);
+                double s2 = 0.34 * std::sin(kTwoPi * tc.f2 * t + 0.4) + 0.17 * std::sin(kTwoPi * 2.0 * tc.f2 * t + 0.9) + 0.06 * std::sin(kTwoPi * 3.0 * tc.f2 * t);
+                float v = static_cast<float>(env * (s1 + s2));
+                inL[i] = v;
+                inR[i] = v;
+            }
+            sayr_oud_rig_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 512);
+            for (int i = 0; i < 512; ++i) {
+                requireOud(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Non-finite sample in double-course test");
+                requireOud(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "OudRig breached -1.0 dBTP ceiling");
+            }
+            if (blk >= 10) {
+                SayrOudRigTelemetryC tel = sayr_oud_rig_get_telemetry(h);
+                if (tel.detectedHz > 40.0f && tel.confidence > 0.4f) {
+                    validFrames++;
+                    double ratio = static_cast<double>(tel.detectedHz) / targetMid;
+                    if (ratio > 1.75 || ratio < 0.60) octaveFlips++;
+                    double cErr = std::fabs(1200.0 * std::log2(ratio));
+                    centsErrSum += cErr;
+                }
+            }
+        }
+        requireOud(validFrames >= 30, "DoubleCoursePitchTracker failed to lock onto detuned double course");
+        double avgCentsErr = centsErrSum / static_cast<double>(validFrames);
+        std::printf("INFO [OudRig Tracker]: %s -> valid=%d, octaveFlips=%d, avgErr=%.2f cents\n", tc.label, validFrames, octaveFlips, avgCentsErr);
+        requireOud(octaveFlips == 0, "DoubleCoursePitchTracker suffered octave flip on detuned double course");
+        requireOud(avgCentsErr < 3.0, "DoubleCoursePitchTracker average error exceeded 3.0 cents");
+    }
+
+    // 2. De-Piezo Quack Attenuation at 2.15 kHz
+    auto measure2150Rms = [&](float dePiezoAmt) -> double {
+        sayr_oud_rig_reset(h);
+        sayr_oud_rig_set_input(h, 60.0f, dePiezoAmt, 0.0f, 0, 0.0f);
+        sayr_oud_rig_set_body(h, 0, 0.0f, 0.0f);
+        sayr_oud_rig_set_effects(h, 0, 0.0f, 0.0f, 1.0f);
+        sayr_oud_rig_set_mpe(h, 0, 0, 0.0f, 48.0f, -42.0f);
+        std::vector<float> inL(4096), inR(4096), outL(4096), outR(4096);
+        for (int i = 0; i < 4096; ++i) {
+            float s = 0.45f * static_cast<float>(std::sin(kTwoPi * 2150.0 * static_cast<double>(i) / kSr));
+            inL[i] = s; inR[i] = s;
+        }
+        sayr_oud_rig_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 4096);
+        double sq = 0.0;
+        for (int i = 1024; i < 4096; ++i) sq += static_cast<double>(outL[i]) * outL[i];
+        return std::sqrt(sq / 3072.0);
+    };
+    double rmsNoDePiezo = measure2150Rms(0.0f);
+    double rmsWithDePiezo = measure2150Rms(0.85f);
+    double attenDb = 20.0 * std::log10(std::max(1e-6, rmsWithDePiezo) / std::max(1e-6, rmsNoDePiezo));
+    std::printf("INFO [OudRig De-Piezo]: 2.15 kHz attenuation = %.2f dB\n", attenDb);
+    requireOud(attenDb < -3.0, "De-Piezo must attenuate 2.15 kHz piezo quack by at least 3 dB");
+
+    // 3. Custom IR Load + 24-TET Modal Harmonizer (Rast 3rd) + Dynamic Sympathetic + Audio-to-MPE Events
+    sayr_oud_rig_reset(h);
+    std::vector<float> customIr(256, 0.0f);
+    customIr[0] = 0.9f;
+    for (int i = 1; i < 256; ++i) customIr[i] = 0.15f * std::exp(-static_cast<float>(i) / 40.0f) * std::sin(static_cast<float>(i) * 0.23f);
+    requireOud(sayr_oud_rig_load_ir(h, customIr.data(), 256) == 256, "sayr_oud_rig_load_ir tap count mismatch");
+    sayr_oud_rig_set_input(h, 65.0f, 0.45f, 0.25f, 0, 0.35f);
+    sayr_oud_rig_set_body(h, 0, 0.45f, 0.25f);
+    sayr_oud_rig_set_maqam(h, 0, 0);
+    sayr_oud_rig_set_effects(h, 1, 0.45f, 0.50f, 1.0f);
+    sayr_oud_rig_set_mpe(h, 1, 1, 0.40f, 48.0f, -45.0f);
+
+    int mpeNoteOn = 0, mpeNoteOff = 0, mpeBend = 0, mpeSlideOrPress = 0;
+    std::vector<float> inL(512), inR(512), outL(512), outR(512);
+    SayrOudMpeEventC mpeBuf[64]{};
+    int sampleIdx = 0;
+    for (int blk = 0; blk < 60; ++blk) {
+        for (int i = 0; i < 512; ++i, ++sampleIdx) {
+            // Active note for first 35 blocks, silence for last 25 blocks to trigger NoteOff
+            float v = (blk < 35) ? 0.55f * static_cast<float>(std::sin(kTwoPi * 320.24 * static_cast<double>(sampleIdx) / kSr)) : 0.0f;
+            inL[i] = v; inR[i] = v;
+        }
+        sayr_oud_rig_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 512);
+        for (int i = 0; i < 512; ++i) {
+            requireOud(std::isfinite(outL[i]) && std::isfinite(outR[i]), "Non-finite sample in Harmonizer/MPE test");
+            requireOud(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "Harmonizer/Sympathetic breached -1.0 dBTP");
+        }
+        int32_t nEv = sayr_oud_rig_poll_mpe_events(h, mpeBuf, 64);
+        for (int e = 0; e < nEv; ++e) {
+            if (mpeBuf[e].kind == 0) mpeNoteOn++;
+            else if (mpeBuf[e].kind == 1) mpeNoteOff++;
+            else if (mpeBuf[e].kind == 2) mpeBend++;
+            else if (mpeBuf[e].kind == 3 || mpeBuf[e].kind == 4) mpeSlideOrPress++;
+        }
+    }
+    std::printf("INFO [OudRig MPE]: NoteOn=%d, NoteOff=%d, PitchBend=%d, Slide/Press=%d\n", mpeNoteOn, mpeNoteOff, mpeBend, mpeSlideOrPress);
+    requireOud(mpeNoteOn >= 1 && mpeNoteOff >= 1 && mpeBend >= 1, "Audio-to-MPE must emit NoteOn, PitchBend and NoteOff");
+
+    // 4. NaN/Inf Security Fuzzing across all setters and audio buffers
+    const float fNan = std::numeric_limits<float>::quiet_NaN();
+    const float fInf = std::numeric_limits<float>::infinity();
+    sayr_oud_rig_set_input(h, fNan, fInf, -fInf, 1, fNan);
+    sayr_oud_rig_set_body(h, 99, fNan, fInf);
+    sayr_oud_rig_set_effects(h, 99, fNan, fInf, fNan);
+    sayr_oud_rig_set_mpe(h, 1, 99, fNan, fInf, fNan);
+    std::fill(inL.begin(), inL.end(), fNan);
+    std::fill(inR.begin(), inR.end(), fInf);
+    sayr_oud_rig_process(h, inL.data(), inR.data(), outL.data(), outR.data(), 512);
+    for (int i = 0; i < 512; ++i) {
+        requireOud(std::isfinite(outL[i]) && std::isfinite(outR[i]), "OudRig leaked NaN/Inf under fuzzing");
+        requireOud(std::fabs(outL[i]) <= 0.895f && std::fabs(outR[i]) <= 0.895f, "OudRig breached -1.0 dBTP under fuzzing");
+    }
+
+    sayr_oud_rig_destroy(h);
+    std::printf("PASS [OudRig v46.0]: DoubleCourseTracker (0%% octave-flip, <3c err) + De-Piezo (%.1f dB @ 2.15kHz) + Custom IR + 24-TET Harmonizer + Sympathetic + Audio-to-MPE + NaN/Inf fuzz, ceiling <= -1.0 dBTP.\n", attenDb);
+    return 0;
+}
+EOF
+clang++ -O2 -std=c++20 -Wall -Wextra \
+  -arch "${ARCH}" \
+  -mmacosx-version-min=14.0 \
+  -isysroot "$SDK" \
+  "$MACOS_DIR/Sources/SayrDSPKernel/SayrOudRigKernel.cpp" \
+  "$TEST_BUILD/oud_rig_tests.cpp" \
+  -o "$TEST_BUILD/oud_rig_tests"
+"$TEST_BUILD/oud_rig_tests"
 
 echo "▸ [QA] Verificando contextualização por instrumento, isolamento de registro e ausência do bug de trítono 24-TET (108 +)..."
 grep -q "struct PortalMusicalContext" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"

@@ -1,6 +1,6 @@
-# Sayr Audio — Arquitetura Nativa macOS & Ecossistema Modular (v44.0.0)
+# Sayr Audio — Arquitetura Nativa macOS & Ecossistema Modular (v46.0.0)
 
-Este documento registra a arquitetura consolidada do motor de áudio nativo do **Sayr Studio macOS** (`SayrDSPKernel` + `SayrDreamDSPKernel` C++20 + `SayrAudioEngine.swift` + **7 extensões AUv3**) e as diretrizes arquiteturais (ADRs) do ecossistema **Sayr Audio**.
+Este documento registra a arquitetura consolidada do motor de áudio nativo do **Sayr Studio macOS** (`SayrDSPKernel` + `SayrDreamDSPKernel` + `SayrOudRigKernel` C++20 + `SayrAudioEngine.swift` + `SayrAudioToMPEBridge.swift` + **8 extensões AUv3**) e as diretrizes arquiteturais (ADRs) do ecossistema **Sayr Audio**.
 
 ## ADR-001: Diretriz Arquitetural do Ecossistema (Native-First macOS & Web LTS)
 - **Decisão (2026-12):** concentrar toda nova evolução de síntese física, DSP, efeitos, roteamento multi-bus, produção musical e integração DAW exclusivamente em **`sayr-studio-macos`** e nos seus plug-ins AUv3.
@@ -33,19 +33,22 @@ Este documento registra a arquitetura consolidada do motor de áudio nativo do *
      - **Sayr Body (`aufx/sbdy`):** Processador / Ressonador Modal Acústico afinável no Maqam (peça central para o Oud real + modo secundário de excitação MIDI + exportação de IRs para `SharedVault`).
      - **Sayr Optic (`aumu/sopt`):** Instrumento Digital Microtonal (síntese aditiva/espectral + Scala 128) com evolução prevista para modo secundário de Filtro Espectral / Vocoder via *Sidechain*.
      - **Sayr Kinetix (`aumi/sknx`):** Modulador & Gerador Físico MIDI-MPE / CC / OSC (cérebro de movimento que controla *Optic*, *Tape*, *Body* ou qualquer plugin da DAW).
-- **Ordem de Execução Definida:** Fase A = **Elevação da Sayr Dream Suite** ao patamar de produção do `SayrDSPKernel`/`SayrAUv3`; Fase B = **Oud Real Rig (cordas duplas) + Ponte Audio-to-MPE para DAW**; Fase C = **Desacoplamento final de Pedagogia (Web) vs. Hub de Produção (Desktop)**.
+- **Status de Execução:** **Fase A concluída** (`v45.0.0` / `app-sayr-dream-suite v4.0.0`); **Fase B concluída** (`v46.0.0`: `SayrOudRigKernel`, 8º AUv3 `SayrOudRigAUv3` `aufx/soud/Sayr` e ponte CoreMIDI `SayrAudioToMPEBridge`); **Fase C** = desacoplamento final de Pedagogia (Web) vs. Hub de Produção (Desktop).
 
-## Arquitetura Consolidada (v40.0.0 – v44.0.0)
+## Arquitetura Consolidada (v40.0.0 – v46.0.0)
 - **Camada 0 C++20 Lock-Free & Allocation-Free (`Sources/SayrDSPKernel/`):**
   - `SayrDSPKernel`: 28 modelos físicos de timbres + motor percussivo paramétrico de 28 vozes com dispersão allpass, 8×512-tap Body IRs + **True Stereo 4 canais (`LL`/`LR`/`RL`/`RR` via `vDSP_conv`)**, articulação expressiva (*Legato/Hammer-on/Pull-off*, *Zahfa glide* e *Tremolo Rash*), camada híbrida Hermite (`sayr_dsp_load_sample_zone`), MPE por voz, Spectral Freeze, Audio-Through Resonator, FX v2/v3, True Multi-Bus e limiter `-1.0 dBTP` (RMS spread `3.60 dB`).
-  - `SayrDreamDSPKernel`: motor C++20 unificado da **Sayr Dream Suite** (`TapeEngine` 4 rolos com interpolação Hermite/varispeed/wow/wear/crosstalk/tanh, `BodyEngine` modal de 16 modos + FDN Householder 8ch + Freeze, `OpticEngine` aditivo de 32 parciais / 8 vozes / 3 paletas / tabela Scala 128 notas, e `KinetixEngine` Euler Semi-Implícito 120 Hz com quantizador 24-TET MPE).
-- **Pilar 2 — 7 Plugins AUv3 (`scripts/build-plugins-only.sh` & `scripts/validate-auv3.sh --auval`):**
+  - `SayrDreamDSPKernel` (`v4.0`): motor C++20 unificado da **Sayr Dream Suite** (`TapeEngine` v2 com Host/Iqa' Sync + Feedback HPF + Hiss, `BodyEngine` v2 com Modal Pitch Lock + exportação de IR 2048-tap, `OpticEngine` v2 com 6 paletas + ADSR + ZDF SVF + Per-Voice MPE, e `KinetixEngine` v2 multi-partícula + Gate Note-Off + CC74/CC1/CC11).
+  - `SayrOudRigKernel` (`v46.0`): channel strip dedicado ao Oud físico com cordas duplas (*courses*): De-Piezo dinâmico 2 bandas (`2.15/3.15 kHz`) + alinhamento de fase `0–2 ms`, 4 Body IRs + custom IR (`shared-irs/`), `DoubleCoursePitchTracker` (YIN/CMNDF dual-window anti-beating e anti-octave-flip), Modal Harmonizer 24-TET/Scala, banco simpático dinâmico com ducking de risha, ceiling `-1.0 dBTP` e fila lock-free Audio-to-MPE.
+- **Pilar 2 — 8 Plugins AUv3 (`scripts/build-plugins-only.sh` & `scripts/validate-auv3.sh --auval`):**
   1. `SayrAUv3.appex` (`aumu/s24t/Sayr`): instrumento microtonal 24-TET/53-TET/Scala com 64 parâmetros.
   2. `SayrRetunerAUv3.appex` (`aumi/sret/Sayr`): MIDI FX microtonal MPE + Scala `.scl` do App Group.
   3. `SayrResonatorAUv3.appex` (`aufx/sres/Sayr`): ressonador simpático + IR True Stereo 4ch + descoberta de `shared-irs/`.
-  4. `SayrTapeAUv3.appex` (`aufx/stpe/Sayr`): fita magnética de 4 rolos com varispeed (-2x..+2x), wow/flutter, desgaste LP e freeze.
-  5. `SayrBodyAUv3.appex` (`aufx/sbdy/Sayr`): escultor modal de 16 modos (Oud Cedro, Domo de Pedra, Tanque de Mola, Caverna) + FDN 8ch.
-  6. `SayrKinetixAUv3.appex` (`aumi/sknx/Sayr`): MIDI FX gerativo físico (Pêndulo, Órbita, Colisor) com saída MPE 24-TET (Pitch Bend 14-bit + CC74).
-  7. `SayrOpticAUv3.appex` (`aumu/sopt/Sayr`): sintetizador aditivo de 32 parciais + tabela Scala 128 notas via App Group Shared Vault.
+  4. `SayrTapeAUv3.appex` (`aufx/stpe/Sayr`): fita magnética de 4 rolos com varispeed (-2x..+2x), Host/Iqa' Sync, wow/flutter, desgaste LP e freeze.
+  5. `SayrBodyAUv3.appex` (`aufx/sbdy/Sayr`): escultor modal de 16 modos + Modal Pitch Lock + FDN 8ch + exportação de IR para `shared-irs/`.
+  6. `SayrKinetixAUv3.appex` (`aumi/sknx/Sayr`): MIDI FX gerativo físico multi-partícula (Pêndulo, Órbita, Colisor) com saída MPE 24-TET + Gate Note-Off + CC74/CC1/CC11.
+  7. `SayrOpticAUv3.appex` (`aumu/sopt/Sayr`): sintetizador aditivo de 32 parciais, 6 paletas, ADSR, ZDF SVF, Per-Voice MPE + tabela Scala 128 notas via App Group Shared Vault.
+  8. `SayrOudRigAUv3.appex` (`aufx/soud/Sayr`): Rig para Oud real com cordas duplas (De-Piezo, Body Sculptor IR, Double-Course Pitch Tracker, Modal Harmonizer 24-TET, Sympathetic Bank e saída paralela Audio-to-MPE via `midiOutputEventBlock`).
+- **Ponte CoreMIDI Virtual (`Sources/SayrStudio/Audio/SayrAudioToMPEBridge.swift`):** porta virtual `Sayr Audio-to-MPE Out` com configuração MPE Lower Zone (RPN `00 06`, Ch 2–15, `±48 st`) para rotear o Oud físico diretamente a qualquer DAW.
 - **Pilar 1 — Estúdio Pedagógico & Produção Modular:**
   - `SayrWorkspaceProfile` (*Pedagogia & Aula*, *Modo Lousa / Projeção*, *Estúdio & Produção*), `SayrUnifiedStudioRackView` (6 abas por domínio musical), Arranjador Timeline sincronizado ao ciclo do Iqa', Melograph ProMotion Metal 120 Hz, Audio Looper 24-bit WAV, Partitura 24-TET ao vivo, Preset Vault e vDSP YIN (`~0,068 ms/window`).
