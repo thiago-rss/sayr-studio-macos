@@ -1,4 +1,4 @@
-# Sayr Audio — Arquitetura Nativa macOS & Ecossistema Modular (v46.0.0)
+# Sayr Audio — Arquitetura Nativa macOS & Ecossistema Modular (v47.0.0)
 
 Este documento registra a arquitetura consolidada do motor de áudio nativo do **Sayr Studio macOS** (`SayrDSPKernel` + `SayrDreamDSPKernel` + `SayrOudRigKernel` C++20 + `SayrAudioEngine.swift` + `SayrAudioToMPEBridge.swift` + **8 extensões AUv3**) e as diretrizes arquiteturais (ADRs) do ecossistema **Sayr Audio**.
 
@@ -33,9 +33,9 @@ Este documento registra a arquitetura consolidada do motor de áudio nativo do *
      - **Sayr Body (`aufx/sbdy`):** Processador / Ressonador Modal Acústico afinável no Maqam (peça central para o Oud real + modo secundário de excitação MIDI + exportação de IRs para `SharedVault`).
      - **Sayr Optic (`aumu/sopt`):** Instrumento Digital Microtonal (síntese aditiva/espectral + Scala 128) com evolução prevista para modo secundário de Filtro Espectral / Vocoder via *Sidechain*.
      - **Sayr Kinetix (`aumi/sknx`):** Modulador & Gerador Físico MIDI-MPE / CC / OSC (cérebro de movimento que controla *Optic*, *Tape*, *Body* ou qualquer plugin da DAW).
-- **Status de Execução:** **Fase A concluída** (`v45.0.0` / `app-sayr-dream-suite v4.0.0`); **Fase B concluída** (`v46.0.0`: `SayrOudRigKernel`, 8º AUv3 `SayrOudRigAUv3` `aufx/soud/Sayr` e ponte CoreMIDI `SayrAudioToMPEBridge`); **Fase C** = desacoplamento final de Pedagogia (Web) vs. Hub de Produção (Desktop).
+- **Status de Execução:** **Fase A concluída** (`v45.0.0` / `app-sayr-dream-suite v4.0.0`); **Fase B concluída** (`v46.0.0`: `SayrOudRigKernel`, 8º AUv3 `SayrOudRigAUv3` `aufx/soud/Sayr` e ponte CoreMIDI `SayrAudioToMPEBridge`); **Fase C concluída** (`v47.0.0`: Desktop promovido a Hub de Produção DAW por padrão com diagnóstico completo de 8 AUv3s, e Portal Web `sayr-audio-labs` oficializado como casa democrática da Pedagogia).
 
-## Arquitetura Consolidada (v40.0.0 – v46.0.0)
+## Arquitetura Consolidada (v40.0.0 – v47.0.0)
 - **Camada 0 C++20 Lock-Free & Allocation-Free (`Sources/SayrDSPKernel/`):**
   - `SayrDSPKernel`: 28 modelos físicos de timbres + motor percussivo paramétrico de 28 vozes com dispersão allpass, 8×512-tap Body IRs + **True Stereo 4 canais (`LL`/`LR`/`RL`/`RR` via `vDSP_conv`)**, articulação expressiva (*Legato/Hammer-on/Pull-off*, *Zahfa glide* e *Tremolo Rash*), camada híbrida Hermite (`sayr_dsp_load_sample_zone`), MPE por voz, Spectral Freeze, Audio-Through Resonator, FX v2/v3, True Multi-Bus e limiter `-1.0 dBTP` (RMS spread `3.60 dB`).
   - `SayrDreamDSPKernel` (`v4.0`): motor C++20 unificado da **Sayr Dream Suite** (`TapeEngine` v2 com Host/Iqa' Sync + Feedback HPF + Hiss, `BodyEngine` v2 com Modal Pitch Lock + exportação de IR 2048-tap, `OpticEngine` v2 com 6 paletas + ADSR + ZDF SVF + Per-Voice MPE, e `KinetixEngine` v2 multi-partícula + Gate Note-Off + CC74/CC1/CC11).

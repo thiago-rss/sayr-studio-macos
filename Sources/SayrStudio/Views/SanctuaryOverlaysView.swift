@@ -999,11 +999,11 @@ extension SanctuaryShellView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR AUDIO LABS · AUDIO UNIT v3 & DIAGNÓSTICO (v\(diag.appVersion))")
+                        Text("SAYR AUDIO LABS · HUB DAW 8 AUv3s & AUDIO-TO-MPE (v\(diag.appVersion))")
                             .font(.system(size: 9, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(p.brass)
-                        Text("Suíte AUv3 (Instrumento + Retuner) & Paridade de Distribuição")
+                        Text("Suíte Completa AUv3 (8 Plugins) & Ponte Instrumento Real ↔ DAW")
                             .font(.system(size: 17.5, weight: .semibold, design: .serif))
                             .foregroundStyle(p.ink)
                     }
@@ -1021,17 +1021,22 @@ extension SanctuaryShellView {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        Text("Instrumento: aumu / s24t / Sayr")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(p.brass)
-                        Spacer()
-                        Text("MIDI FX Retuner: aumi / sret / Sayr")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(p.micro)
-                    }
-                    Text("Embutidos em Contents/PlugIns/: SayrAUv3.appex (22 modelos físicos, 31 parâmetros automatizáveis, .aupreset e MPE ±48st) e SayrRetunerAUv3.appex (retuner microtonal 24-TET/53-TET para qualquer synth na sua DAW).")
-                        .font(.system(size: 11.5))
+                    Text("NÚCLEO MICROTONAL & OUD REAL (4 AUv3s)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(p.brass)
+                    Text("SayrAUv3 (aumu/s24t · 28 modelos físicos) · SayrRetunerAUv3 (aumi/sret · MPE/Scala) · SayrResonatorAUv3 (aufx/sres · IR 4ch) · SayrOudRigAUv3 (aufx/soud · cordas duplas, De-Piezo, Harmonizer 24-TET & Audio-to-MPE).")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("SAYR DREAM SUITE (4 AUv3s · KERNEL C++20 v4.0)")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(1.1)
+                        .foregroundStyle(p.micro)
+                        .padding(.top, 2)
+                    Text("SayrTapeAUv3 (aufx/stpe · Looper/Fita) · SayrBodyAUv3 (aufx/sbdy · Escultor Modal/IR) · SayrKinetixAUv3 (aumi/sknx · Modulador MPE/CC) · SayrOpticAUv3 (aumu/sopt · Sintetizador Aditivo).")
+                        .font(.system(size: 11))
                         .foregroundStyle(p.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1039,10 +1044,10 @@ extension SanctuaryShellView {
                 .background(RoundedRectangle(cornerRadius: 14).fill(p.ink.opacity(p.isLight ? 0.04 : 0.06)))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.brass.opacity(0.28), lineWidth: 0.85))
 
-                // Live Distribution & Cross-Platform Parity Diagnostics (Frente 6)
+                // Live Distribution & 8-AUv3 Cross-Platform Parity Diagnostics (ADR-003 Fase C)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("DIAGNÓSTICO DO BUNDLE & PARIDADE WEB ↔ MACOS")
+                        Text("DIAGNÓSTICO DO BUNDLE (\(diag.embeddedAUv3Count)/8 AUv3s) & PONTE WEB ↔ MACOS")
                             .font(.system(size: 8.5, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(p.micro)
@@ -1051,12 +1056,20 @@ extension SanctuaryShellView {
                             .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(p.muted)
                     }
-                    HStack(spacing: 12) {
-                        diagnosticBadge(label: "SayrAUv3.appex", ok: diag.hasEmbeddedInstrumentAUv3, palette: p)
-                        diagnosticBadge(label: "SayrRetunerAUv3", ok: diag.hasEmbeddedRetunerAUv3, palette: p)
-                        diagnosticBadge(label: "MetalLib GPU", ok: diag.hasCompiledMetalLib, palette: p)
+                    HStack(spacing: 8) {
+                        diagnosticBadge(label: "SayrAUv3", ok: diag.hasEmbeddedInstrumentAUv3, palette: p)
+                        diagnosticBadge(label: "Retuner", ok: diag.hasEmbeddedRetunerAUv3, palette: p)
+                        diagnosticBadge(label: "Resonator", ok: diag.hasEmbeddedResonatorAUv3, palette: p)
+                        diagnosticBadge(label: "OudRig", ok: diag.hasEmbeddedOudRigAUv3, palette: p)
                     }
-                    Text("Documentos associados: \(diag.documentTypesSupported.map { "." + $0 }.joined(separator: " · "))")
+                    HStack(spacing: 8) {
+                        diagnosticBadge(label: "Tape", ok: diag.hasEmbeddedTapeAUv3, palette: p)
+                        diagnosticBadge(label: "Body", ok: diag.hasEmbeddedBodyAUv3, palette: p)
+                        diagnosticBadge(label: "Kinetix", ok: diag.hasEmbeddedKinetixAUv3, palette: p)
+                        diagnosticBadge(label: "Optic", ok: diag.hasEmbeddedOpticAUv3, palette: p)
+                        diagnosticBadge(label: "MetalLib", ok: diag.hasCompiledMetalLib, palette: p)
+                    }
+                    Text("CoreMIDI Virtual MPE: \"Sayr Audio-to-MPE Out\" (±48st) · Formatos: \(diag.documentTypesSupported.map { "." + $0 }.joined(separator: " · "))")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(p.muted)
                 }

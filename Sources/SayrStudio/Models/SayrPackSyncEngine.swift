@@ -238,7 +238,7 @@ public enum SayrPackCodec {
     }
 }
 
-// MARK: - Frente 6: Distribution & Cross-Platform Parity Diagnostics
+// MARK: - Frente 6 + ADR-003 Fase C: Distribution & 8-AUv3 Cross-Platform Parity Diagnostics
 
 public struct SayrDistributionDiagnostics: Codable, Sendable, Equatable {
     public let appVersion: String
@@ -246,6 +246,13 @@ public struct SayrDistributionDiagnostics: Codable, Sendable, Equatable {
     public let schemaParityVersion: String
     public let hasEmbeddedInstrumentAUv3: Bool
     public let hasEmbeddedRetunerAUv3: Bool
+    public let hasEmbeddedResonatorAUv3: Bool
+    public let hasEmbeddedOudRigAUv3: Bool
+    public let hasEmbeddedTapeAUv3: Bool
+    public let hasEmbeddedBodyAUv3: Bool
+    public let hasEmbeddedKinetixAUv3: Bool
+    public let hasEmbeddedOpticAUv3: Bool
+    public let embeddedAUv3Count: Int
     public let hasCompiledMetalLib: Bool
     public let documentTypesSupported: [String]
     public let timestamp: TimeInterval
@@ -254,7 +261,7 @@ public struct SayrDistributionDiagnostics: Codable, Sendable, Equatable {
         let fm = FileManager.default
         let ver = versionOverride
             ?? (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
-            ?? "36.0.0"
+            ?? "47.0.0"
         #if arch(arm64)
         let arch = "arm64"
         #elseif arch(x86_64)
@@ -264,16 +271,36 @@ public struct SayrDistributionDiagnostics: Codable, Sendable, Equatable {
         #endif
 
         let pluginsDir = bundleURL?.appendingPathComponent("Contents/PlugIns")
-        let instExists = pluginsDir.map { fm.fileExists(atPath: $0.appendingPathComponent("SayrAUv3.appex").path) } ?? false
-        let retunerExists = pluginsDir.map { fm.fileExists(atPath: $0.appendingPathComponent("SayrRetunerAUv3.appex").path) } ?? false
+        let hasPlugin: (String) -> Bool = { name in
+            pluginsDir.map { fm.fileExists(atPath: $0.appendingPathComponent(name).path) } ?? false
+        }
+        let instExists = hasPlugin("SayrAUv3.appex")
+        let retunerExists = hasPlugin("SayrRetunerAUv3.appex")
+        let resonatorExists = hasPlugin("SayrResonatorAUv3.appex")
+        let oudRigExists = hasPlugin("SayrOudRigAUv3.appex")
+        let tapeExists = hasPlugin("SayrTapeAUv3.appex")
+        let bodyExists = hasPlugin("SayrBodyAUv3.appex")
+        let kinetixExists = hasPlugin("SayrKinetixAUv3.appex")
+        let opticExists = hasPlugin("SayrOpticAUv3.appex")
+        let totalEmbedded = [
+            instExists, retunerExists, resonatorExists, oudRigExists,
+            tapeExists, bodyExists, kinetixExists, opticExists
+        ].filter { $0 }.count
         let metalExists = bundleURL.map { fm.fileExists(atPath: $0.appendingPathComponent("Contents/Resources/default.metallib").path) } ?? false
 
         return SayrDistributionDiagnostics(
             appVersion: ver,
             architecture: arch,
-            schemaParityVersion: "sayrpack/v3+sayrproj/2.0",
+            schemaParityVersion: "sayrpack/v3+sayrproj/2.0+adr003",
             hasEmbeddedInstrumentAUv3: instExists,
             hasEmbeddedRetunerAUv3: retunerExists,
+            hasEmbeddedResonatorAUv3: resonatorExists,
+            hasEmbeddedOudRigAUv3: oudRigExists,
+            hasEmbeddedTapeAUv3: tapeExists,
+            hasEmbeddedBodyAUv3: bodyExists,
+            hasEmbeddedKinetixAUv3: kinetixExists,
+            hasEmbeddedOpticAUv3: opticExists,
+            embeddedAUv3Count: totalEmbedded,
             hasCompiledMetalLib: metalExists,
             documentTypesSupported: ["sayrpack", "sayrproj", "scl", "musicxml"],
             timestamp: Date().timeIntervalSince1970

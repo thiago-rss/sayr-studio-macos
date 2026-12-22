@@ -719,7 +719,7 @@ public final class StudioState: ObservableObject {
     @Published public var mirrorPortal: PortalKind = .melograph
     @Published public var mirrorAxisPref: MirrorAxisPreference = .auto
     @Published public var mirrorRatio: CGFloat = 0.54
-    @Published public var workspaceProfile: SayrWorkspaceProfile = .pedagogy
+    @Published public var workspaceProfile: SayrWorkspaceProfile = .production
     @Published public var railExpanded: Bool = false
     @Published public var zenMode: Bool = false
     @Published public var rightInspectorOpen: Bool = false

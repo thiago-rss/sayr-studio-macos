@@ -1915,7 +1915,12 @@ expect(mpeSlideBytes == [0xB2, 74, 90], "v46.0.0 MPE CC74 Slide encoding mismatc
 let mpePressBytes = SayrAudioToMPEBridge.encodeMpeBytes(kind: 4, channel: 2, data1: 77, data2: 0, bend14: 8192)
 expect(mpePressBytes == [0xD2, 77], "v46.0.0 MPE Channel Pressure encoding mismatch")
 
-print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0-v46.0.0 Dream Suite & Oud Real Rig (8 AUv3s + CoreMIDI Audio-to-MPE Bridge), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
+// 36. v47.0.0 ADR-003 Fase C QA: Desktop Production Hub Default + 8-AUv3 Distribution Diagnostics
+expect(SayrWorkspaceProfile.allCases.first == .production, "v47.0.0 ADR-003 Fase C: SayrWorkspaceProfile must prioritize .production first on Desktop")
+let diagV47 = SayrDistributionDiagnostics.collect(bundleURL: nil, versionOverride: "47.0.0")
+expect(diagV47.appVersion == "47.0.0" && diagV47.embeddedAUv3Count == 0 && diagV47.schemaParityVersion.contains("adr003"), "v47.0.0 SayrDistributionDiagnostics 8-AUv3 schema mismatch")
+
+print("PASS [Swift]: 24-TET math, 28 C++20 percussion voices + DrumLab 1-16 tracks, v39.0 BassLab + Sayr Ensemble, Phase 7A-11D + v42.0.0 Trilha A+B + v43.0.0 ADR-002 + v44.0.0-v47.0.0 ADR-003 Fases A/B/C (Dream Suite + Oud Real Rig 8 AUv3s + CoreMIDI Audio-to-MPE + Desktop Production Hub), v36.0 Atelier & Voz, Frente 1-6 Pro Suite, zero duplicate IDs, 16 themes, 84+ Iqa' rhythms, OSC security validation, zero-crash empty-input QA, ChordDictionaryEngine, vDSP YIN, Scala/MusicXML security fuzzing verified.")
 EOF
 
 swiftc -O \

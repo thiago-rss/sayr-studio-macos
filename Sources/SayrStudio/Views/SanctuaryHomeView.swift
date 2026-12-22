@@ -112,7 +112,9 @@ struct SanctuaryHomeView: View {
                         SayrPhaseRosetteView(palette: p, size: 124, animated: true)
                             .padding(.bottom, 2)
 
-                        Text("SAYR AUDIO LABS · ATELIÊ ACÚSTICO & MICROTONAL")
+                        Text(state.workspaceProfile == .production
+                             ? "SAYR AUDIO LABS · HUB DE PRODUÇÃO MICROTONAL & PONTE DAW (8 AUv3s)"
+                             : "SAYR AUDIO LABS · ATELIÊ ACÚSTICO & COMPANION DE AULA")
                             .font(.system(size: 9.5, weight: .bold))
                             .tracking(2.0)
                             .foregroundStyle(p.brass)
@@ -122,11 +124,13 @@ struct SanctuaryHomeView: View {
                             .tracking(0.6)
                             .foregroundStyle(p.ink)
 
-                        Text("Sete estúdios nativos em tempo real para exploração modal 24-TET: Oud, FretLab, BassLab, MicroLab, Melograph, Iqa' e Sayr Ensemble.")
+                        Text(state.workspaceProfile == .production
+                             ? "Estúdio nativo macOS para produção 24-TET/Scala, 8 plugins AUv3 (incluindo Oud Real Rig para cordas duplas e Dream Suite) e ponte Audio-to-MPE em tempo real para sua DAW."
+                             : "Sete estúdios nativos em tempo real para prática e projeção em aula, sincronizados com o Portal Web pedagógico via .scl, .sayrpack e MusicXML 4.0.")
                             .font(.system(size: 13))
                             .foregroundStyle(p.muted)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 620)
+                            .frame(maxWidth: 640)
 
                         // Unified Native Smoked-Glass Live Telemetry Strip
                         HStack(spacing: 12) {

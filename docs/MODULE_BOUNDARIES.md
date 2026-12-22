@@ -1,4 +1,4 @@
-# Sayr Audio — Fronteiras de Módulos (ADR-002 / ADR-003 · v46.0.0)
+# Sayr Audio — Fronteiras de Módulos (ADR-002 / ADR-003 · v47.0.0)
 
 Este mapa define a separação arquitetural oficial do ecossistema **Sayr Audio** em `sayr-studio-macos`, garantindo reutilização máxima do motor sem acoplamento indevido entre Pedagogia, Plugins DAW e Laboratório Experimental.
 
@@ -12,15 +12,15 @@ Não pode depender de Views de pedagogia, fluxos de sala de aula ou painéis de 
 | **Áudio, YIN & Ponte MPE** | `Sources/SayrStudio/Audio/SayrAudioEngine*.swift`, `SayrCoreAudioDSP.swift`, `SayrAudioToMPEBridge.swift`, `AudioAnalysisProEngines.swift` | CoreAudio HAL, YIN vDSP (`~0,07 ms`), CoreMIDI Virtual Source `Sayr Audio-to-MPE Out`, gravação 24-bit WAV e render offline. |
 | **Contrato Compartilhado** | `group.labs.sayraudio.studio.shared` (`shared-presets.json`, `shared-scala.json`, `shared-irs/*.wav`) + `SayrPackSyncEngine.swift` | Ponte bidirecional de presets, escalas Scala `.scl` e IRs acústicos `.wav` entre Standalone, os **8 AUv3s**, Web e **Sayr Dream Suite** (Tauri v2). |
 
-## 2. Pilar 1 — Pedagogia & Prática (`Sayr Studio · Modo Pedagogia & Lousa` + `Web`)
+## 2. Pilar 1 — Pedagogia & Prática (`Web Oficial` + Companion no Mac)
 Foco em ensino de música, percepção microtonal, afinação, repertório e estudo guiado.
 
-- **Modelos Pedagógicos:** `StudyCurriculumData.swift`, `StudyDossiers.swift`, `StudyEtudeGenerator.swift`, `StudyAnalyticsStore.swift`, `GuidedStudySessionEngine.swift`, `ClassroomAndHelpEngines.swift`, `ExtendedRepertoireCatalog.swift`, `RepertoireAndIqaPro.swift`, `FretLabPedagogyEngines.swift`, `MicroLabWebDatabase.swift`, `SayrVocalCompanionEngine.swift`, `SayrTeachingRubricEngine.swift`, `TaqsimArcEngine.swift`, `StudySheetExporter.swift`.
+- **Casa Oficial da Pedagogia (`sayr-audio-labs` + 6 PWAs):** acesso democrático em celular, tablet, Chromebook e navegador sem instalação, sincronizado ao Desktop via `.scl`, `.sayrpack/v3` e MusicXML 4.0.
+- **Modelos Pedagógicos (Companion no Mac):** `StudyCurriculumData.swift`, `StudyDossiers.swift`, `StudyEtudeGenerator.swift`, `StudyAnalyticsStore.swift`, `GuidedStudySessionEngine.swift`, `ClassroomAndHelpEngines.swift`, `ExtendedRepertoireCatalog.swift`, `RepertoireAndIqaPro.swift`, `FretLabPedagogyEngines.swift`, `MicroLabWebDatabase.swift`, `SayrVocalCompanionEngine.swift`, `SayrTeachingRubricEngine.swift`, `TaqsimArcEngine.swift`, `StudySheetExporter.swift`.
 - **Perfis de Superfície (`SayrWorkspaceProfile`):**
-  - `.pedagogy` (*Pedagogia & Aula*): padrão enxuto para prática e ensino.
+  - `.production` (*Estúdio & Produção DAW*): **padrão oficial no Desktop (ADR-003 Fase C)** — abre o Hub de Produção Microtonal, 8 AUv3s, Oud Real Rig, Audio-to-MPE, Rack FX, Looper e Arranjador.
+  - `.pedagogy` (*Pedagogia & Aula*): modo enxuto no Mac para demonstrações presenciais.
   - `.classroomBoard` (*Modo Lousa / Projeção*): barra recolhida, alto contraste e controles mínimos de demonstração.
-  - `.production` (*Estúdio & Produção*): desbloqueia Rack FX v2/v3, Host AUv3 externo, Looper, Arranjador e DAW Drag.
-- **Casa Oficial da Pedagogia (`sayr-audio-labs` + 6 PWAs):** acesso democrático em celular, tablet, Chromebook e navegador sem instalação.
 
 ## 3. Pilar 2 — Plugins DAW (`Sayr Audio Plugins` — 8 AUv3s)
 Foco em produção em Logic Pro, Reaper, Ableton Live e GarageBand. Compilação independente via `scripts/build-plugins-only.sh`.

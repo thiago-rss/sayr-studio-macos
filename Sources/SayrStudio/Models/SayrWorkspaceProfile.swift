@@ -1,47 +1,48 @@
 import Foundation
 
-/// ADR-002: Perfis modulares de superfície do Sayr Studio.
-/// Separa a experiência pedagógica/sala de aula da bancada completa de produção DAW,
-/// mantendo um único motor compartilhado sem poluir a interface do usuário.
+/// ADR-002 / ADR-003: Perfis modulares de superfície do Sayr Studio (macOS).
+/// No Desktop, o perfil padrão é `.production` (Hub de Produção Microtonal & Ponte DAW com 8 AUv3s),
+/// enquanto `.pedagogy` e `.classroomBoard` atuam como modos enxutos para aulas presenciais/projetor
+/// (a casa oficial democrática da Pedagogia é o Portal Web `sayr-audio-labs` + 6 PWAs).
 public enum SayrWorkspaceProfile: String, CaseIterable, Identifiable, Codable, Sendable {
+    case production = "production"
     case pedagogy = "pedagogy"
     case classroomBoard = "classroom_board"
-    case production = "production"
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
+        case .production: return "Estúdio & Produção DAW"
         case .pedagogy: return "Pedagogia & Aula"
         case .classroomBoard: return "Modo Lousa"
-        case .production: return "Estúdio & Produção"
         }
     }
 
     public var shortLabel: String {
         switch self {
+        case .production: return "Produção"
         case .pedagogy: return "Pedagogia"
         case .classroomBoard: return "Lousa"
-        case .production: return "Produção"
         }
     }
 
     public var subtitle: String {
         switch self {
+        case .production:
+            return "Hub nativo de produção microtonal e ponte Instrumento Real ↔ DAW: 8 AUv3s, Oud Rig (cordas duplas), Audio-to-MPE, Rack FX, Looper e Arranjador."
         case .pedagogy:
-            return "Foco em ensino, prática microtonal, Melograph, Iqa', Drone 3:2 e Guia de Estudos — sem ruído de DAW."
+            return "Modo enxuto no Mac para prática e aulas presenciais (sincronizado com o Portal Web pedagógico via .scl, .sayrpack e MusicXML)."
         case .classroomBoard:
             return "Tela limpa para projetor ou aula online: barra recolhida, alto contraste e controles essenciais."
-        case .production:
-            return "Bancada completa: Studio Rack, FX v2/v3, Host AUv3 externo, Looper, Arranjador, Ensemble e DAW Drag."
         }
     }
 
     public var sfSymbol: String {
         switch self {
+        case .production: return "slider.horizontal.3"
         case .pedagogy: return "graduationcap.fill"
         case .classroomBoard: return "rectangle.on.rectangle"
-        case .production: return "slider.horizontal.3"
         }
     }
 

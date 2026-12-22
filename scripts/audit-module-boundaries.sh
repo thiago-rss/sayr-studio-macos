@@ -39,10 +39,11 @@ for plugin_dir in SayrAUv3 SayrRetunerAUv3 SayrResonatorAUv3 SayrTapeAUv3 SayrBo
   fi
 done
 
-# 4. Pilar 1 & Superfície Modular: SayrWorkspaceProfile conectado ao estado e às views principais
+# 4. Pilar 1 & Superfície Modular (ADR-003 Fase C): Desktop abre em Produção DAW por padrão
 grep -q "enum SayrWorkspaceProfile" "$MACOS_DIR/Sources/SayrStudio/Models/SayrWorkspaceProfile.swift"
-grep -q "workspaceProfile" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"
+grep -q "workspaceProfile: SayrWorkspaceProfile = .production" "$MACOS_DIR/Sources/SayrStudio/Models/StudioState.swift"
+grep -q "hasEmbeddedOudRigAUv3" "$MACOS_DIR/Sources/SayrStudio/Models/SayrPackSyncEngine.swift"
 grep -q "workspaceProfile" "$MACOS_DIR/Sources/SayrStudio/Views/SanctuaryShellView.swift"
 grep -q "workspaceProfile" "$MACOS_DIR/Sources/SayrStudio/Views/SayrToneAndEffectsPopoverView.swift"
 
-echo "✓ [ADR-002/003 Audit] Fronteiras modulares (Core C++20 · Pedagogia · 8 Plugins AUv3) 100% íntegras."
+echo "✓ [ADR-002/003 Audit] Fronteiras modulares (Core C++20 · Hub Desktop Produção · 8 Plugins AUv3) 100% íntegras."
