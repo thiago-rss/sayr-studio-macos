@@ -607,7 +607,7 @@ struct DreamSuiteContentView: View {
             }
             if let vc = auHost.hostedVC {
                 DreamAUv3HostView(viewController: vc)
-                    .frame(height: 360)
+                    .frame(minHeight: 500, idealHeight: 540, maxHeight: 600)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(engine.signatureColor.opacity(0.5), lineWidth: 1))
             } else if auHost.isLoading {

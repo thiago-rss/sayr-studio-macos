@@ -4,16 +4,14 @@ import Combine
 import CoreAudioKit
 import SwiftUI
 
-/// ADR-003 Fase A (v45.0.0): Interface SwiftUI flagship do Sayr Tape AUv3 (`aufx/stpe/Sayr`).
-/// Observação bidirecional de automação da DAW (`token(byAddingParameterObserver:)`),
-/// visualizador vivo dos 4 rolos magnéticos + True-Peak meter e controles Host/Iqa' Sync + HPF + Hiss.
+/// Interface SwiftUI flagship do Sayr Tape AUv3 (`aufx/stpe/Sayr`) com gráficos 1:1 da versão Web (`tape-canvas.js`).
 @objc(SayrTapeViewController)
 public final class SayrTapeViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SayrTapeAudioUnit?
     private var hostingController: NSHostingController<SayrTapeAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 470))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 610))
         embedUI()
     }
 
@@ -65,6 +63,8 @@ private final class SayrTapeViewModel: ObservableObject {
     @Published var selectedPreset: Int = 0
     @Published var peakLevel: Float = 0.0
     @Published var reelPhases: [Float] = [0, 0.25, 0.5, 0.75]
+    @Published var activeOrbitIndex: Int = 0
+    @Published var scrubOffset: Double = 0.0
 
     init(audioUnit: SayrTapeAudioUnit) {
         self.audioUnit = audioUnit
@@ -84,6 +84,25 @@ private final class SayrTapeViewModel: ObservableObject {
         if let tok = observerToken {
             audioUnit.parameterTree?.removeParameterObserver(tok)
         }
+    }
+
+    var currentIqaLabel: String {
+        let labels = SayrTapeAudioUnit.iqaPresetLabels
+        return labels[max(0, min(labels.count - 1, iqaPreset))]
+    }
+
+    var currentRatios: [Double] {
+        switch iqaPreset {
+        case 1: return [1.0, 1.25, 1.5, 2.0]
+        case 2: return [1.0, 1.125, 1.5, 2.25]
+        case 3: return [1.0, 1.167, 1.75, 2.0]
+        default: return [1.0, 1.5, 2.0, 3.0]
+        }
+    }
+
+    var varispeed24Steps: Int {
+        let s = max(0.125, Double(abs(speed)))
+        return Int(round(24.0 * log2(s))) * (speed < 0 ? -1 : 1)
     }
 
     func applyPreset(_ number: Int) {
@@ -125,16 +144,27 @@ private final class SayrTapeViewModel: ObservableObject {
 
 private struct SayrTapeAUv3Panel: View {
     @ObservedObject var model: SayrTapeViewModel
+    private let theme = DreamObservatoryTheme.all[0]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                SayrStudioHeaderBar(
-                    title: "SAYR TAPE · 4-REEL MAGNETIC FX",
-                    subtitle: "Live Tape Looper Polimétrico · Host/Iqa' Sync · Feedback HPF · -1.0 dBTP",
-                    badgeText: "aufx / stpe / Sayr",
-                    ledColor: model.freeze ? SayrVisualPalette.cyan : SayrVisualPalette.emerald
-                ) {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 10) {
+                    SayrBundleEmblemView(
+                        resourceName: "tape-icon",
+                        fallbackSymbol: "recordingtape",
+                        accent: DreamObservatoryTheme.instTape,
+                        size: 28
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAYR TAPE · ÓRBITAS MAGNÉTICAS POLIMÉTRICAS")
+                            .font(.system(size: 11.5, weight: .bold, design: .serif))
+                            .foregroundStyle(theme.text)
+                        Text("4 Órbitas Não-Euclidianas · Host/Iqa' Sync · Feedback HPF · aufx/stpe/Sayr")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(theme.muted)
+                    }
+                    Spacer()
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -144,45 +174,41 @@ private struct SayrTapeAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 205)
+                    .frame(width: 190)
                 }
 
-                // Live 4-Reel Magnetic Tape Deck + Segmented True-Peak VU Meter
-                SayrStudioCard(
-                    title: "TRANSPORTE MAGNÉTICO · 4 ROLOS EM TEMPO REAL",
-                    accent: model.freeze ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
-                    trailingText: String(format: "%.2fx · %@", model.speed, model.freeze ? "FREEZE" : "PLAY")
-                ) {
-                    HStack(spacing: 14) {
-                        SayrMagneticReelsCanvas(
-                            phases: model.reelPhases,
-                            freeze: model.freeze,
-                            speed: model.speed
-                        )
-                        .frame(height: 66)
+                // 1:1 Web Fidelity Non-Euclidean Tape Orbits Canvas
+                DreamTapeOrbitsCanvas(
+                    iqaName: model.currentIqaLabel,
+                    ratios: model.currentRatios,
+                    varispeed24: model.varispeed24Steps,
+                    oxidation: Double(model.wear),
+                    freeze: model.freeze,
+                    clockRunning: abs(model.speed) > 0.02,
+                    bpm: Double(max(45.0, min(200.0, abs(model.speed) * 100.0))),
+                    macroX: Double(model.crosstalk * 2.0),
+                    macroY: Double(model.feedback),
+                    activeOrbitIndex: model.activeOrbitIndex,
+                    scrubPhaseOffset: model.scrubOffset,
+                    onScrub: { idx, angle in
+                        model.activeOrbitIndex = idx
+                        model.scrubOffset = angle
+                    },
+                    theme: theme
+                )
+                .frame(height: 230)
 
-                        SayrSegmentedVUMeter(
-                            level: Double(min(1.0, model.peakLevel / 0.891)),
-                            segments: 16,
-                            label: "TRUE PEAK"
-                        )
-                        .frame(width: 155)
-                    }
-                }
-
-                HStack(spacing: 10) {
-                    Toggle("Sync BPM / Iqa'", isOn: $model.hostSync)
-                        .toggleStyle(.switch)
-                    if model.hostSync {
-                        Stepper("Ciclo: \(Int(model.beatsPerCycle)) tempos", value: $model.beatsPerCycle, in: 2...16, step: 1)
-                            .font(.system(size: 11, weight: .medium))
-                    }
+                HStack(spacing: 12) {
+                    SayrSegmentedVUMeter(
+                        level: Double(min(1.0, model.peakLevel / 0.891)),
+                        segments: 20,
+                        label: "TRUE PEAK"
+                    )
                     Spacer()
-                    Toggle("Loop Freeze", isOn: $model.freeze)
-                        .toggleStyle(.switch)
+                    Toggle("Sync BPM / Iqa'", isOn: $model.hostSync).toggleStyle(.switch).controlSize(.small)
+                    Toggle("Loop Freeze", isOn: $model.freeze).toggleStyle(.switch).controlSize(.small).tint(theme.cyan)
                     Button("Limpar Rolos") { model.resetReels() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(.bordered).controlSize(.small)
                 }
 
                 HStack(spacing: 12) {
@@ -192,27 +218,32 @@ private struct SayrTapeAUv3Panel: View {
                         }
                     }
                     .frame(width: 215)
+                    if model.hostSync {
+                        Stepper("Ciclo: \(Int(model.beatsPerCycle))t", value: $model.beatsPerCycle, in: 2...16, step: 1)
+                            .font(.system(size: 10.5, design: .monospaced))
+                    }
                     Spacer()
-                    Toggle("Varispeed 24-TET", isOn: $model.quantizeVarispeed24TET)
-                        .toggleStyle(.switch)
+                    Toggle("Varispeed 24-TET", isOn: $model.quantizeVarispeed24TET).toggleStyle(.switch).controlSize(.small)
                 }
 
-                Divider().opacity(0.2)
-
-                VStack(spacing: 7) {
+                VStack(spacing: 6) {
                     sliderRow("Velocidade (Varispeed)", value: $model.speed, range: -2.0...2.0, format: "%.2fx")
                     sliderRow("Feedback dos Rolos", value: $model.feedback, range: 0.0...0.94, format: "%.0f%%", scale: 100)
-                    sliderRow("HPF de Feedback (Limpa Graves)", value: $model.hpfHz, range: 20.0...650.0, format: "%.0f Hz")
+                    sliderRow("HPF de Feedback", value: $model.hpfHz, range: 20.0...650.0, format: "%.0f Hz")
                     sliderRow("Wow & Flutter", value: $model.wowDepth, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Desgaste Magnético (Wear)", value: $model.wear, range: 0.0...1.0, format: "%.0f%%", scale: 100)
+                    sliderRow("Oxidação / Wear", value: $model.wear, range: 0.0...1.0, format: "%.0f%%", scale: 100)
                     sliderRow("Hiss Analógico", value: $model.hissAmount, range: 0.0...1.0, format: "%.0f%%", scale: 100)
                     sliderRow("Diafonia Estéreo (Crosstalk)", value: $model.crosstalk, range: 0.0...0.5, format: "%.0f%%", scale: 200)
                     sliderRow("Dry / Wet Mix", value: $model.mix, range: 0.0...1.0, format: "%.0f%%", scale: 100)
                 }
+                .padding(10)
+                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(DreamObservatoryTheme.instTape.opacity(0.28), lineWidth: 1))
             }
-            .padding(16)
+            .padding(14)
         }
-        .background(SayrAmbientPortalBackdrop())
+        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: DreamObservatoryTheme.instTape))
+        .preferredColorScheme(.dark)
     }
 
     private func sliderRow(
@@ -224,13 +255,14 @@ private struct SayrTapeAUv3Panel: View {
     ) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 195, alignment: .leading)
-            Slider(value: value, in: range)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(theme.text)
+                .frame(width: 185, alignment: .leading)
+            Slider(value: value, in: range).tint(DreamObservatoryTheme.instTape)
             Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .frame(width: 62, alignment: .trailing)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .frame(width: 60, alignment: .trailing)
+                .foregroundStyle(DreamObservatoryTheme.sayrGold)
         }
     }
 }

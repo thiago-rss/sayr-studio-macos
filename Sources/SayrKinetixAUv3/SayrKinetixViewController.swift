@@ -4,16 +4,14 @@ import Combine
 import CoreAudioKit
 import SwiftUI
 
-/// ADR-003 Fase A (v45.0.0): Interface SwiftUI flagship do Sayr Kinetix AUv3 MIDI FX (`aumi/sknx/Sayr`).
-/// Canvas 2D vivo das 1..4 partículas, leitura em tempo real de CC74/CC1/CC11, Sync DAW Transport,
-/// quantização de grade, Gate Length, Bend Range MPE e seletor de escalas Scala do Shared Vault.
+/// Interface SwiftUI flagship do Sayr Kinetix AUv3 MIDI FX (`aumi/sknx/Sayr`) com gráficos 1:1 da versão Web (`kinetix-canvas.js`).
 @objc(SayrKinetixViewController)
 public final class SayrKinetixViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SayrKinetixAudioUnit?
     private var hostingController: NSHostingController<SayrKinetixAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 530))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 640))
         embedUI()
     }
 
@@ -66,6 +64,7 @@ private final class SayrKinetixViewModel: ObservableObject {
     @Published var selectedPreset: Int = 0
     @Published var sharedScales: [SayrKinetixAudioUnit.SharedVaultScalaSummary] = []
     @Published var activeScalaName: String? = nil
+    @Published var lastShockDate: Date = .distantPast
     @Published var modFrame = SayrDreamKinetixModFrame(
         cc74: 64, cc1: 64, cc11: 64,
         normX: 0.5, normY: 0.5, speed: 0.2,
@@ -94,10 +93,23 @@ private final class SayrKinetixViewModel: ObservableObject {
         }
     }
 
+    var sceneModeName: String {
+        switch scene {
+        case 0: return "Pêndulos"
+        case 1: return "Órbitas"
+        default: return "Colisões"
+        }
+    }
+
     func applyPreset(_ number: Int) {
         selectedPreset = number
         audioUnit.applyFactoryPreset(number: number)
         syncFromParameterTree()
+    }
+
+    func triggerShockwave() {
+        lastShockDate = Date()
+        audioUnit.resetSimulation()
     }
 
     private func push(_ addr: SayrKinetixAudioUnit.ParameterAddress, _ val: Float) {
@@ -130,17 +142,27 @@ private final class SayrKinetixViewModel: ObservableObject {
 
 private struct SayrKinetixAUv3Panel: View {
     @ObservedObject var model: SayrKinetixViewModel
+    private let theme = DreamObservatoryTheme.all[0]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                SayrStudioHeaderBar(
-                    title: "SAYR KINETIX · 24-TET MPE PHYSICS",
-                    subtitle: "1..4 Corpos Físicos · Audio-Driven Trigger · Gate Note-Off · CC74/CC1/CC11",
-                    badgeText: "aumi / sknx / Sayr",
-                    ledColor: model.running ? SayrVisualPalette.emerald : SayrVisualPalette.amber,
-                    ledActive: model.running
-                ) {
+                HStack(spacing: 10) {
+                    SayrBundleEmblemView(
+                        resourceName: "kinetix-icon",
+                        fallbackSymbol: "atom",
+                        accent: DreamObservatoryTheme.instKinetix,
+                        size: 28
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAYR KINETIX · SINGULARIDADE 24-TET MPE")
+                            .font(.system(size: 11.5, weight: .bold, design: .serif))
+                            .foregroundStyle(theme.text)
+                        Text("Hiper-Toro 4D · Audio-Driven Trigger · Gate Note-Off · aumi/sknx/Sayr")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(theme.muted)
+                    }
+                    Spacer()
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -150,70 +172,32 @@ private struct SayrKinetixAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 205)
+                    .frame(width: 190)
                 }
 
-                SayrStudioCard(
-                    title: "CAMPO FÍSICO 2D & TELEMETRIA CC / MPE",
-                    accent: SayrVisualPalette.cyan,
-                    trailingText: model.running ? "SIMULAÇÃO ATIVA" : "PAUSADO"
-                ) {
-                    HStack(spacing: 12) {
-                        Canvas { ctx, size in
-                            let w = size.width
-                            let h = size.height
-                            let cx = w * 0.5
-                            let cy = h * 0.5
-                            for rf in [0.35, 0.72] {
-                                let r = min(w, h) * 0.45 * rf
-                                ctx.stroke(
-                                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
-                                    with: .color(Color.white.opacity(0.08)),
-                                    lineWidth: 0.8
-                                )
-                            }
-                            var grid = Path()
-                            grid.move(to: CGPoint(x: cx, y: 0))
-                            grid.addLine(to: CGPoint(x: cx, y: h))
-                            grid.move(to: CGPoint(x: 0, y: cy))
-                            grid.addLine(to: CGPoint(x: w, y: cy))
-                            ctx.stroke(grid, with: .color(.white.opacity(0.12)), lineWidth: 1)
+                // 1:1 Web Fidelity Non-Euclidean Singularity & Hyper-Torus Canvas
+                DreamKinetixPlanetariumCanvas(
+                    modeName: model.sceneModeName,
+                    audioDriven: model.audioTriggerSensitivity > 0.05,
+                    macroX: Double(min(1.0, max(0.0, model.gravity / 1.5))),
+                    macroY: Double(min(1.0, max(0.0, model.energy / 1.4))),
+                    bpm: Double(70.0 + model.energy * 65.0),
+                    clockRunning: model.running,
+                    lastShockDate: model.lastShockDate,
+                    onShockwave: { model.triggerShockwave() },
+                    theme: theme
+                )
+                .frame(height: 230)
 
-                            let mf = model.modFrame
-                            let xs = [mf.particleX.0, mf.particleX.1, mf.particleX.2, mf.particleX.3]
-                            let ys = [mf.particleY.0, mf.particleY.1, mf.particleY.2, mf.particleY.3]
-                            let colors: [Color] = [
-                                SayrVisualPalette.brass,
-                                SayrVisualPalette.cyan,
-                                Color(red: 0.86, green: 0.54, blue: 0.92),
-                                SayrVisualPalette.amber
-                            ]
-                            for idx in 0..<max(1, min(4, model.particleCount)) {
-                                let px = CGFloat((xs[idx] + 1.0) * 0.5) * (w - 16) + 8
-                                let py = CGFloat((1.0 - (ys[idx] + 1.0) * 0.5)) * (h - 16) + 8
-                                var vec = Path()
-                                vec.move(to: CGPoint(x: cx, y: cy))
-                                vec.addLine(to: CGPoint(x: px, y: py))
-                                ctx.stroke(vec, with: .color(colors[idx].opacity(0.28)), lineWidth: 1)
-                                ctx.fill(Path(ellipseIn: CGRect(x: px - 10, y: py - 10, width: 20, height: 20)), with: .color(colors[idx].opacity(0.22)))
-                                ctx.fill(Path(ellipseIn: CGRect(x: px - 5, y: py - 5, width: 10, height: 10)), with: .color(colors[idx]))
-                            }
-                        }
-                        .frame(width: 230, height: 92)
-                        .background(Color.black.opacity(0.42))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
-
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text("MODULAÇÃO CONTÍNUA (CH 1)")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SayrVisualPalette.brass)
-                            ccBar("CC74 (X / Slide)", value: model.modFrame.cc74)
-                            ccBar("CC1  (Y / Mod)", value: model.modFrame.cc1)
-                            ccBar("CC11 (Vel / Expr)", value: model.modFrame.cc11)
-                        }
-                    }
+                // Live MPE / Continuous CC Telemetry Strip
+                HStack(spacing: 14) {
+                    ccBar("CC74 Slide", value: model.modFrame.cc74)
+                    ccBar("CC1 Mod", value: model.modFrame.cc1)
+                    ccBar("CC11 Expr", value: model.modFrame.cc11)
                 }
+                .padding(8)
+                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(DreamObservatoryTheme.instKinetix.opacity(0.28), lineWidth: 1))
 
                 HStack(spacing: 10) {
                     Picker("Cena", selection: $model.scene) {
@@ -221,28 +205,29 @@ private struct SayrKinetixAUv3Panel: View {
                             Text(SayrKinetixAudioUnit.sceneLabels[idx]).tag(idx)
                         }
                     }
-                    .frame(width: 150)
+                    .frame(width: 145)
 
                     Stepper("Corpos: \(model.particleCount)", value: $model.particleCount, in: 1...4)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10.5, weight: .medium))
 
                     Picker("Grade", selection: $model.quantizeDiv) {
                         ForEach(0..<SayrKinetixAudioUnit.quantizeLabels.count, id: \.self) { idx in
                             Text(SayrKinetixAudioUnit.quantizeLabels[idx]).tag(idx)
                         }
                     }
-                    .frame(width: 115)
+                    .frame(width: 110)
 
                     Spacer()
-                    Button("Reset") { model.audioUnit.resetSimulation() }
-                        .buttonStyle(.bordered)
+                    Button("Excitar / Reset") { model.triggerShockwave() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(DreamObservatoryTheme.instKinetix)
                         .controlSize(.small)
                 }
 
                 HStack(spacing: 12) {
-                    Toggle("Ativo", isOn: $model.running).toggleStyle(.switch)
-                    Toggle("Sync Transporte DAW", isOn: $model.syncToHost).toggleStyle(.switch)
-                    Toggle("CC Contínuo", isOn: $model.emitContinuousCC).toggleStyle(.switch)
+                    Toggle("Ativo", isOn: $model.running).toggleStyle(.switch).controlSize(.small)
+                    Toggle("Sync Transporte DAW", isOn: $model.syncToHost).toggleStyle(.switch).controlSize(.small)
+                    Toggle("CC Contínuo", isOn: $model.emitContinuousCC).toggleStyle(.switch).controlSize(.small)
                 }
 
                 HStack(spacing: 10) {
@@ -279,8 +264,6 @@ private struct SayrKinetixAUv3Panel: View {
                     }
                 }
 
-                Divider().opacity(0.2)
-
                 VStack(spacing: 6) {
                     sliderRow("Gravidade", value: $model.gravity, range: 0.08...1.5, format: "%.2fg")
                     sliderRow("Energia Cinética", value: $model.energy, range: 0.1...1.4, format: "%.0f%%", scale: 100)
@@ -289,30 +272,34 @@ private struct SayrKinetixAUv3Panel: View {
                     sliderRow("Audio-Trigger Sensibilidade", value: $model.audioTriggerSensitivity, range: 0.0...1.0, format: "%.0f%%", scale: 100)
                     sliderRow("Audio-Trigger Limiar", value: $model.audioTriggerThresholdDb, range: -60.0...0.0, format: "%.0f dB")
                 }
+                .padding(10)
+                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(DreamObservatoryTheme.instKinetix.opacity(0.28), lineWidth: 1))
             }
-            .padding(16)
+            .padding(14)
         }
-        .background(SayrAmbientPortalBackdrop())
+        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: DreamObservatoryTheme.instKinetix))
+        .preferredColorScheme(.dark)
     }
 
     private func ccBar(_ label: String, value: UInt8) -> some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .frame(width: 105, alignment: .leading)
+                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(theme.muted)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.1))
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(Color(red: 0.44, green: 0.84, blue: 0.96))
+                        .fill(DreamObservatoryTheme.instKinetix)
                         .frame(width: geo.size.width * CGFloat(Float(value) / 127.0))
                 }
             }
             .frame(height: 6)
             Text("\(value)")
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .frame(width: 26, alignment: .trailing)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .frame(width: 24, alignment: .trailing)
+                .foregroundStyle(DreamObservatoryTheme.sayrGold)
         }
     }
 
@@ -325,13 +312,14 @@ private struct SayrKinetixAUv3Panel: View {
     ) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 195, alignment: .leading)
-            Slider(value: value, in: range)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(theme.text)
+                .frame(width: 185, alignment: .leading)
+            Slider(value: value, in: range).tint(DreamObservatoryTheme.instKinetix)
             Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .frame(width: 62, alignment: .trailing)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .frame(width: 60, alignment: .trailing)
+                .foregroundStyle(DreamObservatoryTheme.sayrGold)
         }
     }
 }

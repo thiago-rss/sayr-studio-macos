@@ -160,6 +160,7 @@ build_dream_plugin_arch() {
     "$obj_out" \
     "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
     "$MACOS_DIR/Sources/SayrAUv3Shared/SayrStudioVisualKit.swift" \
+    "$MACOS_DIR/Sources/SayrDreamSuite/DreamObservatoryVisualKit.swift" \
     "$au_swift" \
     "$vc_swift" \
     -o "$bin_out"
@@ -239,6 +240,12 @@ fi
 
 for p in "${ALL_PLUGINS[@]}"; do
   chmod +x "$BUILD_DIR/${p}.appex/Contents/MacOS/${p}"
+  mkdir -p "$BUILD_DIR/${p}.appex/Contents/Resources"
+  for asset in tape-icon.png kinetix-icon.png body-icon.png optic-icon.png dream-suite-emblem.png; do
+    if [[ -f "$MACOS_DIR/Resources/VisualAssets/${asset}" ]]; then
+      cp "$MACOS_DIR/Resources/VisualAssets/${asset}" "$BUILD_DIR/${p}.appex/Contents/Resources/${asset}"
+    fi
+  done
   cp "$MACOS_DIR/Sources/${p}/Info.plist" "$BUILD_DIR/${p}.appex/Contents/Info.plist"
   if [[ -x "/usr/libexec/PlistBuddy" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$BUILD_DIR/${p}.appex/Contents/Info.plist"

@@ -4,16 +4,14 @@ import Combine
 import CoreAudioKit
 import SwiftUI
 
-/// ADR-003 Fase A (v45.0.0): Interface SwiftUI flagship do Sayr Body AUv3 (`aufx/sbdy/Sayr`).
-/// 16 barras de energia modal em tempo real, Modal Pitch Lock (24-TET Maqam / Scala .scl),
-/// Split Corpo (De-Piezo) vs. FDN 8ch, botão Excitar Impulso e Exportar IR `.wav` direto ao Shared Vault.
+/// Interface SwiftUI flagship do Sayr Body AUv3 (`aufx/sbdy/Sayr`) com Relicário 3D 1:1 da versão Web (`body-canvas.js`).
 @objc(SayrBodyViewController)
 public final class SayrBodyViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SayrBodyAudioUnit?
     private var hostingController: NSHostingController<SayrBodyAUv3Panel>?
 
     public override func loadView() {
-        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 540))
+        self.view = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 640))
         embedUI()
     }
 
@@ -67,6 +65,9 @@ private final class SayrBodyViewModel: ObservableObject {
     @Published var sharedScales: [SayrBodyAudioUnit.SharedVaultScalaSummary] = []
     @Published var activeScalaName: String? = nil
     @Published var exportStatus: String = ""
+    @Published var userRotY: Double = 0.0
+    @Published var userRotX: Double = 0.0
+    @Published var lastStrikeDate: Date = .distantPast
 
     init(audioUnit: SayrBodyAudioUnit) {
         self.audioUnit = audioUnit
@@ -88,6 +89,25 @@ private final class SayrBodyViewModel: ObservableObject {
         if let tok = observerToken {
             audioUnit.parameterTree?.removeParameterObserver(tok)
         }
+    }
+
+    var geometryKind: DreamBodyGeometry {
+        switch geometry {
+        case 1: return .membrane
+        case 2: return .plate
+        case 3: return .tube
+        default: return .monolith
+        }
+    }
+
+    var materialLabel: String {
+        let labels = SayrBodyAudioUnit.geometryLabels
+        return labels[max(0, min(labels.count - 1, geometry))]
+    }
+
+    func strikeBody() {
+        lastStrikeDate = Date()
+        audioUnit.triggerImpulse(velocity: 0.95)
     }
 
     func applyPreset(_ number: Int) {
@@ -134,16 +154,27 @@ private final class SayrBodyViewModel: ObservableObject {
 
 private struct SayrBodyAUv3Panel: View {
     @ObservedObject var model: SayrBodyViewModel
+    private let theme = DreamObservatoryTheme.all[0]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                SayrStudioHeaderBar(
-                    title: "SAYR BODY · MODAL ACOUSTIC SCULPTOR",
-                    subtitle: "16 Modos Acústicos · Pitch Lock 24-TET/Scala · FDN 8ch · Exportador IR SharedVault",
-                    badgeText: "aufx / sbdy / Sayr",
-                    ledColor: model.pitchLock ? SayrVisualPalette.cyan : SayrVisualPalette.emerald
-                ) {
+                HStack(spacing: 10) {
+                    SayrBundleEmblemView(
+                        resourceName: "body-icon",
+                        fallbackSymbol: "cube.transparent",
+                        accent: DreamObservatoryTheme.instBody,
+                        size: 28
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SAYR BODY · RELICÁRIO MODAL 3D & FDN 8CH")
+                            .font(.system(size: 11.5, weight: .bold, design: .serif))
+                            .foregroundStyle(theme.text)
+                        Text("16 Modos Acústicos · Pitch Lock 24-TET/Scala · Exportador IR · aufx/sbdy/Sayr")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(theme.muted)
+                    }
+                    Spacer()
                     Picker("Preset", selection: Binding(
                         get: { model.selectedPreset },
                         set: { model.applyPreset($0) }
@@ -153,60 +184,65 @@ private struct SayrBodyAUv3Panel: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 205)
+                    .frame(width: 190)
                 }
 
-                SayrStudioCard(
-                    title: "ANALISADOR MODAL DE 16 BANDAS & TRUE PEAK",
-                    accent: model.pitchLock ? SayrVisualPalette.cyan : SayrVisualPalette.brass,
-                    trailingText: model.pitchLock ? "PITCH LOCK ATIVO" : "LIVRE"
-                ) {
-                    HStack(spacing: 12) {
-                        SayrModalSpectrumCanvas(
-                            energies: model.modeEnergies,
-                            highlightCyan: model.pitchLock,
-                            freezeGlow: model.freeze
-                        )
-                        .frame(height: 60)
+                // 1:1 Web Fidelity 3D Non-Euclidean Reliquary + Spectral Aurora Canvas
+                DreamBodyReliquaryCanvas(
+                    materialName: model.materialLabel,
+                    geometryKind: model.geometryKind,
+                    pitchLock: model.pitchLock,
+                    decaySec: Double(0.8 + model.fdnFeedback * 4.8),
+                    macroX: Double(min(1.0, max(0.0, (model.sizeScale - 0.4) / 2.1))),
+                    macroY: Double(1.0 - model.damping),
+                    userRotY: model.userRotY,
+                    userRotX: model.userRotX,
+                    lastStrikeDate: model.lastStrikeDate,
+                    onStrike: { model.strikeBody() },
+                    onSculpt: { dy, dx in
+                        model.userRotY = dy
+                        model.userRotX = max(-1.1, min(1.1, dx))
+                    },
+                    theme: theme
+                )
+                .frame(height: 240)
 
-                        SayrSegmentedVUMeter(
-                            level: Double(min(1.0, model.peakLevel / 0.891)),
-                            segments: 16,
-                            label: "PEAK"
-                        )
-                        .frame(width: 135)
-                    }
-                }
+                HStack(spacing: 10) {
+                    SayrSegmentedVUMeter(
+                        level: Double(min(1.0, model.peakLevel / 0.891)),
+                        segments: 18,
+                        label: "PEAK"
+                    )
+                    .frame(width: 165)
 
-                HStack(spacing: 8) {
                     Picker("Geometria", selection: $model.geometry) {
                         ForEach(0..<SayrBodyAudioUnit.geometryLabels.count, id: \.self) { idx in
                             Text(SayrBodyAudioUnit.geometryLabels[idx]).tag(idx)
                         }
                     }
-                    .frame(width: 220)
+                    .frame(width: 175)
 
-                    Button("Excitar Impulso") { model.audioUnit.triggerImpulse(velocity: 0.95) }
+                    Button("Excitar Impulso") { model.strikeBody() }
                         .buttonStyle(.borderedProminent)
-                        .tint(Color(red: 0.84, green: 0.65, blue: 0.30))
+                        .tint(DreamObservatoryTheme.instBody)
                         .controlSize(.small)
 
-                    Button("Exportar IR ao Vault") { model.exportIR() }
+                    Button("Exportar IR") { model.exportIR() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
                     Spacer()
-                    Toggle("Freeze", isOn: $model.freeze).toggleStyle(.switch)
+                    Toggle("Freeze", isOn: $model.freeze).toggleStyle(.switch).controlSize(.small)
                 }
 
                 if !model.exportStatus.isEmpty {
                     Text(model.exportStatus)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color(red: 0.46, green: 0.88, blue: 0.68))
+                        .foregroundStyle(SayrVisualPalette.emerald)
                 }
 
                 HStack(spacing: 10) {
-                    Toggle("Modal Pitch Lock", isOn: $model.pitchLock).toggleStyle(.switch)
+                    Toggle("Modal Pitch Lock", isOn: $model.pitchLock).toggleStyle(.switch).controlSize(.small)
                     Picker("Tônica", selection: $model.rootPitchClass) {
                         ForEach(0..<SayrBodyAudioUnit.rootLabels.count, id: \.self) { idx in
                             Text(SayrBodyAudioUnit.rootLabels[idx]).tag(idx)
@@ -241,8 +277,6 @@ private struct SayrBodyAUv3Panel: View {
                     }
                 }
 
-                Divider().opacity(0.2)
-
                 VStack(spacing: 6) {
                     sliderRow("Tamanho da Cavidade", value: $model.sizeScale, range: 0.4...2.5, format: "%.2fx")
                     sliderRow("Amortecimento Madeira/Ar", value: $model.damping, range: 0.05...0.95, format: "%.0f%%", scale: 100)
@@ -252,10 +286,14 @@ private struct SayrBodyAUv3Panel: View {
                     sliderRow("Excitação Modal", value: $model.exciteGain, range: 0.1...2.0, format: "%.2fx")
                     sliderRow("Dry / Wet Mix", value: $model.wetMix, range: 0.0...1.0, format: "%.0f%%", scale: 100)
                 }
+                .padding(10)
+                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(DreamObservatoryTheme.instBody.opacity(0.28), lineWidth: 1))
             }
-            .padding(16)
+            .padding(14)
         }
-        .background(SayrAmbientPortalBackdrop())
+        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: DreamObservatoryTheme.instBody))
+        .preferredColorScheme(.dark)
     }
 
     private func sliderRow(
@@ -267,13 +305,14 @@ private struct SayrBodyAUv3Panel: View {
     ) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 195, alignment: .leading)
-            Slider(value: value, in: range)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(theme.text)
+                .frame(width: 185, alignment: .leading)
+            Slider(value: value, in: range).tint(DreamObservatoryTheme.instBody)
             Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .frame(width: 62, alignment: .trailing)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .frame(width: 60, alignment: .trailing)
+                .foregroundStyle(DreamObservatoryTheme.sayrGold)
         }
     }
 }
