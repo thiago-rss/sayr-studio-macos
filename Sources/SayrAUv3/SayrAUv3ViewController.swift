@@ -259,12 +259,14 @@ private struct SayrAUv3DashboardView: View {
                             color: vm.hostSynced ? syncGreen : micro,
                             active: true
                         )
-                        Button("Ouvir Tônica") {
+                        SayrGlassActionButton(
+                            title: "Ouvir Tônica",
+                            icon: "play.fill",
+                            accent: gold,
+                            prominent: true
+                        ) {
                             vm.audioUnit?.triggerPreviewNote(midiNote: UInt8(60 + vm.rootIndex))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(gold)
-                        .controlSize(.small)
                     }
                 }
 
@@ -287,118 +289,134 @@ private struct SayrAUv3DashboardView: View {
                 .frame(height: 158)
 
                 // Live Visual Telemetry Strip: 24-TET Mandala + Harmonic Oscilloscope + LUFS-M Segmented VU
-            HStack(spacing: 10) {
-                SayrMicrotonalWheelCanvas(
-                    intervals24: intervals,
-                    maqamLabel: SayrAUv3ViewModel.maqamNames[vm.maqamIndex],
-                    rootLabel: SayrAUv3ViewModel.rootNames[vm.rootIndex],
-                    energy: max(0.22, lufsNorm)
-                )
-                .frame(width: 96, height: 64)
-                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
-
-                SayrOscilloscopeCanvas(
-                    level: max(vm.droneOn ? 0.28 : 0.10, lufsNorm),
-                    accent: micro,
-                    secondaryAccent: gold
-                )
-                .frame(height: 64)
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    SayrSegmentedVUMeter(
-                        level: lufsNorm,
-                        segments: 14,
-                        label: "LUFS-M",
-                        valueText: String(format: "%.1f dB", vm.lufsMomentary)
+                HStack(spacing: 10) {
+                    SayrMicrotonalWheelCanvas(
+                        intervals24: intervals,
+                        maqamLabel: SayrAUv3ViewModel.maqamNames[vm.maqamIndex],
+                        rootLabel: SayrAUv3ViewModel.rootNames[vm.rootIndex],
+                        energy: max(0.22, lufsNorm)
                     )
-                    HStack(spacing: 6) {
-                        SayrPulseLED(color: vm.droneOn ? gold : Color.white.opacity(0.25), active: vm.droneOn, size: 5)
-                        Text(vm.droneOn ? "DRONE 3:2" : "DRONE OFF")
-                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(vm.droneOn ? gold : SayrVisualPalette.muted)
+                    .frame(width: 96, height: 64)
+                    .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
+
+                    SayrOscilloscopeCanvas(
+                        level: max(vm.droneOn ? 0.28 : 0.10, lufsNorm),
+                        accent: micro,
+                        secondaryAccent: gold
+                    )
+                    .frame(height: 64)
+
+                    VStack(alignment: .trailing, spacing: 6) {
+                        SayrSegmentedVUMeter(
+                            level: lufsNorm,
+                            segments: 14,
+                            label: "LUFS-M",
+                            valueText: String(format: "%.1f dB", vm.lufsMomentary)
+                        )
+                        HStack(spacing: 6) {
+                            SayrPulseLED(color: vm.droneOn ? gold : Color.white.opacity(0.25), active: vm.droneOn, size: 5)
+                            Text(vm.droneOn ? "DRONE 3:2" : "DRONE OFF")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(vm.droneOn ? gold : SayrVisualPalette.muted)
+                        }
                     }
+                    .padding(8)
+                    .frame(width: 155, height: 64)
+                    .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
                 }
-                .padding(8)
-                .frame(width: 155, height: 64)
-                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(SayrVisualPalette.line, lineWidth: 1))
-            }
 
-            // Tab Switcher + Factory Presets Bar (Phase 10B)
-            HStack(spacing: 8) {
-                Picker("", selection: $vm.activeTab) {
-                    Text("Instrumento & FX").tag(0)
-                    Text("FX v3 · Micro-Realismo · Pré-Amp").tag(1)
+                // Tab Switcher + Factory Presets Bar (Sculptural Glass Controls)
+                HStack(spacing: 10) {
+                    SayrGlassSegmentedBar(
+                        options: ["Instrumento & FX", "FX v3 · Realismo · Pré-Amp"],
+                        selection: $vm.activeTab,
+                        accent: gold
+                    )
+                    .frame(maxWidth: 400)
+
+                    Spacer()
+
+                    Menu {
+                        ForEach(Array(SayrAUv3ViewModel.factoryPresetNames.enumerated()), id: \.offset) { idx, name in
+                            Button(name) {
+                                vm.applyFactoryPreset(idx)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(gold)
+                            Text("PRESETS DE FÁBRICA")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SayrVisualPalette.ink)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(gold)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.08), Color.black.opacity(0.38)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(gold.opacity(0.38), lineWidth: 1)
+                        )
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 340)
 
-                Spacer()
+                if vm.activeTab == 0 {
+                    mainInstrumentAndFXGrid
+                } else {
+                    phase8And9FXGrid
+                }
 
-                Menu("Presets de Fábrica") {
-                    ForEach(Array(SayrAUv3ViewModel.factoryPresetNames.enumerated()), id: \.offset) { idx, name in
-                        Button(name) {
-                            vm.applyFactoryPreset(idx)
+                // Interactive 1-Octave 24-TET Audition Strip
+                SayrConsoleDeck(
+                    title: "Audição Direta 24-TET (Tônica \(SayrAUv3ViewModel.rootNames[vm.rootIndex]))",
+                    accent: gold,
+                    trailingText: "Azul = 1/4 tom · Ouro = Âncora"
+                ) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(SayrAUv3ViewModel.auditionSteps24, id: \.q) { step in
+                                auditionStepButton(q: step.q, label: step.label)
+                            }
                         }
                     }
                 }
-                .controlSize(.small)
-            }
 
-            if vm.activeTab == 0 {
-                mainInstrumentAndFXGrid
-            } else {
-                phase8And9FXGrid
-            }
-
-            // Interactive 1-Octave 24-TET Audition Strip
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("AUDIÇÃO DIRETA 24-TET (TÔNICA \(SayrAUv3ViewModel.rootNames[vm.rootIndex]))")
+                // Scala .scl Import Bar
+                HStack(spacing: 8) {
+                    Text("AFINAÇÃO SCALA (.SCL):")
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(gold)
+                    Text(vm.activeScalaLabel)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(SayrVisualPalette.ink.opacity(0.88))
+                        .lineLimit(1)
                     Spacer()
-                    Text("Azul = 1/4 de tom neutro · Ouro = Tônica/Quinta")
-                        .font(.system(size: 8.5, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.50))
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(SayrAUv3ViewModel.auditionSteps24, id: \.q) { step in
-                            auditionStepButton(q: step.q, label: step.label)
-                        }
+                    SayrGlassActionButton(title: "Carregar .scl", icon: "doc.badge.plus", accent: micro) {
+                        vm.loadScalaFromPanel()
+                    }
+                    SayrGlassActionButton(title: "Limpar", icon: "xmark", accent: gold) {
+                        vm.clearScala()
                     }
                 }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9).fill(card))
-
-            // Scala .scl Import Bar
-            HStack(spacing: 8) {
-                Text("AFINAÇÃO SCALA (.SCL):")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(gold)
-                Text(vm.activeScalaLabel)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.85))
-                    .lineLimit(1)
-                Spacer()
-                Button("Carregar .scl...") {
-                    vm.loadScalaFromPanel()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                Button("Limpar") {
-                    vm.clearScala()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 9).fill(card))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(SayrVisualPalette.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(SayrVisualPalette.line, lineWidth: 1))
             }
             .padding(14)
         }
@@ -409,227 +427,343 @@ private struct SayrAUv3DashboardView: View {
 
     private var mainInstrumentAndFXGrid: some View {
         HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("INSTRUMENTO, CORPO IR & DRONE")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(gold)
+            SayrConsoleDeck(title: "Instrumento, Corpo IR & Drone", accent: gold) {
+                VStack(alignment: .leading, spacing: 8) {
+                    SayrGlassMenuPicker(
+                        caption: "Timbre",
+                        options: SayrAUv3ViewModel.timbreNames,
+                        selection: Binding(
+                            get: { vm.timbreIndex },
+                            set: { vm.timbreIndex = $0; vm.setParam(.timbreId, Float($0)) }
+                        ),
+                        accent: gold
+                    )
 
-                Picker("Timbre", selection: Binding(
-                    get: { vm.timbreIndex },
-                    set: { vm.timbreIndex = $0; vm.setParam(.timbreId, Float($0)) }
-                )) {
-                    ForEach(Array(SayrAUv3ViewModel.timbreNames.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(i)
+                    SayrGlassMenuPicker(
+                        caption: "Maqam",
+                        options: SayrAUv3ViewModel.maqamNames,
+                        selection: Binding(
+                            get: { vm.maqamIndex },
+                            set: { vm.maqamIndex = $0; vm.setParam(.maqamIndex, Float($0)) }
+                        ),
+                        accent: micro
+                    )
+
+                    HStack(spacing: 6) {
+                        SayrGlassMenuPicker(
+                            caption: "Tônica",
+                            options: SayrAUv3ViewModel.rootNames,
+                            selection: Binding(
+                                get: { vm.rootIndex },
+                                set: { vm.rootIndex = $0; vm.setParam(.rootPitchClass, Float($0)) }
+                            ),
+                            accent: gold
+                        )
+                        SayrGlassMenuPicker(
+                            caption: "Sistema",
+                            options: SayrAUv3ViewModel.temperamentNames,
+                            selection: Binding(
+                                get: { vm.temperamentIndex },
+                                set: { vm.temperamentIndex = $0; vm.setParam(.temperamentId, Float($0)) }
+                            ),
+                            accent: micro
+                        )
                     }
-                }
 
-                Picker("Maqam", selection: Binding(
-                    get: { vm.maqamIndex },
-                    set: { vm.maqamIndex = $0; vm.setParam(.maqamIndex, Float($0)) }
-                )) {
-                    ForEach(Array(SayrAUv3ViewModel.maqamNames.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(i)
+                    SayrGlassMenuPicker(
+                        caption: "Corpo IR",
+                        options: SayrAUv3ViewModel.irPresetNames,
+                        selection: Binding(
+                            get: { vm.irPresetIndex },
+                            set: { vm.irPresetIndex = $0; vm.setParam(.irPresetId, Float($0)) }
+                        ),
+                        accent: gold
+                    )
+
+                    HStack(spacing: 8) {
+                        SayrGlassTogglePill(
+                            label: "Sustain",
+                            isOn: Binding(
+                                get: { vm.sustainOn },
+                                set: { vm.sustainOn = $0; vm.setParam(.sustainPedal, $0 ? 1 : 0) }
+                            ),
+                            accent: micro,
+                            icon: "waveform"
+                        )
+                        SayrGlassTogglePill(
+                            label: "Drone 3:2",
+                            isOn: Binding(
+                                get: { vm.droneOn },
+                                set: { vm.droneOn = $0; vm.setParam(.droneEnabled, $0 ? 1 : 0) }
+                            ),
+                            accent: gold,
+                            icon: "infinity"
+                        )
                     }
-                }
 
-                HStack(spacing: 8) {
-                    Picker("Tônica", selection: Binding(
-                        get: { vm.rootIndex },
-                        set: { vm.rootIndex = $0; vm.setParam(.rootPitchClass, Float($0)) }
-                    )) {
-                        ForEach(Array(SayrAUv3ViewModel.rootNames.enumerated()), id: \.offset) { i, name in
-                            Text(name).tag(i)
-                        }
-                    }
+                    SayrGlassMenuPicker(
+                        caption: "Drone",
+                        options: SayrAUv3ViewModel.droneTimbreNames,
+                        selection: Binding(
+                            get: { vm.droneTimbreIndex },
+                            set: { vm.droneTimbreIndex = $0; vm.setParam(.droneTimbre, Float($0)) }
+                        ),
+                        accent: gold
+                    )
 
-                    Picker("Sistema", selection: Binding(
-                        get: { vm.temperamentIndex },
-                        set: { vm.temperamentIndex = $0; vm.setParam(.temperamentId, Float($0)) }
-                    )) {
-                        ForEach(Array(SayrAUv3ViewModel.temperamentNames.enumerated()), id: \.offset) { i, name in
-                            Text(name).tag(i)
-                        }
-                    }
-                }
-
-                Picker("Corpo IR", selection: Binding(
-                    get: { vm.irPresetIndex },
-                    set: { vm.irPresetIndex = $0; vm.setParam(.irPresetId, Float($0)) }
-                )) {
-                    ForEach(Array(SayrAUv3ViewModel.irPresetNames.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(i)
-                    }
-                }
-
-                HStack(spacing: 10) {
-                    Toggle("Sustain", isOn: Binding(
-                        get: { vm.sustainOn },
-                        set: { vm.sustainOn = $0; vm.setParam(.sustainPedal, $0 ? 1 : 0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                    Toggle("Drone 3:2", isOn: Binding(
-                        get: { vm.droneOn },
-                        set: { vm.droneOn = $0; vm.setParam(.droneEnabled, $0 ? 1 : 0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                }
-
-                Picker("Textura Drone", selection: Binding(
-                    get: { vm.droneTimbreIndex },
-                    set: { vm.droneTimbreIndex = $0; vm.setParam(.droneTimbre, Float($0)) }
-                )) {
-                    ForEach(Array(SayrAUv3ViewModel.droneTimbreNames.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(i)
-                    }
-                }
-
-                fxSlider("Largura Estéreo", value: Binding(
-                    get: { vm.stereoWidth },
-                    set: { vm.stereoWidth = $0; vm.setParam(.stereoWidth, Float($0)) }
-                ), range: 0...1.5)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(card))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("EXPRESSÃO, RACK FX & IQA' HOST-SYNC")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(micro)
-
-                fxSlider("Palheta / Brilho", value: Binding(
-                    get: { vm.rishaPosition },
-                    set: { vm.rishaPosition = $0; vm.setParam(.rishaPosition, Float($0)) }
-                ))
-                fxSlider("Sala / Reverb", value: Binding(
-                    get: { vm.roomAmbience },
-                    set: { vm.roomAmbience = $0; vm.setParam(.roomAmbience, Float($0)) }
-                ), range: 0...0.85)
-                fxSlider("Tape Delay", value: Binding(
-                    get: { vm.fxDelayMix },
-                    set: { vm.fxDelayMix = $0; vm.setParam(.fxDelayMix, Float($0)) }
-                ))
-                fxSlider("Chorus BBD", value: Binding(
-                    get: { vm.fxChorusMix },
-                    set: { vm.fxChorusMix = $0; vm.setParam(.fxChorusMix, Float($0)) }
-                ))
-                fxSlider("Saturação Valvular", value: Binding(
-                    get: { vm.fxSaturationDrive },
-                    set: { vm.fxSaturationDrive = $0; vm.setParam(.fxSaturationDrive, Float($0)) }
-                ))
-                fxSlider("Shimmer Modal", value: Binding(
-                    get: { vm.fxShimmerMix },
-                    set: { vm.fxShimmerMix = $0; vm.setParam(.fxShimmerMix, Float($0)) }
-                ))
-
-                Divider().overlay(Color.white.opacity(0.12)).padding(.vertical, 2)
-
-                HStack(spacing: 8) {
-                    Toggle("Iqa' Sync DAW", isOn: Binding(
-                        get: { vm.iqaSyncEnabled },
-                        set: { vm.iqaSyncEnabled = $0; vm.setParam(.iqaSyncEnabled, $0 ? 1 : 0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                    Spacer()
-
-                    Text(vm.iqaSyncEnabled ? "ATIVO NO BEAT" : "EM ESPERA")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(vm.iqaSyncEnabled ? syncGreen : Color.white.opacity(0.45))
-                }
-
-                Picker("Ciclo Iqa'", selection: Binding(
-                    get: { vm.iqaPatternIndex },
-                    set: { vm.iqaPatternIndex = $0; vm.setParam(.iqaPatternIndex, Float($0)) }
-                )) {
-                    ForEach(Array(SayrAUv3ViewModel.iqaPatternNames.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(i)
-                    }
+                    SayrLuminousFader(
+                        label: "Estéreo",
+                        value: Binding(
+                            get: { vm.stereoWidth },
+                            set: { vm.stereoWidth = $0; vm.setParam(.stereoWidth, Float($0)) }
+                        ),
+                        range: 0...1.5,
+                        accent: gold,
+                        format: "%.0f%%",
+                        displayScale: 100
+                    )
                 }
             }
-            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(card))
+
+            SayrConsoleDeck(
+                title: "Expressão, Rack FX & Iqa' Sync",
+                accent: micro,
+                trailingText: vm.iqaSyncEnabled ? "IQA' ATIVO" : "6 KNOBS"
+            ) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        SayrSculpturalKnob(
+                            label: "Palheta",
+                            value: Binding(
+                                get: { vm.rishaPosition },
+                                set: { vm.rishaPosition = $0; vm.setParam(.rishaPosition, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.42,
+                            accent: gold,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Sala",
+                            value: Binding(
+                                get: { vm.roomAmbience },
+                                set: { vm.roomAmbience = $0; vm.setParam(.roomAmbience, Float($0)) }
+                            ),
+                            range: 0...0.85,
+                            defaultValue: 0.24,
+                            accent: micro,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Delay",
+                            value: Binding(
+                                get: { vm.fxDelayMix },
+                                set: { vm.fxDelayMix = $0; vm.setParam(.fxDelayMix, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: micro,
+                            size: 46
+                        )
+                    }
+
+                    HStack(spacing: 6) {
+                        SayrSculpturalKnob(
+                            label: "Chorus",
+                            value: Binding(
+                                get: { vm.fxChorusMix },
+                                set: { vm.fxChorusMix = $0; vm.setParam(.fxChorusMix, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: micro,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Saturação",
+                            value: Binding(
+                                get: { vm.fxSaturationDrive },
+                                set: { vm.fxSaturationDrive = $0; vm.setParam(.fxSaturationDrive, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: gold,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Shimmer",
+                            value: Binding(
+                                get: { vm.fxShimmerMix },
+                                set: { vm.fxShimmerMix = $0; vm.setParam(.fxShimmerMix, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: SayrVisualPalette.violet,
+                            size: 46
+                        )
+                    }
+
+                    HStack(spacing: 8) {
+                        SayrGlassTogglePill(
+                            label: "Iqa' Sync DAW",
+                            isOn: Binding(
+                                get: { vm.iqaSyncEnabled },
+                                set: { vm.iqaSyncEnabled = $0; vm.setParam(.iqaSyncEnabled, $0 ? 1 : 0) }
+                            ),
+                            accent: syncGreen,
+                            icon: "metronome"
+                        )
+                        SayrGlassMenuPicker(
+                            caption: "Ciclo",
+                            options: SayrAUv3ViewModel.iqaPatternNames,
+                            selection: Binding(
+                                get: { vm.iqaPatternIndex },
+                                set: { vm.iqaPatternIndex = $0; vm.setParam(.iqaPatternIndex, Float($0)) }
+                            ),
+                            accent: syncGreen
+                        )
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var phase8And9FXGrid: some View {
         HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("FX v3 MICROTONAL (FASE 8B)")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(micro)
-
-                fxSlider("Harmonizer 24-TET", value: Binding(
-                    get: { vm.harmonizerMix },
-                    set: { vm.harmonizerMix = $0; vm.setParam(.harmonizerMix, Float($0)) }
-                ))
-                fxSlider("Granular Cloud", value: Binding(
-                    get: { vm.granularMix },
-                    set: { vm.granularMix = $0; vm.setParam(.granularMix, Float($0)) }
-                ))
-                fxSlider("Tape Echo Mix", value: Binding(
-                    get: { vm.tapeEchoMix },
-                    set: { vm.tapeEchoMix = $0; vm.setParam(.tapeEchoMix, Float($0)) }
-                ))
-                fxSlider("Tape Feedback", value: Binding(
-                    get: { vm.tapeEchoFeedback },
-                    set: { vm.tapeEchoFeedback = $0; vm.setParam(.tapeEchoFeedback, Float($0)) }
-                ), range: 0...0.88)
-                fxSlider("Mid/Side Width", value: Binding(
-                    get: { vm.midSideWidth },
-                    set: { vm.midSideWidth = $0; vm.setParam(.midSideWidth, Float($0)) }
-                ), range: 0...2.0)
-                fxSlider("Palco 2D Distância", value: Binding(
-                    get: { vm.stageDistance },
-                    set: { vm.stageDistance = $0; vm.setParam(.stageDistance, Float($0)) }
-                ))
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(card))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("MICRO-REALISMO & MIC/PRÉ-AMP (FASE 9C)")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(gold)
-
-                fxSlider("Micro-Realismo", value: Binding(
-                    get: { vm.microRealismAmount },
-                    set: { vm.microRealismAmount = $0; vm.setParam(.microRealismAmount, Float($0)) }
-                ))
-
-                Picker("Perfil Pré-Amp", selection: Binding(
-                    get: { vm.micPreampProfile },
-                    set: { vm.micPreampProfile = $0; vm.setParam(.micPreampProfile, Float($0)) }
-                )) {
-                    ForEach(Array(SayrAUv3ViewModel.micPreampNames.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(i)
+            SayrConsoleDeck(title: "FX v3 Microtonal", accent: micro, trailingText: "Fase 8B") {
+                VStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        SayrSculpturalKnob(
+                            label: "Harmonizer",
+                            value: Binding(
+                                get: { vm.harmonizerMix },
+                                set: { vm.harmonizerMix = $0; vm.setParam(.harmonizerMix, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: micro,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Granular",
+                            value: Binding(
+                                get: { vm.granularMix },
+                                set: { vm.granularMix = $0; vm.setParam(.granularMix, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: SayrVisualPalette.violet,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Tape Mix",
+                            value: Binding(
+                                get: { vm.tapeEchoMix },
+                                set: { vm.tapeEchoMix = $0; vm.setParam(.tapeEchoMix, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.0,
+                            accent: gold,
+                            size: 46
+                        )
+                    }
+                    HStack(spacing: 6) {
+                        SayrSculpturalKnob(
+                            label: "Feedback",
+                            value: Binding(
+                                get: { vm.tapeEchoFeedback },
+                                set: { vm.tapeEchoFeedback = $0; vm.setParam(.tapeEchoFeedback, Float($0)) }
+                            ),
+                            range: 0...0.88,
+                            defaultValue: 0.36,
+                            accent: gold,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "M/S Width",
+                            value: Binding(
+                                get: { vm.midSideWidth },
+                                set: { vm.midSideWidth = $0; vm.setParam(.midSideWidth, Float($0)) }
+                            ),
+                            range: 0...2.0,
+                            defaultValue: 1.0,
+                            accent: micro,
+                            bipolar: true,
+                            size: 46
+                        )
+                        SayrSculpturalKnob(
+                            label: "Distância",
+                            value: Binding(
+                                get: { vm.stageDistance },
+                                set: { vm.stageDistance = $0; vm.setParam(.stageDistance, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.25,
+                            accent: micro,
+                            size: 46
+                        )
                     }
                 }
-
-                fxSlider("Pré-Amp Drive", value: Binding(
-                    get: { vm.micPreampDrive },
-                    set: { vm.micPreampDrive = $0; vm.setParam(.micPreampDrive, Float($0)) }
-                ))
-                fxSlider("Pré-Amp Color", value: Binding(
-                    get: { vm.micPreampColor },
-                    set: { vm.micPreampColor = $0; vm.setParam(.micPreampColor, Float($0)) }
-                ))
-
-                Divider().overlay(Color.white.opacity(0.12)).padding(.vertical, 2)
-
-                Text("Todos os 59 parâmetros AUv3 estão expostos na árvore de automação da DAW (Logic Pro, Ableton, Reaper).")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(Color.white.opacity(0.62))
             }
-            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(card))
+
+            SayrConsoleDeck(title: "Micro-Realismo & Mic/Pré-Amp", accent: gold, trailingText: "Fase 9C") {
+                VStack(alignment: .leading, spacing: 10) {
+                    SayrGlassMenuPicker(
+                        caption: "Pré-Amp",
+                        options: SayrAUv3ViewModel.micPreampNames,
+                        selection: Binding(
+                            get: { vm.micPreampProfile },
+                            set: { vm.micPreampProfile = $0; vm.setParam(.micPreampProfile, Float($0)) }
+                        ),
+                        accent: gold
+                    )
+
+                    HStack(spacing: 6) {
+                        SayrSculpturalKnob(
+                            label: "Realismo",
+                            value: Binding(
+                                get: { vm.microRealismAmount },
+                                set: { vm.microRealismAmount = $0; vm.setParam(.microRealismAmount, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.25,
+                            accent: gold,
+                            size: 48
+                        )
+                        SayrSculpturalKnob(
+                            label: "Drive",
+                            value: Binding(
+                                get: { vm.micPreampDrive },
+                                set: { vm.micPreampDrive = $0; vm.setParam(.micPreampDrive, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.15,
+                            accent: gold,
+                            size: 48
+                        )
+                        SayrSculpturalKnob(
+                            label: "Color",
+                            value: Binding(
+                                get: { vm.micPreampColor },
+                                set: { vm.micPreampColor = $0; vm.setParam(.micPreampColor, Float($0)) }
+                            ),
+                            range: 0...1,
+                            defaultValue: 0.50,
+                            accent: micro,
+                            bipolar: true,
+                            size: 48
+                        )
+                    }
+
+                    Text("Todos os 59 parâmetros AUv3 estão expostos na árvore de automação da DAW (Logic Pro, Ableton, Reaper).")
+                        .font(.system(size: 9))
+                        .foregroundStyle(SayrVisualPalette.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -651,21 +785,6 @@ private struct SayrAUv3DashboardView: View {
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(strokeColor, lineWidth: 1))
         }
         .buttonStyle(.plain)
-    }
-
-    private func fxSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double> = 0...1) -> some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.82))
-                .frame(width: 108, alignment: .leading)
-            Slider(value: value, in: range)
-                .tint(gold)
-            Text("\(Int(round(value.wrappedValue * 100)))%")
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.65))
-                .frame(width: 36, alignment: .trailing)
-        }
     }
 }
 

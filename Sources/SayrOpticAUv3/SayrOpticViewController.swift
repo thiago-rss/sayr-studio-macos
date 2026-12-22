@@ -181,39 +181,47 @@ private final class SayrOpticViewModel: ObservableObject {
 private struct SayrOpticAUv3Panel: View {
     @ObservedObject var model: SayrOpticViewModel
     private let theme = DreamObservatoryTheme.all[0]
+    private let accent = DreamObservatoryTheme.instOptic
 
     var body: some View {
+        let presetNames = (model.audioUnit.factoryPresets ?? []).map { $0.name }
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     SayrBundleEmblemView(
                         resourceName: "optic-icon",
                         fallbackSymbol: "prism",
-                        accent: DreamObservatoryTheme.instOptic,
-                        size: 28
+                        accent: accent,
+                        size: 30
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR OPTIC · PRANCHETA PRISMÁTICA 32 PARCIAIS")
-                            .font(.system(size: 11.5, weight: .bold, design: .serif))
-                            .foregroundStyle(theme.text)
+                        HStack(spacing: 6) {
+                            Text("SAYR OPTIC")
+                                .font(.system(size: 13, weight: .bold, design: .serif))
+                                .tracking(0.8)
+                                .foregroundStyle(accent)
+                            Text("PRANCHETA PRISMÁTICA 32 PARCIAIS")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(theme.muted)
+                        }
                         Text("Síntese Espectral Mineral · Per-Voice MPE · ZDF SVF · aumu/sopt/Sayr")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundStyle(theme.muted)
+                            .font(.system(size: 8.8, design: .monospaced))
+                            .foregroundStyle(theme.muted.opacity(0.85))
                     }
                     Spacer()
-                    Text("VOZES \(model.activeVoices)/8")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(DreamObservatoryTheme.sayrGold)
-                    Picker("Preset", selection: Binding(
-                        get: { model.selectedPreset },
-                        set: { model.applyPreset($0) }
-                    )) {
-                        ForEach(model.audioUnit.factoryPresets ?? [], id: \.number) { p in
-                            Text(p.name).tag(p.number)
-                        }
+                    SayrLiveStatusPill(label: "VOZES \(model.activeVoices)/8", color: DreamObservatoryTheme.sayrGold, active: model.activeVoices > 0)
+                    if !presetNames.isEmpty {
+                        SayrGlassMenuPicker(
+                            caption: "PRESET",
+                            options: presetNames,
+                            selection: Binding(
+                                get: { model.selectedPreset },
+                                set: { model.applyPreset($0) }
+                            ),
+                            accent: accent,
+                            maxWidth: 190
+                        )
                     }
-                    .labelsHidden()
-                    .frame(width: 185)
                 }
 
                 // 1:1 Web Fidelity Calligraphic Prismatic Spectral Canvas
@@ -229,115 +237,54 @@ private struct SayrOpticAUv3Panel: View {
                     onAppendPoint: { pt in model.appendPoint(pt) },
                     theme: theme
                 )
-                .frame(height: 235)
+                .frame(height: 220)
 
+                // Canvas & Palette Action Bar
                 HStack(spacing: 8) {
                     SayrSegmentedVUMeter(
                         level: Double(min(1.0, model.peakLevel / 0.891)),
-                        segments: 16,
+                        segments: 14,
                         label: "PEAK"
                     )
-                    .frame(width: 145)
+                    .frame(width: 130)
 
-                    Button("Limpar") { model.clearStrokes() }
-                        .buttonStyle(.bordered).controlSize(.small)
-                    Button("Restaurar") { model.restoreStrokes() }
-                        .buttonStyle(.bordered).controlSize(.small)
-
+                    SayrGlassMenuPicker(caption: "PALETA", options: SayrOpticAudioUnit.paletteLabels, selection: $model.palette, accent: accent, maxWidth: 155)
+                    SayrGlassMenuPicker(caption: "MODO", options: SayrOpticAudioUnit.maqamLabels, selection: $model.maqamIndex, accent: SayrVisualPalette.micro, maxWidth: 125)
+                    SayrGlassMenuPicker(caption: "TÔN", options: SayrOpticAudioUnit.rootLabels, selection: $model.rootPitchClass, accent: DreamObservatoryTheme.sayrGold, maxWidth: 82)
                     Spacer()
-
-                    Button("Audition") {
+                    SayrGlassActionButton(title: "Limpar", accent: accent) { model.clearStrokes() }
+                    SayrGlassActionButton(title: "Audition", icon: "play.fill", accent: accent, prominent: true) {
                         let note = UInt8(60 + model.rootPitchClass)
                         model.audioUnit.triggerPreviewNote(midiNote: note, velocity: 0.85)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                             model.audioUnit.releasePreviewNote(midiNote: note)
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DreamObservatoryTheme.instOptic)
-                    .controlSize(.small)
                 }
 
-                HStack(spacing: 8) {
-                    Picker("Paleta", selection: $model.palette) {
-                        ForEach(0..<SayrOpticAudioUnit.paletteLabels.count, id: \.self) { idx in
-                            Text(SayrOpticAudioUnit.paletteLabels[idx]).tag(idx)
+                // Rotary Console Deck: 2 Rows x 5 Sculptural Knobs
+                SayrConsoleDeck(title: "ESPECTRO MINERAL, FILTRO SVF & ENVELOPE ADSR", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            SayrSculpturalKnob(label: "Brilho", floatValue: $model.brightness, range: 0.05...1.0, defaultValue: 0.58, accent: accent, size: 46)
+                            SayrSculpturalKnob(label: "Deriva", floatValue: $model.organicDrift, range: 0.0...1.0, defaultValue: 0.24, accent: accent, size: 46)
+                            SayrSculpturalKnob(label: "Cutoff SVF", floatValue: $model.filterCutoffHz, range: 140.0...16000.0, defaultValue: 7200.0, accent: theme.cyan, format: "%.0fHz", displayScale: 1.0, size: 46)
+                            SayrSculpturalKnob(label: "Ressonância", floatValue: $model.filterResonance, range: 0.0...0.92, defaultValue: 0.25, accent: theme.cyan, size: 46)
+                            SayrSculpturalKnob(label: "Sidechain", floatValue: $model.sidechainMix, range: 0.0...1.0, defaultValue: 0.0, accent: SayrVisualPalette.micro, size: 46)
                         }
-                    }
-                    .frame(width: 180)
-
-                    Picker("Maqam", selection: $model.maqamIndex) {
-                        ForEach(0..<SayrOpticAudioUnit.maqamLabels.count, id: \.self) { idx in
-                            Text(SayrOpticAudioUnit.maqamLabels[idx]).tag(idx)
+                        HStack(spacing: 6) {
+                            SayrSculpturalKnob(label: "Attack", floatValue: $model.attackMs, range: 1.0...1500.0, defaultValue: 25.0, accent: DreamObservatoryTheme.sayrGold, format: "%.0fms", displayScale: 1.0, size: 46)
+                            SayrSculpturalKnob(label: "Decay", floatValue: $model.decayMs, range: 10.0...3000.0, defaultValue: 180.0, accent: DreamObservatoryTheme.sayrGold, format: "%.0fms", displayScale: 1.0, size: 46)
+                            SayrSculpturalKnob(label: "Sustain", floatValue: $model.sustainLevel, range: 0.05...1.0, defaultValue: 0.78, accent: DreamObservatoryTheme.sayrGold, size: 46)
+                            SayrSculpturalKnob(label: "Release", floatValue: $model.releaseMs, range: 15.0...4000.0, defaultValue: 420.0, accent: DreamObservatoryTheme.sayrGold, format: "%.0fms", displayScale: 1.0, size: 46)
+                            SayrSculpturalKnob(label: "MPE Bend", floatValue: $model.mpeBendRange, range: 2.0...48.0, defaultValue: 48.0, accent: SayrVisualPalette.micro, format: "±%.0fst", displayScale: 1.0, size: 46)
                         }
-                    }
-                    .frame(width: 140)
-
-                    Picker("Tônica", selection: $model.rootPitchClass) {
-                        ForEach(0..<SayrOpticAudioUnit.rootLabels.count, id: \.self) { idx in
-                            Text(SayrOpticAudioUnit.rootLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 85)
-
-                    if !model.sharedScales.isEmpty {
-                        Menu(model.activeScalaName ?? "Scala Vault") {
-                            Button("Usar Maqam 24-TET") {
-                                model.audioUnit.clearScalaTuning()
-                                model.activeScalaName = nil
-                            }
-                            Divider()
-                            ForEach(model.sharedScales, id: \.name) { sc in
-                                Button(sc.name) {
-                                    if model.audioUnit.loadScalaScl(sc.sclText, name: sc.name) {
-                                        model.activeScalaName = model.audioUnit.activeScalaName
-                                    }
-                                }
-                            }
-                        }
-                        .controlSize(.small)
                     }
                 }
-
-                VStack(spacing: 6) {
-                    sliderRow("Brilho Espectral", value: $model.brightness, range: 0.05...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Deriva Orgânica", value: $model.organicDrift, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Filtro ZDF SVF Cutoff", value: $model.filterCutoffHz, range: 140.0...16000.0, format: "%.0f Hz")
-                    sliderRow("Filtro ZDF SVF Ressonância", value: $model.filterResonance, range: 0.0...0.92, format: "%.0f%%", scale: 100)
-                    sliderRow("Attack", value: $model.attackMs, range: 1.0...1500.0, format: "%.0f ms")
-                    sliderRow("Decay", value: $model.decayMs, range: 10.0...3000.0, format: "%.0f ms")
-                    sliderRow("Sustain", value: $model.sustainLevel, range: 0.05...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Release", value: $model.releaseMs, range: 15.0...4000.0, format: "%.0f ms")
-                    sliderRow("MPE Bend Range", value: $model.mpeBendRange, range: 2.0...48.0, format: "±%.0f st")
-                    sliderRow("Sidechain Spectral (16-Band)", value: $model.sidechainMix, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                }
-                .padding(10)
-                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(DreamObservatoryTheme.instOptic.opacity(0.28), lineWidth: 1))
             }
             .padding(14)
         }
-        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: DreamObservatoryTheme.instOptic))
+        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: accent))
         .preferredColorScheme(.dark)
-    }
-
-    private func sliderRow(
-        _ title: String,
-        value: Binding<Float>,
-        range: ClosedRange<Float>,
-        format: String,
-        scale: Float = 1.0
-    ) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(theme.text)
-                .frame(width: 185, alignment: .leading)
-            Slider(value: value, in: range).tint(DreamObservatoryTheme.instOptic)
-            Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .frame(width: 60, alignment: .trailing)
-                .foregroundStyle(DreamObservatoryTheme.sayrGold)
-        }
     }
 }

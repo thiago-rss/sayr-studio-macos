@@ -77,6 +77,7 @@ private final class SayrOudRigViewModel: ObservableObject {
     @Published var delayMix: Float = 0.0 { didSet { push(.delayMix, delayMix) } }
     @Published var shimmerAmount: Float = 0.0 { didSet { push(.shimmerAmount, shimmerAmount) } }
 
+    @Published var activeStage: Int = 0
     @Published var selectedPreset: Int = 0
     @Published var sharedScales: [SayrOudRigAudioUnit.SharedVaultScalaSummary] = []
     @Published var sharedIRs: [SayrOudRigAudioUnit.SharedVaultIRSummary] = []
@@ -169,6 +170,8 @@ private struct SayrOudRigAUv3Panel: View {
     @ObservedObject var model: SayrOudRigViewModel
 
     var body: some View {
+        let presets = model.audioUnit.factoryPresets ?? []
+        let presetNames = presets.map { $0.name }
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
                 SayrStudioHeaderBar(
@@ -184,16 +187,24 @@ private struct SayrOudRigAUv3Panel: View {
                             accent: SayrVisualPalette.brass,
                             size: 26
                         )
-                        Picker("Preset", selection: Binding(
-                            get: { model.selectedPreset },
-                            set: { model.applyPreset($0) }
-                        )) {
-                            ForEach(model.audioUnit.factoryPresets ?? [], id: \.number) { p in
-                                Text(p.name).tag(p.number)
-                            }
+                        if !presetNames.isEmpty {
+                            SayrGlassMenuPicker(
+                                caption: "Preset",
+                                options: presetNames,
+                                selection: Binding(
+                                    get: {
+                                        presets.firstIndex(where: { $0.number == model.selectedPreset }) ?? 0
+                                    },
+                                    set: { idx in
+                                        if idx >= 0 && idx < presets.count {
+                                            model.applyPreset(presets[idx].number)
+                                        }
+                                    }
+                                ),
+                                accent: SayrVisualPalette.brass,
+                                maxWidth: 225
+                            )
                         }
-                        .labelsHidden()
-                        .frame(width: 215)
                     }
                 }
 
@@ -242,20 +253,53 @@ private struct SayrOudRigAUv3Panel: View {
                     }
                 }
 
-                // Stage 1: Input, De-Piezo & Phase
-                sectionHeader("1. ENTRADA PIEZO / MIC & FASE")
-                HStack(spacing: 10) {
-                    Toggle("Inverter Fase (180°)", isOn: $model.phaseInvert).toggleStyle(.switch)
-                    Spacer()
-                    Picker("Corpo IR", selection: $model.bodyPreset) {
-                        ForEach(0..<SayrOudRigAudioUnit.bodyPresetLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.bodyPresetLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 220)
+                // 3-Stage Console Switcher (Replaces 18 stacked sliders)
+                SayrGlassSegmentedBar(
+                    options: [
+                        "1. Entrada Piezo & Corpo",
+                        "2. Maqam, Jawari & FX",
+                        "3. Ponte Audio-to-MPE"
+                    ],
+                    selection: $model.activeStage,
+                    accent: SayrVisualPalette.brass
+                )
 
+                if model.activeStage == 0 {
+                    stage1PiezoAndBodyDeck
+                } else if model.activeStage == 1 {
+                    stage2MaqamAndFXDeck
+                } else {
+                    stage3MpeBridgeDeck
+                }
+            }
+            .padding(16)
+        }
+        .background(SayrAmbientPortalBackdrop())
+        .preferredColorScheme(.dark)
+    }
+
+    private var stage1PiezoAndBodyDeck: some View {
+        SayrConsoleDeck(
+            title: "Entrada Piezo / Mic, Fase & Body Sculptor",
+            accent: SayrVisualPalette.brass,
+            trailingText: model.phaseInvert ? "FASE 180°" : "FASE 0°"
+        ) {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    SayrGlassTogglePill(
+                        label: "Inverter Fase 180°",
+                        isOn: $model.phaseInvert,
+                        accent: SayrVisualPalette.cyan,
+                        icon: "arrow.triangle.2.circlepath"
+                    )
+                    SayrGlassMenuPicker(
+                        caption: "Corpo IR",
+                        options: SayrOudRigAudioUnit.bodyPresetLabels,
+                        selection: $model.bodyPreset,
+                        accent: SayrVisualPalette.brass
+                    )
                     if !model.sharedIRs.isEmpty {
-                        Menu(model.activeIRName ?? "IR Vault") {
+                        Menu {
                             ForEach(model.sharedIRs, id: \.filePath) { ir in
                                 Button(ir.name) {
                                     if model.audioUnit.loadCustomIRFromFile(ir.filePath, name: ir.name) {
@@ -263,45 +307,116 @@ private struct SayrOudRigAUv3Panel: View {
                                     }
                                 }
                             }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("VAULT")
+                                    .font(.system(size: 7.8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.cyan)
+                                Text(model.activeIRName ?? "IR Vault")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(SayrVisualPalette.ink)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(SayrVisualPalette.cyan)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5.5)
+                            .background(Color.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(SayrVisualPalette.cyan.opacity(0.35), lineWidth: 1))
                         }
-                        .controlSize(.small)
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
                     }
                 }
-                VStack(spacing: 5) {
-                    sliderRow("HPF Subsônico (24 dB/oct)", value: $model.hpfHz, range: 45...140, format: "%.0f Hz")
-                    sliderRow("De-Piezo Dinâmico (Anti-Quack)", value: $model.dePiezoAmount, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Suavizador de Ataque (Risha)", value: $model.transientSoften, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Alinhamento Fase Piezo+Mic", value: $model.phaseDelayMs, range: 0...2.0, format: "%.2f ms")
-                    sliderRow("Body Sculptor IR Mix", value: $model.bodyMix, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Ar / Presença Acústica", value: $model.airGain, range: -6...9, format: "%+.1f dB")
-                }
 
-                // Stage 2: Maqam 24-TET Harmonizer & Dynamic Sympathetic Strings
-                sectionHeader("2. HARMONIZADOR MODAL 24-TET & CORDAS SIMPÁTICAS")
                 HStack(spacing: 8) {
-                    Picker("Tônica", selection: $model.rootPitchClass) {
-                        ForEach(0..<SayrOudRigAudioUnit.rootLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.rootLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 95)
+                    SayrSculpturalKnob(
+                        label: "HPF Subsônico",
+                        floatValue: $model.hpfHz,
+                        range: 45...140,
+                        defaultValue: 70,
+                        accent: SayrVisualPalette.cyan,
+                        format: "%.0f Hz",
+                        displayScale: 1
+                    )
+                    SayrSculpturalKnob(
+                        label: "De-Piezo",
+                        floatValue: $model.dePiezoAmount,
+                        range: 0...1,
+                        defaultValue: 0.58,
+                        accent: SayrVisualPalette.brass
+                    )
+                    SayrSculpturalKnob(
+                        label: "Ataque Risha",
+                        floatValue: $model.transientSoften,
+                        range: 0...1,
+                        defaultValue: 0.30,
+                        accent: SayrVisualPalette.brass
+                    )
+                }
 
-                    Picker("Maqam", selection: $model.maqamIndex) {
-                        ForEach(0..<SayrOudRigAudioUnit.maqamLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.maqamLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 135)
+                HStack(spacing: 8) {
+                    SayrSculpturalKnob(
+                        label: "Fase Piezo",
+                        floatValue: $model.phaseDelayMs,
+                        range: 0...2.0,
+                        defaultValue: 0.0,
+                        accent: SayrVisualPalette.cyan,
+                        format: "%.2f ms",
+                        displayScale: 1
+                    )
+                    SayrSculpturalKnob(
+                        label: "Body IR Mix",
+                        floatValue: $model.bodyMix,
+                        range: 0...1,
+                        defaultValue: 0.50,
+                        accent: SayrVisualPalette.brass
+                    )
+                    SayrSculpturalKnob(
+                        label: "Ar Acústico",
+                        floatValue: $model.airGain,
+                        range: -6...9,
+                        defaultValue: 1.0,
+                        accent: SayrVisualPalette.emerald,
+                        bipolar: true,
+                        format: "%+.1f dB",
+                        displayScale: 1
+                    )
+                }
+            }
+        }
+    }
 
-                    Picker("Voz", selection: $model.harmMode) {
-                        ForEach(0..<SayrOudRigAudioUnit.harmModeLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.harmModeLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 170)
-
+    private var stage2MaqamAndFXDeck: some View {
+        SayrConsoleDeck(
+            title: "Harmonizador Modal 24-TET, Jawari & Cordas Simpáticas",
+            accent: SayrVisualPalette.cyan,
+            trailingText: model.activeScalaName ?? "24-TET"
+        ) {
+            VStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    SayrGlassMenuPicker(
+                        caption: "Tônica",
+                        options: SayrOudRigAudioUnit.rootLabels,
+                        selection: $model.rootPitchClass,
+                        accent: SayrVisualPalette.brass,
+                        maxWidth: 96
+                    )
+                    SayrGlassMenuPicker(
+                        caption: "Maqam",
+                        options: SayrOudRigAudioUnit.maqamLabels,
+                        selection: $model.maqamIndex,
+                        accent: SayrVisualPalette.cyan
+                    )
+                    SayrGlassMenuPicker(
+                        caption: "Voz 1",
+                        options: SayrOudRigAudioUnit.harmModeLabels,
+                        selection: $model.harmMode,
+                        accent: SayrVisualPalette.brass
+                    )
                     if !model.sharedScales.isEmpty {
-                        Menu(model.activeScalaName ?? "Scala Vault") {
+                        Menu {
                             Button("Usar Maqam 24-TET") {
                                 model.audioUnit.clearScalaTuning()
                                 model.activeScalaName = nil
@@ -314,84 +429,172 @@ private struct SayrOudRigAUv3Panel: View {
                                     }
                                 }
                             }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("SCALA")
+                                    .font(.system(size: 7.8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SayrVisualPalette.brass)
+                                Text(model.activeScalaName ?? "Vault")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(SayrVisualPalette.ink)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(SayrVisualPalette.brass)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5.5)
+                            .background(Color.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(SayrVisualPalette.brass.opacity(0.35), lineWidth: 1))
                         }
-                        .controlSize(.small)
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
                     }
-                }
-                HStack(spacing: 8) {
-                    Picker("Voz 2", selection: $model.harmVoice2Mode) {
-                        ForEach(0..<SayrOudRigAudioUnit.harmModeLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.harmModeLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 190)
-                    Picker("Perfil", selection: $model.inputProfile) {
-                        ForEach(0..<SayrOudRigAudioUnit.inputProfileLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.inputProfileLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 230)
-                    Spacer()
-                }
-                VStack(spacing: 5) {
-                    sliderRow("Harmonizador Modal Mix (2 Vozes)", value: $model.harmMix, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Jawari / Ponte Simpática", value: $model.jawariAmount, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Jawari Brilho Harmônico", value: $model.jawariToneHz, range: 800...5500, format: "%.0f Hz")
-                    sliderRow("Cordas Simpáticas (6 Cordas)", value: $model.sympAmount, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Delay 24-TET Tempo", value: $model.delayTimeMs, range: 40...1200, format: "%.0f ms")
-                    sliderRow("Delay Mix", value: $model.delayMix, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Shimmer Oitava Maqam", value: $model.shimmerAmount, range: 0...1, format: "%.0f%%", scale: 100)
-                    sliderRow("Dry / Wet Global", value: $model.wetMix, range: 0...1, format: "%.0f%%", scale: 100)
                 }
 
-                // Stage 3: Audio-to-MPE Parallel Output
-                sectionHeader("3. PONTE AUDIO-TO-MPE (SAÍDA PARALELA PARA DAW)")
-                HStack(spacing: 10) {
-                    Toggle("MPE Out Ativo", isOn: $model.mpeEnabled).toggleStyle(.switch)
-                    Picker("Quantização", selection: $model.mpeQuantizeMode) {
-                        ForEach(0..<SayrOudRigAudioUnit.mpeQuantizeLabels.count, id: \.self) { idx in
-                            Text(SayrOudRigAudioUnit.mpeQuantizeLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 210)
-                    Spacer()
+                HStack(spacing: 6) {
+                    SayrGlassMenuPicker(
+                        caption: "Voz 2",
+                        options: SayrOudRigAudioUnit.harmModeLabels,
+                        selection: $model.harmVoice2Mode,
+                        accent: SayrVisualPalette.cyan
+                    )
+                    SayrGlassMenuPicker(
+                        caption: "Perfil",
+                        options: SayrOudRigAudioUnit.inputProfileLabels,
+                        selection: $model.inputProfile,
+                        accent: SayrVisualPalette.brass
+                    )
                 }
-                VStack(spacing: 5) {
-                    if model.mpeQuantizeMode == 1 {
-                        sliderRow("Gravity Assist (Atração Modal)", value: $model.mpeGravity, range: 0...1, format: "%.0f%%", scale: 100)
-                    }
-                    sliderRow("MPE Pitch Bend Range", value: $model.mpeBendRange, range: 2...48, format: "±%.0f st")
-                    sliderRow("Noise Gate do Tracker", value: $model.gateDb, range: -72 ... -18, format: "%.0f dB")
+
+                HStack(spacing: 6) {
+                    SayrSculpturalKnob(
+                        label: "Harmonizer",
+                        floatValue: $model.harmMix,
+                        range: 0...1,
+                        defaultValue: 0.0,
+                        accent: SayrVisualPalette.cyan,
+                        size: 46
+                    )
+                    SayrSculpturalKnob(
+                        label: "Jawari",
+                        floatValue: $model.jawariAmount,
+                        range: 0...1,
+                        defaultValue: 0.0,
+                        accent: SayrVisualPalette.brass,
+                        size: 46
+                    )
+                    SayrSculpturalKnob(
+                        label: "Jawari Hz",
+                        floatValue: $model.jawariToneHz,
+                        range: 800...5500,
+                        defaultValue: 2600,
+                        accent: SayrVisualPalette.brass,
+                        format: "%.0f Hz",
+                        displayScale: 1,
+                        size: 46
+                    )
+                    SayrSculpturalKnob(
+                        label: "Simpáticas",
+                        floatValue: $model.sympAmount,
+                        range: 0...1,
+                        defaultValue: 0.28,
+                        accent: SayrVisualPalette.emerald,
+                        size: 46
+                    )
+                }
+
+                HStack(spacing: 6) {
+                    SayrSculpturalKnob(
+                        label: "Delay ms",
+                        floatValue: $model.delayTimeMs,
+                        range: 40...1200,
+                        defaultValue: 320,
+                        accent: SayrVisualPalette.cyan,
+                        format: "%.0f ms",
+                        displayScale: 1,
+                        size: 46
+                    )
+                    SayrSculpturalKnob(
+                        label: "Delay Mix",
+                        floatValue: $model.delayMix,
+                        range: 0...1,
+                        defaultValue: 0.0,
+                        accent: SayrVisualPalette.cyan,
+                        size: 46
+                    )
+                    SayrSculpturalKnob(
+                        label: "Shimmer",
+                        floatValue: $model.shimmerAmount,
+                        range: 0...1,
+                        defaultValue: 0.0,
+                        accent: SayrVisualPalette.violet,
+                        size: 46
+                    )
+                    SayrSculpturalKnob(
+                        label: "Dry / Wet",
+                        floatValue: $model.wetMix,
+                        range: 0...1,
+                        defaultValue: 0.90,
+                        accent: SayrVisualPalette.brass,
+                        size: 46
+                    )
                 }
             }
-            .padding(16)
         }
-        .background(SayrAmbientPortalBackdrop())
     }
 
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(Color(red: 0.94, green: 0.80, blue: 0.48).opacity(0.9))
-            .padding(.top, 2)
-    }
+    private var stage3MpeBridgeDeck: some View {
+        SayrConsoleDeck(
+            title: "Ponte Audio-to-MPE (Saída Paralela para DAW)",
+            accent: SayrVisualPalette.emerald,
+            trailingText: model.mpeEnabled ? "MPE ATIVO" : "MPE OFF"
+        ) {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    SayrGlassTogglePill(
+                        label: "MPE Out Ativo",
+                        isOn: $model.mpeEnabled,
+                        accent: SayrVisualPalette.emerald,
+                        icon: "pianokeys"
+                    )
+                    SayrGlassMenuPicker(
+                        caption: "Quantização",
+                        options: SayrOudRigAudioUnit.mpeQuantizeLabels,
+                        selection: $model.mpeQuantizeMode,
+                        accent: SayrVisualPalette.cyan
+                    )
+                }
 
-    private func sliderRow(
-        _ title: String,
-        value: Binding<Float>,
-        range: ClosedRange<Float>,
-        format: String,
-        scale: Float = 1.0
-    ) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 210, alignment: .leading)
-            Slider(value: value, in: range)
-            Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .frame(width: 64, alignment: .trailing)
-                .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    SayrSculpturalKnob(
+                        label: "Gravity Assist",
+                        floatValue: $model.mpeGravity,
+                        range: 0...1,
+                        defaultValue: 0.35,
+                        accent: SayrVisualPalette.cyan,
+                        disabled: model.mpeQuantizeMode != 1
+                    )
+                    SayrSculpturalKnob(
+                        label: "Pitch Bend",
+                        floatValue: $model.mpeBendRange,
+                        range: 2...48,
+                        defaultValue: 48,
+                        accent: SayrVisualPalette.emerald,
+                        format: "±%.0f st",
+                        displayScale: 1
+                    )
+                    SayrSculpturalKnob(
+                        label: "Noise Gate",
+                        floatValue: $model.gateDb,
+                        range: -72 ... -18,
+                        defaultValue: -46,
+                        accent: SayrVisualPalette.brass,
+                        format: "%.0f dB",
+                        displayScale: 1
+                    )
+                }
+            }
         }
     }
 }

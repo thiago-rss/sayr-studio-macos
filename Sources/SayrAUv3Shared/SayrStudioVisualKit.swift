@@ -16,6 +16,7 @@ enum SayrVisualPalette {
     static let brass          = Color(red: 0.875, green: 0.722, blue: 0.424) // #DFB86C
     static let brassSoft      = Color(red: 0.875, green: 0.722, blue: 0.424).opacity(0.18)
     static let micro          = Color(red: 0.784, green: 0.639, blue: 0.871) // #C8A3DE (quarter-tone amethyst)
+    static let violet         = Color(red: 0.706, green: 0.486, blue: 1.000) // #B47CFF (spectral violet)
     static let cyan           = Color(red: 0.482, green: 0.722, blue: 0.871) // #7BB8DE (acoustic blue)
     static let emerald        = Color(red: 0.357, green: 0.788, blue: 0.580) // #5BC994
     static let amber          = Color(red: 0.890, green: 0.643, blue: 0.322) // #E3A452

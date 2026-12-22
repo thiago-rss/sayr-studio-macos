@@ -143,39 +143,48 @@ private final class SayrKinetixViewModel: ObservableObject {
 private struct SayrKinetixAUv3Panel: View {
     @ObservedObject var model: SayrKinetixViewModel
     private let theme = DreamObservatoryTheme.all[0]
+    private let accent = DreamObservatoryTheme.instKinetix
 
     var body: some View {
+        let presetNames = (model.audioUnit.factoryPresets ?? []).map { $0.name }
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     SayrBundleEmblemView(
                         resourceName: "kinetix-icon",
                         fallbackSymbol: "atom",
-                        accent: DreamObservatoryTheme.instKinetix,
-                        size: 28
+                        accent: accent,
+                        size: 30
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR KINETIX · SINGULARIDADE 24-TET MPE")
-                            .font(.system(size: 11.5, weight: .bold, design: .serif))
-                            .foregroundStyle(theme.text)
+                        HStack(spacing: 6) {
+                            Text("SAYR KINETIX")
+                                .font(.system(size: 13, weight: .bold, design: .serif))
+                                .tracking(0.8)
+                                .foregroundStyle(accent)
+                            Text("SINGULARIDADE 24-TET MPE")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(theme.muted)
+                        }
                         Text("Hiper-Toro 4D · Audio-Driven Trigger · Gate Note-Off · aumi/sknx/Sayr")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundStyle(theme.muted)
+                            .font(.system(size: 8.8, design: .monospaced))
+                            .foregroundStyle(theme.muted.opacity(0.85))
                     }
                     Spacer()
-                    Picker("Preset", selection: Binding(
-                        get: { model.selectedPreset },
-                        set: { model.applyPreset($0) }
-                    )) {
-                        ForEach(model.audioUnit.factoryPresets ?? [], id: \.number) { p in
-                            Text(p.name).tag(p.number)
-                        }
+                    if !presetNames.isEmpty {
+                        SayrGlassMenuPicker(
+                            caption: "PRESET",
+                            options: presetNames,
+                            selection: Binding(
+                                get: { model.selectedPreset },
+                                set: { model.applyPreset($0) }
+                            ),
+                            accent: accent,
+                            maxWidth: 205
+                        )
                     }
-                    .labelsHidden()
-                    .frame(width: 190)
                 }
 
-                // 1:1 Web Fidelity Non-Euclidean Singularity & Hyper-Torus Canvas
                 DreamKinetixPlanetariumCanvas(
                     modeName: model.sceneModeName,
                     audioDriven: model.audioTriggerSensitivity > 0.05,
@@ -187,138 +196,73 @@ private struct SayrKinetixAUv3Panel: View {
                     onShockwave: { model.triggerShockwave() },
                     theme: theme
                 )
-                .frame(height: 230)
+                .frame(height: 215)
 
-                // Live MPE / Continuous CC Telemetry Strip
                 HStack(spacing: 14) {
-                    ccBar("CC74 Slide", value: model.modFrame.cc74)
-                    ccBar("CC1 Mod", value: model.modFrame.cc1)
-                    ccBar("CC11 Expr", value: model.modFrame.cc11)
+                    ccBar("CC74 SLIDE", value: model.modFrame.cc74)
+                    ccBar("CC1 MOD", value: model.modFrame.cc1)
+                    ccBar("CC11 EXPR", value: model.modFrame.cc11)
                 }
-                .padding(8)
-                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(DreamObservatoryTheme.instKinetix.opacity(0.28), lineWidth: 1))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.36), in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(accent.opacity(0.26), lineWidth: 1))
 
-                HStack(spacing: 10) {
-                    Picker("Cena", selection: $model.scene) {
-                        ForEach(0..<SayrKinetixAudioUnit.sceneLabels.count, id: \.self) { idx in
-                            Text(SayrKinetixAudioUnit.sceneLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 145)
-
-                    Stepper("Corpos: \(model.particleCount)", value: $model.particleCount, in: 1...4)
-                        .font(.system(size: 10.5, weight: .medium))
-
-                    Picker("Grade", selection: $model.quantizeDiv) {
-                        ForEach(0..<SayrKinetixAudioUnit.quantizeLabels.count, id: \.self) { idx in
-                            Text(SayrKinetixAudioUnit.quantizeLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 110)
-
-                    Spacer()
-                    Button("Excitar / Reset") { model.triggerShockwave() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(DreamObservatoryTheme.instKinetix)
-                        .controlSize(.small)
-                }
-
-                HStack(spacing: 12) {
-                    Toggle("Ativo", isOn: $model.running).toggleStyle(.switch).controlSize(.small)
-                    Toggle("Sync Transporte DAW", isOn: $model.syncToHost).toggleStyle(.switch).controlSize(.small)
-                    Toggle("CC Contínuo", isOn: $model.emitContinuousCC).toggleStyle(.switch).controlSize(.small)
-                }
-
-                HStack(spacing: 10) {
-                    Picker("Tônica", selection: $model.rootPitchClass) {
-                        ForEach(0..<SayrKinetixAudioUnit.rootLabels.count, id: \.self) { idx in
-                            Text(SayrKinetixAudioUnit.rootLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 115)
-
-                    Picker("Maqam 24-TET", selection: $model.maqamIndex) {
-                        ForEach(0..<SayrKinetixAudioUnit.maqamLabels.count, id: \.self) { idx in
-                            Text(SayrKinetixAudioUnit.maqamLabels[idx]).tag(idx)
-                        }
-                    }
-                    .frame(width: 175)
-
-                    if !model.sharedScales.isEmpty {
-                        Menu(model.activeScalaName ?? "Scala Vault") {
-                            Button("Usar Maqam 24-TET") {
-                                model.audioUnit.clearScalaTuning()
-                                model.activeScalaName = nil
-                            }
-                            Divider()
-                            ForEach(model.sharedScales, id: \.name) { sc in
-                                Button(sc.name) {
-                                    if model.audioUnit.loadScalaScl(sc.sclText, name: sc.name) {
-                                        model.activeScalaName = model.audioUnit.activeScalaName
-                                    }
-                                }
-                            }
-                        }
-                        .controlSize(.small)
+                HStack(spacing: 8) {
+                    SayrGlassSegmentedBar(
+                        options: SayrKinetixAudioUnit.sceneLabels,
+                        selection: $model.scene,
+                        accent: accent
+                    )
+                    SayrGlassStepper(caption: "Corpos", value: $model.particleCount, range: 1...4, accent: accent)
+                    SayrGlassActionButton(title: "Excitar", icon: "sparkles", accent: accent, prominent: true) {
+                        model.triggerShockwave()
                     }
                 }
 
-                VStack(spacing: 6) {
-                    sliderRow("Gravidade", value: $model.gravity, range: 0.08...1.5, format: "%.2fg")
-                    sliderRow("Energia Cinética", value: $model.energy, range: 0.1...1.4, format: "%.0f%%", scale: 100)
-                    sliderRow("Gate Length (Note-Off)", value: $model.gateLengthSec, range: 0.05...2.0, format: "%.2fs")
-                    sliderRow("MPE Bend Range", value: $model.bendRangeSemitones, range: 2.0...48.0, format: "±%.0f st")
-                    sliderRow("Audio-Trigger Sensibilidade", value: $model.audioTriggerSensitivity, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Audio-Trigger Limiar", value: $model.audioTriggerThresholdDb, range: -60.0...0.0, format: "%.0f dB")
+                HStack(spacing: 8) {
+                    SayrGlassTogglePill(label: "Ativo", isOn: $model.running, accent: SayrVisualPalette.emerald)
+                    SayrGlassTogglePill(label: "Sync DAW", isOn: $model.syncToHost, accent: accent)
+                    SayrGlassTogglePill(label: "CC Contínuo", isOn: $model.emitContinuousCC, accent: DreamObservatoryTheme.sayrGold)
+                    SayrGlassMenuPicker(caption: "GRADE", options: SayrKinetixAudioUnit.quantizeLabels, selection: $model.quantizeDiv, accent: accent, maxWidth: 112)
+                    SayrGlassMenuPicker(caption: "TÔN", options: SayrKinetixAudioUnit.rootLabels, selection: $model.rootPitchClass, accent: DreamObservatoryTheme.sayrGold, maxWidth: 82)
+                    SayrGlassMenuPicker(caption: "MODO", options: SayrKinetixAudioUnit.maqamLabels, selection: $model.maqamIndex, accent: accent, maxWidth: 132)
                 }
-                .padding(10)
-                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(DreamObservatoryTheme.instKinetix.opacity(0.28), lineWidth: 1))
+
+                SayrConsoleDeck(title: "FÍSICA ORBITAL, GATE & AUDIO-TRIGGER", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
+                    HStack(spacing: 6) {
+                        SayrSculpturalKnob(label: "Gravidade", floatValue: $model.gravity, range: 0.08...1.5, defaultValue: 0.58, accent: accent, format: "%.2fg", displayScale: 1.0, size: 48)
+                        SayrSculpturalKnob(label: "Energia", floatValue: $model.energy, range: 0.1...1.4, defaultValue: 0.78, accent: accent, size: 48)
+                        SayrSculpturalKnob(label: "Gate", floatValue: $model.gateLengthSec, range: 0.05...2.0, defaultValue: 0.28, accent: DreamObservatoryTheme.sayrGold, format: "%.2fs", displayScale: 1.0, size: 48)
+                        SayrSculpturalKnob(label: "MPE Bend", floatValue: $model.bendRangeSemitones, range: 2.0...48.0, defaultValue: 2.0, accent: SayrVisualPalette.micro, format: "±%.0fst", displayScale: 1.0, size: 48)
+                        SayrSculpturalKnob(label: "Audio Trig", floatValue: $model.audioTriggerSensitivity, range: 0.0...1.0, defaultValue: 0.0, accent: accent, size: 48)
+                        SayrSculpturalKnob(label: "Limiar", floatValue: $model.audioTriggerThresholdDb, range: -60.0...0.0, defaultValue: -30.0, accent: DreamObservatoryTheme.sayrGold, format: "%.0fdB", displayScale: 1.0, size: 48)
+                    }
+                }
             }
             .padding(14)
         }
-        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: DreamObservatoryTheme.instKinetix))
+        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: accent))
         .preferredColorScheme(.dark)
     }
 
     private func ccBar(_ label: String, value: UInt8) -> some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .font(.system(size: 8.2, weight: .bold, design: .monospaced))
                 .foregroundStyle(theme.muted)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.1))
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(DreamObservatoryTheme.instKinetix)
-                        .frame(width: geo.size.width * CGFloat(Float(value) / 127.0))
+                    Capsule().fill(Color.white.opacity(0.09))
+                    Capsule()
+                        .fill(LinearGradient(colors: [accent.opacity(0.5), accent], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(4, geo.size.width * CGFloat(Float(value) / 127.0)))
                 }
             }
             .frame(height: 6)
             Text("\(value)")
                 .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                 .frame(width: 24, alignment: .trailing)
-                .foregroundStyle(DreamObservatoryTheme.sayrGold)
-        }
-    }
-
-    private func sliderRow(
-        _ title: String,
-        value: Binding<Float>,
-        range: ClosedRange<Float>,
-        format: String,
-        scale: Float = 1.0
-    ) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(theme.text)
-                .frame(width: 185, alignment: .leading)
-            Slider(value: value, in: range).tint(DreamObservatoryTheme.instKinetix)
-            Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .frame(width: 60, alignment: .trailing)
                 .foregroundStyle(DreamObservatoryTheme.sayrGold)
         }
     }

@@ -145,39 +145,48 @@ private final class SayrTapeViewModel: ObservableObject {
 private struct SayrTapeAUv3Panel: View {
     @ObservedObject var model: SayrTapeViewModel
     private let theme = DreamObservatoryTheme.all[0]
+    private let accent = DreamObservatoryTheme.instTape
 
     var body: some View {
+        let presetNames = (model.audioUnit.factoryPresets ?? []).map { $0.name }
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     SayrBundleEmblemView(
                         resourceName: "tape-icon",
                         fallbackSymbol: "recordingtape",
-                        accent: DreamObservatoryTheme.instTape,
-                        size: 28
+                        accent: accent,
+                        size: 30
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SAYR TAPE · ÓRBITAS MAGNÉTICAS POLIMÉTRICAS")
-                            .font(.system(size: 11.5, weight: .bold, design: .serif))
-                            .foregroundStyle(theme.text)
+                        HStack(spacing: 6) {
+                            Text("SAYR TAPE")
+                                .font(.system(size: 13, weight: .bold, design: .serif))
+                                .tracking(0.8)
+                                .foregroundStyle(accent)
+                            Text("ÓRBITAS POLIMÉTRICAS")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(theme.muted)
+                        }
                         Text("4 Órbitas Não-Euclidianas · Host/Iqa' Sync · Feedback HPF · aufx/stpe/Sayr")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundStyle(theme.muted)
+                            .font(.system(size: 8.8, design: .monospaced))
+                            .foregroundStyle(theme.muted.opacity(0.85))
                     }
                     Spacer()
-                    Picker("Preset", selection: Binding(
-                        get: { model.selectedPreset },
-                        set: { model.applyPreset($0) }
-                    )) {
-                        ForEach(model.audioUnit.factoryPresets ?? [], id: \.number) { p in
-                            Text(p.name).tag(p.number)
-                        }
+                    if !presetNames.isEmpty {
+                        SayrGlassMenuPicker(
+                            caption: "PRESET",
+                            options: presetNames,
+                            selection: Binding(
+                                get: { model.selectedPreset },
+                                set: { model.applyPreset($0) }
+                            ),
+                            accent: accent,
+                            maxWidth: 205
+                        )
                     }
-                    .labelsHidden()
-                    .frame(width: 190)
                 }
 
-                // 1:1 Web Fidelity Non-Euclidean Tape Orbits Canvas
                 DreamTapeOrbitsCanvas(
                     iqaName: model.currentIqaLabel,
                     ratios: model.currentRatios,
@@ -196,73 +205,65 @@ private struct SayrTapeAUv3Panel: View {
                     },
                     theme: theme
                 )
-                .frame(height: 230)
+                .frame(height: 220)
 
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     SayrSegmentedVUMeter(
                         level: Double(min(1.0, model.peakLevel / 0.891)),
-                        segments: 20,
-                        label: "TRUE PEAK"
+                        segments: 16,
+                        label: "PEAK"
                     )
+                    .frame(width: 145)
+
+                    SayrGlassTogglePill(label: "Sync BPM", isOn: $model.hostSync, accent: accent, icon: "metronome")
+                    SayrGlassTogglePill(label: "Freeze", isOn: $model.freeze, accent: theme.cyan, icon: "snowflake")
+                    SayrGlassTogglePill(label: "24-TET", isOn: $model.quantizeVarispeed24TET, accent: SayrVisualPalette.micro)
                     Spacer()
-                    Toggle("Sync BPM / Iqa'", isOn: $model.hostSync).toggleStyle(.switch).controlSize(.small)
-                    Toggle("Loop Freeze", isOn: $model.freeze).toggleStyle(.switch).controlSize(.small).tint(theme.cyan)
-                    Button("Limpar Rolos") { model.resetReels() }
-                        .buttonStyle(.bordered).controlSize(.small)
+                    SayrGlassActionButton(title: "Limpar", icon: "arrow.counterclockwise", accent: accent) {
+                        model.resetReels()
+                    }
                 }
 
-                HStack(spacing: 12) {
-                    Picker("Iqa' Polimétrico", selection: $model.iqaPreset) {
-                        ForEach(0..<SayrTapeAudioUnit.iqaPresetLabels.count, id: \.self) { idx in
-                            Text(SayrTapeAudioUnit.iqaPresetLabels[idx]).tag(idx)
+                HStack(spacing: 10) {
+                    SayrGlassSegmentedBar(
+                        options: SayrTapeAudioUnit.iqaPresetLabels,
+                        selection: $model.iqaPreset,
+                        accent: accent
+                    )
+                    if model.hostSync {
+                        SayrGlassStepper(
+                            caption: "Ciclo",
+                            value: Binding(
+                                get: { Int(round(model.beatsPerCycle)) },
+                                set: { model.beatsPerCycle = Float($0) }
+                            ),
+                            range: 2...16,
+                            suffix: "t",
+                            accent: accent
+                        )
+                    }
+                }
+
+                SayrConsoleDeck(title: "FITA, VELOCIDADE & OXIDAÇÃO", accent: accent, trailingText: "ARRASTE VERTICAL · DUPLO CLIQUE RESET") {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            SayrSculpturalKnob(label: "Varispeed", floatValue: $model.speed, range: -2.0...2.0, defaultValue: 1.0, accent: accent, bipolar: true, format: "%.2fx", displayScale: 1.0)
+                            SayrSculpturalKnob(label: "Feedback", floatValue: $model.feedback, range: 0.0...0.94, defaultValue: 0.45, accent: accent)
+                            SayrSculpturalKnob(label: "Wow & Flutter", floatValue: $model.wowDepth, range: 0.0...1.0, defaultValue: 0.18, accent: accent)
+                            SayrSculpturalKnob(label: "Dry / Wet", floatValue: $model.mix, range: 0.0...1.0, defaultValue: 0.50, accent: DreamObservatoryTheme.sayrGold)
+                        }
+                        HStack(spacing: 8) {
+                            SayrSculpturalKnob(label: "Oxidação", floatValue: $model.wear, range: 0.0...1.0, defaultValue: 0.24, accent: accent)
+                            SayrSculpturalKnob(label: "HPF Feedback", floatValue: $model.hpfHz, range: 20.0...650.0, defaultValue: 65.0, accent: theme.cyan, format: "%.0f Hz", displayScale: 1.0)
+                            SayrSculpturalKnob(label: "Hiss Fita", floatValue: $model.hissAmount, range: 0.0...1.0, defaultValue: 0.08, accent: accent)
+                            SayrSculpturalKnob(label: "Crosstalk", floatValue: $model.crosstalk, range: 0.0...0.5, defaultValue: 0.15, accent: SayrVisualPalette.micro, displayScale: 200.0)
                         }
                     }
-                    .frame(width: 215)
-                    if model.hostSync {
-                        Stepper("Ciclo: \(Int(model.beatsPerCycle))t", value: $model.beatsPerCycle, in: 2...16, step: 1)
-                            .font(.system(size: 10.5, design: .monospaced))
-                    }
-                    Spacer()
-                    Toggle("Varispeed 24-TET", isOn: $model.quantizeVarispeed24TET).toggleStyle(.switch).controlSize(.small)
                 }
-
-                VStack(spacing: 6) {
-                    sliderRow("Velocidade (Varispeed)", value: $model.speed, range: -2.0...2.0, format: "%.2fx")
-                    sliderRow("Feedback dos Rolos", value: $model.feedback, range: 0.0...0.94, format: "%.0f%%", scale: 100)
-                    sliderRow("HPF de Feedback", value: $model.hpfHz, range: 20.0...650.0, format: "%.0f Hz")
-                    sliderRow("Wow & Flutter", value: $model.wowDepth, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Oxidação / Wear", value: $model.wear, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Hiss Analógico", value: $model.hissAmount, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                    sliderRow("Diafonia Estéreo (Crosstalk)", value: $model.crosstalk, range: 0.0...0.5, format: "%.0f%%", scale: 200)
-                    sliderRow("Dry / Wet Mix", value: $model.mix, range: 0.0...1.0, format: "%.0f%%", scale: 100)
-                }
-                .padding(10)
-                .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(DreamObservatoryTheme.instTape.opacity(0.28), lineWidth: 1))
             }
             .padding(14)
         }
-        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: DreamObservatoryTheme.instTape))
+        .background(DreamObservatoryBackdrop(theme: theme, activeAccent: accent))
         .preferredColorScheme(.dark)
-    }
-
-    private func sliderRow(
-        _ title: String,
-        value: Binding<Float>,
-        range: ClosedRange<Float>,
-        format: String,
-        scale: Float = 1.0
-    ) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(theme.text)
-                .frame(width: 185, alignment: .leading)
-            Slider(value: value, in: range).tint(DreamObservatoryTheme.instTape)
-            Text(String(format: format, value.wrappedValue * scale))
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .frame(width: 60, alignment: .trailing)
-                .foregroundStyle(DreamObservatoryTheme.sayrGold)
-        }
     }
 }

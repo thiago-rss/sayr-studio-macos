@@ -60,8 +60,11 @@ final class SayrRetunerViewModel: ObservableObject {
 
 struct SayrRetunerControlView: View {
     @ObservedObject var vm: SayrRetunerViewModel
+    private let bendChoices = [2, 12, 24, 48]
+    private let bendLabels = ["±2 st", "±12 st", "±24 st", "±48 st (MPE)"]
 
     var body: some View {
+        let bendIdx = bendChoices.firstIndex(of: Int(round(vm.bendRangeSemitones))) ?? 3
         VStack(alignment: .leading, spacing: 11) {
             SayrStudioHeaderBar(
                 title: "SAYR MICROTONAL RETUNER",
@@ -77,17 +80,14 @@ struct SayrRetunerControlView: View {
                         accent: SayrVisualPalette.micro,
                         size: 26
                     )
-                    SayrLiveStatusPill(
-                        label: vm.bypass ? "BYPASS" : (vm.mpeEnabled ? "MPE 14-BIT" : "MONO BEND"),
-                        color: vm.bypass ? SayrVisualPalette.amber : SayrVisualPalette.cyan,
-                        active: !vm.bypass
+                    SayrGlassTogglePill(
+                        label: vm.bypass ? "Bypass" : "Ativo",
+                        isOn: Binding(
+                            get: { !vm.bypass },
+                            set: { vm.bypass = !$0; vm.setParam(.bypass, value: $0 ? 0 : 1) }
+                        ),
+                        accent: vm.bypass ? SayrVisualPalette.amber : SayrVisualPalette.emerald
                     )
-                    Toggle("Bypass", isOn: Binding(
-                        get: { vm.bypass },
-                        set: { vm.bypass = $0; vm.setParam(.bypass, value: $0 ? 1 : 0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
                 }
             }
 
@@ -101,99 +101,85 @@ struct SayrRetunerControlView: View {
                 bendRangeSemitones: vm.bendRangeSemitones,
                 bypass: vm.bypass
             )
-            .frame(height: 158)
+            .frame(height: 162)
 
             HStack(alignment: .top, spacing: 12) {
-                SayrStudioCard(title: "MANDALA 24-TET", accent: SayrVisualPalette.brass, trailingText: vm.currentRootLabel) {
+                SayrConsoleDeck(title: "MANDALA 24-TET", accent: SayrVisualPalette.brass, trailingText: vm.currentRootLabel) {
                     SayrMicrotonalWheelCanvas(
                         intervals24: vm.currentIntervals24,
                         maqamLabel: vm.currentMaqamLabel,
                         rootLabel: "Tônica \(vm.currentRootLabel)",
                         energy: vm.bypass ? 0.08 : 0.48
                     )
-                    .frame(width: 148, height: 138)
+                    .frame(width: 146, height: 132)
                 }
-                .frame(width: 174)
+                .frame(width: 172)
 
                 VStack(spacing: 10) {
-                    SayrStudioCard(title: "AFINAÇÃO & TEMPERAMENTO", accent: SayrVisualPalette.cyan) {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("MAQAM").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                                Picker("Maqam", selection: Binding(
+                    SayrConsoleDeck(title: "AFINAÇÃO & TEMPERAMENTO", accent: SayrVisualPalette.micro) {
+                        HStack(spacing: 8) {
+                            SayrGlassMenuPicker(
+                                caption: "MAQAM",
+                                options: SayrRetunerEngine.maqamLabels,
+                                selection: Binding(
                                     get: { vm.maqamIndex },
                                     set: { vm.maqamIndex = $0; vm.setParam(.maqamIndex, value: Double($0)) }
-                                )) {
-                                    ForEach(Array(SayrRetunerEngine.maqamLabels.enumerated()), id: \.offset) { idx, name in
-                                        Text(name).tag(idx)
-                                    }
-                                }
-                                .labelsHidden()
-                            }
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("TÔNICA").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                                Picker("Tônica", selection: Binding(
+                                ),
+                                accent: SayrVisualPalette.brass
+                            )
+                            SayrGlassMenuPicker(
+                                caption: "TÔN",
+                                options: SayrRetunerEngine.rootLabels,
+                                selection: Binding(
                                     get: { vm.rootIndex },
                                     set: { vm.rootIndex = $0; vm.setParam(.rootPitchClass, value: Double($0)) }
-                                )) {
-                                    ForEach(Array(SayrRetunerEngine.rootLabels.enumerated()), id: \.offset) { idx, name in
-                                        Text(name).tag(idx)
-                                    }
-                                }
-                                .labelsHidden()
-                            }
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("TEMPERAMENTO").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundStyle(SayrVisualPalette.muted)
-                                Picker("Temperamento", selection: Binding(
-                                    get: { vm.temperamentIndex },
-                                    set: { vm.temperamentIndex = $0; vm.setParam(.temperamentId, value: Double($0)) }
-                                )) {
-                                    ForEach(Array(SayrRetunerEngine.temperamentLabels.enumerated()), id: \.offset) { idx, name in
-                                        Text(name).tag(idx)
-                                    }
-                                }
-                                .labelsHidden()
-                            }
+                                ),
+                                accent: SayrVisualPalette.micro,
+                                maxWidth: 88
+                            )
                         }
+                        SayrGlassSegmentedBar(
+                            options: SayrRetunerEngine.temperamentLabels,
+                            selection: Binding(
+                                get: { vm.temperamentIndex },
+                                set: { vm.temperamentIndex = $0; vm.setParam(.temperamentId, value: Double($0)) }
+                            ),
+                            accent: SayrVisualPalette.cyan
+                        )
                     }
 
-                    SayrStudioCard(title: "MOTOR MPE & PITCH BEND 14-BIT", accent: SayrVisualPalette.brass) {
-                        HStack(spacing: 14) {
-                            Toggle("MPE Polifônico (Ch 2–15)", isOn: Binding(
-                                get: { vm.mpeEnabled },
-                                set: { vm.mpeEnabled = $0; vm.setParam(.mpeEnabled, value: $0 ? 1 : 0) }
-                            ))
-                            .toggleStyle(.switch)
-                            .tint(SayrVisualPalette.brass)
-                            .controlSize(.small)
-
+                    SayrConsoleDeck(title: "MOTOR MPE & PITCH BEND 14-BIT", accent: SayrVisualPalette.brass) {
+                        HStack(spacing: 10) {
+                            SayrGlassTogglePill(
+                                label: "MPE Polifônico (Ch 2–15)",
+                                isOn: Binding(
+                                    get: { vm.mpeEnabled },
+                                    set: { vm.mpeEnabled = $0; vm.setParam(.mpeEnabled, value: $0 ? 1 : 0) }
+                                ),
+                                accent: SayrVisualPalette.brass,
+                                icon: "waveform.path"
+                            )
                             Spacer()
-
-                            HStack(spacing: 6) {
-                                Text("Range ±\(Int(vm.bendRangeSemitones)) st")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(SayrVisualPalette.cyan)
-                                Picker("Bend", selection: Binding(
-                                    get: { Int(vm.bendRangeSemitones) },
-                                    set: { vm.bendRangeSemitones = Double($0); vm.setParam(.bendRangeSemitones, value: Double($0)) }
-                                )) {
-                                    Text("±2 st").tag(2)
-                                    Text("±12 st").tag(12)
-                                    Text("±24 st").tag(24)
-                                    Text("±48 st (MPE)").tag(48)
-                                }
-                                .labelsHidden()
-                                .frame(width: 112)
-                            }
+                            SayrGlassSegmentedBar(
+                                options: bendLabels,
+                                selection: Binding(
+                                    get: { bendIdx },
+                                    set: {
+                                        let v = Double(bendChoices[max(0, min(bendChoices.count - 1, $0))])
+                                        vm.bendRangeSemitones = v
+                                        vm.setParam(.bendRangeSemitones, value: v)
+                                    }
+                                ),
+                                accent: SayrVisualPalette.cyan
+                            )
+                            .frame(width: 240)
                         }
                     }
                 }
             }
         }
         .padding(14)
-        .frame(minWidth: 640, minHeight: 435)
+        .frame(minWidth: 650, minHeight: 455)
         .background(SayrAmbientPortalBackdrop())
         .preferredColorScheme(.dark)
     }
