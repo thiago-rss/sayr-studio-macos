@@ -12,7 +12,7 @@ VERSION="$(cat "$MACOS_DIR/VERSION" 2>/dev/null || echo "49.0.0")"
 
 mkdir -p "$BUILD_DIR"
 
-echo "==> [Sayr Production Hub] Compilando app hospedeiro enxuto (${ARCH}, v${VERSION})..."
+echo "==> [Sayr Production Hub] Compilando Integrador Microtonal & Rack Core (${ARCH}, v${VERSION})..."
 swiftc -O -parse-as-library \
   -module-name SayrProductionHub \
   -target "${ARCH}-apple-macosx14.0" \
@@ -33,26 +33,22 @@ swiftc -O -parse-as-library \
   "$MACOS_DIR/Sources/SayrProductionHub/SayrProductionHubApp.swift" \
   -o "$BUILD_DIR/SayrProductionHub"
 
-# Garante que os 8 AUv3s estejam compilados
-ALL_PLUGINS=(
+# Embute os 4 Core Production AUv3s (a Dream Suite é distribuída separadamente em Sayr Dream Suite.app)
+CORE_PLUGINS=(
   SayrAUv3
   SayrRetunerAUv3
   SayrResonatorAUv3
-  SayrTapeAUv3
-  SayrBodyAUv3
-  SayrKinetixAUv3
-  SayrOpticAUv3
   SayrOudRigAUv3
 )
 
 MISSING_AUV3=0
-for p in "${ALL_PLUGINS[@]}"; do
+for p in "${CORE_PLUGINS[@]}"; do
   if [ ! -d "$AUV3_DIR/${p}.appex" ]; then
     MISSING_AUV3=1
   fi
 done
 if [ "$MISSING_AUV3" -eq 1 ]; then
-  echo "==> Compilando os 8 AUv3s ausentes..."
+  echo "==> Compilando os AUv3s ausentes..."
   bash "$SCRIPT_DIR/build-auv3.sh"
 fi
 
@@ -90,14 +86,14 @@ cat << EOF > "$APP_BUNDLE/Contents/Info.plist"
 </plist>
 EOF
 
-echo "==> Embutindo e assinando inside-out os 8 plugins AUv3 em Sayr Production Hub.app/Contents/PlugIns/..."
-for p in "${ALL_PLUGINS[@]}"; do
+echo "==> Embutindo e assinando inside-out os 4 plugins Core AUv3 em Sayr Production Hub.app/Contents/PlugIns/..."
+for p in "${CORE_PLUGINS[@]}"; do
   cp -R "$AUV3_DIR/${p}.appex" "$APP_BUNDLE/Contents/PlugIns/${p}.appex"
   codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3.entitlements" "$APP_BUNDLE/Contents/PlugIns/${p}.appex" >/dev/null 2>&1 || true
 done
 
 codesign --force --sign - --entitlements "$MACOS_DIR/Sources/SayrStudio/SayrStudio.entitlements" "$APP_BUNDLE" >/dev/null 2>&1 || true
 
-echo "✓ Sayr Production Hub.app v${VERSION} + 8 AUv3s embutidos gerado com sucesso:"
+echo "✓ Sayr Production Hub.app v${VERSION} (Integrador Microtonal + 4 Core AUv3s) gerado com sucesso:"
 echo "  $APP_BUNDLE"
 ls -1 "$APP_BUNDLE/Contents/PlugIns"
