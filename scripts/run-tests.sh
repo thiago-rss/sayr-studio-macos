@@ -2021,6 +2021,7 @@ swiftc -O \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrReferenceAudioEngine.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrAudioToMPEBridge.swift" \
   "$MACOS_DIR/Sources/SayrStudio/Audio/SayrStudioInteroperability.swift" \
+  "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
   "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift" \
   "$TEST_BUILD/main.swift" \
   -o "$TEST_BUILD/theory_tests"
@@ -2486,6 +2487,84 @@ if grep -rnE "108(\.0)? \+" "$MACOS_DIR/Sources/" >/dev/null 2>&1; then
   grep -rnE "108(\.0)? \+" "$MACOS_DIR/Sources/"
   exit 1
 fi
+
+echo "▸ [QA 39/39] Validando Ciclo 9 (SayrSharedVaultTuningWatcher + 8 packs .sayrpack/v3 em SayrCommunityPacksCatalog)..."
+cat << 'SWIFT_EOF' > "$TEST_BUILD/main.swift"
+import Foundation
+
+func assertEq(_ cond: Bool, _ msg: String) {
+    if !cond {
+        fputs("FAIL [Cycle 9]: \(msg)\n", stderr)
+        exit(1)
+    }
+}
+
+let tmpDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("sayr_cycle9_qa_\(UUID().uuidString)", isDirectory: true)
+try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+// 1. Build a 128-note 24-TET Rast table (E4 = MIDI 64 lowered by 50 cents -> Ehb4)
+var freqs = [Double](repeating: 440.0, count: 128)
+for n in 0..<128 {
+    let pc = n % 12
+    let shiftCents = (pc == 4 || pc == 11) ? -50.0 : 0.0
+    freqs[n] = 440.0 * pow(2.0, (Double(n) - 69.0 + shiftCents / 100.0) / 12.0)
+}
+let payload: [String: Any] = [
+    "schema": "sayr-mts-esp/1.0",
+    "name": "Rast Cairo Live QA",
+    "a4Hz": 440.0,
+    "frequenciesHz": freqs,
+    "updatedAt": "2026-12-22T01:30:00Z"
+]
+let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
+let snapURL = tmpDir.appendingPathComponent("mts-esp-active.json")
+try data.write(to: snapURL, options: .atomic)
+
+let watcher = SayrSharedVaultTuningWatcher(directoryOverride: tmpDir)
+let snap1 = watcher.pollNow()
+assertEq(snap1 != nil, "Watcher deve decodificar mts-esp-active.json")
+assertEq(snap1?.name == "Rast Cairo Live QA", "Nome do snapshot deve bater")
+assertEq(snap1?.frequenciesHz.count == 128, "Tabela deve ter 128 frequências")
+let derived = snap1!.derivedScalaCents(rootMidi: 60)
+assertEq(derived.count == 12, "derivedScalaCents deve gerar 12 graus")
+assertEq(abs(derived[3] - 350.0) < 0.01, "3ª neutra Ehb em Rast deve ser ~350 cents, obtido \(derived[3])")
+
+// 2. Second poll without mtime change must return nil (zero unnecessary JSON parsing)
+let snapUnchanged = watcher.pollNow()
+assertEq(snapUnchanged == nil, "Poll sem alteração de mtime deve retornar nil")
+
+// 3. Disabled watcher must gate updates
+watcher.isEnabled = false
+let snapDisabled = watcher.pollNow()
+assertEq(snapDisabled == nil, "Watcher desabilitado não deve retornar snapshot")
+
+print("PASS [Cycle 9]: SayrSharedVaultTuningWatcher decodificou 128 notas (Ehb=\(String(format: "%.1f", derived[3]))c), respeitou mtime cache e gating followStudioTuning.")
+SWIFT_EOF
+
+swiftc -O \
+  -target "${ARCH}-apple-macosx14.0" \
+  -sdk "$SDK" \
+  "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
+  "$TEST_BUILD/main.swift" \
+  -o "$TEST_BUILD/cycle9_mts_watcher_tests"
+"$TEST_BUILD/cycle9_mts_watcher_tests"
+
+# Verify all 8 AUv3s wire SayrSharedVaultTuningWatcher
+for au in SayrAUv3 SayrRetunerAUv3 SayrResonatorAUv3 SayrTapeAUv3 SayrBodyAUv3 SayrKinetixAUv3 SayrOpticAUv3 SayrOudRigAUv3; do
+  grep -q "SayrSharedVaultTuningWatcher" "$MACOS_DIR/Sources/${au}/"*AudioUnit.swift || {
+    echo "FAIL [Cycle 9]: ${au} sem integração SayrSharedVaultTuningWatcher!"
+    exit 1
+  }
+done
+
+# Verify 8 packs in SayrCommunityPacksCatalog.swift
+PACK_COUNT=$(grep -c "SayrCommunityPackPreset(" "$MACOS_DIR/Sources/SayrStudio/Models/SayrCommunityPacksCatalog.swift")
+if [ "$PACK_COUNT" -lt 8 ]; then
+  echo "FAIL [Cycle 9]: Esperado >= 8 packs em SayrCommunityPacksCatalog.swift, encontrado $PACK_COUNT"
+  exit 1
+fi
+echo "PASS [Cycle 9]: 8/8 AUv3s com watcher MTS-ESP vivo + ${PACK_COUNT} trilhas .sayrpack/v3 no catálogo nativo."
 
 bash "$SCRIPT_DIR/audit-module-boundaries.sh"
 

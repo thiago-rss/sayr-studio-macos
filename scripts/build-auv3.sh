@@ -78,6 +78,7 @@ build_instrument_arch() {
     -framework AppKit \
     -lc++ \
     "$obj_out" \
+    "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
     "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3AudioUnit.swift" \
     "$MACOS_DIR/Sources/SayrAUv3/SayrAUv3ViewController.swift" \
     -o "$bin_out"
@@ -98,6 +99,7 @@ build_retuner_arch() {
     -framework CoreAudioKit \
     -framework SwiftUI \
     -framework AppKit \
+    "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
     "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerAudioUnit.swift" \
     "$MACOS_DIR/Sources/SayrRetunerAUv3/SayrRetunerViewController.swift" \
     -o "$bin_out"
@@ -123,6 +125,7 @@ build_resonator_arch() {
     -framework AppKit \
     -lc++ \
     "$obj_out" \
+    "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
     "$MACOS_DIR/Sources/SayrResonatorAUv3/SayrResonatorAudioUnit.swift" \
     "$MACOS_DIR/Sources/SayrResonatorAUv3/SayrResonatorViewController.swift" \
     -o "$bin_out"
@@ -152,6 +155,7 @@ build_dream_plugin_arch() {
     -framework AppKit \
     -lc++ \
     "$obj_out" \
+    "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
     "$au_swift" \
     "$vc_swift" \
     -o "$bin_out"
@@ -176,6 +180,7 @@ build_oudrig_arch() {
     -framework AppKit \
     -lc++ \
     "$obj_out" \
+    "$MACOS_DIR/Sources/SayrAUv3Shared/SayrSharedVaultTuningWatcher.swift" \
     "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigAudioUnit.swift" \
     "$MACOS_DIR/Sources/SayrOudRigAUv3/SayrOudRigViewController.swift" \
     -o "$bin_out"

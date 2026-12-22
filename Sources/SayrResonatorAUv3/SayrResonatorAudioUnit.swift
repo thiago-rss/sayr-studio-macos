@@ -78,6 +78,30 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
     private var cachedRootPitchClass: Int = 0
     private var cachedDryWetMix: Double = 0.65
     private var _currentPreset: AUAudioUnitPreset?
+    private var mtsEspFrequencies128: [Double] = []
+    public private(set) var activeMTSESPName: String? = nil
+    private var mtsEspWatcher: SayrSharedVaultTuningWatcher?
+    public var followStudioTuning: Bool = true {
+        didSet { mtsEspWatcher?.isEnabled = followStudioTuning }
+    }
+
+    public func applyMTSESPSnapshot(_ snapshot: SayrSharedVaultTuningSnapshot) {
+        guard snapshot.frequenciesHz.count == 128 else { return }
+        mtsEspFrequencies128 = snapshot.frequenciesHz
+        activeMTSESPName = snapshot.name
+    }
+
+    private func startMTSESPWatcher() {
+        if mtsEspWatcher == nil {
+            let watcher = SayrSharedVaultTuningWatcher { [weak self] snap in
+                self?.applyMTSESPSnapshot(snap)
+            }
+            watcher.isEnabled = followStudioTuning
+            mtsEspWatcher = watcher
+        }
+        if let snap = mtsEspWatcher?.pollNow() { applyMTSESPSnapshot(snap) }
+        mtsEspWatcher?.start()
+    }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = {
         let specs: [(Int, String)] = [
@@ -475,9 +499,11 @@ public final class SayrResonatorAudioUnit: AUAudioUnit {
         }
         kernel = sayr_dsp_create(sr > 8000 ? sr : 48000.0)
         pushAllParametersToKernel()
+        startMTSESPWatcher()
     }
 
     public override func deallocateRenderResources() {
+        mtsEspWatcher?.stop()
         inputPCMBuffer = nil
         if let existing = kernel {
             sayr_dsp_destroy(existing)

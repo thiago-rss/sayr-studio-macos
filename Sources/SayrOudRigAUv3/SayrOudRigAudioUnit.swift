@@ -94,6 +94,35 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
 
     public private(set) var activeScalaName: String? = nil
     public private(set) var activeCustomIRName: String? = nil
+    private var mtsEspFrequencies128: [Double] = []
+    public private(set) var activeMTSESPName: String? = nil
+    private var mtsEspWatcher: SayrSharedVaultTuningWatcher?
+    public var followStudioTuning: Bool = true {
+        didSet { mtsEspWatcher?.isEnabled = followStudioTuning }
+    }
+
+    public func applyMTSESPSnapshot(_ snapshot: SayrSharedVaultTuningSnapshot) {
+        guard snapshot.frequenciesHz.count == 128 else { return }
+        mtsEspFrequencies128 = snapshot.frequenciesHz
+        activeMTSESPName = snapshot.name
+        if followStudioTuning && activeScalaName == nil {
+            mtsEspFrequencies128.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress { sayr_oud_rig_set_scala_128(kernel, base) }
+            }
+        }
+    }
+
+    private func startMTSESPWatcher() {
+        if mtsEspWatcher == nil {
+            let watcher = SayrSharedVaultTuningWatcher { [weak self] snap in
+                self?.applyMTSESPSnapshot(snap)
+            }
+            watcher.isEnabled = followStudioTuning
+            mtsEspWatcher = watcher
+        }
+        if let snap = mtsEspWatcher?.pollNow() { applyMTSESPSnapshot(snap) }
+        mtsEspWatcher?.start()
+    }
 
     public override init(
         componentDescription: AudioComponentDescription,
@@ -118,6 +147,7 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
     }
 
     deinit {
+        mtsEspWatcher?.stop()
         sayr_oud_rig_destroy(kernel)
     }
 
@@ -417,6 +447,7 @@ public final class SayrOudRigAudioUnit: AUAudioUnit {
         try super.allocateRenderResources()
         sayr_oud_rig_reset(kernel)
         syncParamsToKernel()
+        startMTSESPWatcher()
     }
 
     public override var internalRenderBlock: AUInternalRenderBlock {

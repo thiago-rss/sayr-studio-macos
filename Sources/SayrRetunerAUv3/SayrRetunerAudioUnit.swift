@@ -210,6 +210,40 @@ public final class SayrRetunerAudioUnit: AUAudioUnit {
     public private(set) var lastCentsOffset: Double = 0.0
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
+    private var mtsEspManualScalaLock: Bool = false
+    public private(set) var activeMTSESPName: String? = nil
+    private var mtsEspWatcher: SayrSharedVaultTuningWatcher?
+    public var followStudioTuning: Bool = true {
+        didSet { mtsEspWatcher?.isEnabled = followStudioTuning }
+    }
+
+    public func applyMTSESPSnapshot(_ snapshot: SayrSharedVaultTuningSnapshot) {
+        let cents = snapshot.derivedScalaCents(rootMidi: 60)
+        guard !cents.isEmpty else { return }
+        activeMTSESPName = snapshot.name
+        if followStudioTuning && !mtsEspManualScalaLock {
+            customScalaCents = cents
+            activeScalaName = "MTS-ESP · \(snapshot.name)"
+        }
+    }
+
+    public override func allocateRenderResources() throws {
+        try super.allocateRenderResources()
+        if mtsEspWatcher == nil {
+            let watcher = SayrSharedVaultTuningWatcher { [weak self] snap in
+                self?.applyMTSESPSnapshot(snap)
+            }
+            watcher.isEnabled = followStudioTuning
+            mtsEspWatcher = watcher
+        }
+        if let snap = mtsEspWatcher?.pollNow() { applyMTSESPSnapshot(snap) }
+        mtsEspWatcher?.start()
+    }
+
+    public override func deallocateRenderResources() {
+        mtsEspWatcher?.stop()
+        super.deallocateRenderResources()
+    }
 
     public struct SharedVaultScalaSummary: Sendable {
         public let name: String

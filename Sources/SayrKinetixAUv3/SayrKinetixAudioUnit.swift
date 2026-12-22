@@ -52,6 +52,35 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
     private var ccThrottleCounter: Int = 0
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
+    private var mtsEspFrequencies128: [Double] = []
+    public private(set) var activeMTSESPName: String? = nil
+    private var mtsEspWatcher: SayrSharedVaultTuningWatcher?
+    public var followStudioTuning: Bool = true {
+        didSet { mtsEspWatcher?.isEnabled = followStudioTuning }
+    }
+
+    public func applyMTSESPSnapshot(_ snapshot: SayrSharedVaultTuningSnapshot) {
+        guard snapshot.frequenciesHz.count == 128 else { return }
+        mtsEspFrequencies128 = snapshot.frequenciesHz
+        activeMTSESPName = snapshot.name
+        if let k = kernel, followStudioTuning && customScalaCents.isEmpty {
+            mtsEspFrequencies128.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress { sayr_dream_set_tuning_128(k, base) }
+            }
+        }
+    }
+
+    private func startMTSESPWatcher() {
+        if mtsEspWatcher == nil {
+            let watcher = SayrSharedVaultTuningWatcher { [weak self] snap in
+                self?.applyMTSESPSnapshot(snap)
+            }
+            watcher.isEnabled = followStudioTuning
+            mtsEspWatcher = watcher
+        }
+        if let snap = mtsEspWatcher?.pollNow() { applyMTSESPSnapshot(snap) }
+        mtsEspWatcher?.start()
+    }
 
     public private(set) var latestModFrame = SayrDreamKinetixModFrame(
         cc74: 64, cc1: 64, cc11: 64,
@@ -348,11 +377,19 @@ public final class SayrKinetixAudioUnit: AUAudioUnit {
             sayr_dream_destroy(existing)
         }
         kernel = sayr_dream_create(cachedSampleRate)
-        if !customScalaCents.isEmpty { pushTuningTableToKernel() }
+        if !customScalaCents.isEmpty {
+            pushTuningTableToKernel()
+        } else if followStudioTuning && mtsEspFrequencies128.count == 128, let k = kernel {
+            mtsEspFrequencies128.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress { sayr_dream_set_tuning_128(k, base) }
+            }
+        }
         pushAllParametersToKernel()
+        startMTSESPWatcher()
     }
 
     public override func deallocateRenderResources() {
+        mtsEspWatcher?.stop()
         if let existing = kernel {
             sayr_dream_destroy(existing)
             kernel = nil

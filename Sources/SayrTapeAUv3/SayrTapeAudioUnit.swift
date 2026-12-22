@@ -44,6 +44,35 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
     private var cachedHostSync: Bool = false
     private var cachedBeatsPerCycle: Int32 = 8
     private var lastSyncedBpm: Double = 112.0
+    private var mtsEspFrequencies128: [Double] = []
+    public private(set) var activeMTSESPName: String? = nil
+    private var mtsEspWatcher: SayrSharedVaultTuningWatcher?
+    public var followStudioTuning: Bool = true {
+        didSet { mtsEspWatcher?.isEnabled = followStudioTuning }
+    }
+
+    public func applyMTSESPSnapshot(_ snapshot: SayrSharedVaultTuningSnapshot) {
+        guard snapshot.frequenciesHz.count == 128 else { return }
+        mtsEspFrequencies128 = snapshot.frequenciesHz
+        activeMTSESPName = snapshot.name
+        if let k = kernel, followStudioTuning {
+            mtsEspFrequencies128.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress { sayr_dream_set_tuning_128(k, base) }
+            }
+        }
+    }
+
+    private func startMTSESPWatcher() {
+        if mtsEspWatcher == nil {
+            let watcher = SayrSharedVaultTuningWatcher { [weak self] snap in
+                self?.applyMTSESPSnapshot(snap)
+            }
+            watcher.isEnabled = followStudioTuning
+            mtsEspWatcher = watcher
+        }
+        if let snap = mtsEspWatcher?.pollNow() { applyMTSESPSnapshot(snap) }
+        mtsEspWatcher?.start()
+    }
 
     private static let _factoryPresets: [AUAudioUnitPreset] = [
         (0, "Fita Quente · 1x Estúdio"),
@@ -255,10 +284,17 @@ public final class SayrTapeAudioUnit: AUAudioUnit {
             sayr_dream_destroy(existing)
         }
         kernel = sayr_dream_create(sr > 8000 ? sr : 48000.0)
+        if followStudioTuning && mtsEspFrequencies128.count == 128, let k = kernel {
+            mtsEspFrequencies128.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress { sayr_dream_set_tuning_128(k, base) }
+            }
+        }
         pushAllParametersToKernel()
+        startMTSESPWatcher()
     }
 
     public override func deallocateRenderResources() {
+        mtsEspWatcher?.stop()
         inputPCMBuffer = nil
         if let existing = kernel {
             sayr_dream_destroy(existing)

@@ -268,6 +268,222 @@ public enum SayrCommunityPacksCatalog {
                     goal: "Exportar a escala Scala (.scl) e sincronizar MTS-ESP com os 8 plugins AUv3 na DAW."
                 )
             ]
+        ),
+        SayrCommunityPackPreset(
+            id: "kurd-basslab-fretless-groove",
+            level: "Intermediário",
+            title: "Kurd Fretless Groove · BassLab & Baladi 4/4",
+            description: "Sequência de 3 etapas para baixistas fretless: desenho do Jins Kurd no braço sem trastes, groove sobre Baladi 4/4 e checagem de afinação nos registros graves.",
+            maqamId: "kurd",
+            maqamLabel: "Kurd (D)",
+            rootQ: 4,
+            a4Hz: 440.0,
+            temperamentId: "tet24",
+            temperamentLabel: "24-TET",
+            iqaId: "baladi",
+            iqaLabel: "Baladi 4/4",
+            bpm: 92,
+            studios: [.basslab, .iqa, .melograph],
+            steps: [
+                SayrPackTrailStep(
+                    studio: "basslab",
+                    title: "Mapeamento de Jins Kurd no Braço Fretless (Ré)",
+                    lessonId: nil,
+                    entityId: "kurd",
+                    rootQ: 4,
+                    bpm: 84,
+                    temperamentId: "tet24",
+                    rhythmId: "baladi",
+                    toleranceCents: nil,
+                    goal: "Articular D-Eb-F-G-A na 2ª e 3ª cordas com glissando controlado entre Eb e D."
+                ),
+                SayrPackTrailStep(
+                    studio: "iqa",
+                    title: "Groove de Baixo sobre Baladi (Masmudi Saghir 4/4)",
+                    lessonId: nil,
+                    entityId: "kurd",
+                    rootQ: 4,
+                    bpm: 92,
+                    temperamentId: "tet24",
+                    rhythmId: "baladi",
+                    toleranceCents: nil,
+                    goal: "Ancorar os ataques nos dois Dums iniciais (1 e 2) e responder com preenchimento modal no tempo 4."
+                ),
+                SayrPackTrailStep(
+                    studio: "melograph",
+                    title: "Precisão de Afinação nos Graves (YIN)",
+                    lessonId: nil,
+                    entityId: "kurd",
+                    rootQ: 4,
+                    bpm: 92,
+                    temperamentId: "tet24",
+                    rhythmId: nil,
+                    toleranceCents: 12,
+                    goal: "Sustentar D2, Eb2 e G2 com desvio inferior a 12 cents na leitura óptica."
+                )
+            ]
+        ),
+        SayrCommunityPackPreset(
+            id: "saba-fretlab-microtonal-guitar",
+            level: "Intermediário / Avançado",
+            title: "Saba em Cordas Trasteadas · FretLab & Tonnetz",
+            description: "Sequência de 3 etapas: geometria de casas e micro-bends do Saba no FretLab, inspeção de intervalos no MicroLab e validação acústica no Melograph.",
+            maqamId: "saba",
+            maqamLabel: "Saba (D)",
+            rootQ: 4,
+            a4Hz: 440.0,
+            temperamentId: "tet24",
+            temperamentLabel: "24-TET",
+            iqaId: "wahda",
+            iqaLabel: "Wahda 4/4",
+            bpm: 76,
+            studios: [.fretlab, .microlab, .melograph],
+            steps: [
+                SayrPackTrailStep(
+                    studio: "fretlab",
+                    title: "Posições de Maqam Saba (D-Ehb-F-Gb) no FretLab",
+                    lessonId: nil,
+                    entityId: "saba",
+                    rootQ: 4,
+                    bpm: 72,
+                    temperamentId: "tet24",
+                    rhythmId: "wahda",
+                    toleranceCents: nil,
+                    goal: "Localizar o grau Ehb (quarto de tom) e a tensão característica entre F e Gb em duas oitavas."
+                ),
+                SayrPackTrailStep(
+                    studio: "microlab",
+                    title: "Análise do Jins Saba & Jins Hijaz Superior",
+                    lessonId: nil,
+                    entityId: "saba",
+                    rootQ: 4,
+                    bpm: 76,
+                    temperamentId: "tet24",
+                    rhythmId: nil,
+                    toleranceCents: nil,
+                    goal: "Comparar a 4ª diminuta (Gb) do Saba com o grau equivalente em Bayati e exportar tabela Scala (.scl)."
+                ),
+                SayrPackTrailStep(
+                    studio: "melograph",
+                    title: "Controle de Micro-Bend no Ehb",
+                    lessonId: nil,
+                    entityId: "saba",
+                    rootQ: 4,
+                    bpm: 76,
+                    temperamentId: "tet24",
+                    rhythmId: nil,
+                    toleranceCents: 15,
+                    goal: "Executar micro-bend de 50 cents a partir de Eb alcançando Ehb estável dentro de +-15 cents."
+                )
+            ]
+        ),
+        SayrCommunityPackPreset(
+            id: "sikah-microlab-53tet-ear",
+            level: "Avançado",
+            title: "Sikah 53-TET vs 24-TET · Treino Auditivo MicroLab",
+            description: "Sequência de 3 etapas para refinar a percepção da 3ª neutra de Sikah entre escolas árabe e turca.",
+            maqamId: "sikah",
+            maqamLabel: "Sikah (Ehb)",
+            rootQ: 7,
+            a4Hz: 440.0,
+            temperamentId: "istanbul53",
+            temperamentLabel: "53-TET Turco",
+            iqaId: "masmudi_kabir",
+            iqaLabel: "Masmudi 8/4",
+            bpm: 82,
+            studios: [.microlab, .melograph, .oud],
+            steps: [
+                SayrPackTrailStep(
+                    studio: "microlab",
+                    title: "Comparativo 24-TET vs 53-TET (Istambul) em Sikah",
+                    lessonId: nil,
+                    entityId: "sikah",
+                    rootQ: 7,
+                    bpm: 82,
+                    temperamentId: "istanbul53",
+                    rhythmId: "masmudi_kabir",
+                    toleranceCents: nil,
+                    goal: "Alternar entre 24-TET e 53-TET no Tonnetz ouvindo o deslocamento de 1–2 kommas na tônica Sikah."
+                ),
+                SayrPackTrailStep(
+                    studio: "melograph",
+                    title: "Afinação Óptica da Tônica Mi Meio-Bemol",
+                    lessonId: nil,
+                    entityId: "sikah",
+                    rootQ: 7,
+                    bpm: 82,
+                    temperamentId: "istanbul53",
+                    rhythmId: nil,
+                    toleranceCents: 12,
+                    goal: "Entoar ou tocar Ehb-F-G-Ab-Bhb mantendo a gravidade modal na tônica neutra."
+                ),
+                SayrPackTrailStep(
+                    studio: "oud",
+                    title: "Cadência de Jins Sikah no Oud",
+                    lessonId: nil,
+                    entityId: "sikah",
+                    rootQ: 7,
+                    bpm: 82,
+                    temperamentId: "istanbul53",
+                    rhythmId: "masmudi_kabir",
+                    toleranceCents: nil,
+                    goal: "Aplicar o Jins Sikah sobre o pulso lento mantendo o caráter lírico da resolução na tônica."
+                )
+            ]
+        ),
+        SayrCommunityPackPreset(
+            id: "nahawand-dream-polyrhythm-lab",
+            level: "Avançado / DAW",
+            title: "Nahawand & Aksak 9/8 · Laboratório Dream Suite & DAW",
+            description: "Sequência de 3 etapas conectando rítmica assimétrica 9/8, síntese modal e produção microtonal com os 8 AUv3s no Sayr Studio macOS.",
+            maqamId: "nahawand",
+            maqamLabel: "Nahawand (C)",
+            rootQ: 0,
+            a4Hz: 440.0,
+            temperamentId: "tet24",
+            temperamentLabel: "24-TET",
+            iqaId: "aksak",
+            iqaLabel: "Aksak 9/8",
+            bpm: 108,
+            studios: [.iqa, .oud, .microlab],
+            steps: [
+                SayrPackTrailStep(
+                    studio: "iqa",
+                    title: "Ciclo Assimétrico Aksak 9/8 (2+2+2+3)",
+                    lessonId: nil,
+                    entityId: "nahawand",
+                    rootQ: 0,
+                    bpm: 108,
+                    temperamentId: "tet24",
+                    rhythmId: "aksak",
+                    toleranceCents: nil,
+                    goal: "Internalizar a subdivisão longa final (3 colcheias) antes de gravar loops polimétricos no Sayr Tape AUv3."
+                ),
+                SayrPackTrailStep(
+                    studio: "oud",
+                    title: "Motivo em Maqam Nahawand com Jins Hijaz Superior",
+                    lessonId: nil,
+                    entityId: "nahawand",
+                    rootQ: 0,
+                    bpm: 108,
+                    temperamentId: "tet24",
+                    rhythmId: "aksak",
+                    toleranceCents: nil,
+                    goal: "Construir fraseado C-D-Eb-F-G alternando resolução menor com cor de Hijaz sobre o 5º grau."
+                ),
+                SayrPackTrailStep(
+                    studio: "microlab",
+                    title: "Ponte MTS-ESP & Sayr Body / Optic na DAW",
+                    lessonId: nil,
+                    entityId: "nahawand",
+                    rootQ: 0,
+                    bpm: 108,
+                    temperamentId: "tet24",
+                    rhythmId: nil,
+                    toleranceCents: nil,
+                    goal: "Sincronizar a tabela 128 notas via MTS-ESP Master para alimentar Sayr Tape (9/8 Aksak), Sayr Body e Sayr Optic."
+                )
+            ]
         )
     ]
 }

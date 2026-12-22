@@ -143,6 +143,30 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     private var mpeChannelSlide: [Double] = Array(repeating: 0.0, count: 16)
     private var customScalaCents: [Double] = []
     public private(set) var activeScalaName: String? = nil
+    private var mtsEspFrequencies128: [Double] = []
+    public private(set) var activeMTSESPName: String? = nil
+    private var mtsEspWatcher: SayrSharedVaultTuningWatcher?
+    public var followStudioTuning: Bool = true {
+        didSet { mtsEspWatcher?.isEnabled = followStudioTuning }
+    }
+
+    public func applyMTSESPSnapshot(_ snapshot: SayrSharedVaultTuningSnapshot) {
+        guard snapshot.frequenciesHz.count == 128 else { return }
+        mtsEspFrequencies128 = snapshot.frequenciesHz
+        activeMTSESPName = snapshot.name
+    }
+
+    private func startMTSESPWatcher() {
+        if mtsEspWatcher == nil {
+            let watcher = SayrSharedVaultTuningWatcher { [weak self] snap in
+                self?.applyMTSESPSnapshot(snap)
+            }
+            watcher.isEnabled = followStudioTuning
+            mtsEspWatcher = watcher
+        }
+        if let snap = mtsEspWatcher?.pollNow() { applyMTSESPSnapshot(snap) }
+        mtsEspWatcher?.start()
+    }
     private var _currentPreset: AUAudioUnitPreset?
 
     public struct SharedVaultScalaSummary: Sendable {
@@ -799,6 +823,10 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
     /// Maps an incoming MIDI note number to a microtonal frequency honoring custom Scala (.scl) tuning or active Maqam, Root, Temperament & A4.
     public func frequencyForMidiNote(_ midiNote: UInt8) -> Double {
         let noteDouble = Double(midiNote)
+        // Live MTS-ESP / SharedVault snapshot from Sayr Studio takes precedence when Follow Studio Tuning is enabled
+        if followStudioTuning && mtsEspFrequencies128.count == 128 && customScalaCents.isEmpty {
+            return mtsEspFrequencies128[Int(midiNote)]
+        }
         // Custom Scala (.scl) table takes precedence when loaded
         if !customScalaCents.isEmpty {
             let n = customScalaCents.count
@@ -858,9 +886,11 @@ public final class SayrAUv3AudioUnit: AUAudioUnit {
         }
         kernel = sayr_dsp_create(sr > 8000 ? sr : 48000.0)
         pushAllParametersToKernel()
+        startMTSESPWatcher()
     }
 
     public override func deallocateRenderResources() {
+        mtsEspWatcher?.stop()
         if let existing = kernel {
             sayr_dsp_destroy(existing)
             kernel = nil

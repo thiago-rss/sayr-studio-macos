@@ -230,7 +230,7 @@ public final class SayrMTSESPMasterBridge: @unchecked Sendable {
         if let grp = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.labs.sayraudio.studio.shared") {
             dir = grp.appendingPathComponent("SayrSharedVault", isDirectory: true)
         } else if let appSup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            dir = appSup.appendingPathComponent("SayrAudioLabs/SayrSharedVault", isDirectory: true)
+            dir = appSup.appendingPathComponent("SayrAudioLabs/SharedVault", isDirectory: true)
         } else {
             return
         }
